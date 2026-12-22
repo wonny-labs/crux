@@ -10,7 +10,7 @@ target_compile_options(crux_config_service_fake_events PRIVATE -Wall -Wextra -Wp
 # The fake lock is linked by tests/framework/host, which builds it from source. This target keeps it
 # compiled and in the compile commands of the clang-tidy run of this folder.
 add_library(crux_config_service_fake_lock OBJECT fake_lock.c)
-target_link_libraries(crux_config_service_fake_lock PRIVATE crux::sync)
+target_link_libraries(crux_config_service_fake_lock PRIVATE crux::sync crux::thread)
 target_compile_options(crux_config_service_fake_lock PRIVATE -Wall -Wextra -Wpedantic -Werror)
 
 # The fake Configuration store, which an adapter's tests can link too.

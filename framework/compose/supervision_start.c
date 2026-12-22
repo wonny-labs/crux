@@ -61,9 +61,11 @@
 #endif
 
 #ifdef CONFIG_CRUX_FRAMEWORK_REBOOT
+#include "../src/factory_reset.h"
 #include "../src/framework_events.h"
 #include "../src/management_policy.h"
 #include "../src/reboot_policy.h"
+#include "../src/reboot_port.h"
 #include "../src/recovery.h"
 
 #include <crux/reboot.h>
@@ -334,18 +336,16 @@ static crux_cli_result_t reboot_command(crux_cli_call_t *call, size_t argc, cons
     return request_restart(call);
 }
 
-/* factory reset: mark the next planned reset as a factory reset, then ask Crux Reboot for it in the
- * session's name (specification section 5.3). The mark stays when Crux Reboot took the request,
- * also when the answer does not reach the console, because the restart then happens. The command
- * needs access.manage, so a session without it never sees it, and no serial command without a login
- * erases anything. */
+/* factory reset: have the reboot thread ask Crux Reboot for it in the session's name (specification
+ * section 5.3, factory_reset.h). An accepted one goes on when the answer does not reach the
+ * console, because the restart then happens. The command needs access.manage, so a session without
+ * it never sees it, and no serial command without a login erases anything. */
 static crux_cli_result_t factory_reset_command(crux_cli_call_t *call, size_t argc,
                                                const char *const *argv, void *context)
 {
     (void)argc;
     (void)argv;
     (void)context;
-    crux_framework_control_factory_reset(true);
     (void)crux_log_write(CRUX_LOG_WARN, LOG_TAG, "factory reset requested by an operator");
     const crux_security_event_t event = {
         .id = (crux_security_event_id_t)FRAMEWORK_EVENT_FACTORY_RESET,
@@ -354,10 +354,14 @@ static crux_cli_result_t factory_reset_command(crux_cli_call_t *call, size_t arg
     };
     crux_security_event_emit(&event);
     char reason[CRUX_REBOOT_REASON_SIZE] = "";
-    const crux_reboot_result_t result = crux_reboot_request(crux_cli_session(call), reason);
+    crux_reboot_result_t result = CRUX_REBOOT_ERR_BUSY;
 
-    if (result != CRUX_REBOOT_OK) {
-        crux_framework_control_factory_reset(false);
+    if (!crux_framework_factory_reset_ask(crux_framework_reboot_port_factory_reset(),
+                                          crux_cli_session(call), &result, reason)) {
+        (void)crux_log_write(CRUX_LOG_WARN, LOG_TAG, "factory reset not taken, nothing is erased");
+        (void)write_text(call, "factory reset refused: a restart is under way or startup has "
+                               "not ended. Nothing is erased; repeat it afterwards\n");
+        return CRUX_CLI_ERR_FAILED;
     }
     return restart_reply(call, result, reason);
 }

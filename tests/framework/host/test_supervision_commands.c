@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
 /* The framework's commands that ask Crux Reboot for a restart (framework/compose/
- * supervision_start.c): when the mark of a factory reset stays and when it is withdrawn, and what
- * the restart waits for. Crux Reboot, the command line and the framework behind them are fakes. */
+ * supervision_start.c): what a factory reset asks for and answers, and what the restart waits for.
+ * Crux Reboot, the command line and the framework behind them are fakes. */
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -10,11 +10,10 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "framework_control.h"
-#include "framework_status.h"
+#include "factory_reset.h"
 #include "network_settings_start.h"
 #include "reboot_policy.h"
-#include "recovery.h"
+#include "reboot_port.h"
 #include "supervision_compose.h"
 #include "supervision_start.h"
 
@@ -39,11 +38,11 @@ static int checks;
 
 static struct {
     crux_reboot_result_t request;
-    int requests;
+    int requests;       /* of an ordinary restart, on the thread of the command */
+    int factory_resets; /* asked of the reboot thread */
+    bool taken;
     crux_cli_result_t write;
     char output[256];
-    bool marked;
-    bool marked_at_request;
     crux_reboot_config_t reboot;
 } fake;
 
@@ -52,7 +51,6 @@ crux_reboot_result_t crux_reboot_request(crux_access_session_t session,
 {
     (void)session;
     fake.requests++;
-    fake.marked_at_request = fake.marked;
     (void)snprintf(reason, CRUX_REBOOT_REASON_SIZE, "no");
     return fake.request;
 }
@@ -72,69 +70,22 @@ crux_cli_result_t crux_cli_write(crux_cli_call_t *call, const void *data, size_t
     return fake.write;
 }
 
-void crux_framework_control_factory_reset(bool requested)
+bool crux_framework_factory_reset_ask(const factory_reset_port_t *port,
+                                      crux_access_session_t session, crux_reboot_result_t *result,
+                                      char reason[CRUX_REBOOT_REASON_SIZE])
 {
-    fake.marked = requested;
+    CHECK(port == NULL && session.value == 1u);
+    fake.factory_resets++;
+    if (fake.taken) {
+        *result = fake.request;
+        (void)snprintf(reason, CRUX_REBOOT_REASON_SIZE, "no");
+    }
+    return fake.taken;
 }
 
-bool crux_framework_network_save_pending(void *context)
+const factory_reset_port_t *crux_framework_reboot_port_factory_reset(void)
 {
-    (void)context;
-    return false;
-}
-
-/* --- the rest of what the source calls --- */
-
-crux_access_session_t crux_cli_session(const crux_cli_call_t *call)
-{
-    (void)call;
-    return (crux_access_session_t){1u};
-}
-
-crux_status_t crux_log_write(crux_log_level_t level, const char *tag, const char *text)
-{
-    (void)level;
-    (void)tag;
-    (void)text;
-    return CRUX_OK;
-}
-
-void crux_security_event_emit(const crux_security_event_t *event)
-{
-    (void)event;
-}
-
-crux_status_t crux_mgmt_status_next(crux_access_session_t session, size_t *cursor,
-                                    crux_mgmt_status_entry_t *entry)
-{
-    (void)session;
-    (void)cursor;
-    (void)entry;
-    return CRUX_ERR_NOT_READY;
-}
-
-crux_status_t crux_mgmt_status_entry_json(const crux_mgmt_status_entry_t *entry, char *text,
-                                          size_t capacity, size_t *length)
-{
-    (void)entry;
-    (void)text;
-    (void)capacity;
-    (void)length;
-    return CRUX_ERR_NOT_READY;
-}
-
-framework_control_t crux_framework_control_app_stop(void)
-{
-    return FRAMEWORK_CONTROL_REQUESTED;
-}
-
-framework_control_t crux_framework_control_app_start(void)
-{
-    return FRAMEWORK_CONTROL_REQUESTED;
-}
-
-void crux_framework_recovery_clear_counter(void)
-{
+    return NULL;
 }
 
 bool crux_framework_reboot_policy_allow(const reboot_policy_port_t *port)
@@ -146,39 +97,6 @@ bool crux_framework_reboot_policy_allow(const reboot_policy_port_t *port)
 const reboot_policy_port_t *crux_framework_reboot_policy_port(void)
 {
     return NULL;
-}
-
-#define TEXT_SOURCE(name)                                                                          \
-    void name(char *text, size_t size)                                                             \
-    {                                                                                              \
-        (void)snprintf(text, size, "-");                                                           \
-    }
-TEXT_SOURCE(crux_framework_status_device)
-TEXT_SOURCE(crux_framework_status_app)
-TEXT_SOURCE(crux_framework_status_boot)
-TEXT_SOURCE(crux_framework_status_watchdog)
-TEXT_SOURCE(crux_framework_status_last_fault)
-TEXT_SOURCE(crux_framework_status_stack)
-
-void crux_framework_status_health(int service, char *text, size_t size)
-{
-    (void)service;
-    (void)snprintf(text, size, "-");
-}
-
-bool crux_framework_status_safe_mode(void)
-{
-    return false;
-}
-
-uint32_t crux_framework_status_boot_counter(void)
-{
-    return 0u;
-}
-
-bool crux_framework_status_app_items(void)
-{
-    return true;
 }
 
 /* --- the tests --- */
@@ -201,45 +119,53 @@ static void reset(crux_reboot_result_t request, crux_cli_result_t write)
     memset(&fake, 0, sizeof fake);
     fake.request = request;
     fake.write = write;
+    fake.taken = true;
 }
 
-static void test_a_factory_reset_marks_the_restart_before_it_asks(void)
+static void test_an_accepted_factory_reset_says_so(void)
 {
     reset(CRUX_REBOOT_OK, CRUX_CLI_OK);
     CHECK(run("factory reset") == CRUX_CLI_OK);
-    CHECK(fake.requests == 1 && fake.marked_at_request && fake.marked);
+    CHECK(fake.factory_resets == 1);
     CHECK(strcmp(fake.output, "restart requested\n") == 0);
+    /* The thread of the command must not ask for the restart itself (factory_reset.h). */
+    CHECK(fake.requests == 0);
 }
 
-/* The console went away between the request and the answer. The restart happens all the same, so
- * it must be the factory reset that the operator asked for. */
-static void test_an_accepted_factory_reset_stays_when_its_answer_is_lost(void)
+static void test_a_lost_answer_fails_the_command(void)
 {
     reset(CRUX_REBOOT_OK, CRUX_CLI_ERR_OUTPUT);
     CHECK(run("factory reset") == CRUX_CLI_ERR_OUTPUT);
-    CHECK(fake.requests == 1 && fake.marked);
+    CHECK(fake.factory_resets == 1);
 }
 
-static void test_a_request_that_crux_reboot_does_not_take_withdraws_the_mark(void)
+static void test_a_refused_factory_reset_never_answers_that_a_restart_follows(void)
 {
     static const crux_reboot_result_t refusals[] = {
         CRUX_REBOOT_ERR_REFUSED, CRUX_REBOOT_ERR_BUSY, CRUX_REBOOT_ERR_DENIED,
         CRUX_REBOOT_ERR_SESSION_INVALID, CRUX_REBOOT_ERR_NOT_READY};
 
     for (size_t index = 0u; index < sizeof refusals / sizeof refusals[0]; index++) {
-        for (int lost = 0; lost < 2; lost++) {
-            reset(refusals[index], lost != 0 ? CRUX_CLI_ERR_OUTPUT : CRUX_CLI_OK);
-            CHECK(run("factory reset") != CRUX_CLI_OK);
-            CHECK(fake.marked_at_request && !fake.marked);
-        }
+        reset(refusals[index], CRUX_CLI_OK);
+        CHECK(run("factory reset") != CRUX_CLI_OK);
+        CHECK(strstr(fake.output, "restart requested") == NULL);
     }
 }
 
-static void test_a_plain_restart_marks_nothing(void)
+static void test_a_factory_reset_that_is_not_taken_says_that_nothing_is_erased(void)
 {
     reset(CRUX_REBOOT_OK, CRUX_CLI_OK);
-    CHECK(run("reboot") == CRUX_CLI_OK && !fake.marked);
-    CHECK(run("recovery exit") == CRUX_CLI_OK && !fake.marked);
+    fake.taken = false;
+    CHECK(run("factory reset") == CRUX_CLI_ERR_FAILED);
+    CHECK(strstr(fake.output, "Nothing is erased") != NULL);
+    CHECK(strstr(fake.output, "restart requested") == NULL);
+}
+
+static void test_a_plain_restart_asks_for_no_factory_reset(void)
+{
+    reset(CRUX_REBOOT_OK, CRUX_CLI_OK);
+    CHECK(run("reboot") == CRUX_CLI_OK && run("recovery exit") == CRUX_CLI_OK);
+    CHECK(fake.requests == 2 && fake.factory_resets == 0);
 }
 
 static void test_a_restart_waits_for_a_save_of_the_network_settings(void)
@@ -253,10 +179,11 @@ static void test_a_restart_waits_for_a_save_of_the_network_settings(void)
 
 int main(void)
 {
-    test_a_factory_reset_marks_the_restart_before_it_asks();
-    test_an_accepted_factory_reset_stays_when_its_answer_is_lost();
-    test_a_request_that_crux_reboot_does_not_take_withdraws_the_mark();
-    test_a_plain_restart_marks_nothing();
+    test_an_accepted_factory_reset_says_so();
+    test_a_lost_answer_fails_the_command();
+    test_a_refused_factory_reset_never_answers_that_a_restart_follows();
+    test_a_factory_reset_that_is_not_taken_says_that_nothing_is_erased();
+    test_a_plain_restart_asks_for_no_factory_reset();
     test_a_restart_waits_for_a_save_of_the_network_settings();
     printf("supervision_commands: %d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

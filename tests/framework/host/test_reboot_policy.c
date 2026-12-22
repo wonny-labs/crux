@@ -36,6 +36,13 @@ static struct {
     /* The framework's factory reset mark, withdrawn by request_ended. */
     bool factory_reset_marked;
     int request_ended_calls;
+    int planned_resets;
+    bool marker_at_planned_reset;
+    /* What the fake serve_requests() does: ask the policy as the first check of a new request. */
+    bool serve_asks_policy;
+    bool serve_allowed;
+    int serve_calls;
+    int work_calls_at_serve;
 } fake;
 
 static bool on_reboot_thread(void)
@@ -54,7 +61,22 @@ static void marker_write(bool set)
     fake.marker_writes++;
 }
 
+static void planned_reset(void)
+{
+    fake.planned_resets++;
+    fake.marker_at_planned_reset = fake.marker;
+}
+
 static const reboot_policy_port_t port;
+
+static void serve_requests(void)
+{
+    fake.serve_calls++;
+    fake.work_calls_at_serve = fake.work_calls;
+    if (fake.serve_asks_policy) {
+        fake.serve_allowed = crux_framework_reboot_policy_allow(&port);
+    }
+}
 
 static void request_ended(void)
 {
@@ -76,8 +98,13 @@ static bool work_once(void)
     return false;
 }
 
-static const reboot_policy_port_t port = {on_reboot_thread, restart_allowed, marker_write,
-                                          work_once, request_ended};
+static const reboot_policy_port_t port = {.on_reboot_thread = on_reboot_thread,
+                                          .restart_allowed = restart_allowed,
+                                          .planned_reset = planned_reset,
+                                          .marker_write = marker_write,
+                                          .serve_requests = serve_requests,
+                                          .work_once = work_once,
+                                          .request_ended = request_ended};
 
 static void reset(void)
 {
@@ -85,13 +112,29 @@ static void reset(void)
     fake.allowed = true;
 }
 
-static void test_an_allowed_check_on_the_reboot_thread_writes_the_marker(void)
+static void test_the_last_check_plans_the_reset_and_then_writes_the_marker(void)
 {
     reset();
     fake.reboot_thread = true;
-    CHECK(crux_framework_reboot_policy_allow(&port));
-    CHECK(fake.marker);
-    CHECK(fake.marker_writes == 1);
+    fake.work_asks_policy = true;
+    crux_framework_reboot_policy_pass(&port);
+    CHECK(fake.planned_resets == 1 && !fake.marker_at_planned_reset);
+    CHECK(fake.marker_writes == 2); /* written, then cleared because the reset returned */
+}
+
+/* The reboot thread asks for a factory reset itself. Crux Reboot then asks the policy on that
+ * thread for the first time, which is not the last step before a reset. */
+static void test_a_request_of_the_reboot_thread_plans_no_reset(void)
+{
+    reset();
+    fake.reboot_thread = true;
+    fake.serve_asks_policy = true;
+    crux_framework_reboot_policy_pass(&port);
+    CHECK(fake.serve_calls == 1 && fake.work_calls_at_serve == 0 && fake.serve_allowed);
+    CHECK(fake.planned_resets == 0 && fake.marker_writes == 0);
+    fake.allowed = false;
+    crux_framework_reboot_policy_pass(&port);
+    CHECK(!fake.serve_allowed);
 }
 
 static void test_an_allowed_check_on_another_thread_writes_none(void)
@@ -99,7 +142,7 @@ static void test_an_allowed_check_on_another_thread_writes_none(void)
     reset();
     fake.reboot_thread = false;
     CHECK(crux_framework_reboot_policy_allow(&port));
-    CHECK(!fake.marker);
+    CHECK(!fake.marker && fake.planned_resets == 0);
     CHECK(fake.marker_writes == 0);
 }
 
@@ -189,9 +232,10 @@ static void test_an_idle_pass_keeps_the_factory_reset_mark(void)
 
 static void test_an_incomplete_port_refuses(void)
 {
-    const reboot_policy_port_t none = {NULL, NULL, NULL, NULL, NULL};
-    const reboot_policy_port_t no_end = {on_reboot_thread, restart_allowed, marker_write, work_once,
-                                         NULL};
+    const reboot_policy_port_t none = {0};
+    reboot_policy_port_t no_end = port;
+
+    no_end.request_ended = NULL;
 
     reset();
     CHECK(!crux_framework_reboot_policy_allow(NULL));
@@ -206,7 +250,8 @@ static void test_an_incomplete_port_refuses(void)
 
 int main(void)
 {
-    test_an_allowed_check_on_the_reboot_thread_writes_the_marker();
+    test_the_last_check_plans_the_reset_and_then_writes_the_marker();
+    test_a_request_of_the_reboot_thread_plans_no_reset();
     test_an_allowed_check_on_another_thread_writes_none();
     test_a_refusal_writes_none();
     test_the_reboot_thread_clears_a_marker_when_work_once_returns();

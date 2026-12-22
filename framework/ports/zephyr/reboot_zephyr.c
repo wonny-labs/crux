@@ -16,6 +16,7 @@
  * Status: built in CI for the board and run on native_sim; never run on a board.
  */
 
+#include "../../src/factory_reset.h"
 #include "../../src/fault_injection.h"
 #include "../../src/framework_control.h"
 #include "../../src/reboot_policy.h"
@@ -58,20 +59,30 @@ static bool on_reboot_thread(void)
     return k_current_get() == &reboot_thread;
 }
 
-/* The framework allows a restart once no startup step can call the application's start
- * (framework_control.h). On the reboot thread, the last step before the reset, it first stops a
- * running application with the reason planned reset, which runs stop and then safe_state
- * (specification sections 3.1 and 3.3); a stop that fails or hangs is a hang, which the supervisor
- * ends with the same reset. */
-static bool restart_allowed(void)
+/* A thread of device management waits for the reboot thread's answer to a factory reset. */
+static K_SEM_DEFINE(factory_reset_answer, 0, 1);
+
+static bool wait_for_answer(uint32_t timeout_ms)
 {
-    if (!crux_framework_control_may_restart()) {
-        return false;
-    }
-    if (on_reboot_thread()) {
-        crux_framework_control_planned_reset();
-    }
-    return true;
+    return k_sem_take(&factory_reset_answer, K_MSEC(timeout_ms)) == 0;
+}
+
+static void give_answer(void)
+{
+    k_sem_give(&factory_reset_answer);
+}
+
+static const factory_reset_port_t factory_reset_port = {crux_reboot_request, wait_for_answer,
+                                                        give_answer};
+
+const factory_reset_port_t *crux_framework_reboot_port_factory_reset(void)
+{
+    return &factory_reset_port;
+}
+
+static void serve_requests(void)
+{
+    crux_framework_factory_reset_serve(&factory_reset_port);
 }
 
 static void marker_write(bool set)
@@ -84,8 +95,19 @@ static bool work_once(void)
     return crux_reboot_work_once();
 }
 
-static const reboot_policy_port_t port = {on_reboot_thread, restart_allowed, marker_write,
-                                          work_once, crux_framework_control_restart_ended};
+/* The framework allows a restart once no startup step can call the application's start
+ * (framework_control.h). The planned reset first stops a running application with the reason
+ * planned reset, which runs stop and then safe_state (specification sections 3.1 and 3.3); a stop
+ * that fails or hangs is a hang, which the supervisor ends with the same reset. */
+static const reboot_policy_port_t port = {
+    .on_reboot_thread = on_reboot_thread,
+    .restart_allowed = crux_framework_control_may_restart,
+    .planned_reset = crux_framework_control_planned_reset,
+    .marker_write = marker_write,
+    .serve_requests = serve_requests,
+    .work_once = work_once,
+    .request_ended = crux_framework_control_restart_ended,
+};
 
 const reboot_policy_port_t *crux_framework_reboot_policy_port(void)
 {

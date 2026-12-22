@@ -1556,22 +1556,14 @@ bool crux_framework_control_may_restart(void)
     return !application_present() || crux_framework_requests_reset_allowed(&fw.requests);
 }
 
-/* True between an operator's factory reset request and the planned reset that carries it out. */
-static atomic_bool factory_reset_requested;
-
-void crux_framework_control_factory_reset(bool requested)
-{
-    atomic_store(&factory_reset_requested, requested);
-}
-
+#ifdef CONFIG_CRUX_FRAMEWORK_REBOOT
 void crux_framework_control_restart_ended(void)
 {
-    if (atomic_exchange(&factory_reset_requested, false)) {
+    if (crux_framework_factory_reset_take()) {
         say(CRUX_LOG_WARN, "factory reset withdrawn: the restart did not happen, repeat it");
     }
 }
 
-#ifdef CONFIG_CRUX_FRAMEWORK_ACCESS
 /* The factory reset on the reboot thread. An application that is still running fails it before
  * anything is removed: its stop returned an error, which the supervisor handles as a hang
  * (run_stop()), or the reset could not be planned, so nothing stopped it, and one of its threads
@@ -1597,6 +1589,16 @@ static management_port_status_t factory_reset(void)
 #endif
     return crux_framework_mgmt_port_factory_reset();
 }
+
+/* Apart and not inlined, so that its text is not on the stack during the factory reset. */
+__attribute__((noinline)) static void say_factory_reset(management_port_status_t result)
+{
+    char text[CRUX_LOG_TEXT_MAX];
+
+    (void)snprintf(text, sizeof text, "factory reset %s result=%d",
+                   result == MANAGEMENT_PORT_OK ? "done" : "failed, repeat it", (int)result);
+    say(result == MANAGEMENT_PORT_OK ? CRUX_LOG_WARN : CRUX_LOG_ERROR, text);
+}
 #endif
 
 void crux_framework_control_planned_reset(void)
@@ -1607,7 +1609,7 @@ void crux_framework_control_planned_reset(void)
     if (application_present() && crux_framework_requests_plan_reset(&fw.requests)) {
         crux_framework_app_port_call(REQUEST_PLANNED_STOP);
     }
-#ifdef CONFIG_CRUX_FRAMEWORK_ACCESS
+#ifdef CONFIG_CRUX_FRAMEWORK_REBOOT
     /* A factory reset runs here, once no application thread is left to write its data root
      * (factory_reset() refuses it otherwise), and before the marker: a power cut during it leaves
      * no marker, and the operator repeats it. Its time counts against the reboot thread's channel,
@@ -1618,13 +1620,8 @@ void crux_framework_control_planned_reset(void)
      * longer expires the channel: the watchdog resets the device, the operator can repeat the
      * factory reset, and that fault reset counts towards safe mode. The reset follows whatever the
      * result, as Crux's guide asks: the erase leaves the store unusable until a reset. */
-    if (atomic_exchange(&factory_reset_requested, false)) {
-        char text[CRUX_LOG_TEXT_MAX];
-        const management_port_status_t result = factory_reset();
-
-        (void)snprintf(text, sizeof text, "factory reset %s result=%d",
-                       result == MANAGEMENT_PORT_OK ? "done" : "failed, repeat it", (int)result);
-        say(result == MANAGEMENT_PORT_OK ? CRUX_LOG_WARN : CRUX_LOG_ERROR, text);
+    if (crux_framework_factory_reset_take()) {
+        say_factory_reset(factory_reset());
     }
 #endif
 }

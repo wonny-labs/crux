@@ -188,6 +188,7 @@ if(CONFIG_CRUX_FRAMEWORK)
             CRUX_FRAMEWORK_IMAGE_ID_TEXT="${crux_framework_commit}-${crux_framework_application_commit}-${crux_framework_config_hash}")
         if(CONFIG_CRUX_FRAMEWORK_REBOOT)
             zephyr_library_sources(
+                "${crux_framework_root}/framework/src/factory_reset.c"
                 "${crux_framework_root}/framework/src/reboot_policy.c"
                 "${crux_framework_root}/framework/ports/zephyr/reboot_zephyr.c")
             zephyr_library_link_libraries(crux::reboot)

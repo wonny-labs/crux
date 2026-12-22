@@ -2,6 +2,7 @@
 #include "fake_lock.h"
 
 #include <crux/sync.h>
+#include <crux/thread.h>
 
 #include <stdint.h>
 #include <string.h>
@@ -11,6 +12,8 @@ static bool stuck;
 static bool held;
 static bool misused;
 static int waits;
+static uint32_t wait_ms;
+static uint64_t waited_ms;
 
 void fake_lock_set_saves(int saves)
 {
@@ -30,6 +33,16 @@ void fake_lock_set_stuck(void)
 int fake_lock_waits(void)
 {
     return waits;
+}
+
+void fake_lock_set_wait_ms(uint32_t milliseconds)
+{
+    wait_ms = milliseconds;
+}
+
+uint64_t fake_lock_waited_ms(void)
+{
+    return waited_ms;
 }
 
 bool fake_lock_misused(void)
@@ -52,9 +65,11 @@ crux_status_t crux_mutex_lock(crux_mutex_t mutex, uint32_t timeout_ms)
             return CRUX_ERR_BUSY;
         }
         waits++;
-        if (stuck) {
+        if (stuck || wait_ms > timeout_ms) {
+            waited_ms += timeout_ms;
             return CRUX_ERR_TIMEOUT;
         }
+        waited_ms += wait_ms;
         foreign_saves--;
     }
     held = true;
@@ -66,4 +81,40 @@ crux_status_t crux_mutex_unlock(crux_mutex_t mutex)
     (void)mutex;
     held = false;
     return CRUX_OK;
+}
+
+crux_status_t crux_mutex_destroy(crux_mutex_t *mutex)
+{
+    memset(mutex, 0, sizeof *mutex);
+    return CRUX_OK;
+}
+
+crux_status_t crux_semaphore_create(uint32_t initial, uint32_t maximum, crux_semaphore_t *out)
+{
+    (void)initial;
+    (void)maximum;
+    memset(out, 0, sizeof *out);
+    return CRUX_OK;
+}
+
+crux_status_t crux_semaphore_take(crux_semaphore_t semaphore, uint32_t timeout_ms)
+{
+    (void)semaphore;
+    return timeout_ms == 0u ? CRUX_ERR_BUSY : CRUX_ERR_TIMEOUT;
+}
+
+crux_status_t crux_semaphore_give(crux_semaphore_t semaphore)
+{
+    (void)semaphore;
+    return CRUX_OK;
+}
+
+crux_status_t crux_thread_create(const crux_thread_options_t *options, crux_thread_entry_t entry,
+                                 void *argument, crux_thread_t *out)
+{
+    (void)options;
+    (void)entry;
+    (void)argument;
+    (void)out;
+    return CRUX_ERR_NOT_SUPPORTED;
 }
