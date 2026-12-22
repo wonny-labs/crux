@@ -361,8 +361,9 @@ static crux_security_event_result_t event_result(crux_reboot_result_t result)
  *
  * A request that is not taken erases nothing, but one that was accepted before it can be erasing at
  * that moment, so the answer speaks of this request only. The event carries the outcome, so it
- * follows the answer; Crux Reboot's delay (1 s) and its wait for the events come before the
- * restart. */
+ * follows the answer; for an accepted request, Crux Reboot's delay (1 s) and its wait for the
+ * events come before the restart. A request typed during a restart that resets the device before
+ * the answer erases nothing and leaves no event. */
 static crux_cli_result_t factory_reset_command(crux_cli_call_t *call, size_t argc,
                                                const char *const *argv, void *context)
 {
