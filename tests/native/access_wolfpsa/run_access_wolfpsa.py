@@ -52,6 +52,8 @@ def main():
     parser.add_argument("--workspace", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
+    # west runs in the workspace folder, so a relative path must mean the caller's folder before it is passed on.
+    args.output = args.output.resolve()
     if sys.platform != "linux":
         print("native_sim needs a Linux host", file=sys.stderr)
         return 2

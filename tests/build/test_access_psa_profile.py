@@ -8,11 +8,16 @@ the configuration can show only on the wolfSSL module's own Kconfig settings, so
 refused. The provider decision is a function of zephyr/access_psa_profile.cmake, which these cases run in CMake's
 script mode, so the Host job needs no Zephyr workspace. tests/native/access_wolfpsa builds and runs a wolfPSA image.
 """
+import contextlib
+import io
+import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 import unittest
+from unittest import mock
 
 REPO = Path(__file__).resolve().parents[2]
 PROFILE = REPO / "zephyr/access_psa_profile.cmake"
@@ -165,6 +170,42 @@ class WolfFixture(unittest.TestCase):
         decision = " ".join(decision.split())
         self.assertIn("CONFIG_CRUX_ACCESS on wolfPSA needs its lock", decision)
         self.assertIn("CONFIG_CRUX_ACCESS on wolfPSA needs a multi-threaded wolfCrypt", decision)
+
+
+class WolfRunnerOutputFolder(unittest.TestCase):
+    """The runner builds with west in the workspace folder, so a relative --output must mean the caller's folder."""
+
+    def test_a_relative_output_is_the_folder_of_the_caller(self):
+        sys.path.insert(0, str(WolfFixture.FIXTURE))
+        try:
+            import run_access_wolfpsa
+        finally:
+            sys.path.remove(str(WolfFixture.FIXTURE))
+
+        def fake_run(command, cwd=None, **_):
+            # Plays west: the build folder is relative to the folder west runs in.
+            if command[0] == "west":
+                build_dir = Path(cwd or os.getcwd()) / command[command.index("-d") + 1]
+                (build_dir / "zephyr").mkdir(parents=True, exist_ok=True)
+                (build_dir / "zephyr/.config").write_text("\n".join(run_access_wolfpsa.EXPECTED_CONFIG) + "\n")
+                return subprocess.CompletedProcess(command, 0, stdout="")
+            return subprocess.CompletedProcess(command, 1, stdout="")
+
+        with tempfile.TemporaryDirectory() as caller, tempfile.TemporaryDirectory() as workspace:
+            previous = os.getcwd()
+            os.chdir(caller)
+            try:
+                argv = ["run_access_wolfpsa.py", "--workspace", workspace, "--output", "build/out"]
+                with mock.patch.object(sys, "argv", argv), mock.patch.object(sys, "platform", "linux"), \
+                        mock.patch.object(run_access_wolfpsa.subprocess, "run", side_effect=fake_run), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    code = run_access_wolfpsa.main()
+            finally:
+                os.chdir(previous)
+            self.assertTrue((Path(caller) / "build/out/image/zephyr/.config").is_file())
+            self.assertFalse((Path(workspace) / "build").exists())
+            self.assertTrue((Path(caller) / "build/out/build.log").is_file())
+            self.assertEqual(code, 1)  # the fake image does not run, and the fake refusal builds pass
 
 
 if __name__ == "__main__":
