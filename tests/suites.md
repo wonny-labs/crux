@@ -180,6 +180,8 @@ The Host debug and sanitizer CTests include `Configuration.Conformance` (with th
 | `scripts/test-web.sh https` | The native suite over TLS on the management composition, with `tests/native/web_https`, on each profile: Mbed in the PSA workflow, Wolf locally |
 | `scripts/test-web-session.sh native` | Login and sessions on the management composition over plain HTTP on `native_sim`, with the real Access core on its PSA ports; CI runs it in the PSA workflow |
 
+`scripts/test-network-settings-native.sh` runs the Zephyr apply port of the network settings service (`tests/network_settings/zephyr`) on `native_sim`, on the loopback interface, so no address reaches another host. The Zephyr CI job runs it.
+
 See the [web contract](../docs/web-contract.md), the [HTTPS composition](../docs/https-composition.md) and [web login and sessions](../docs/web-session.md). Session entropy in these tests is test-only.
 
 Each route group has Host suites on the real Access core and services, with fake ports. An `*_openapi` suite holds the real answers to the schemas of `web/api/openapi.yaml`.
@@ -296,11 +298,15 @@ The root Host suite includes the common lifecycle and real Linux monotonic-provi
 
 The root Host suite runs `tests/access` as `Access.*` with fake ports, a controllable clock and fault injection. The fakes exist only when Crux builds its own tests. `scripts/test-access.sh` also runs them under the sanitizer preset, runs clang-tidy and runs `scripts/check-access-boundary.py`, which builds `tests/access_consumer` in both directions: a project cannot reach the adapter header, and a service that links the adapter target privately is accepted. No real provider exists, so none of this covers entropy, storage or timing on a target. See the [Access contract](../docs/access-contract.md).
 
+`python3 tests/native/access_wolfpsa/run_access_wolfpsa.py --workspace <west workspace> --output <folder>` runs Access, the credential store and the security events on wolfPSA on `native_sim`, twice on one disk, and checks that the build refuses a Wolf image whose lock would not lock. It needs Linux and the `crux-secure-management` group. No workflow runs it, so run it by hand.
+
 `tests/bench_first_account` runs `BenchFirstAccount.provision` on the same fake ports for the [first account of the RT1060-EVKB bench image](../docs/rt1060-bench-first-account.md). The password file rules and the scan for the password in build outputs are Python tests (`tests/build/test_bench_first_account_file.py`, `test_bench_first_account_build.py`) that make every password at run time.
 
 ## Portable command line
 
-The root Host suite runs `tests/cli` as `Cli.*` with a scripted transport, a recording event port, a scripted Serial, and either a scripted access control or the real `crux_access` on its fake ports. `scripts/test-cli.sh` also runs them under the sanitizer preset, runs clang-tidy, `scripts/check-cli-boundary.py` (which builds `tests/cli_consumer` both ways) and `scripts/check-cli-session-commands.py`, the tests of the build's command list in `tests/build/test_cli_commands.py`, and the shell rule's Host tests in `tests/build/test_management_shell.py`. `scripts/test-cli.sh --zephyr`, in the Zephyr CI job, runs `tests/build/test_cli_composition.py`: refused compositions, accepted ones built on `native_sim`, and `tests/zephyr/cli_serial_compile` linked for the RT1060-EVKB with LPUART3. See the [command line contract](../docs/cli-contract.md).
+The root Host suite runs `tests/cli` as `Cli.*` with a scripted transport, a recording event port, a scripted Serial, and either a scripted access control or the real `crux_access` on its fake ports. `scripts/test-cli.sh` also runs them under the sanitizer preset, runs clang-tidy, `scripts/check-cli-boundary.py` (which builds `tests/cli_consumer` both ways) and `scripts/check-cli-session-commands.py`, the tests of the build's command list in `tests/build/test_cli_commands.py`, and the shell rule's Host tests in `tests/build/test_management_shell.py`. `scripts/test-cli.sh --zephyr`, in the Zephyr CI job, runs `tests/build/test_cli_composition.py`: refused compositions, accepted ones built on `native_sim`, and `tests/zephyr/cli_serial_compile` linked for the RT1060-EVKB with LPUART3.
+
+The build of each image with the serial console lists and checks its commands with `scripts/check-cli-commands.py`. `tests/native/cli_console/modules/run.sh` builds `native_sim` images whose modules register commands, compares each list with the expected one, runs the commands, and requires the wrong images to be refused. `tests/native/cli_console/run.sh` runs it, and `scripts/test-management-module.sh`, in the PSA workflow, runs that. See the [command line contract](../docs/cli-contract.md).
 
 ## Command line over SSH
 
@@ -313,6 +319,8 @@ The root Host suite runs `tests/credential` as `Credential.*`, on the File fake 
 ## Portable Security events
 
 The root Host suite runs `tests/security_event` as `SecurityEvent.*`. Most suites control the clocks and the log through linker wraps; `rejections`, `read`, `waits` and `secrets` use the real Access core and provider, and `integration` links the product cores with real Logging, Thread, Sync and Time. `crux_security_event_fake` is a recording fake of the public contract for consumers' Host tests. `scripts/test-security-event.sh` also runs the sanitizer preset, clang-tidy and `scripts/check-security-event-boundary.py`. On `native_sim` the events run in `tests/native/management_composition` and `tests/native/management_services` (see [Management composition on `native_sim`](#management-composition-on-native_sim)). See the [Security event contract](../docs/security-event-contract.md).
+
+The [file store](../docs/security-event-contract.md#file-store) has its own Host suites, `SecurityEventStore.*`. `scripts/test-security-event-store.sh` runs `tests/native/security_event_store`, the store on LittleFS over a RAM disk, on both `native_sim` widths; the Zephyr CI job runs it. It cuts no power.
 
 ## TLS certificate
 
@@ -336,6 +344,8 @@ The runners below need the optional `crux-secure-management` west group, and no 
 | `scripts/test-ssh-provider.sh` | The wolfSSH provider: conformance with a scripted client, a real OpenSSH client over the native socket offload, repeated boots with the host key from the credential store on its PSA ports, resource use, an RT1060 compile, and a refusal of the Mbed profile. `Ssh.wire` and `Ssh.wire_mutations` check client input with seeded mutations against an oracle. See [the wolfSSH provider](../docs/ssh-wolf-provider.md) |
 
 `Ssh.sftp` runs the SFTP operations through the fake provider on the real file service and Access core, and `Ssh.sftp_port_shape` calls the port's macros as wolfSSH does.
+
+`tests/framework/ssh` runs the framework with SSH and SFTP on `native_sim` and drives it with the host's OpenSSH client. No CI job runs it; its [README](framework/ssh/README.md) gives the west groups and the commands to run it by hand.
 
 ## PSA Crypto qualification
 
