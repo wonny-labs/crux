@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 #ifndef CRUX_CLI_INTERNAL_H
 #define CRUX_CLI_INTERNAL_H
 
@@ -35,6 +36,18 @@
 #define CRUX_CLI_CONFIG_STRING_MAX 128u
 #endif
 #define CRUX_CLI_CONFIG_NAME_MAX 31u
+
+/* Longest SSH public key blob `account key` decodes: Access's own limit, CRUX_ACCESS_KEY_SIZE_MAX
+ * in its private access_port.h. A longer one is an invalid key line; Access would refuse it too. */
+#define CRUX_CLI_KEY_BLOB_MAX 192u
+/* Tokens of the shortest `account key` line: account key add <user> <type> <base64>. With fewer,
+ * the command is not registered. */
+#define CRUX_CLI_KEY_TOKENS_MIN 6
+
+/* `account key remove <31-byte user> ecdsa-sha2-nistp256 <140 base64 characters>`, the longest line
+ * of a key type Access accepts (`add` is three bytes shorter), has to fit without a comment. */
+_Static_assert(CRUX_CLI_LINE_MAX >= 19u + (CRUX_ACCESS_NAME_SIZE - 1u) + 1u + 20u + 140u,
+               "CRUX_CLI_LINE_MAX cannot hold the longest account key line");
 
 /* `config set <name> "<value>"` with every value byte escaped has to fit. */
 _Static_assert(CRUX_CLI_LINE_MAX >=

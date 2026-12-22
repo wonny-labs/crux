@@ -31,7 +31,7 @@ When the pin moves, each gap is checked again. A gap whose Crux change is at the
 | [C18](#c18-request-rate-limit) | A request rate limit in Crux Web | Crux change needed | 3 | Product readiness stage (criterion 45); Product Ready |
 | [C19](#c19-credential-store-at-rest) | A hardware-bound key basis for the credential store | Crux change needed when a product's record (SEC9) asks for it | 3 | Product Ready of that product |
 | [C20](#c20-removing-a-configuration-parameter) | A configuration service call that removes or disables a parameter | Resolved | Open | Framework completion stage; Framework Complete |
-| [C21](#c21-creating-a-further-account) | A command or web route that creates an account | Crux change needed | Open | Open |
+| [C21](#c21-creating-a-further-account) | A command or web route that creates an account | Resolved on the console; no web route | Open | Open |
 | [C22](#c22-settings-file-initialisation-not-public) | The Settings File initialisation as a composition interface | Resolved | 1 | Framework completion stage (criteria 12 and 24); Framework Complete |
 | [Web adapter](#other-crux-changes) | A web adapter for the File service | Crux change needed | 3 | Product Ready of a product that offers HTTPS file transfer |
 
@@ -263,10 +263,10 @@ Crux refuses every form of it:
 
 ### C21. Creating a further account
 
-- Evidence: no Crux command or web route creates an account, at the pin and on Crux `main`: the console's built-in account command is `account list` (`components/cli/src/cli_commands.c`), the session and management routes create none (`components/web`), and first-account setup is open only while no account exists (`components/cli/ports/zephyr/include/crux/cli_zephyr.h`).
-- Evidence: `crux_access_account_create()` is a public call that needs a session (`components/access/include/crux/access.h`), and no Crux code outside Access calls it.
-- Effect: the framework passes only its own commands to `crux_cli_init()`, and the application interface registers no command ([specification section 3.2](framework-spec.md#32-context)), so a product cannot create a second account in the field, such as one of the read-only role.
-- Crux change: a console command or a web route that creates an account. State: Crux change needed. Priority: open.
+- Evidence: the console's built-in commands `account create`, `account remove`, `account role` and `account key` create, remove and change accounts on serial and SSH, for a session with `access.manage` (`components/cli/src/cli_commands.c`, [the account commands](../../cli-contract.md#account-commands)). `crux_cli_init()` always registers them, so the framework's images have them with no change. Host tests only; not run on a board.
+- Evidence: no web route creates an account (`components/web`), and first-account setup is open only while no account exists (`components/cli/ports/zephyr/include/crux/cli_zephyr.h`).
+- Effect: an administrator can create a further account in the field from the console, such as one of the read-only role. A new account is not made to change its password at first login, because `crux_access_account_create()` has no such option (`components/access/include/crux/access.h`).
+- Crux change: the console commands are built. A web route is not. State: Resolved on the console; no web route. Priority: open.
 - Product Ready: open whether this gap blocks it.
 
 ## Boards and operating systems

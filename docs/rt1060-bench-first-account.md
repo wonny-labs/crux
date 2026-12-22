@@ -156,7 +156,7 @@ Four real configurations of the bench image, with the environment variable unset
 | Need | The product's way |
 | --- | --- |
 | The first account | A **serial setup step**: the Command line contract's `!setup` loop ([cli-contract.md](cli-contract.md)) creates it from a password a person types at the console. It runs on Host and on `native_sim` (`tests/native/cli_console` and the framework's interactive image), and the framework's images and the application template compose it ([management-in-a-product.md](management-in-a-product.md)). Nothing is in the image. |
-| A user's access without a shared password | **User public keys** for SSH (Ed25519 and ECDSA), which no command or route registers yet: [Issue #318](https://github.com/wonny-labs/crux/issues/318). |
+| A user's access without a shared password | **User public keys** for SSH (Ed25519 and ECDSA), which the `account key add` command registers on an image that composes the command line, and no route does: [Issue #318](https://github.com/wonny-labs/crux/issues/318). |
 | Never | A password, derived or not, in the image, the repository or a log. `CONFIG_CRUX_BENCH_FIRST_ACCOUNT_FILE` is a **bench test form** under the declaration of C1, accepted on this board and this bench only, like the test host key. |
 
 ## Decisions taken in C4

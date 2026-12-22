@@ -28,7 +28,7 @@ Run results are in the [SSH validation record](ssh-validation.md). To run it, se
 | Listener certificate | **The declared test certificate**, whose key is unprotected | `native_sim` |
 | First account, and a public key for two accounts | **Declared test steps**: provisioned by the image, the key from `-testargs key=` | `native_sim` |
 | Network path | The host's TCP through the socket offload. **No TAP interface**, so no host privilege is needed. | `native_sim` |
-| Commands over SSH | The built-in commands (`help`, `logout`, `passwd`, `account list`) and what the services register. No test command. | `native_sim` |
+| Commands over SSH | The built-in commands (`help`, `logout`, `passwd`, the `account` commands) and what the services register. No test command. | `native_sim` |
 | A product composition, a product host key store, a board | **Not built** | |
 | Anything on RT1060-EVKB | **Not run, not compiled here** | |
 
