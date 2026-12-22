@@ -119,8 +119,8 @@ disk, so nothing persists across a reset.
 An operator can change the IPv4 address of the device on the command line. `CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS`
 connects [Crux's network settings service](../network-settings-service.md). It is on by default in an image that has all of:
 
-- `CONFIG_CRUX_NETWORK_SETTINGS=y`, the one symbol that the product adds, with
-  `CONFIG_CRUX_NETWORK_SETTINGS_WORKER_PRIORITY=11` for the [device management band](design/framework-spec.md#74-priority-bands-reference-configuration);
+- `CONFIG_CRUX_NETWORK_SETTINGS=y`, the one symbol that the product adds; its worker then runs at priority 11 by default,
+  in the [device management band](design/framework-spec.md#74-priority-bands-reference-configuration);
 - health supervision and Crux Access;
 - a Settings File selection of Crux Configuration, because without one nothing can be saved;
 - a static address through `CONFIG_NET_CONFIG_SETTINGS`, with no DHCP and no IPv4 autoconfiguration.
@@ -203,7 +203,8 @@ The command answers `restart requested`. The reset then runs before the restart,
 It removes every entry below the application data root and below the SFTP area (after it stops SSH, which ends
 every SSH and SFTP session), in every image with Access, then the settings file, and then erases the accounts.
 The address of the device goes back to [the default one](#network-address).
-Before it removes anything it waits for a save that is running, and ends saving until the restart. Open console and
+Before it removes anything it waits for a save that is running, saves the changes that nobody had saved, and ends
+saving until the restart; the settings file that it then removes holds them. Open console and
 HTTPS sessions stay, but a change or a save in them no longer writes a setting.
 It keeps the device identity: the TLS key, the certificate and the SSH host key. Removing a file does not erase
 its blocks; the erase method is a product decision ([specification section 5.3](design/framework-spec.md#53-storage-or-access-failure-and-factory-reset-d15)).
@@ -212,9 +213,12 @@ its blocks; the erase method is a product decision ([specification section 5.3](
 |---|---|---|
 | The session has no `access.manage` | The command is hidden and unknown | Log in as an administrator |
 | The restart is refused (`restart refused: ...`, for example while application startup has not ended), or fails before the reset call | Nothing is removed; the log says `factory reset withdrawn` when the restart was accepted and then did not happen | Repeat it |
-| The reset call itself returns (not expected on a target) | The factory reset has already run: after `factory reset done` the data is gone, after `factory reset failed` some or all of it may remain. The device does not restart | Reset the device; repeat the factory reset if the log says that it failed |
+| A restart is already being carried out, or the reboot thread does not take the request within 3 seconds (`factory reset refused: ...`) | This request removes nothing; the restart goes on as an ordinary one | Repeat it when the device is back |
+| An ordinary restart was requested and has not begun | The factory reset joins it: that restart removes the data | Nothing |
+| The reset call itself returns (not expected on a target) | The factory reset has already run: after `factory reset done` the data is gone, after `factory reset failed` some or all of it may remain. The device does not restart, and until it does, no setting can be shown, changed or saved, and SSH stays stopped | Reset the device; repeat the factory reset if the log says that it failed |
 | The application's stop returned an error, or nothing stopped it | Nothing is removed; the log says `application not stopped, nothing removed; see safe mode`; the device restarts | Repeat it; if it is refused again, use safe mode (below) |
-| A save does not end within 5 seconds, or a changed setting cannot be saved | Nothing is removed (`a save could not be ended`); the device restarts, which drops the unsaved changes | Repeat it |
+| Running saves do not end within 10 seconds in all (5 seconds for one), or a changed setting cannot be saved | Nothing is removed (`a save could not be ended`); the device restarts. Some or all of the changes that nobody had saved may now be saved: the factory reset saves them in the order of the configuration table and stops at the first failure. The others are lost | Repeat it |
+| The settings store did not become ready at the start (`configuration saving not ready`) | No setting can be saved in this boot, so the factory reset goes on without the save | Nothing |
 | SSH does not stop, or is still starting | Nothing is removed (`ssh did not stop`) | Repeat it |
 | An entry or the settings file cannot be removed, a directory cannot be read (for example a file named `sftp`), or a path is 256 bytes or longer | The reset fails before the accounts are erased; some data may already be gone | Repeat it; if it fails again, the volume needs repair or preparation |
 | A root holds more than 1024 entries, files and directories together | The reset removes 1024 and fails before the accounts are erased | Repeat it; each repeat removes the next 1024 |
