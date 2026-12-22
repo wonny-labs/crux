@@ -495,9 +495,9 @@ config CRUX_UPDATE_AGENT_MANAGEMENT
 	  in a File service area, and the provider of its security events. The application puts
 	  crux_update_agent_cli_commands() in crux_cli_init(). No command resets the device.
 
-	  Limit: this option needs CRUX_CLI_CONSOLE, so CRUX_ACCESS and its Mbed profile of PSA
-	  Crypto, and CRUX_SSH is refused with Mbed TLS. An image with this option therefore has the
-	  commands on the serial console only, and no SFTP upload or SSH command line.
+	  On the Mbed profile of PSA Crypto, which refuses CRUX_SSH, the commands are on the serial
+	  console only and there is no SFTP upload. On the Wolf profile beside CRUX_SSH they are on SSH
+	  too, for a session whose role holds the permission. No Zephyr build covers this option yet.
 
 config CRUX_FILE_SIMULATOR
 	bool "Crux File VFS simulator candidate"

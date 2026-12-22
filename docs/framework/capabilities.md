@@ -147,6 +147,8 @@ The command answers `restart requested`. The reset then runs before the restart,
 
 It removes every entry below the application data root and below the SFTP area (after it stops SSH, which ends
 every SSH and SFTP session), in every image with Access, then the settings file, and then erases the accounts.
+It does not end open console or HTTPS sessions, so save no settings while it runs: a save in that short time can
+write old values back, although the log says `done`.
 It keeps the device identity: the TLS key, the certificate and the SSH host key. Removing a file does not erase
 its blocks; the erase method is a product decision ([specification section 5.3](design/framework-spec.md#53-storage-or-access-failure-and-factory-reset-d15)).
 
