@@ -16,6 +16,7 @@ from pathlib import Path
 import re
 import sys
 import tempfile
+import types
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -37,7 +38,19 @@ SERIAL = "CRUX_CLI_CHANNEL_SERIAL"
 READ = 'CRUX_CLI_PERMISSION("app.read")'
 WRITE = 'CRUX_CLI_PERMISSION("app.write")'
 PRODUCT_RULES = ("--application-permission", "app.read", "--application-permission", "app.write")
-BUILTINS = ("help", "logout", "passwd", "account list")
+
+def builtin_names():
+    """The built-in commands that the source declares, in its order. An image here has the default token limit,
+    with which every one of them is compiled."""
+    source = (ROOT / "components/cli/src/cli_commands.c").read_text(encoding="utf-8")
+    table = re.search(r"^const crux_cli_command_t crux_cli_builtin_commands\[\] = \{$(.*?)^\};$", source, re.M | re.S).group(1)
+    names = re.findall(r'^ +CRUX_CLI_COMMAND\("([^"]+)",', table, re.M)
+    if "help" not in names or len(names) != table.count("CRUX_CLI_COMMAND(") or re.search(r"^ *\{", table, re.M):
+        raise AssertionError("cannot read the built-in table of cli_commands.c")
+    return names
+
+
+BUILTINS = builtin_names()
 
 
 def make(name="cmd", summary="s", access=1, permission=None, low=0, high=0, flags=3, handler=True):
@@ -91,6 +104,14 @@ class SharedCases(unittest.TestCase):
                 problems = check.table_problems(builtins(), tables, 10)
                 self.assertEqual(problems[0][0] if problems else None, failed, problems)
 
+    def test_the_built_in_commands_pass_the_same_rules(self):
+        wrong = check.Module(None, [make("help"), make("help sub"), make("Logout"), make("quit", handler=False)])
+        problems = [message for _, message in check.table_problems(wrong, [], 10)]
+        self.assertEqual(len(problems), 3, problems)
+        self.assertRegex(problems[0], "^the built-in command 'help sub' clashes with the built-in command 'help'")
+        self.assertRegex(problems[1], "^the built-in command 'Logout' needs a name")
+        self.assertRegex(problems[2], "^the built-in command 'quit' has no handler")
+
     def test_the_constants_are_those_of_the_headers(self):
         cli = (ROOT / "components/cli/include/crux/cli.h").read_text(encoding="utf-8")
         access = (ROOT / "components/access/include/crux/access.h").read_text(encoding="utf-8")
@@ -112,6 +133,26 @@ class ModuleRules(unittest.TestCase):
             self.assertEqual(check.id_problems([check.Module(good, [make()])]), [], good)
         for bad in ("", "Pump", "pump-1", "a" * 25, "p\u00fcmp", "pump\n"):
             self.assertEqual(len(check.id_problems([check.Module(bad, [make()])])), 1, bad)
+
+    def test_a_wrong_id_is_shown_escaped_in_every_message(self):
+        module = check.Module("p\n\u00fc", [make("Bad")])
+        messages = check.id_problems([module]) + [text for _, text in check.table_problems(builtins(), [module], 10)]
+        self.assertEqual(len(messages), 2)
+        for message in messages:
+            self.assertTrue(message.isascii() and message.isprintable(), message)
+
+    def test_a_permission_that_the_list_cannot_show_is_refused(self):
+        # The registry takes any byte in a permission, so this rule is the check's own.
+        for good in ("app.read", "~ !"):
+            command = make(access=2, permission=good)
+            self.assertEqual(check.permission_problems([check.Module("pump", [command])]), [], good)
+        for bad in ("app\tread", "app\nread", "app\x1bread", "app\x7f", "\u00e4pp.read"):
+            command = make(access=2, permission=bad)
+            problems = check.permission_problems([check.Module("pump", [command])])
+            self.assertEqual(len(problems), 1, bad)
+            self.assertRegex(problems[0], "'cmd' of module pump .*permission.*printable ASCII")
+            self.assertTrue(problems[0].isascii() and problems[0].isprintable())
+            self.assertEqual(check.table_problems(builtins(), [check.Module("pump", [command])], 10), [])
 
     def test_a_module_without_commands_is_refused(self):
         self.assertRegex(check.id_problems([check.Module("pump", [])])[0], "pump.*no command")
@@ -219,15 +260,140 @@ class CommandList(unittest.TestCase):
         self.assertEqual(channels["c"], "-")
 
 
+class FakeEntry:
+    """As much of a debug information entry of pyelftools as the layout reads."""
+
+    def __init__(self, tag, members=(), **attributes):
+        self.tag = "DW_TAG_" + tag
+        self.members = members
+        self.target = None
+        self.attributes = {f"DW_AT_{name}": types.SimpleNamespace(value=value) for name, value in attributes.items()}
+
+    def to(self, target):
+        self.target = target
+        self.attributes["DW_AT_type"] = types.SimpleNamespace(value=0)
+        return self
+
+    def get_DIE_from_attribute(self, _name):
+        return self.target
+
+    def iter_children(self):
+        return iter(self.members)
+
+
+class LayoutRules(unittest.TestCase):
+    @staticmethod
+    def layout(structure):
+        return check._Layout(FakeEntry("typedef", name=b"t").to(structure), pointers=("id",), integers=("count",))
+
+    @staticmethod
+    def structure(count_type=None, size=8, location=4):
+        pointer = FakeEntry("pointer_type")  # no size: the check does not need it
+        count = FakeEntry("typedef", name=b"size_t").to(count_type or FakeEntry("base_type", byte_size=4))
+        return FakeEntry("structure_type", byte_size=size, members=(
+            FakeEntry("member", name=b"id", data_member_location=0).to(pointer),
+            FakeEntry("member", name=b"count", data_member_location=location).to(count)))
+
+    def test_only_the_integers_need_a_size(self):
+        layout = self.layout(self.structure())
+        self.assertEqual((layout.size, layout.offsets, layout.sizes), (8, {"id": 0, "count": 4}, {"count": 4}))
+
+    def test_a_layout_that_cannot_be_right_is_refused(self):
+        loop = FakeEntry("typedef", name=b"loop")
+        loop.to(loop)
+        cases = {
+            "a type that names itself": self.structure(count_type=loop),
+            "a structure without a size": self.structure(size=0),
+            "a member behind the end": self.structure(size=6),
+            "a location that is an expression": self.structure(location=[35, 4]),
+            "an integer of 16 bytes": self.structure(count_type=FakeEntry("base_type", byte_size=16), size=32),
+            "a member without a type": FakeEntry("structure_type", byte_size=8, members=(
+                FakeEntry("member", name=b"id", data_member_location=0),
+                FakeEntry("member", name=b"count", data_member_location=4))),
+            "a missing member": FakeEntry("structure_type", byte_size=8),
+            "a typedef that names itself": loop,
+        }
+        for name, structure in cases.items():
+            with self.subTest(name), self.assertRaisesRegex(check.CheckError, "debug information"):
+                self.layout(structure)
+
+
 @unittest.skipUnless(HAS_ELFTOOLS or REQUIRED, "needs pyelftools")
 class SavedImage(unittest.TestCase):
     """The image that fixtures/cli_commands/make_image.py linked for Arm."""
 
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / "zephyr.elf"
+        self.data = bytearray(lzma.decompress(base64.b64decode((FIXTURE / "image.elf.xz.b64").read_text())))
+        self.path.write_bytes(self.data)
+
+    def section(self, name):
+        from elftools.elf.elffile import ELFFile
+
+        section = ELFFile(io.BytesIO(bytes(self.data))).get_section_by_name(name)
+        return section["sh_offset"], section["sh_size"], section
+
+    def refused(self, pattern):
+        self.path.write_bytes(self.data)
+        with self.assertRaisesRegex(check.CheckError, pattern):
+            check.read_image(self.path)
+
+    def test_a_built_in_table_of_no_whole_number_of_commands_is_refused(self):
+        offset, _, table = self.section(".symtab")
+        index = next(i for i, symbol in enumerate(table.iter_symbols()) if symbol.name == check.BUILTINS_SYMBOL)
+        size_at = offset + index * table["sh_entsize"] + 8
+        size = int.from_bytes(self.data[size_at:size_at + 4], "little")
+        for wrong in (size + 1, size - 1, 0):
+            with self.subTest(size=wrong):
+                self.data[size_at:size_at + 4] = wrong.to_bytes(4, "little")
+                self.refused("built-in commands")
+        self.data[size_at:size_at + 4] = (size * 1000).to_bytes(4, "little")
+        self.refused("0x")
+
+    def test_damaged_debug_information_and_a_cut_file_give_a_message(self):
+        good = bytes(self.data)
+        for name in (".debug_info", ".debug_abbrev", ".debug_str"):
+            offset, size, _ = self.section(name)
+            for fill in (b"\0", b"\xff", b"\x81"):
+                with self.subTest(section=name, fill=fill):
+                    self.data = bytearray(good)
+                    self.data[offset:offset + size] = fill * size
+                    self.refused("zephyr.elf")
+            self.data = bytearray(good)
+        for length in (0, 3, 40, len(good) // 2, len(good) - 100):
+            with self.subTest(length=length):
+                self.data = bytearray(good[:length])
+                self.refused("zephyr.elf")
+
+    def test_a_missing_or_wrong_file_of_the_build_gives_a_message(self):
+        folder = self.path.parent
+        build_map, commands = folder / "zephyr.map", folder / "compile_commands.json"
+        arguments = ["--elf", str(self.path), "--map", str(build_map), "--compile-commands", str(commands),
+                     "--crux-root", str(folder), "--tokens-max", "10", "--output", str(folder / "list.tsv")]
+
+        def refused(name):
+            status, out, err = run_main(arguments)
+            self.assertEqual((status, out), (1, ""))
+            self.assertRegex(err, f"^check-cli-commands: .*{name}")
+
+        commands.write_text("[]")
+        refused("zephyr.map")
+        build_map.write_text("LOAD libbad.a\n")
+        (folder / "libbad.a").write_bytes(b"!<arch>\n" + b"crux_cli_module_x".ljust(48) + b"size".ljust(10) + b"`\n")
+        refused("libbad.a")
+        build_map.write_text("LOAD x.o\n")
+        for text in ("", "{", "{}", "[1]", "[{}]", '[{"directory": 1, "file": 2, "command": 3}]',
+                     '[{"directory": "/", "file": "a.c", "command": "cc \'"}]'):
+            with self.subTest(json=text):
+                commands.write_text(text)
+                refused("compile_commands.json")
+        commands.unlink()
+        refused("compile_commands.json")
+
     def test_the_list_of_the_saved_image_matches_byte_for_byte(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "zephyr.elf"
-            path.write_bytes(lzma.decompress(base64.b64decode((FIXTURE / "image.elf.xz.b64").read_text())))
-            image = check.read_image(path)
+        image = check.read_image(self.path)
         self.assertEqual([module.id for module in image.modules], ["crux_sample", "pump"])
         self.assertEqual(check.table_problems(image.builtins, image.modules, 10), [])
         self.assertEqual(check.render(image.builtins, image.modules, True).encode("ascii"),
@@ -336,6 +502,47 @@ class LinkedImages(unittest.TestCase):
         project.image(unlinked=["pump"])
         self.refused(project, "module pump .*not in the image", "--library", str(project.build / "libpump.a"))
         self.refused(project, "module pump .*not in the image", "--library", "libpump.a")
+
+    def test_a_lost_record_with_a_wrong_id_is_refused(self):
+        project = self.project()
+        project.module("fan", project.product, "Fan", support.command("fan show"))
+        project.image(unlinked=["fan"])
+        self.refused(project, "module Fan .*Fan_record.c.*not in the image", "--library", "libfan.a")
+
+    def test_a_second_record_with_one_id_is_refused_when_only_one_is_in_the_image(self):
+        for name, options, extra in (("late", {"unlinked": ["other"]}, ("--library", "libother.a")),
+                                     ("by reference", {"plain": ["other"]}, ())):
+            with self.subTest(name):
+                project = self.project()
+                self.pump(project)
+                (project.product / "other").mkdir()
+                project.module("other", project.product / "other", "pump", support.command("other show"))
+                project.image(whole=["pump"], **options)
+                self.refused(project, r"module pump is defined more than once.*product/other/pump_record.c in "
+                                      r"libother.a, .*product/pump_record.c in libpump.a", *extra)
+
+    def test_a_library_that_is_named_twice_counts_once(self):
+        project = self.project()
+        self.pump(project)
+        project.image(whole=["pump"])
+        self.accepted(project, "--library", str(project.build / "libpump.a"), "--library", "libpump.a")
+
+    def test_a_table_that_ends_outside_its_section_is_refused(self):
+        project = self.project()
+        source = project.product / "big_record.c"
+        source.write_text(support.record("big", support.command("big show")).replace(
+            "CRUX_CLI_MODULE(big, big_commands);",
+            "const TYPE_SECTION_ITERABLE(crux_cli_module_t, crux_cli_module_big, crux_cli_module, big) = "
+            '{"big", big_commands, 0x7fffffff};'))
+        project.compile("big", source)
+        project.image(whole=["big"])
+        self.refused(project, "module big: .*0x")
+
+    def test_a_permission_that_the_list_cannot_show_is_refused_in_an_image(self):
+        project = self.project()
+        self.pump(project, support.command("pump show", 'CRUX_CLI_PERMISSION("app\\tread")'))
+        project.image(whole=["pump"])
+        self.refused(project, "'pump show' of module pump .*permission.*printable ASCII")
 
     def test_a_record_that_is_compiled_and_belongs_to_no_library_of_the_image_is_accepted(self):
         project = self.project()
