@@ -156,8 +156,8 @@ ZTEST(serial_only, test_01_start_runs_every_phase_without_web_management)
     zassert_true(clock != NULL && storage != NULL && services != NULL && cli != NULL &&
                      application != NULL,
                  "%s", log);
-    zassert_true(clock < storage && storage < services && services < cli && cli < application,
-                 "%s", log);
+    zassert_true(clock < storage && storage < services && services < cli && cli < application, "%s",
+                 log);
     zassert_not_null(strstr(log, "startup done phases=6 failed=0"), "%s", log);
     zassert_not_null(strstr(log, "serial command line started on crux-serial0"), "%s", log);
     zassert_is_null(strstr(log, "phase web management"), "%s", log);
