@@ -164,6 +164,20 @@ static bool role_holds_manage(const management_role_t *role)
     return false;
 }
 
+bool crux_framework_mgmt_role_manages(const management_role_t *role)
+{
+    if (role == NULL || role->permissions == NULL) {
+        return false;
+    }
+    for (size_t index = 0; index < role->permission_count; index++) {
+        if (role->permissions[index] != NULL &&
+            text_equal(role->permissions[index], MANAGEMENT_PERMISSION_ACCESS_MANAGE)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool crux_framework_mgmt_policy_valid(const management_policy_t *candidate)
 {
     bool has_administrator = false;

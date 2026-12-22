@@ -35,6 +35,14 @@ static bool started;
 /* The settings that the console borrows for the program's life. */
 static crux_cli_serial_config_t console;
 
+/* True once the registry holds the command tables (cli_port.h). */
+static bool registry_ready;
+
+bool crux_framework_cli_port_registry_ready(void)
+{
+    return registry_ready;
+}
+
 static cli_port_status_t failed(const char *step, int result)
 {
     char text[CRUX_LOG_TEXT_MAX];
@@ -69,6 +77,7 @@ cli_port_status_t crux_framework_cli_port_start(const cli_port_config_t *config)
     if (registry != CRUX_CLI_OK) {
         return failed("command tables", (int)registry);
     }
+    registry_ready = true;
     console.setup_role = config->setup_role;
     const crux_cli_result_t serial = crux_cli_serial_start(&console);
     if (serial != CRUX_CLI_OK) {

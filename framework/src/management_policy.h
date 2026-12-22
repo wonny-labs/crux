@@ -127,6 +127,9 @@ const management_policy_t *crux_framework_mgmt_policy_get(void);
  */
 bool crux_framework_mgmt_policy_valid(const management_policy_t *policy);
 
+/* True when the role holds MANAGEMENT_PERMISSION_ACCESS_MANAGE exactly. A null role is false. */
+bool crux_framework_mgmt_role_manages(const management_role_t *role);
+
 /*
  * True when text is one to MANAGEMENT_VERSION_LENGTH_MAX bytes of printable ASCII (0x20 to 0x7E).
  * That is a subset of what the status service accepts, which also allows other well-formed UTF-8

@@ -238,4 +238,29 @@ storage_port_status_t crux_framework_storage_port_root_full(_Bool *full)
     *full = used + unit > app_max_bytes;
     return STORAGE_PORT_OK;
 }
+
+#if defined(CONFIG_CRUX_FRAMEWORK_SSH) && defined(CONFIG_CRUX_SSH_SFTP)
+/* The directory of the SFTP area. Not "files", which crux_framework_storage_port_bind() uses. */
+#define SFTP_DIRECTORY "sftp"
+
+storage_port_status_t crux_framework_storage_port_files_bind(void)
+{
+    char path[PATH_CAPACITY];
+
+    if (directory_path(path, sizeof path, SFTP_DIRECTORY) != 0) {
+        return STORAGE_PORT_ERR_BIND;
+    }
+    if (make_directory(path) != 0) {
+        return STORAGE_PORT_ERR_LAYOUT;
+    }
+    switch (crux_file_zephyr_bind_root(STORAGE_PORT_FILES_ROOT, path)) {
+    case CRUX_FILE_OK:
+        return STORAGE_PORT_OK;
+    case CRUX_FILE_ERR_INVALID_STATE:
+        return STORAGE_PORT_ERR_ALREADY_BOUND;
+    default:
+        return STORAGE_PORT_ERR_BIND;
+    }
+}
+#endif
 #endif /* CONFIG_CRUX_FRAMEWORK_ACCESS */

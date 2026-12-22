@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Drive the SSH scenario of the framework (tests/framework/ssh) with the OpenSSH client of the host.
+
+The image starts the framework on the Wolf profile, makes the first account over the serial command
+line and prints READY. This driver then checks, on native_sim only:
+
+- the start ran the ssh step after the command line, and the server printed its host key fingerprint;
+- ssh-keyscan and ssh-keygen show the same fingerprint;
+- an OpenSSH password login of the first account runs "help" over the command line;
+- OpenSSH sftp uploads a file to the area and downloads it unchanged.
+
+Usage: run_ssh.py BUILD_DIRECTORY (the directory of a west build of this scenario). It uses only the
+standard library and the OpenSSH tools, through the client of tests/zephyr/ssh_provider/openssh_test.py.
+Exit status 0 means every check passed.
+"""
+import importlib.util
+import os
+import pathlib
+import re
+import secrets
+import subprocess
+import sys
+import tempfile
+
+HERE = pathlib.Path(__file__).resolve().parent
+REPOSITORY = HERE.parents[2]
+PORT = 2222
+USER = "operator"
+PASSWORD = "ssh scenario test password"
+AREA = "files"
+BOOT_TIMEOUT_S = 120
+
+
+def load(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+provider = load("provider_openssh_test", REPOSITORY / "tests/zephyr/ssh_provider/openssh_test.py")
+failures = []
+
+
+def check(condition, message):
+    print(f"{'ok:  ' if condition else 'FAIL:'} {message}", flush=True)
+    if not condition:
+        failures.append(message)
+    return bool(condition)
+
+
+def sftp(client, batch, directory):
+    """OpenSSH sftp with a password from the client's askpass script."""
+    batch_file = pathlib.Path(directory) / "batch"
+    batch_file.write_text("\n".join(batch) + "\n")
+    client.answers.write_text(PASSWORD + "\n")
+    environment = dict(os.environ, SSH_ASKPASS=str(client.askpass), SSH_ASKPASS_REQUIRE="force",
+                       DISPLAY=":0")
+    command = ["sftp", "-F", "/dev/null", "-P", str(PORT), "-b", str(batch_file),
+               "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
+               "-o", "ConnectTimeout=20", "-o", "PreferredAuthentications=password",
+               "-o", "PubkeyAuthentication=no", f"{USER}@127.0.0.1"]
+    return subprocess.run(command, capture_output=True, text=True, timeout=240, env=environment,
+                          stdin=subprocess.DEVNULL)
+
+
+def run(binary):
+    with tempfile.TemporaryDirectory() as directory, \
+            provider.Image(binary, ready=False) as image:
+        image.wait_for(r"^READY user=", BOOT_TIMEOUT_S)
+        output = "\n".join(image.snapshot())
+        check("phase command line ok" in output, "the start ran the command line step")
+        check("phase ssh ok" in output, "the start ran the ssh step")
+        check(output.find("phase command line ok") < output.find("phase ssh ok"),
+              "the ssh step came after the command line step")
+        printed = re.search(r"ssh started on port 2222 host key (SHA256:[A-Za-z0-9+/]+)", output)
+        check(printed is not None, "the server printed its host key fingerprint")
+
+        scan = subprocess.run(["ssh-keyscan", "-p", str(PORT), "-t", "ed25519", "127.0.0.1"],
+                              capture_output=True, text=True, timeout=60).stdout
+        shown = subprocess.run(["ssh-keygen", "-lf", "-"], input=scan, capture_output=True,
+                               text=True).stdout
+        check(printed is not None and printed.group(1) in shown,
+              "ssh-keyscan and ssh-keygen show the fingerprint that the image printed")
+
+        client = provider.Client(directory)
+        done = client.run("help", client.password_options(), answers=(PASSWORD,), user=USER,
+                          timeout=180)
+        check(done.returncode == 0 and len(done.stdout) > 0,
+              f"ssh password login of the first account runs help (exit {done.returncode})")
+
+        work = pathlib.Path(directory) / "sftp"
+        work.mkdir()
+        payload = secrets.token_bytes(30000)
+        (work / "up.bin").write_bytes(payload)
+        done = sftp(client, [f"put {work}/up.bin /{AREA}/up.bin",
+                             f"get /{AREA}/up.bin {work}/down.bin"], directory)
+        same = (work / "down.bin").exists() and (work / "down.bin").read_bytes() == payload
+        check(done.returncode == 0 and same,
+              f"sftp uploads 30,000 bytes to the area and downloads them unchanged "
+              f"(exit {done.returncode}: {done.stderr.strip()[-200:]})")
+        if failures:
+            print("\n".join(image.snapshot()[-40:]), flush=True)
+
+
+def main():
+    if len(sys.argv) != 2:
+        print(__doc__, file=sys.stderr)
+        return 2
+    binary = pathlib.Path(sys.argv[1]).resolve() / "zephyr" / "zephyr.exe"
+    if not binary.exists():
+        print(f"no image at {binary}", file=sys.stderr)
+        return 2
+    run(binary)
+    print(f"{'PASS' if not failures else 'FAIL'}: {len(failures)} failed checks", flush=True)
+    return 0 if not failures else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

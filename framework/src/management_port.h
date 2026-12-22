@@ -108,6 +108,12 @@ typedef struct {
      * missing key or certificate is refused and nothing is written (specification section 5.5).
      * False makes a missing identity, as Crux does by default. */
     bool require_existing_identity;
+    /* True: the image serves SFTP (ssh_port.h). The core part also binds the root of the SFTP area
+     * (crux_framework_storage_port_files_bind()), whose failure turns only SFTP off; Access gives
+     * the administrator role SSH_PORT_PERMISSION_FILE_READ and SSH_PORT_PERMISSION_FILE_WRITE and
+     * the read-only role SSH_PORT_PERMISSION_FILE_READ; and a factory reset removes the area's
+     * files with the application data. */
+    bool sftp_area;
 } management_port_config_t;
 
 /* Start the Access services and, when built, HTTPS management, or refuse and leave it off. Returns

@@ -122,8 +122,11 @@ class PortAndZone(unittest.TestCase):
         # (step 12) at the end; the command line stays after web management. Changed with the
         # application interface (specification section 4.1): the management step is split around the
         # application's init (step 5), and the start prerequisites (step 11) come before step 12.
+        # SSH, in an image on the Wolf profile, comes right after the command line, whose registry
+        # it needs (test_framework_ssh.py).
         self.assertEqual(["clock", "supervisor", "storage access", "app init", "web management",
-                          "command line", "time synchronisation", "start prerequisites", "application"],
+                          "command line", "ssh", "time synchronisation", "start prerequisites",
+                          "application"],
                          names)
 
     def test_the_first_account_gets_the_role_that_manages_accounts(self):
@@ -273,7 +276,8 @@ class NativeSimScenario(unittest.TestCase):
         policy = code_of(read("framework/src/management_policy.c"))
         block = re.search(r"administrator_permissions\[\]\s*=\s*\{(.*?)\};", policy, flags=re.DOTALL)
         self.assertIsNotNone(block)
-        held = {names[symbol] for symbol in re.findall(r"[A-Z_]+", block.group(1))}
+        held = {names[symbol]
+                for symbol in re.findall(r"\bMANAGEMENT_PERMISSION_[A-Z_]+", block.group(1))}
         for name, access, path in self.framework_command_entries():
             with self.subTest(command=name, path=path):
                 if access == "CRUX_CLI_SESSION_ONLY":
@@ -289,7 +293,9 @@ class NativeSimScenario(unittest.TestCase):
         policy = code_of(read("framework/src/management_policy.c"))
         block = re.search(rf"{array}\[\]\s*=\s*\{{(.*?)\}};", policy, flags=re.DOTALL)
         self.assertIsNotNone(block, array)
-        return {names[symbol] for symbol in re.findall(r"[A-Z_]+", block.group(1))}
+        # The permission symbols only: a role's list may hold an #if line (the SFTP permissions).
+        return {names[symbol]
+                for symbol in re.findall(r"\bMANAGEMENT_PERMISSION_[A-Z_]+", block.group(1))}
 
     def test_the_reader_list_is_what_the_read_only_role_may_run(self):
         # Criterion 34 (permission part): the reader's expected help is Crux's session-only built-in

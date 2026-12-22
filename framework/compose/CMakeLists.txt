@@ -50,6 +50,18 @@ if(CONFIG_CRUX_FRAMEWORK_CLI_SERIAL)
     target_link_libraries(crux_framework_compose PRIVATE crux::cli_zephyr crux::cli crux::logging)
 endif()
 
+# SSH: the start of the Crux SSH server, with the command line over SSH and, with SFTP, the Crux File
+# service. crux::ssh_zephyr, the composition interface of the SSH start (<crux/ssh_zephyr.h>), is linked
+# here and nowhere else; the server, the wolfSSH provider and the entry points are built into the
+# application by Crux's module under CONFIG_CRUX_SSH. Only the Wolf profile can carry it.
+if(CONFIG_CRUX_FRAMEWORK_SSH)
+    target_sources(crux_framework_compose PRIVATE ssh_start.c)
+    target_link_libraries(crux_framework_compose PRIVATE crux::ssh_zephyr crux::logging)
+    if(CONFIG_CRUX_SSH_SFTP)
+        target_link_libraries(crux_framework_compose PRIVATE crux::file_service crux::file)
+    endif()
+endif()
+
 # The composition part of health supervision: the framework's status items, its commands of the
 # serial command line and, with Crux Reboot, the reboot service with the framework's callback policy.
 # The framework's reboot thread (framework/ports/zephyr) carries out the requests; no Crux reboot worker starts.

@@ -434,6 +434,29 @@ static void a_policy_that_access_would_refuse_is_refused(void)
     CHECK(crux_framework_mgmt_policy_valid(&policy));
 }
 
+/* The SFTP area of the SSH image gives write access to a role that manages accounts and read
+ * access to every other role; the rule reads the role's permissions, not its name. */
+static void a_role_manages_when_it_holds_the_access_manage_permission(void)
+{
+    static const char *const manage[] = {MANAGEMENT_PERMISSION_STATUS_READ,
+                                         MANAGEMENT_PERMISSION_ACCESS_MANAGE};
+    static const char *const read_only[] = {MANAGEMENT_PERMISSION_STATUS_READ};
+    static const char *const similar[] = {"access.manage.extra", "access"};
+    const management_policy_t *shipped = crux_framework_mgmt_policy_get();
+    const management_role_t manager = {"a", manage, 2u};
+    const management_role_t reader = {"b", read_only, 1u};
+    const management_role_t look_alike = {"c", similar, 2u};
+    const management_role_t empty = {"d", NULL, 0u};
+
+    CHECK(crux_framework_mgmt_role_manages(&manager));
+    CHECK(!crux_framework_mgmt_role_manages(&reader));
+    CHECK(!crux_framework_mgmt_role_manages(&look_alike));
+    CHECK(!crux_framework_mgmt_role_manages(&empty));
+    CHECK(!crux_framework_mgmt_role_manages(NULL));
+    CHECK(crux_framework_mgmt_role_manages(&shipped->roles[0]));
+    CHECK(!crux_framework_mgmt_role_manages(&shipped->roles[1]));
+}
+
 static void a_version_text_is_one_to_sixty_three_printable_ascii_bytes(void)
 {
     static const char sixty_three[] =
@@ -498,6 +521,7 @@ int main(void)
     the_session_limits_are_fifteen_minutes_idle_and_eight_hours_absolute();
     the_shipped_policy_meets_the_rules_that_access_enforces();
     a_policy_that_access_would_refuse_is_refused();
+    a_role_manages_when_it_holds_the_access_manage_permission();
     a_version_text_is_one_to_sixty_three_printable_ascii_bytes();
     the_port_configuration_carries_the_policy_and_two_versions();
 

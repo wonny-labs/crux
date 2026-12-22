@@ -31,6 +31,10 @@
  *                   console on the UART of the alias crux-serial0, with its first-account setup.
  *                   It needs Access and the configuration and status services, so it runs only when
  *                   the services part started them, with or without web management (cli_port.h).
+ *   ssh             with CONFIG_CRUX_FRAMEWORK_SSH: with SFTP the Crux File service with its one
+ *                   area, then the Crux SSH server (ssh_port.h). It needs the services part and,
+ *                   with the command line over SSH, the registry of the command line step. Not
+ *                   skipped in safe mode: it is a management path.
  *   time synchronisation (8)  the SNTP thread that sets the Crux Time realtime clock; left out
  *                   in safe mode.
  *   start prerequisites (11)  with an application: the health of the start prerequisites
@@ -86,6 +90,10 @@
 
 #ifdef CONFIG_CRUX_FRAMEWORK_CLI_SERIAL
 #include "cli_port.h"
+#endif
+
+#ifdef CONFIG_CRUX_FRAMEWORK_SSH
+#include "ssh_port.h"
 #endif
 
 #ifdef CONFIG_CRUX_FRAMEWORK_TIME_SYNC
@@ -153,6 +161,9 @@ _Static_assert((int)CRUX_APP_STOP_FAULT == (int)APP_STOP_FAULT &&
 #define DEADLINE_MANAGEMENT_MS ((uint32_t)CONFIG_CRUX_FRAMEWORK_DEADLINE_MANAGEMENT_MS)
 #define DEADLINE_COMMAND_LINE_MS ((uint32_t)CONFIG_CRUX_FRAMEWORK_DEADLINE_CLI_MS)
 #define DEADLINE_TIME_SYNC_MS ((uint32_t)CONFIG_CRUX_FRAMEWORK_DEADLINE_TIME_SYNC_MS)
+#ifdef CONFIG_CRUX_FRAMEWORK_SSH
+#define DEADLINE_SSH_MS ((uint32_t)CONFIG_CRUX_FRAMEWORK_DEADLINE_SSH_MS)
+#endif
 #define DEADLINE_INIT_MS ((uint32_t)CONFIG_CRUX_FRAMEWORK_DEADLINE_INIT_MS)
 #define DEADLINE_APPLICATION_MS ((uint32_t)CONFIG_CRUX_FRAMEWORK_DEADLINE_APP_MS)
 #define DEADLINE_STOP_MS ((uint32_t)CONFIG_CRUX_FRAMEWORK_DEADLINE_STOP_MS)
@@ -268,6 +279,7 @@ static const uint32_t dependencies = 0u
 #define DEADLINE_MANAGEMENT_MS 0u
 #define DEADLINE_COMMAND_LINE_MS 0u
 #define DEADLINE_TIME_SYNC_MS 0u
+#define DEADLINE_SSH_MS 0u
 #endif
 
 #define LOG_TAG "framework"
@@ -984,6 +996,9 @@ static management_port_config_t management_config(void)
 #ifdef CONFIG_CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY
     config.require_existing_identity = true;
 #endif
+#if defined(CONFIG_CRUX_FRAMEWORK_SSH) && defined(CONFIG_CRUX_SSH_SFTP)
+    config.sftp_area = true;
+#endif
 #ifdef SERVICE_PROGRESS_ON
     config.thread_started = management_thread_started;
 #endif
@@ -1125,6 +1140,29 @@ static int phase_command_line(void)
 }
 #endif
 
+#ifdef CONFIG_CRUX_FRAMEWORK_SSH
+/* The phase results when what SSH needs did not start. */
+#define PHASE_SSH_NO_ACCESS (-100)
+#define PHASE_SSH_NO_REGISTRY (-101)
+
+/* The SSH server, after the serial command line: the command line over SSH needs the registry that
+ * the command line step fills, and the server needs Access and the configuration and status
+ * services. It is a management path, so it also starts in safe mode. A refusal leaves the device
+ * without SSH and changes nothing else; SSH has no health entry of its own. */
+static int phase_ssh(void)
+{
+    if (!management_services_started) {
+        return PHASE_SSH_NO_ACCESS;
+    }
+#ifdef CONFIG_CRUX_SSH_CLI
+    if (!crux_framework_cli_port_registry_ready()) {
+        return PHASE_SSH_NO_REGISTRY;
+    }
+#endif
+    return (int)crux_framework_ssh_port_start();
+}
+#endif
+
 #ifdef CONFIG_CRUX_FRAMEWORK_TIME_SYNC
 static int phase_time_sync(void)
 {
@@ -1158,6 +1196,9 @@ static const startup_step_t steps[] = {
 #endif
 #ifdef CONFIG_CRUX_FRAMEWORK_CLI_SERIAL
     {{"command line", phase_command_line, false}, DEADLINE_COMMAND_LINE_MS, NULL},
+#endif
+#ifdef CONFIG_CRUX_FRAMEWORK_SSH
+    {{"ssh", phase_ssh, false}, DEADLINE_SSH_MS, NULL},
 #endif
 #ifdef CONFIG_CRUX_FRAMEWORK_TIME_SYNC
     {{"time synchronisation", phase_time_sync, false}, DEADLINE_TIME_SYNC_MS, SKIP_IN_SAFE_MODE},

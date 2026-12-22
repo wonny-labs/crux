@@ -798,6 +798,9 @@ class ManagementSources(unittest.TestCase):
         # that makes the provider ready.
         "<crux/configuration_zephyr.h>",
         '"../src/management_port.h"', '"../src/storage_port.h"', "<crux/access.h>",
+        # The names of the SFTP file permissions that an image with SFTP adds to the roles: a port
+        # header of framework/src, plain C with no include.
+        '"../src/ssh_port.h"',
         "<crux/config_service.h>", "<crux/credential_store.h>", "<crux/logging.h>",
         # The factory reset (specification section 5.3): Crux File for the data root, the erase
         # composition interface, and the Zephyr file system header of the zone's list for the
@@ -1027,12 +1030,12 @@ class ManagementSources(unittest.TestCase):
         # base image, in its own reviewed boundary change, and by crux/service_priority_zephyr.h, for
         # the supervision of the Crux service threads, and crux/credential_store_zephyr.h, for the
         # factory reset, in the boundary change of delivery stage 4, and by
-        # crux/configuration_zephyr.h, for configuration saving (gap C22), in its own reviewed
-        # boundary change. This pin follows them.
+        # crux/configuration_zephyr.h, for configuration saving (gap C22), and crux/ssh_zephyr.h, for
+        # the SSH start (gap C7), each in its own reviewed boundary change. This pin follows them.
         self.assertEqual(frozenset({"crux/file_zephyr.h", "crux/web_zephyr.h", "crux/cli_zephyr.h",
                                     "crux/service_priority_zephyr.h",
                                     "crux/credential_store_zephyr.h",
-                                    "crux/configuration_zephyr.h"}),
+                                    "crux/configuration_zephyr.h", "crux/ssh_zephyr.h"}),
                          check_boundary.COMPOSITION_CRUX_HEADERS)
         self.assertEqual(
             frozenset({"zephyr/fs/fs.h", "zephyr/devicetree.h", "zephyr/net/tls_credentials.h"}),
