@@ -701,13 +701,17 @@ static void an_agent_that_has_not_started_says_so(void)
     CHECK(said("update agent not ready"));
     CHECK(run("update acknowledge") == 1);
     CHECK(said("update agent not ready"));
+    /* crux_update_cancel() answers STATE, not NOT_READY, when no attempt runs. */
+    CHECK(run("update cancel") == 1);
+    CHECK(said("refused: no attempt is running"));
     CHECK(run("update status") == 0);
     CHECK(said("state: not started\n"));
-    /* The apply, the confirm and the acknowledge: one refusal each, with its actor. */
-    CHECK(recorded_count == 3u);
+    /* The apply, the confirm, the acknowledge and the cancel: one refusal each, with its actor. */
+    CHECK(recorded_count == 4u);
     for (unsigned i = 0; i < 3u; ++i) {
         expect_record_at(i, CRUX_UPDATE_MANAGEMENT_EVENT_REFUSED, CRUX_UPDATE_ERR_NOT_READY);
     }
+    expect_record_at(3, CRUX_UPDATE_MANAGEMENT_EVENT_REFUSED, CRUX_UPDATE_ERR_STATE);
 }
 
 static void an_empty_file_is_not_an_image(void)

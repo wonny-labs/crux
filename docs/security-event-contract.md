@@ -256,7 +256,7 @@ first line fails, is counted, and the next one tries again.
 | Write | One write of the line and its line feed, then a sync, for each line. The file is open only during a drain pass, and closed at its end and when the drain stops. | A line is on the volume when the next one is formed. A reader of the root waits only for the pass. |
 | Context | The drain thread only. An emitter never waits on, or fails because of, the store. | The ring is the only thing between them |
 | Failure | Root not bound, volume full, a full File handle or listing pool, or any File error: the line is lost from the files, `sink_errors` rises, the log line is still written, and the store closes its handle. The next line opens again. A reader that holds a store file open causes the same failure for every line until it closes: see [Readers](#readers-of-the-files). | No retry queue: the ring already bounds memory. Why the store does not step past a reader: see [Readers](#readers-of-the-files). |
-| Root limit | A File root limit, if the composition sets one, of at least `FILES` × `FILE_BYTES`, each file rounded up to the root's allocation unit, plus what other files of the root use | Below that, a rotation cannot create the next file, and each line fails as for a full volume. After an image lowers `FILE_BYTES`, the limit must also hold the larger files that are still in the window. Otherwise every line that needs a rotation fails until the composition removes them. |
+| Root limit | A File root limit, if the composition sets one, of at least `FILES` × `FILE_BYTES`, each file rounded up to the root's allocation unit, plus what other files of the root use | Below that, a rotation cannot create the next file, and each line fails as for a full volume. After an image lowers `FILE_BYTES`, the limit must also hold the larger files that are still in the window. Otherwise lines fail as for a full volume until the composition removes those files. |
 | File pools | During a drain pass the store holds one File handle. Before it opens the current file it holds one listing, and closes it first. Both come from the image's shared pools (`CONFIG_CRUX_FILE_POOL_SIZE`, `CONFIG_CRUX_FILE_DIR_POOL_SIZE`). | Size the pools, and the file system's own limit of open files, for one more user. A full pool loses that line, and the store can take the last handle from another user for the length of a pass. |
 | Drain time | The write and sync of each line, and the open, listing and close of each pass, run on the drain thread between two progress reports of `CRUX_SERVICE_THREAD_SECURITY_EVENT_DRAIN` | A supervisor's period for the drain must cover its wait (`CRUX_SECURITY_EVENT_DRAIN_WAIT_MS`) plus a burst of lines with the store's time on the target volume, which is not measured |
 
@@ -297,7 +297,7 @@ A composition limits this as follows:
 - Read a file in one pass: open, copy, close. Prefer files other than the newest: the store writes only the newest.
 - Watch `sink_errors`: a rise while the volume has room shows a reader or another File error.
 
-The store tests `SecurityEventStore.path` show both cases, the counts, the log line and the resumption.
+The store tests `SecurityEventStore.path` show the first two cases, the counts, the log line and the resumption. The third has no test.
 
 ### Power cuts and tampering
 

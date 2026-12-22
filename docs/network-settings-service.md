@@ -221,7 +221,7 @@ failed is among them, and a write of it would complete a set that the display ca
 updates the check key in memory to **zero**, which is never a valid key. Every later save then writes a zero, which cannot match
 any set. The recovery command does the same first when the last save failed, so that a power loss after its first write cannot make
 the failed set bootable. Both are best effort: the update waits for a busy Configuration service for the same bounded time as a
-save, and gives up after it. The next save, by `PUT` or `network set`, replaces the zero with the key of its own set.
+save, and gives up after it. The next save, by `PUT` or `network set`, that reaches its second phase replaces the zero with the key of its own set.
 
 The consequence is one more way to lose the old set: after a failed save, a save by anyone of the pending marks writes a zero, and
 the old set, which a failure at the first write left whole, stops booting. That is the safe side. The display already says that
@@ -360,7 +360,7 @@ the worker ran leaves the event with no origin and no user, as the configuration
 | An address change can invalidate a certificate that names the old address | #190 states how the certificate model behaves |
 | The records are overwritten in place | A save cut in the middle uses the defaults and not the old set |
 | A network save also saves other marks, and a session's `config.save` also writes this service's marks | The Configuration service's design. The check key covers the second. The first persists other sessions' pending changes without `config.save` and without a `config.saved` event, and clears their `unsaved` markers: [Another session's save](#another-sessions-save) |
-| After a failed save the display says `saved` is absent until the next successful save, by `PUT` or `network set` | [State after a failure](#state-after-a-failure) |
+| After a failed save the display says `saved` is absent until the next successful save, by `PUT` or `network set`, or a restart that finds a whole set | [State after a failure](#state-after-a-failure) |
 | The five parameters belong to this component's storage | One instance for the program. A second table cannot hold them. |
 | No role may hold `network.private` | A role that held it would list and edit the five parameters through the configuration routes, without the check key |
 | `crux_network_settings_recover` waits on storage, up to the Configuration service's 5 s and this service's own bounds | Never on the server thread |
@@ -410,12 +410,12 @@ type.
 When `apply` returns false after a failed add or netmask, DHCPv4 is stopped, the gateway is 0.0.0.0 and the interface offers
 no IPv4 address for new connections, so the boot's second call, with the defaults, starts from that state. With no default
 interface, nothing changes. An address that a connection still holds stops being offered once removed, and Zephyr frees it
-when the last holder lets go. Until then it keeps its slot, so both calls can fail and leave the device with no address. The
+when the last holder lets go. Until then it keeps its slot. A call that applies that same address offers it again and succeeds; a call that applies another address can fail, so both calls can fail and leave the device with no address. The
 composition therefore calls `crux_network_settings_boot()` before anything opens a connection.
 
 `apply` also returns false when an address is still offered after the removal. At v4.5.0 `net_if_ipv4_addr_rm()` stops
 offering every address it finds, so this needs other code that adds addresses to the interface at the same time. That
-address then stays, and the composition must not run such code during boot.
+address then stays, and the composition must not run such code during boot. The same holds for the clean-up after a failed netmask.
 
 Limits:
 
