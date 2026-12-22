@@ -1,0 +1,54 @@
+common:
+  platform_allow:
+    - native_sim/native/64
+  integration_platforms:
+    - native_sim/native/64
+  tags:
+    - framework
+tests:
+  crux.framework.native_sim.network_settings:
+    timeout: 600
+    harness: console
+    harness_config:
+      type: multi_line
+      ordered: true
+      # Only lines whose order the code fixes: the framework logs the address before the listener, and
+      # each scenario line follows both.
+      regex:
+        # Boot 1: nothing is saved.
+        - "network scenario boot 1"
+        - "default address 192\\.0\\.2\\.1/24 applied: nothing saved"
+        - "https management started on 192\\.0\\.2\\.1 port 443"
+        - "network scenario: the interface and the listener use 192\\.0\\.2\\.1"
+        - "network scenario: the read-only account sees network show only"
+        - "network scenario: an address is set, restart requested"
+        # Boot 2: the saved address, then network recover.
+        - "network scenario boot 2"
+        - "saved address 192\\.0\\.2\\.77/24 applied"
+        - "https management started on 192\\.0\\.2\\.77 port 443"
+        - "network scenario: the interface and the listener use 192\\.0\\.2\\.77"
+        - "network scenario: no other address is served"
+        - "network scenario: recovery saved, restart requested"
+        # Boot 3: the default address again, then a damaged record.
+        - "network scenario boot 3"
+        - "default address 192\\.0\\.2\\.1/24 applied: asked for by network recover"
+        - "https management started on 192\\.0\\.2\\.1 port 443"
+        - "network scenario: the interface and the listener use 192\\.0\\.2\\.1"
+        - "network scenario: the stored address is damaged, restart requested"
+        # Boot 4: the fallback, and network set as the repair.
+        - "network scenario boot 4"
+        - "default address 192\\.0\\.2\\.1/24 applied: the saved settings are damaged; network set replaces them"
+        - "network scenario: the interface and the listener use 192\\.0\\.2\\.1"
+        - "network scenario: the network is degraded and the application runs"
+        - "network scenario: the damaged settings are replaced, restart requested"
+        # Boot 5: the repaired settings, then a factory reset that ends saving.
+        - "network scenario boot 5"
+        - "saved address 192\\.0\\.2\\.99/24 applied"
+        - "network scenario: the interface and the listener use 192\\.0\\.2\\.99"
+        - "network scenario: factory reset requested"
+        - "network scenario: during the reset update=-[0-9]+ save=0 saved=0"
+        # Boot 6: neither the address nor the changed parameter came back.
+        - "network scenario boot 6"
+        - "default address 192\\.0\\.2\\.1/24 applied: nothing saved"
+        - "network scenario: nothing came back after the factory reset"
+        - "network scenario done"
