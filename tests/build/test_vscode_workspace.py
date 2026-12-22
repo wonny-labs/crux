@@ -1,12 +1,14 @@
-"""Checks for the VS Code workspace files: the six tasks, the two hidden helper tasks, the debug
+"""Checks for the VS Code workspace files: the six tasks, the four hidden helper tasks, the debug
 profiles and their gdb script, the C/C++ extension next to clangd, gdb in the Dev Container and the
 build guide that names them.
 
 CMake Tools builds, tests and debugs the Linux Host presets, so no task does. The tasks build,
-run, flash and clean native_sim and the board. The tests read the JSON files, run the two clean
-tasks and the probe check in a temporary folder, run native_sim: Run with a stub west and program,
-and load the gdb script with a stand-in gdb module; they do not start VS Code or gdb, build an
-image or touch a board.
+run, flash and clean native_sim and the board. No task or profile names the board: the board
+scripts take it from `west config build.board`, and the debug profiles use the GDB server that
+`west debugserver` starts for the last build. The tests read the JSON files, run the clean tasks,
+the probe check and the GDB server tasks in a temporary folder with stub west and scripts, run
+native_sim: Run with a stub west and program, and load the gdb script with a stand-in gdb module;
+they do not start VS Code or gdb, build an image or touch a board.
 """
 import importlib.util
 import json
@@ -35,24 +37,31 @@ TASKS = ["Board: Build", "Board: Flash", "Board: Clean",
 DELETED_TASKS = ["Build firmware", "Clean firmware", "Board: Build and flash",
                  "Host: run_hello_crux", "Host: run_time_shell", "Host: run_echo_client"]
 # Hidden tasks ("hide": true) run only as a dependency or a preLaunchTask.
-HIDDEN_TASKS = ["Board: Check probe", "Board: Check probe and build"]
+HIDDEN_TASKS = ["Board: Check probe", "Board: Check probe and build", "Board: GDB server",
+                "Board: Build and GDB server"]
 PROFILES = ["Board: Debug", "Board: Attach", "Board: Attach (external)", "native_sim: Debug"]
 # The framework's board entries, merged from its own editor files (ADR-0032); the framework's tests
 # (tests/framework/tooling/test_vscode_board.py) check them, and docs/framework/board-bring-up.md names them.
 FRAMEWORK_TASKS = ["Framework image: Build", "Framework image: Flash", "Framework image: Clean"]
-FRAMEWORK_HIDDEN_TASKS = ["Framework image: Check probe and build"]
+FRAMEWORK_HIDDEN_TASKS = ["Framework image: Check probe and build", "Framework image: GDB server",
+                          "Framework image: Build and GDB server"]
+# The GDB server tasks and the build link each serves: the link to the last build of
+# scripts/build-debug-target.sh, and the one of scripts/framework/build-board.sh.
+GDB_SERVERS = {"Board: GDB server": "build/zephyr/current", "Framework image: GDB server": "build/current"}
+# What west debugserver prints before it starts the J-Link GDB Server (Zephyr run_common.py and
+# runners/jlink.py), then what the J-Link GDB Server itself prints.
+DEBUGSERVER_OUTPUT = ["-- west debugserver: using runner jlink",
+                      "-- runners.jlink: JLink version: 8.10",
+                      "-- runners.jlink: J-Link GDB server running on port 2331; no thread info available",
+                      "SEGGER J-Link GDB Server V8.10 Command Line Version", "",
+                      "Connecting to target...", "Connected to target", "Waiting for GDB connection..."]
 FRAMEWORK_PROFILES = ["Framework image: Debug", "Framework image: Attach"]
 NATIVE_SIM_EXE = "${workspaceFolder}/build/native_sim/zephyr/zephyr.exe"
 NATIVE_SIM_GDB_SCRIPT = VSCODE / "native_sim_debug.py"
 PROBE_MESSAGE = ("No J-Link probe found. Attach it to WSL2: usbipd attach --wsl --busid <BUSID> "
                  "(Getting started, section 7).")
 USB_DEVICES = "/sys/bus/usb/devices"
-FLASH_COMMAND = "exec west flash -d build/zephyr/${config:crux.boardKey}--current -r jlink"
-# The board of the Board tasks and profiles: workspace settings, defaulting to the RT1060-EVKB Rev B.
-BOARD_SETTINGS = {"crux.board": "mimxrt1060_evk@B//qspi", "crux.boardKey": "mimxrt1060_evk_B_qspi",
-                  "crux.jlinkDevice": "MIMXRT1062xxx6A"}
-RT1180_SETTINGS = {"crux.board": "mimxrt1180_evk/mimxrt1189/cm33",
-                   "crux.boardKey": "mimxrt1180_evk_mimxrt1189_cm33", "crux.jlinkDevice": "MIMXRT1189xxx8_M33"}
+FLASH_COMMAND = "exec west flash -d build/zephyr/current -r jlink"
 NATIVE_SIM_DATABASE = "build/native_sim"
 DEFAULT_DATABASE = "build/clangd"
 # GCC options that Zephyr adds to native_sim builds and that clang rejects or ignores.
@@ -82,12 +91,6 @@ def current_pages(root):
 
 def load(path):
     return json.loads(path.read_text())
-
-
-def with_settings(text, settings=None):
-    """Replace ${config:Name} as VS Code does, from settings.json unless settings are given."""
-    values = settings if settings is not None else load(VSCODE / "settings.json")
-    return re.sub(r"\$\{config:([^}]+)\}", lambda match: values[match.group(1)], text)
 
 
 class TasksTest(unittest.TestCase):
@@ -156,7 +159,7 @@ class TasksTest(unittest.TestCase):
         (stubs / "west").write_text(f'#!/bin/sh\necho "west $*" >> "{log}"\n')
         (stubs / "west").chmod(0o755)
         task = self.tasks["Board: Flash"]
-        arguments = [with_settings(a).replace(USB_DEVICES, str(devices)) for a in task["args"]]
+        arguments = [a.replace(USB_DEVICES, str(devices)) for a in task["args"]]
         env = dict(os.environ, PATH=f"{stubs}:{os.environ['PATH']}")
         result = subprocess.run([task["command"], *arguments], cwd=root, capture_output=True, text=True,
                                 env=env)
@@ -174,7 +177,74 @@ class TasksTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             result, calls = self.run_flash(Path(temporary), ["1366"])
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(calls, ["west flash -d build/zephyr/mimxrt1060_evk_B_qspi--current -r jlink"])
+            self.assertEqual(calls, ["west flash -d build/zephyr/current -r jlink"])
+
+    def run_gdb_server(self, label, vendors):
+        # The GDB server task as VS Code runs it, with a stub west and a stand-in USB device folder.
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            devices = root / "devices"
+            devices.mkdir()
+            for number, vendor in enumerate(vendors):
+                (devices / f"1-{number}").mkdir()
+                (devices / f"1-{number}/idVendor").write_text(vendor + "\n")
+            stubs = root / "stubs"
+            stubs.mkdir()
+            log = root / "calls.log"
+            (stubs / "west").write_text(f'#!/bin/sh\necho "west $*" >> "{log}"\n')
+            (stubs / "west").chmod(0o755)
+            task = self.tasks[label]
+            arguments = [a.replace(USB_DEVICES, str(devices)) for a in task["args"]]
+            env = dict(os.environ, PATH=f"{stubs}:{os.environ['PATH']}")
+            result = subprocess.run([task["command"], *arguments], cwd=root, capture_output=True, text=True,
+                                    env=env)
+            return result, log.read_text().splitlines() if log.exists() else []
+
+    def test_gdb_server_tasks_check_the_probe_then_start_west_debugserver_for_the_last_build(self):
+        # west debugserver starts the J-Link GDB Server with the J-Link device, interface and speed
+        # of the build's runners.yaml (Zephyr runners/jlink.py), so nothing here names a board.
+        check = self.tasks["Board: Check probe"]["args"][1]
+        for label, link in GDB_SERVERS.items():
+            with self.subTest(task=label):
+                task = self.tasks[label]
+                self.assertEqual(task["command"], "bash")
+                self.assertEqual(task["args"],
+                                 ["-c", f"{check}; exec west debugserver --no-rebuild -d {link} -r jlink"])
+                self.assertIs(task["isBackground"], True)
+                self.assertIs(task["presentation"]["echo"], False)
+                result, calls = self.run_gdb_server(label, ["1366"])
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(calls, [f"west debugserver --no-rebuild -d {link} -r jlink"])
+                result, calls = self.run_gdb_server(label, ["1d6b"])
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual((result.stdout + result.stderr).splitlines(), [PROBE_MESSAGE])
+                self.assertEqual(calls, [])
+
+    def test_gdb_server_tasks_are_ready_when_west_reports_the_server(self):
+        # A background preLaunchTask needs a background problem matcher whose end pattern tells
+        # VS Code that the task is ready (VS Code tasks guide, preLaunchTask FAQ). The end pattern
+        # matches west's own line, printed just before the server starts; GDB retries the connection
+        # until the server listens (GDB's tcp auto-retry, on by default, for up to 15 s).
+        for label in GDB_SERVERS:
+            with self.subTest(task=label):
+                matcher = self.tasks[label]["problemMatcher"]
+                background = matcher["background"]
+                self.assertIs(background["activeOnStart"], True)
+                ends = [line for line in DEBUGSERVER_OUTPUT if re.search(background["endsPattern"], line)]
+                self.assertEqual(ends, [DEBUGSERVER_OUTPUT[2]])
+                begins = [line for line in DEBUGSERVER_OUTPUT if re.search(background["beginsPattern"], line)]
+                self.assertEqual(begins, [DEBUGSERVER_OUTPUT[0]])
+                # The server's output reports no problems.
+                self.assertFalse([line for line in DEBUGSERVER_OUTPUT
+                                  if re.search(matcher["pattern"]["regexp"], line)])
+
+    def test_build_and_gdb_server_tasks_build_then_start_the_server(self):
+        for prefix in ("Board", "Framework image"):
+            with self.subTest(prefix=prefix):
+                task = self.tasks[f"{prefix}: Build and GDB server"]
+                self.assertEqual(task["dependsOn"], [f"{prefix}: Check probe and build", f"{prefix}: GDB server"])
+                self.assertEqual(task["dependsOrder"], "sequence")
+                self.assertNotIn("command", task)
 
     def test_probe_tasks_do_not_echo_the_command_line(self):
         # echo false hides VS Code's "Executing task" line; the task output still shows.
@@ -203,7 +273,7 @@ class TasksTest(unittest.TestCase):
         self.assertEqual(set(re.findall(r"\$\{input:([^}]+)\}", json.dumps(self.document["tasks"]))),
                          {"sample", "configuration"})
 
-    def run_build_task(self, label, entered, settings=None):
+    def run_build_task(self, label, entered):
         # Run a build task as VS Code would, in a tree with two samples, with stub west and build script.
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -220,8 +290,8 @@ class TasksTest(unittest.TestCase):
                 stub.write_text(f'#!/bin/sh\necho "{name} $*" >> "{log}"\n')
                 stub.chmod(0o755)
             task = self.tasks[label]
-            arguments = [with_settings(a, settings).replace("${workspaceFolder}", str(root))
-                         .replace("${input:sample}", entered) for a in task["args"]]
+            arguments = [a.replace("${workspaceFolder}", str(root)).replace("${input:sample}", entered)
+                         for a in task["args"]]
             env = dict(os.environ, PATH=f"{stubs}:{os.environ['PATH']}")
             result = subprocess.run([task["command"], *arguments], cwd=root, capture_output=True, text=True,
                                     env=env)
@@ -231,7 +301,7 @@ class TasksTest(unittest.TestCase):
     def test_build_tasks_accept_a_sample_folder_or_its_zephyr_folder(self):
         expected = {"native_sim: Build": "west build -p auto -b native_sim/native/64 -d build/native_sim "
                                          "{app} -- -DCONFIG_NO_OPTIMIZATIONS=y",
-                    "Board: Build": "build-debug-target.sh mimxrt1060_evk@B//qspi --app {app}"}
+                    "Board: Build": "build-debug-target.sh --app {app}"}
         for label, call in expected.items():
             for entered in ("samples/time/shell", "samples/time/shell/", "samples/time/shell/zephyr",
                             "samples/time/shell/zephyr/"):
@@ -252,24 +322,13 @@ class TasksTest(unittest.TestCase):
                                      [f"No Zephyr application at {entered}; enter samples/<name>/zephyr."])
                     self.assertEqual(calls, [])
 
-    def test_board_build_takes_the_board_from_the_settings(self):
-        # A qualified target with a core, as the dual-core MIMXRT1180-EVK needs.
-        result, calls = self.run_build_task("Board: Build", "samples/hello_crux/zephyr", RT1180_SETTINGS)
+    def test_board_build_leaves_the_board_to_the_script(self):
+        # scripts/build-debug-target.sh takes the board from west config build.board, else its default
+        # (tests/build/test_debug_target.py), so a developer chooses it without editing a tracked file.
+        result, calls = self.run_build_task("Board: Build", "samples/hello_crux/zephyr")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(calls, ["build-debug-target.sh mimxrt1180_evk/mimxrt1189/cm33 --app "
-                                 "samples/hello_crux/zephyr"])
-
-    def test_board_build_refuses_a_board_key_that_does_not_match_the_board(self):
-        # The profiles and Board: Clean find the build through crux.boardKey, so a stale key would
-        # debug or delete another board's build.
-        for key in ("mimxrt1060_evk_B_qspi", ""):
-            with self.subTest(key=key):
-                settings = dict(RT1180_SETTINGS, **{"crux.boardKey": key})
-                result, calls = self.run_build_task("Board: Build", "samples/hello_crux/zephyr", settings)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertEqual((result.stdout + result.stderr).splitlines(),
-                                 ["Set crux.boardKey to mimxrt1180_evk_mimxrt1189_cm33 in .vscode/settings.json."])
-                self.assertEqual(calls, [])
+        self.assertEqual(calls, ["build-debug-target.sh --app samples/hello_crux/zephyr"])
+        self.assertNotIn("${config:", json.dumps(self.tasks["Board: Build"]))
 
     def test_native_sim_build_reuses_one_build_folder(self):
         # -p auto makes the folder pristine when the sample or the board differs from the cached one
@@ -359,7 +418,7 @@ class TasksTest(unittest.TestCase):
 
     def run_clean(self, label, root):
         task = self.tasks[label]
-        arguments = [with_settings(a).replace("${workspaceFolder}", str(root)) for a in task["args"]]
+        arguments = [a.replace("${workspaceFolder}", str(root)) for a in task["args"]]
         result = subprocess.run([task["command"], *arguments], cwd=root, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
 
@@ -370,52 +429,17 @@ class TasksTest(unittest.TestCase):
                      "mimxrt1060_evk_B_qspi_other"):
             (zephyr / name / "zephyr").mkdir(parents=True)
             (zephyr / name / "zephyr/zephyr.elf").write_text("elf")
-        (zephyr / "mimxrt1060_evk_B_qspi--current").symlink_to("mimxrt1060_evk_B_qspi--samples_hello_crux_zephyr")
+        (zephyr / "current").symlink_to("mimxrt1060_evk_B_qspi--samples_hello_crux_zephyr")
         for name in ("native_sim/zephyr", "linux/debug", "hello_crux_evkb"):
             (root / "build" / name).mkdir(parents=True)
 
-    def test_board_clean_removes_only_the_board_debug_builds(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            self.make_build_tree(root)
-            self.run_clean("Board: Clean", root)
-            zephyr = root / "build/zephyr"
-            self.assertEqual(sorted(p.name for p in zephyr.iterdir()),
-                             ["mimxrt1060_evk_B_qspi_other", "networking-evkb"])
-            self.assertFalse((zephyr / "mimxrt1060_evk_B_qspi--current").is_symlink())
-            for name in ("native_sim/zephyr", "linux/debug", "hello_crux_evkb"):
-                self.assertTrue((root / "build" / name).is_dir(), name)
-            # Nothing left to clean is not an error.
-            self.run_clean("Board: Clean", root)
-
-    def test_board_clean_without_a_board_key_removes_nothing(self):
+    def test_board_clean_runs_the_clean_of_the_board_build_script(self):
+        # The script cleans the board that it builds; tests/build/test_debug_target.py checks what
+        # it deletes and that a board name cannot reach another folder.
         task = self.tasks["Board: Clean"]
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            self.make_build_tree(root)
-            before = sorted(p.name for p in (root / "build/zephyr").iterdir())
-            arguments = [with_settings(a, dict(BOARD_SETTINGS, **{"crux.boardKey": ""}))
-                         for a in task["args"]]
-            result = subprocess.run([task["command"], *arguments], cwd=root, capture_output=True, text=True)
-            self.assertNotEqual(result.returncode, 0)
-            self.assertEqual((result.stdout + result.stderr).splitlines(),
-                             ["Set crux.boardKey in .vscode/settings.json."])
-            self.assertEqual(sorted(p.name for p in (root / "build/zephyr").iterdir()), before)
-
-    def test_board_clean_refuses_a_key_that_leaves_its_build_directory(self):
-        task = self.tasks["Board: Clean"]
-        for key in (".", "..", "../linux", "a/b", ".hidden"):
-            with self.subTest(key=key), tempfile.TemporaryDirectory() as temporary:
-                root = Path(temporary)
-                self.make_build_tree(root)
-                before = sorted(str(p.relative_to(root)) for p in (root / "build").rglob("*"))
-                arguments = [with_settings(a, dict(BOARD_SETTINGS, **{"crux.boardKey": key}))
-                             for a in task["args"]]
-                result = subprocess.run([task["command"], *arguments], cwd=root, capture_output=True, text=True)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertEqual((result.stdout + result.stderr).splitlines(),
-                                 ["Set crux.boardKey in .vscode/settings.json."])
-                self.assertEqual(sorted(str(p.relative_to(root)) for p in (root / "build").rglob("*")), before)
+        self.assertEqual(task["command"], "bash")
+        self.assertEqual(task["args"], ["scripts/build-debug-target.sh", "--clean"])
+        self.assertEqual(task["group"], "clean")
 
     def test_native_sim_clean_removes_only_its_build(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -468,8 +492,9 @@ class LaunchTest(unittest.TestCase):
         self.assertEqual(profile["unknownBreakpointHandling"], "stop")
 
     def test_board_profiles_check_the_probe_before_they_start(self):
-        self.assertEqual(self.launch["Board: Debug"]["preLaunchTask"], "Board: Check probe and build")
-        self.assertEqual(self.launch["Board: Attach"]["preLaunchTask"], "Board: Check probe")
+        # Both start the GDB server task, which checks the probe first; Debug builds before it.
+        self.assertEqual(self.launch["Board: Debug"]["preLaunchTask"], "Board: Build and GDB server")
+        self.assertEqual(self.launch["Board: Attach"]["preLaunchTask"], "Board: GDB server")
         # The external GDB Server runs on the host, which owns the probe there.
         self.assertNotIn("preLaunchTask", self.launch["Board: Attach (external)"])
 
@@ -570,19 +595,19 @@ class ContainerTest(unittest.TestCase):
         # The clangd extension warns while cpptools IntelliSense is on and offers this setting.
         self.assertEqual(load(VSCODE / "settings.json")["C_Cpp.intelliSenseEngine"], "disabled")
 
-    def test_board_settings_default_to_the_rt1060_evkb(self):
-        settings = load(VSCODE / "settings.json")
-        self.assertEqual({key: settings[key] for key in BOARD_SETTINGS}, BOARD_SETTINGS)
-        # The key is the board target as scripts/build-debug-target.sh names its build folder.
-        self.assertEqual(re.sub(r"[^A-Za-z0-9_.-]+", "_", settings["crux.board"]), settings["crux.boardKey"])
+    def test_tracked_settings_name_no_board(self):
+        # The board is a developer's own choice (west config build.board), not a workspace setting
+        # that everyone shares.
+        self.assertFalse([key for key in load(VSCODE / "settings.json") if key.startswith("crux.")])
 
-    def test_board_tasks_and_profiles_name_no_board_of_their_own(self):
-        tasks = json.dumps([t for t in load(VSCODE / "tasks.json")["tasks"] if t["label"].startswith("Board:")])
+    def test_board_tasks_and_profiles_name_no_board_and_read_no_setting(self):
+        board = ("Board:", "Framework image:")
+        tasks = json.dumps([t for t in load(VSCODE / "tasks.json")["tasks"] if t["label"].startswith(board)])
         profiles = json.dumps([c for c in load(VSCODE / "launch.json")["configurations"]
-                               if c["name"].startswith("Board:")])
+                               if c["name"].startswith(board)])
         for text in (tasks, profiles):
             self.assertNotRegex(text, r"mimxrt1060|MIMXRT1062")
-            self.assertTrue(set(re.findall(r"\$\{config:([^}]+)\}", text)) <= set(BOARD_SETTINGS))
+            self.assertNotIn("${config:", text)
 
     def test_cmake_tools_debug_stops_at_main(self):
         # cmake.debugConfig passes cppdbg attributes to the CMake Tools Debug command.
@@ -749,6 +774,17 @@ class DocsTest(unittest.TestCase):
             self.assertIn(text, section)
         self.assertNotIn("status bar", section)
         self.assertNotIn("CMake: Set Debug Target", section)
+
+    def test_build_guide_tells_how_to_choose_the_board_without_editing_a_tracked_file(self):
+        guide = (REPO / "docs/build.md").read_text()
+        section = guide[guide.index("\n## VS Code\n"):]
+        section = section[:section.index("\n## ", 1)]
+        for text in ("west config build.board", "west config -d build.board", "mimxrt1060_evk@B//qspi",
+                     "build/zephyr/current", "west debugserver", "Board: GDB server"):
+            self.assertIn(text, section)
+        # The old settings crux.board, its key and crux.jlinkDevice, and the old per-board link.
+        self.assertNotRegex(section, r"crux\.(board|jlinkDevice)")
+        self.assertNotIn("--current", section)
 
     def test_build_guide_gives_the_linux_host_steps_with_cmake_tools_command_names(self):
         # Command titles from the CMake Tools package.json and package.nls.json (category "CMake").

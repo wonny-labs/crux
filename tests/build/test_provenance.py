@@ -104,16 +104,19 @@ class ProvenanceTest(unittest.TestCase):
                 self.assertFalse(manifest.exists())
 
     def test_board_clean_removes_the_manifest_with_the_build(self):
-        output = self.root / "build/zephyr/mimxrt1060_evk_B_qspi"
+        # Board: Clean runs scripts/build-debug-target.sh --clean (tests/build/test_vscode_workspace.py);
+        # without a west config choice it cleans the default board.
+        output = self.repo / "build/zephyr/mimxrt1060_evk_B_qspi"
         output.mkdir(parents=True)
         manifest = output / "provenance.json"
         manifest.write_text('{"stale": true}\n')
-        task = next(task for task in json.loads((REPO / ".vscode/tasks.json").read_text())["tasks"]
-                    if task["label"] == "Board: Clean")
-        settings = json.loads((REPO / ".vscode/settings.json").read_text())
-        arguments = [re.sub(r"\$\{config:([^}]+)\}", lambda match: settings[match.group(1)], argument)
-                     .replace("${workspaceFolder}", str(self.root)) for argument in task["args"]]
-        result = subprocess.run([task["command"], *arguments], cwd=self.root, capture_output=True)
+        environment = {key: value for key, value in os.environ.items() if key != "CRUX_BOARD_TARGET"}
+        environment.update(CRUX_WORKSPACE=str(self.root), PATH=f"{self.root / 'bin'}:{os.environ['PATH']}")
+        (self.root / "bin").mkdir()
+        (self.root / "bin/west").write_text("#!/bin/sh\nexit 1\n")
+        (self.root / "bin/west").chmod(0o755)
+        result = subprocess.run(["bash", str(REPO / "scripts/build-debug-target.sh"), "--clean"],
+                                cwd=self.repo, env=environment, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(manifest.exists())
 

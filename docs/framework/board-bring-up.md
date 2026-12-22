@@ -109,8 +109,8 @@ values below, and the VS Code tasks and profiles.
 The framework's entries are in Crux's [.vscode/tasks.json](../../.vscode/tasks.json) (**Terminal > Run Task**) and
 [.vscode/launch.json](../../.vscode/launch.json) (**Run and Debug**), next to Crux's own board entries
 ([VS Code](../build.md#vs-code)). **Framework image: Build** runs
-[`scripts/framework/build-board.sh`](../../scripts/framework/build-board.sh) for the board of the setting `crux.board` and the build configuration you pick: `base` (the default) or `minimal`.
-It builds in `build/<board folder>/<configuration>`, where the board folder is the board target with `_` for each run of characters other than letters, digits, `_`, `.` and `-` (`build/mimxrt1060_evk_B_qspi/base`), with the CMake arguments of the `Budget` job.
+[`scripts/framework/build-board.sh`](../../scripts/framework/build-board.sh) for the build configuration you pick: `base` (the default) or `minimal`.
+It builds in `build/<board folder>/<configuration>`, where the board folder is the board target with `_` for each run of characters other than letters, digits, `_`, `.` and `-` (`build/mimxrt1060_evk_B_mimxrt1062_qspi/base` for the default board), with the CMake arguments of the `Budget` job.
 After a successful build it points the link `build/current` at that folder; a failed build leaves the link as it was.
 The other framework entries use the image behind the link, so one set serves every board and configuration.
 On the command line, the script takes `--board <board target>`; without it, it uses `CRUX_BOARD_TARGET`, then `west config build.board`, then the default board of the [README](repository-readme.md#supported-boards). The
@@ -118,16 +118,17 @@ On the command line, the script takes `--board <board target>`; without it, it u
 
 | Task or profile | What it does |
 |---|---|
-| **Framework image: Build** | Builds the board of `crux.board` and the configuration you pick, incrementally after the first build |
+| **Framework image: Build** | Builds the chosen board and the configuration you pick, incrementally after the first build |
 | **Framework image: Flash** | Checks for the probe, then runs `west flash -d build/current -r jlink` in the same process: flashes the last framework image build, whose board west reads from the build. Without a probe it stops before `west flash` |
-| **Framework image: Clean** | Deletes the board folder of `crux.board`, and the link if it points into it; `build/host` and `twister-out` stay |
-| **Framework image: Debug** | Checks for the probe and runs **Framework image: Build**, then flashes the image through the J-Link GDB Server in the container, resets the board and stops at `main` |
-| **Framework image: Attach** | Checks for the probe, then connects through the J-Link GDB Server in the container to the image that runs, without build, reset or download. Connecting may halt the target |
+| **Framework image: Clean** | Deletes the board folder of the chosen board, and the link if it points into it; `build/host` and `twister-out` stay |
+| **Framework image: Debug** | Checks for the probe and runs **Framework image: Build**, then starts the GDB server, flashes the image, resets the board and stops at `main` |
+| **Framework image: Attach** | Starts the GDB server, then connects to the image that runs, without build, reset or download. Connecting may halt the target |
 
 **Framework image: Flash** runs the probe check in its own command.
-**Framework image: Debug** and **Framework image: Attach** run it first as Crux's hidden task **Board: Check probe** (for **Framework image: Debug**, before **Framework image: Build**), because a failing `preLaunchTask` stops the session.
+**Framework image: Debug** runs it first as Crux's hidden task **Board: Check probe**, before **Framework image: Build**, because a failing `preLaunchTask` stops the session.
+Both profiles then start the hidden task **Framework image: GDB server**, which runs the same check, then `west debugserver --no-rebuild -d build/current -r jlink`, which does not rebuild: west starts the J-Link GDB Server in the container with the J-Link device of the build's board, and the profiles connect to it on port 2331.
 When no J-Link (USB vendor ID `1366`) is visible in the container, the check stops with `No J-Link probe found` and the `usbipd attach` command for Windows with WSL2; [2. Connect the probe](#2-connect-the-probe) has the steps.
-The board comes from Crux's [.vscode/settings.json](../../.vscode/settings.json), read through `${config:...}`: `crux.board`, the board target for **Framework image: Build** and **Framework image: Clean**; `crux.boardKey`, the folder name of that board below `build/`; and `crux.jlinkDevice`, the J-Link device name of the two profiles. The defaults are the supported board: `mimxrt1060_evk@B//qspi`, `mimxrt1060_evk_B_qspi` and `MIMXRT1062xxx6A`. To use another board, change the three settings together; **Framework image: Build** asks only for the build configuration, and the profiles ask for nothing. The script derives the folder name from `crux.board` itself, so the three settings must describe one board.
+The tasks name no board, and no setting in `.vscode/` does: choose another board once with `west config build.board <board target>`, and return to the default with `west config -d build.board` ([VS Code](../build.md#vs-code)). **Framework image: Build** asks only for the build configuration, and the profiles ask for nothing.
 
 | Build | Optimisation |
 |---|---|
@@ -197,7 +198,7 @@ image, which `main` does not build, is [docs/evidence/framework/s2-first-board-r
 
 ## Other boards
 
-`scripts/framework/build-board.sh` and **Framework image: Build** (with `crux.board`) take any board target, but the fragment and overlays
+`scripts/framework/build-board.sh` and **Framework image: Build** (with `west config build.board`) take any board target, but the fragment and overlays
 of the base image are the RT1060-EVKB's: `boards/net.overlay`, `boards/management.overlay` and
 `boards/retained.overlay` set the Ethernet, RAM disk, watchdog and retained-memory nodes of this board, and
 `conf/base.conf` selects the RT1060 RAM disk provider and the TRNG entropy source. The script passes them for every

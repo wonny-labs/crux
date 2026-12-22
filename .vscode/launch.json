@@ -5,34 +5,38 @@
       "name": "Board: Debug",
       "type": "cortex-debug",
       "request": "launch",
-      "servertype": "jlink",
+      "servertype": "external",
+      "gdbTarget": "localhost:2331",
       "cwd": "${workspaceFolder}",
-      "executable": "${workspaceFolder}/build/zephyr/${config:crux.boardKey}--current/zephyr/zephyr.elf",
-      "device": "${config:crux.jlinkDevice}",
-      "interface": "swd",
-      "serverArgs": [
-        "-speed",
-        "auto"
-      ],
+      "executable": "${workspaceFolder}/build/zephyr/current/zephyr/zephyr.elf",
       "gdbPath": "${env:ZEPHYR_SDK_INSTALL_DIR}/gnu/arm-zephyr-eabi/bin/arm-zephyr-eabi-gdb",
-      "preLaunchTask": "Board: Check probe and build",
+      "overrideLaunchCommands": [
+        "monitor halt",
+        "monitor reset",
+        "-target-download",
+        "monitor reset"
+      ],
+      "overrideResetCommands": [
+        "monitor halt",
+        "monitor reset"
+      ],
+      "preLaunchTask": "Board: Build and GDB server",
       "runToEntryPoint": "main"
     },
     {
       "name": "Board: Attach",
       "type": "cortex-debug",
       "request": "attach",
-      "servertype": "jlink",
+      "servertype": "external",
+      "gdbTarget": "localhost:2331",
       "cwd": "${workspaceFolder}",
-      "executable": "${workspaceFolder}/build/zephyr/${config:crux.boardKey}--current/zephyr/zephyr.elf",
-      "device": "${config:crux.jlinkDevice}",
-      "interface": "swd",
-      "serverArgs": [
-        "-speed",
-        "auto"
-      ],
+      "executable": "${workspaceFolder}/build/zephyr/current/zephyr/zephyr.elf",
       "gdbPath": "${env:ZEPHYR_SDK_INSTALL_DIR}/gnu/arm-zephyr-eabi/bin/arm-zephyr-eabi-gdb",
-      "preLaunchTask": "Board: Check probe"
+      "overrideResetCommands": [
+        "monitor halt",
+        "monitor reset"
+      ],
+      "preLaunchTask": "Board: GDB server"
     },
     {
       "name": "Board: Attach (external)",
@@ -41,8 +45,7 @@
       "servertype": "external",
       "gdbTarget": "host.docker.internal:2331",
       "cwd": "${workspaceFolder}",
-      "executable": "${workspaceFolder}/build/zephyr/${config:crux.boardKey}--current/zephyr/zephyr.elf",
-      "device": "${config:crux.jlinkDevice}",
+      "executable": "${workspaceFolder}/build/zephyr/current/zephyr/zephyr.elf",
       "gdbPath": "${env:ZEPHYR_SDK_INSTALL_DIR}/gnu/arm-zephyr-eabi/bin/arm-zephyr-eabi-gdb"
     },
     {
@@ -74,34 +77,38 @@
       "name": "Framework image: Debug",
       "type": "cortex-debug",
       "request": "launch",
-      "servertype": "jlink",
+      "servertype": "external",
+      "gdbTarget": "localhost:2331",
       "cwd": "${workspaceFolder}",
       "executable": "${workspaceFolder}/build/current/zephyr/zephyr.elf",
-      "device": "${config:crux.jlinkDevice}",
-      "interface": "swd",
-      "serverArgs": [
-        "-speed",
-        "auto"
-      ],
       "gdbPath": "${env:ZEPHYR_SDK_INSTALL_DIR}/gnu/arm-zephyr-eabi/bin/arm-zephyr-eabi-gdb",
-      "preLaunchTask": "Framework image: Check probe and build",
+      "overrideLaunchCommands": [
+        "monitor halt",
+        "monitor reset",
+        "-target-download",
+        "monitor reset"
+      ],
+      "overrideResetCommands": [
+        "monitor halt",
+        "monitor reset"
+      ],
+      "preLaunchTask": "Framework image: Build and GDB server",
       "runToEntryPoint": "main"
     },
     {
       "name": "Framework image: Attach",
       "type": "cortex-debug",
       "request": "attach",
-      "servertype": "jlink",
+      "servertype": "external",
+      "gdbTarget": "localhost:2331",
       "cwd": "${workspaceFolder}",
       "executable": "${workspaceFolder}/build/current/zephyr/zephyr.elf",
-      "device": "${config:crux.jlinkDevice}",
-      "interface": "swd",
-      "serverArgs": [
-        "-speed",
-        "auto"
-      ],
       "gdbPath": "${env:ZEPHYR_SDK_INSTALL_DIR}/gnu/arm-zephyr-eabi/bin/arm-zephyr-eabi-gdb",
-      "preLaunchTask": "Board: Check probe"
+      "overrideResetCommands": [
+        "monitor halt",
+        "monitor reset"
+      ],
+      "preLaunchTask": "Framework image: GDB server"
     }
   ]
 }

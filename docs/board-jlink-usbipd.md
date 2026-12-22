@@ -66,10 +66,10 @@ Not run: `scripts/bootstrap.sh board-host`, `--auto-attach`, step 7 (`west attac
    cd /workspace/crux
    lsusb -d 1366:
    id -nG
-   command -v JLinkExe JLinkGDBServer JLinkGDBServerCLExe
+   command -v JLinkExe JLinkGDBServer
    ~~~
 
-   The J-Link is listed, `plugdev` is among the groups, and all three tools are found (Cortex-Debug starts `JLinkGDBServerCLExe`).
+   The J-Link is listed, `plugdev` is among the groups, and both tools are found: the jlink runner uses `JLinkExe` to flash, and `west debugserver` starts `JLinkGDBServer` for the debug profiles.
 
 6. **Connection check.** Before any write, set the board up as its [board page](boards/mimxrt1060_evkb.md#switches-and-jumpers) says, including its power. Then connect with J-Link Commander alone, which prints what the runner hides:
 
@@ -155,13 +155,14 @@ Options of the J-Link runner:
 | `-i <serial>`, `--dev-id <serial>` | Select a probe by serial number when more than one is attached. `lsusb -v -d 1366:` shows it as `iSerial` |
 | `-O <option>`, `--tool-opt <option>` | Pass an option to the J-Link tools |
 
-**VS Code debugging.** The Dev Container adds the [Cortex-Debug](https://github.com/Marus/cortex-debug) extension (`marus25.cortex-debug`), which starts the J-Link GDB Server itself. The board page describes the three profiles **Board: Debug**, **Board: Attach** and **Board: Attach (external)**, the sample prompt and the current build link they debug ([VS Code debug profiles](boards/mimxrt1060_evkb.md#vs-code-debug-profiles)); nothing needs editing. **Board: Debug** and **Board: Attach** use the device `MIMXRT1062xxx6A`, SWD and the speed `auto` (`serverArgs`).
+**VS Code debugging.** The Dev Container adds the [Cortex-Debug](https://github.com/Marus/cortex-debug) extension (`marus25.cortex-debug`). The board page describes the three profiles **Board: Debug**, **Board: Attach** and **Board: Attach (external)**, the sample prompt and the current build link they debug ([VS Code debug profiles](boards/mimxrt1060_evkb.md#vs-code-debug-profiles)); nothing needs editing. **Board: Debug** and **Board: Attach** first start `west debugserver` for the current build, which runs the J-Link GDB Server with the J-Link device of the build's board, SWD and the speed `auto` (the jlink runner's options above).
 
 Settings you may add to a local copy of a profile, none of them tried here:
 
 - `svdFile`: the MIMXRT1062 SVD file, for the peripheral register view. No SVD file is in the Zephyr workspace; NXP ships one with its MCUXpresso SDK and device packs under NXP's licence.
-- `rtos`: a J-Link RTOS plugin for Zephyr thread awareness, if the installed J-Link software has one, together with `CONFIG_DEBUG_THREAD_INFO=y` in the image.
 - `rttConfig`: an RTT console, for a development image built with RTT instead of the UART ([RTT log and shell](rtt-development-console.md)).
+
+For Zephyr thread awareness, build the image with `CONFIG_DEBUG_THREAD_INFO=y`; the profiles need no change. `west debugserver` then starts the server with SEGGER's Zephyr RTOS plugin, from J-Link software 7.11b on (Zephyr `runners/jlink.py`).
 
 Stop a debug session before you use `west flash` or J-Link Commander, which need the probe.
 
