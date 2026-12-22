@@ -95,14 +95,14 @@ class ProviderSigning(unittest.TestCase):
         table = (cls.work / name / "srk_table.bin").read_bytes()
         return verifier.srk_table_hash(table[4:struct.unpack_from(">H", table, 1)[0]]).hex()
 
-    def key(self, role, keys="release"):
-        return self.work / keys / "keys" / f"{role}0_0_rsa3072_key.pem"
+    def key(self, role, keys="release", srk=0):
+        return self.work / keys / "keys" / f"{role}{srk}_0_rsa3072_key.pem"
 
-    def certificate(self, role, keys="release"):
-        return self.work / keys / "crts" / f"{role}0_0_rsa3072_cert.pem"
+    def certificate(self, role, keys="release", srk=0):
+        return self.work / keys / "crts" / f"{role}{srk}_0_rsa3072_cert.pem"
 
-    def signer(self, role, keys="release"):
-        return f"type=test_remote;key_file={self.key(role, keys)}"
+    def signer(self, role, keys="release", srk=0):
+        return f"type=test_remote;key_file={self.key(role, keys, srk)}"
 
     def sign(self, medium, name, *extra):
         output = self.work / f"{medium}-{name}.signed.bin"
@@ -155,8 +155,26 @@ class ProviderSigning(unittest.TestCase):
         self.assertFalse(output.exists())
         self.assertIn("differs from the expected", err)
 
+    def test_provider_signing_with_another_srk_passes_with_the_keys_of_that_srk(self):
+        code, output, err = self.sign("nor", "srk2", "--srk-index", "2", "--csf-signer", self.signer("CSF", srk=2),
+                                      "--img-signer", self.signer("IMG", srk=2), "--srk-hash", self.hash["release"])
+        self.assertEqual(0, code, err)
+        verifier.verify(output.read_bytes(), "nor", bytes.fromhex(self.hash["release"]), 2)
+        with self.assertRaises(verifier.Refused):
+            verifier.verify(output.read_bytes(), "nor", bytes.fromhex(self.hash["release"]))
+
+    def test_provider_keys_of_another_srk_than_the_chosen_one_are_refused_after_signing(self):
+        # The certificates are those of SRK 2; the provider holds the keys that SRK 0 issued.
+        code, output, err = self.sign("nor", "srk2-with-srk0-keys", "--srk-index", "2",
+                                      "--csf-signer", self.signer("CSF"), "--img-signer", self.signer("IMG"),
+                                      "--srk-hash", self.hash["release"])
+        self.assertEqual(1, code, err)
+        self.assertFalse(output.exists())
+        self.assertIn("the independent signature check failed", err)
+        self.assertIn("the CSF signature does not verify", err)
+
     def test_the_check_after_signing_decides_even_when_every_other_step_passes(self):
-        def refuse(data, medium, srk_hash):
+        def refuse(data, medium, srk_hash, srk_index=0):
             raise verifier.Refused("refused by the test")
 
         stand_in = mock.Mock(verify=refuse, Refused=verifier.Refused, ToolMissing=verifier.ToolMissing)
