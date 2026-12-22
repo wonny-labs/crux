@@ -98,17 +98,20 @@ def set_command_tag(image, medium, index, tag):
     return set_command_byte(image, medium, index, 0, tag)
 
 
-def csf_from(commands, data):
+def csf_from(commands, data, extra=b"", position=None):
     """A CSF with the given commands, each (tag, flags, four field bytes, index into data, blocks), followed by
-    the records of data at 4-byte aligned offsets, as test_hab_sign_image.csf_blob lays them out."""
-    size = sum(12 + 8 * len(blocks) for *_, blocks in commands)
+    the records of data at 4-byte aligned offsets, as test_hab_sign_image.csf_blob lays them out. extra holds raw
+    command bytes that go before command number position, or after the last command."""
+    size = sum(12 + 8 * len(blocks) for *_, blocks in commands) + len(extra)
     offsets, offset = [], 4 + size
     for item in data:
         offsets.append(offset)
         offset += len(item) + (-len(item) % 4)
-    body = b"".join(struct.pack(">BHB4BI", tag, 12 + 8 * len(blocks), flags, *fields, offsets[index])
-                    + b"".join(struct.pack(">II", a, n) for a, n in blocks)
-                    for tag, flags, fields, index, blocks in commands)
+    packed = [struct.pack(">BHB4BI", tag, 12 + 8 * len(blocks), flags, *fields, offsets[index])
+              + b"".join(struct.pack(">II", a, n) for a, n in blocks)
+              for tag, flags, fields, index, blocks in commands]
+    packed.insert(len(packed) if position is None else position, extra)
+    body = b"".join(packed)
     blob = bytearray(struct.pack(">BHB", 0xD4, 4 + size, 0x42) + body)
     for item, at in zip(data, offsets):
         blob += bytes(at - len(blob)) + item
@@ -126,16 +129,35 @@ def nor_image_with_csf(csf):
     return shared.device_image("nor", bytes(data))
 
 
-def image_with_blocks(csf_blocks, image_blocks):
+def image_with_blocks(csf_blocks, image_blocks, extra=b"", position=None):
     """The five commands of the signing step, with these blocks on the Authenticate CSF and the image
-    Authenticate Data commands."""
+    Authenticate Data commands, and with the raw command bytes extra as csf_from places them."""
     data = [shared.srk_table(3072), shared.record(0xD7, 0x42, shared.certificate(3072)),
             shared.record(0xD8, 0x42, shared.cms(384)), shared.record(0xD7, 0x42, shared.certificate(3072)),
             shared.record(0xD8, 0x42, shared.cms(384))]
     commands = [(0xBE, 0x00, (0x03, 0x17, 0, 0), 0, ()), (0xBE, 0x02, (0x09, 0x00, 0, 1), 1, ()),
                 (0xCA, 0x00, (1, 0xC5, 0, 0), 2, csf_blocks), (0xBE, 0x00, (0x09, 0x00, 0, 2), 3, ()),
                 (0xCA, 0x00, (2, 0xC5, 0, 0), 4, image_blocks)]
-    return nor_image_with_csf(csf_from(commands, data))
+    return nor_image_with_csf(csf_from(commands, data, extra, position))
+
+
+# The one Unlock command that a revocation image carries, written out field by field from public sources:
+# tag HAB_CMD_UNLK 0xB2, big-endian length 8, engine HAB_ENG_OCOTP 0x21, then the 32-bit big-endian feature word
+# HAB_OCOTP_UNLOCK_SRK_REVOKE 0x02 (NXP Code Signing Tool source, BSD-3-Clause, hab_types.h and csf_cmd_misc.c;
+# SPSDK 3.14.1 spsdk/image/hab/commands/cmd_unlock.py and hab_header.py).
+SRK_REVOCATION = bytes([0xB2]) + bytes([0x00, 0x08]) + bytes([0x21]) + bytes([0x00, 0x00, 0x00, 0x02])
+
+
+def unlock(engine=0x21, features=0x02, tail=b"", length=None):
+    """An Unlock command for this engine and feature word, followed by tail, such as a UID."""
+    size = 8 + len(tail) if length is None else length
+    return struct.pack(">BHBI", 0xB2, size, engine, features) + tail
+
+
+def image_with_unlock(extra=SRK_REVOCATION, position=None):
+    """The synthetic signed image of signed_shape() with raw command bytes added to its CSF."""
+    start, ivt, load = START["nor"], IVT["nor"], LOAD["nor"]
+    return image_with_blocks((), [(start + ivt, 0x40), (start + load, 0x1000)], extra, position)
 
 
 # Byte positions inside a CSF command: 3 flags, then the four field bytes.
@@ -157,7 +179,9 @@ def image_with_extra_pair():
     return nor_image_with_csf(csf_from(commands, data))
 
 
-class RefusedBeforeCryptography(unittest.TestCase):
+class FailLine(unittest.TestCase):
+    """Runs the verifier and checks its one FAIL line. It holds no test itself."""
+
     def setUp(self):
         self.run = Run(self)
 
@@ -171,6 +195,8 @@ class RefusedBeforeCryptography(unittest.TestCase):
         self.assertIn(phrase, lines[0])
         self.assertIn("do not release", lines[0])
 
+
+class RefusedBeforeCryptography(FailLine):
     def test_an_unsigned_image_has_no_csf(self):
         for medium in ("nor", "emmc"):
             with self.subTest(medium=medium):
@@ -321,6 +347,93 @@ class RefusedBeforeCryptography(unittest.TestCase):
         start, ivt, load = START["nor"], IVT["nor"], LOAD["nor"]
         image = signed_shape(blocks=[(start + ivt, 0x40), (start + load, 0x100000)])
         self.assert_fails(self.run(image), "outside the file")
+
+
+REVOCATION = ("--unlock-srk-revocation",)
+
+
+class UnlockCommand(FailLine):
+    """An Unlock command is refused, except the one of a revocation image when the caller asks for it."""
+
+    def test_the_unlock_builder_writes_the_expected_bytes(self):
+        """Guard for the refusals below: they differ from the accepted command only in what each test names."""
+        self.assertEqual(SRK_REVOCATION, unlock())
+        self.assertEqual(signed_shape(), image_with_unlock(b""))
+
+    def test_every_unlock_is_refused_by_default(self):
+        for name, extra in (("SRK revocation", SRK_REVOCATION), ("CAAM", unlock(engine=0x1D, features=1)),
+                            ("a UID", unlock(features=1, tail=bytes(8)))):
+            with self.subTest(unlock=name):
+                self.assert_fails(self.run(image_with_unlock(extra)), "an Unlock command at CSF offset")
+
+    def test_the_srk_revocation_unlock_reaches_the_signature_checks_with_the_flag(self):
+        """Every check before the cryptographic ones passes. The synthetic keys are not valid, so the run still
+        fails there, or stops for lack of `cryptography`."""
+        code, out, err = self.run(image_with_unlock(), extra=REVOCATION)
+        self.assertIn(code, (1, 2), err)
+        self.assertRegex(err, "package `cryptography` is not installed|SRK 0 is not a valid|CSFK certificate")
+        self.assertEqual("", out)
+
+    def test_an_image_without_an_unlock_is_refused_with_the_flag(self):
+        self.assert_fails(self.run(signed_shape(), extra=REVOCATION), "holds no Unlock command")
+
+    def test_an_unlock_of_another_engine_is_refused_with_the_flag(self):
+        for engine in (0x00, 0x0C, 0x1D, 0x1E, 0x20, 0x23, 0xFF):
+            with self.subTest(engine=hex(engine)):
+                self.assert_fails(self.run(image_with_unlock(unlock(engine=engine)), extra=REVOCATION),
+                                  f"unlocks engine {hex(engine)}, not OCOTP")
+
+    def test_other_or_additional_feature_bits_are_refused_with_the_flag(self):
+        single_bits = [1 << bit for bit in range(32) if bit != 1]
+        for features in [0, 0xFFFFFFFF, *single_bits, *(0x02 | bit for bit in single_bits)]:
+            with self.subTest(features=hex(features)):
+                self.assert_fails(self.run(image_with_unlock(unlock(features=features)), extra=REVOCATION),
+                                  f"has the feature word {hex(features)}, not SRK revocation alone")
+
+    def test_a_uid_or_another_length_is_refused_with_the_flag(self):
+        cases = [("a UID", unlock(tail=bytes(range(8))), 16), ("a zero UID", unlock(tail=bytes(8)), 16),
+                 ("one more word", unlock(tail=bytes(4)), 12), ("one more byte", unlock(tail=b"\x00"), 9),
+                 ("no feature word", SRK_REVOCATION[:1] + b"\x00\x04\x21", 4),
+                 ("a short feature word", SRK_REVOCATION[:1] + b"\x00\x07\x21" + bytes(3), 7)]
+        for name, extra, length in cases:
+            with self.subTest(case=name):
+                self.assert_fails(self.run(image_with_unlock(extra), extra=REVOCATION), f"has length {length}, not 8")
+
+    def test_an_unlock_length_beyond_the_commands_or_below_a_header_is_refused_with_the_flag(self):
+        for length in (0, 3, 0x10, 0xFFFF):
+            with self.subTest(length=length):
+                self.assert_fails(self.run(image_with_unlock(unlock(length=length)), extra=REVOCATION),
+                                  f"declares {length} bytes")
+
+    def test_a_second_unlock_is_refused_with_the_flag(self):
+        self.assert_fails(self.run(image_with_unlock(SRK_REVOCATION * 2), extra=REVOCATION),
+                          "Authenticate Data, Unlock, Unlock")
+        self.assert_fails(self.run(image_with_unlock(SRK_REVOCATION + unlock(features=4)), extra=REVOCATION),
+                          "has the feature word 0x4")
+
+    def test_an_unlock_before_the_last_command_is_refused_with_the_flag(self):
+        for position in range(5):
+            with self.subTest(position=position):
+                self.assert_fails(self.run(image_with_unlock(position=position), extra=REVOCATION), "order")
+
+    def test_the_other_checks_stay_in_force_with_the_flag(self):
+        image = image_with_unlock()
+        other = hashlib.sha256(b"another root of trust").hexdigest()
+        self.assert_fails(self.run(image, srk_hash=other, extra=REVOCATION), "SRK table hash")
+        self.assert_fails(self.run(set_command_byte(image, "nor", 0, FIELD3, 1), extra=REVOCATION),
+                          "Install SRK selects SRK 1, not the expected SRK 0")
+        self.assert_fails(self.run(set_command_tag(image, "nor", 3, 0xCC), extra=REVOCATION),
+                          "unexpected CSF command 0xcc")
+        self.assert_fails(self.run(set_command_byte(image, "nor", 4, FIELD1, 3), extra=REVOCATION),
+                          "is not an image Authenticate Data with blocks")
+
+    def test_the_flag_takes_no_engine_or_feature(self):
+        for extra in (("--unlock-srk-revocation=SCS",), ("--unlock-srk-revocation", "SCS")):
+            with self.subTest(extra=extra):
+                code, out, err = self.run(image_with_unlock(), extra=extra)
+                self.assertEqual(2, code, err)
+                self.assertIn("usage:", err)
+                self.assertEqual("", out)
 
 
 class Usage(unittest.TestCase):
