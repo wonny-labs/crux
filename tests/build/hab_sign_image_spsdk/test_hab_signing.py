@@ -67,12 +67,28 @@ class ThrowawaySigning(unittest.TestCase):
         for medium, data in cls.inputs.items():
             (cls.work / f"{medium}.bin").write_bytes(data)
 
-    def sign(self, medium, bits, keys_bits=None):
-        output = self.work / f"{medium}-rsa{bits}.signed.bin"
+    def sign(self, medium, bits, keys_bits=None, extra=()):
+        output = self.work / f"{medium}-rsa{bits}{''.join(extra)}.signed.bin"
         code = tool.main(["sign", str(self.work / f"{medium}.bin"), "--medium", medium,
                           "--keys", str(self.work / f"rsa{keys_bits or bits}"), "--key-size", str(bits),
-                          "-o", str(output)])
+                          "-o", str(output), *extra])
         return code, output
+
+    def test_the_unlock_option_changes_the_csf_only(self):
+        for medium in ("nor", "emmc"):
+            with self.subTest(medium=medium):
+                code, release = self.sign(medium, 3072)
+                self.assertEqual(0, code)
+                code, revocation = self.sign(medium, 3072, extra=("--unlock-srk-revocation",))
+                self.assertEqual(0, code)
+                release, revocation = release.read_bytes(), revocation.read_bytes()
+                csf = struct.unpack_from("<I", release, IVT[medium] + 24)[0] - START[medium]
+                self.assertEqual(release[:csf], revocation[:csf])
+                self.assertEqual(len(release), len(revocation))
+                self.assertEqual(["0xbe", "0xbe", "0xca", "0xbe", "0xca"],
+                                 tool.read_csf(release, medium)["commands"])
+                self.assertEqual(["0xbe", "0xbe", "0xca", "0xbe", "0xca", "0xb2"],
+                                 tool.read_csf(revocation, medium)["commands"])
 
     def test_each_set_signs_each_medium_with_its_key_size(self):
         for medium in ("nor", "emmc"):

@@ -86,6 +86,27 @@ A signer string must hold no secret, such as a password or an access token: it i
 
 No provider for a real signing service is part of this repository. The only provider is the test-only [`tests/target/hab_signature_provider.py`](../tests/target/hab_signature_provider.py): it passes a SHA-256 digest to a stub of a signing service, which signs with a throwaway key file, and it calls no service. [`tests/build/hab_signature_provider_spsdk/test_hab_signing.py`](../tests/build/hab_signature_provider_spsdk/test_hab_signing.py) shows with it that signing through the provider gives the same bytes as signing with the key files, and that a provider key that does not match its certificate is refused after signing.
 
+### Sign a dedicated revocation image
+
+Software that is to revoke an SRK needs SRK revocation left unlocked by the boot ROM. In the vendor's public sources, the CSF Unlock command does this: it keeps a named feature from being locked when the ROM exits. `--unlock-srk-revocation` adds that command for SRK revocation:
+
+```sh
+python3 zephyr/boot/hab_sign_image.py sign zephyr.bin --medium nor --keys "$KEYS/rsa3072" --key-size 3072 \
+    --unlock-srk-revocation -o "$OUT/revocation.nor.rsa3072.bin"
+python3 zephyr/boot/hab_verify_image.py "$OUT/revocation.nor.rsa3072.bin" --medium nor --unlock-srk-revocation \
+    --srk-hash <64 hexadecimal digits>
+```
+
+Expected: the signing tool says that the image is a dedicated revocation image, and the check prints one line that starts with `PASS:` and says "a revocation image and not a release image". [Step 5](#5-verify-the-signature-independently) says where the SRK hash comes from.
+
+- **Use it only for a dedicated revocation image, never for a release MCUboot image.** Revocation is permanent, and by those sources an image with this command leaves it unlocked for the software that runs after the ROM, on each boot. A release image needs no such access, so it must not carry the command.
+- The option takes no value. It unlocks SRK revocation in the fuse controller (OCOTP) and nothing else, and no option asks for another engine or feature.
+- Without the option the tool writes no Unlock command, and its check after signing refuses one.
+- The two kinds of image cannot stand in for each other. Without `--unlock-srk-revocation` the check of step 5 refuses every Unlock command. With it, the check requires exactly this one command and refuses an image without it. The fuse record check of step 6 has no such option and refuses a revocation image; pass the SRK hash of the record to the command above instead.
+- `inspect` and the structure checker of step 4 do not report an Unlock command.
+
+**Not verified on hardware:** what the boot ROM does with this command. No board ran such an image. The encoding comes from public sources, which the [HAB status page](boot-hab-status.md#offline-signing-step) lists. This page gives no steps for the revocation itself, which is a fuse operation and needs its own approval.
+
 ## 4. Check the signed image and the controls
 
 ```sh
@@ -149,7 +170,7 @@ A pass shows:
 - the CSF signature verifies with the CSFK over the CSF header and commands, and the image signature verifies with the IMG key over its address blocks;
 - the image signature covers the IVT, the boot data, the DCD and the entry address, and every unsigned byte from the IVT to the CSF is `0x00` or `0xFF` fill.
 
-The check fails closed. It accepts exactly five commands, in this order: Install SRK with SHA-256 into slot 0; Install CSFK into slot 1 from slot 0; Authenticate CSF with slot 1; Install Key of the IMG key from slot 0 into slots 2 to 5; Authenticate Data with that slot and with blocks. A missing or unreadable CSF, any other command or order, a certificate it cannot read and an RSA key under 2048 bits each fail it.
+The check fails closed. It accepts exactly five commands, in this order: Install SRK with SHA-256 into slot 0; Install CSFK into slot 1 from slot 0; Authenticate CSF with slot 1; Install Key of the IMG key from slot 0 into slots 2 to 5; Authenticate Data with that slot and with blocks. With `--unlock-srk-revocation`, for a [dedicated revocation image](#sign-a-dedicated-revocation-image) only, it requires a sixth and last command: an Unlock of 8 bytes for the OCOTP engine with the SRK-revocation feature alone. A missing or unreadable CSF, any other command or order, a certificate it cannot read and an RSA key under 2048 bits each fail it.
 
 A pass does not show:
 

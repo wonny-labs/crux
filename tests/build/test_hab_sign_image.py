@@ -12,6 +12,7 @@ A pass shows that the signed output is well formed and carries keys and signatur
 size. It verifies no signature and says nothing about what a boot ROM accepts.
 """
 import contextlib
+import hashlib
 import importlib.util
 import io
 import os
@@ -504,7 +505,7 @@ class StandInSigning(unittest.TestCase):
                               "--key-size", "3072", "-o", str(self.output), *extra])
         return code, err.getvalue()
 
-    def exported(self, extra=()):
+    def exported(self, extra=(), medium="nor"):
         """The config and the work folder files that `nxpimage hab export` would read, for these options."""
         seen = {}
 
@@ -517,8 +518,8 @@ class StandInSigning(unittest.TestCase):
                 return 1, "stopped by the test"
             self.fail(f"{argv[:3]} ran after export failed")
 
-        code, err = self.sign(stand_in, extra=extra)
-        self.assertEqual(1, code)
+        code, err = self.sign(stand_in, medium=medium, extra=extra)
+        self.assertEqual(1, code, err)
         self.assertIn("config", seen, err)
         return seen
 
@@ -535,6 +536,34 @@ class StandInSigning(unittest.TestCase):
         # Pinned: the default selects SRK 0, as every config did before --srk-index existed.
         self.assertEqual(["      InstallSRK_SourceIndex: 0"],
                          [line for line in default.splitlines() if "InstallSRK_SourceIndex" in line])
+
+    # SHA-256 of the config that make_config wrote for zephyr_image() before --unlock-srk-revocation existed.
+    CONFIG_WITHOUT_UNLOCK = {"nor": "4a4093c3e62fa2d17ae5fcd11c6373827d723e3fcb7edff118181508f613cbdb",
+                             "emmc": "814be96fbed4942acb626e38102e100ed534df04595c7ca9ca09b166c7faefc4"}
+
+    def test_without_the_unlock_option_the_config_is_unchanged(self):
+        for medium, expected in self.CONFIG_WITHOUT_UNLOCK.items():
+            with self.subTest(medium=medium):
+                config = self.exported(medium=medium)["config"]
+                self.assertNotIn("Unlock", config)
+                self.assertEqual(expected, hashlib.sha256(config.encode()).hexdigest())
+
+    def test_the_unlock_option_adds_one_last_unlock_of_srk_revocation_only(self):
+        for medium in ("nor", "emmc"):
+            with self.subTest(medium=medium):
+                default = self.exported(medium=medium)["config"]
+                config = self.exported(medium=medium, extra=("--unlock-srk-revocation",))["config"]
+                self.assertEqual(default + "  - Unlock:\n"
+                                           "      Unlock_Engine: OCOTP\n"
+                                           "      Unlock_Features: SRK REVOKE\n", config)
+
+    def test_the_unlock_option_takes_no_engine_or_feature(self):
+        for extra in (("--unlock-srk-revocation=SCS",), ("--unlock-srk-revocation", "SCS")):
+            with self.subTest(extra=extra):
+                code, err = self.sign(lambda argv, cwd: self.fail("ran"), extra=extra)
+                self.assertEqual(2, code)
+                self.assertIn("usage:", err)
+                self.assertFalse(self.output.exists())
 
     def test_an_srk_index_selects_that_srk_and_the_keys_it_issued(self):
         fake_key_set(self.keys, indices=(0, 1, 2, 3))

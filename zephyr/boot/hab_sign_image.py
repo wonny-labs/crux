@@ -5,6 +5,7 @@
   keys -o <folder> --key-size {2048,3072}
   sign <image> --medium {nor,emmc} --keys <folder> --key-size {2048,3072} -o <output> [--max-size <bytes>]
        [--srk-index {0,1,2,3}] [--srk-hash <64 hex digits>] [--csf-signer <signer>] [--img-signer <signer>]
+       [--unlock-srk-revocation]
   inspect <signed> --medium {nor,emmc} --key-size {2048,3072} [--layout image|container]
 
 docs/boot-hab-signing.md is the procedure. keys and sign call `nxpcrypto` and `nxpimage` of the SPSDK
@@ -40,6 +41,11 @@ the CSF or IMG key that the SRK of --srk-index issued. A signer string of the `f
 key files come from --keys. So is one with quotes, backslashes, control characters or a name given
 twice. A signer string shows in the process list, so it must hold no secret. Without the `cryptography`
 package, sign stops before `nxpimage hab export`, so nothing signs an image that cannot be checked.
+
+--unlock-srk-revocation adds one CSF command after the image signature: an Unlock of the OCOTP engine with
+the SRK-revocation feature. It takes no value, so no other engine or feature can be asked for. It is for a
+dedicated revocation image only, never for a release image (docs/boot-hab-signing.md); the check after
+signing then requires exactly that command. Without the option the CSF holds no Unlock command.
 
 inspect reads the CSF of a signed image: the SRK that Install SRK selects, the RSA size of each SRK in
 the SRK table, of the CSFK and IMG certificates, the length of each CMS signature, and the address
@@ -412,11 +418,11 @@ def _covered(blocks, low, high):
     return position >= high
 
 
-def make_config(parts, medium, has_dcd, srk_index=0, signers=None):
+def make_config(parts, medium, has_dcd, srk_index=0, signers=None, unlock_srk_revocation=False):
     """The `nxpimage hab export` config. It names the key set's copies in the work folder only, and the
     signer strings in signers ({"csf": ..., "img": ...}) in place of the key file copy of that role.
     srk_index is the SRK of the table that Install SRK selects; the CSF and IMG copies and signers must
-    be the keys that this SRK issued."""
+    be the keys that this SRK issued. unlock_srk_revocation adds the Unlock command of a revocation image."""
     signers = signers or {}
     csf_signer = json.dumps(signers["csf"]) if "csf" in signers else f"type=file;file_path={CSF_KEY}"
     img_signer = json.dumps(signers["img"]) if "img" in signers else f"type=file;file_path={IMG_KEY}"
@@ -465,6 +471,11 @@ def make_config(parts, medium, has_dcd, srk_index=0, signers=None):
         "      AuthenticateData_EngineConfiguration: 0",
         f"      Signer: {img_signer}",
     ]
+    if unlock_srk_revocation:
+        # Last, as in SPSDK 3.14.1 tests/nxpimage/data/hab/export/rt1040_srk_revoke_command/config.yaml; its
+        # sch_hab.yaml allows Unlock after Authenticate CSF. The names are EngineEnum.OCOTP (constants.py) and
+        # UnlockOCOTPFeaturesEnum.SRK_REVOKE (commands/cmd_unlock.py), which needs no UID.
+        lines += ["  - Unlock:", "      Unlock_Engine: OCOTP", "      Unlock_Features: SRK REVOKE"]
     return "\n".join(lines) + "\n"
 
 
@@ -489,12 +500,14 @@ def _load_verifier():
     return _load("hab_verify_image_for_signing", VERIFIER)
 
 
-def independent_check(device, medium, srk_hash, srk_index=0):
+def independent_check(device, medium, srk_hash, srk_index=0, unlock_srk_revocation=False):
     """None when zephyr/boot/hab_verify_image.py passes the signed device image for srk_hash and the SRK
-    srk_index, else why not. A missing `cryptography` package raises FileNotFoundError, a missing tool."""
+    srk_index, else why not. It requires the Unlock command of a revocation image when unlock_srk_revocation is
+    set and refuses any Unlock otherwise. A missing `cryptography` package raises FileNotFoundError, a missing
+    tool."""
     verifier = _load_verifier()
     try:
-        verifier.verify(device, medium, srk_hash, srk_index)
+        verifier.verify(device, medium, srk_hash, srk_index, unlock_srk_revocation)
     except verifier.Refused as error:
         return str(error)
     except verifier.ToolMissing as error:
@@ -681,7 +694,8 @@ def _sign_copies(work, image, args, shown):
     (work / "payload.bin").write_bytes(parts["payload"])
     if parts["dcd"]:
         (work / "dcd.bin").write_bytes(parts["dcd"])
-    (work / "config.yaml").write_text(make_config(parts, args.medium, bool(parts["dcd"]), args.srk_index, signers))
+    (work / "config.yaml").write_text(make_config(parts, args.medium, bool(parts["dcd"]), args.srk_index, signers,
+                                                   args.unlock_srk_revocation))
     code, out = _run([nxpimage, "hab", "export", "-c", "config.yaml", "-o", "container.bin"], cwd=work)
     if code:
         print(f"nxpimage hab export failed:\n{out[-1500:]}", file=sys.stderr)
@@ -750,7 +764,7 @@ def command_sign(args):
     if not problems:
         # SPSDK signs with a key that does not match its certificate without an error, so the signatures
         # are checked independently before the image is written.
-        refusal = independent_check(device, args.medium, srk_hash, args.srk_index)
+        refusal = independent_check(device, args.medium, srk_hash, args.srk_index, args.unlock_srk_revocation)
         if refusal:
             problems.append(f"the independent signature check failed: {refusal}")
     for problem in problems:
@@ -763,6 +777,8 @@ def command_sign(args):
     print(f"HAB-signed for {args.medium} with SRK {args.srk_index} of an RSA-{args.key_size} set; the image has a "
           f"well-formed CSF, the structure is verified offline, and the signatures verify against {hash_source} "
           f"{srk_hash.hex()} (hab_verify_image.py).")
+    if args.unlock_srk_revocation:
+        print("Its CSF unlocks SRK revocation: this is a dedicated revocation image; never release it.")
     return 0
 
 
@@ -808,6 +824,9 @@ def main(argv=None):
                       help="an SPSDK signer string of a signature provider for the CSF key (needs --srk-hash)")
     sign.add_argument("--img-signer", type=signer_string,
                       help="an SPSDK signer string of a signature provider for the IMG key (needs --srk-hash)")
+    sign.add_argument("--unlock-srk-revocation", action="store_true",
+                      help="add the CSF Unlock command for SRK revocation; for a dedicated revocation image only, "
+                           "never for a release image")
     inspect = sub.add_parser("inspect", help="read the key and signature sizes in the CSF of a signed image")
     inspect.add_argument("image")
     inspect.add_argument("--medium", required=True, choices=sorted(LAYOUTS))
