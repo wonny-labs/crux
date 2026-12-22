@@ -5,8 +5,8 @@ crux::update_agent_service and the option CRUX_UPDATE_AGENT_SERVICE (docs/update
 
 Host: a small project adds the real component definitions, so the tests see the real targets. The
 option builds the three service functions into the core and defines the target. Without it, the library
-has none of their symbols and the target does not exist. A consumer that links only crux::update_agent
-cannot include the header. Wrong combinations of options do not configure.
+has none of their symbols and the target does not exist. A C and a C++ program link and call all three
+functions through the target. A consumer that links only crux::update_agent cannot include the header. Wrong combinations of options do not configure.
 
 Zephyr: the real refusals of zephyr/CMakeLists.txt run with `cmake -P`, and the real port definition is
 configured over stand-ins for the targets that Zephyr supplies. No Zephyr build runs here.
@@ -37,15 +37,23 @@ SERVICE = "CRUX_UPDATE_AGENT_SERVICE"
 
 PROJECT = f"""cmake_minimum_required(VERSION 3.28)
 project(update_agent_service_consumer LANGUAGES C CXX)
+set(CRUX_BUILD_TESTS ON) # the Host double of the image state port
 add_subdirectory("{ROOT}/components/image_state" image_state)
 add_subdirectory("{COMPONENT}" update_agent)
 include("{ROOT}/cmake/CruxConsumerBoundary.cmake")
 """
+# Two programs. The fakes supply the agent's ports as objects and link no Crux library, so only the
+# usage target can bring the agent into the link.
 CONSUMERS = f"""
-add_library(consumer_c OBJECT "{TESTS}/service_consumer.c")
-add_library(consumer_cpp OBJECT "{TESTS}/service_consumer.cpp")
+add_library(port_fakes OBJECT "{TESTS}/medium.c" "{TESTS}/harness.c")
+target_include_directories(port_fakes PRIVATE "{COMPONENT}/include" "{COMPONENT}/src"
+    "{ROOT}/components/image_state/include" "{ROOT}/components/image_state/src"
+    "{ROOT}/components/image_state/ports/host")
+add_executable(consumer_c "{TESTS}/service_consumer.c")
+add_executable(consumer_cpp "{TESTS}/service_consumer.cpp")
 set_target_properties(consumer_cpp PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
 foreach(consumer IN ITEMS consumer_c consumer_cpp)
+    target_sources(${{consumer}} PRIVATE $<TARGET_OBJECTS:port_fakes> $<TARGET_OBJECTS:crux_image_state_host>)
     target_link_libraries(${{consumer}} PRIVATE @TARGET@)
     target_compile_options(${{consumer}} PRIVATE -Wall -Wextra -Wpedantic -Werror)
     crux_assert_portable_consumer(${{consumer}})
@@ -133,13 +141,15 @@ class HostBuild(CMakeCase):
                 self.assertEqual(self.core_symbols(options), FUNCTIONS)
                 shutil.rmtree(self.build)
 
-    def test_c_and_cxx_consumers_need_only_the_service_target(self):
+    def test_c_and_cxx_programs_link_and_run_with_only_the_service_target(self):
         result = self.configure(PROJECT + CONSUMERS.replace("@TARGET@", "crux::update_agent_service"),
                                 (COUNTER, SERVICE))
         self.assertEqual(result.returncode, 0, result.stderr)
         for target in ("consumer_c", "consumer_cpp"):
             with self.subTest(target=target):
                 result = self.make(target)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                result = subprocess.run([str(self.build / target)], capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_without_the_option_the_service_target_does_not_exist(self):

@@ -1339,15 +1339,16 @@ crux_update_result_t crux_update_counter_provision(void)
  * The request's two facts, in this order: without a minimum from outside the unit nothing happens,
  * whether or not the session is authenticated; with one, the session must be authenticated.
  */
-static crux_update_recovery_result_t recovery_request_ok(const crux_update_recovery_request_t *r)
+static crux_update_counter_recovery_result_t
+recovery_request_ok(const crux_update_counter_recovery_request_t *r)
 {
     if (r == NULL || !r->minimum_known) {
-        return CRUX_UPDATE_RECOVERY_SERVICE_OR_QUARANTINE;
+        return CRUX_UPDATE_COUNTER_RECOVERY_SERVICE_OR_QUARANTINE;
     }
     if (!r->authenticated) {
-        return CRUX_UPDATE_RECOVERY_NOT_AUTHENTICATED;
+        return CRUX_UPDATE_COUNTER_RECOVERY_NOT_AUTHENTICATED;
     }
-    return CRUX_UPDATE_RECOVERY_OK;
+    return CRUX_UPDATE_COUNTER_RECOVERY_OK;
 }
 
 static bool source_read(const void *context, uint32_t offset, void *data, uint32_t length)
@@ -1359,68 +1360,70 @@ static bool source_read(const void *context, uint32_t offset, void *data, uint32
     return source->read(source->context, offset, data, length);
 }
 
-static crux_update_recovery_result_t
-recovery_check_locked(const crux_update_recovery_request_t *request,
+static crux_update_counter_recovery_result_t
+recovery_check_locked(const crux_update_counter_recovery_request_t *request,
                       const crux_update_source_t *release)
 {
     if (agent.state == CRUX_UPDATE_STATE_NOT_STARTED ||
         agent.state == CRUX_UPDATE_STATE_UNAVAILABLE) {
-        return CRUX_UPDATE_RECOVERY_NOT_READY;
+        return CRUX_UPDATE_COUNTER_RECOVERY_NOT_READY;
     }
     counter_view_t v;
     counter_read(&v);
     if (v.load == CRUX_UPDATE_PORT_COUNTER_OK) {
-        return CRUX_UPDATE_RECOVERY_NOT_NEEDED; /* erasing a valid copy could only lower it */
+        /* Erasing a valid copy could only lower it. */
+        return CRUX_UPDATE_COUNTER_RECOVERY_NOT_NEEDED;
     }
     verified_image_t image = {0};
     if (release == NULL || release->read == NULL || (uint64_t)release->size > UINT32_MAX ||
         !verified_counter(source_read, release, &image) || image.total != release->size) {
-        return CRUX_UPDATE_RECOVERY_IMAGE; /* service programs exactly what was verified */
+        return CRUX_UPDATE_COUNTER_RECOVERY_IMAGE; /* service programs exactly what was verified */
     }
     if (image.counter < request->minimum) {
-        return CRUX_UPDATE_RECOVERY_BELOW_MINIMUM;
+        return CRUX_UPDATE_COUNTER_RECOVERY_BELOW_MINIMUM;
     }
-    return CRUX_UPDATE_RECOVERY_OK;
+    return CRUX_UPDATE_COUNTER_RECOVERY_OK;
 }
 
-crux_update_recovery_result_t
-crux_update_counter_recovery_check(const crux_update_recovery_request_t *request,
+crux_update_counter_recovery_result_t
+crux_update_counter_recovery_check(const crux_update_counter_recovery_request_t *request,
                                    const crux_update_source_t *release)
 {
-    crux_update_recovery_result_t result = recovery_request_ok(request);
-    if (result != CRUX_UPDATE_RECOVERY_OK) {
+    crux_update_counter_recovery_result_t result = recovery_request_ok(request);
+    if (result != CRUX_UPDATE_COUNTER_RECOVERY_OK) {
         return result;
     }
     if (!lock_take()) {
-        return CRUX_UPDATE_RECOVERY_NOT_READY;
+        return CRUX_UPDATE_COUNTER_RECOVERY_NOT_READY;
     }
     result = recovery_check_locked(request, release);
     lock_give();
     return result;
 }
 
-static crux_update_recovery_result_t
-recovery_finish_locked(const crux_update_recovery_request_t *request, uint32_t *stored)
+static crux_update_counter_recovery_result_t
+recovery_finish_locked(const crux_update_counter_recovery_request_t *request, uint32_t *stored)
 {
     if (agent.state == CRUX_UPDATE_STATE_NOT_STARTED ||
         agent.state == CRUX_UPDATE_STATE_UNAVAILABLE || agent.state == CRUX_UPDATE_STATE_TESTING ||
         !agent.boot.running_confirmed) {
-        return CRUX_UPDATE_RECOVERY_NOT_READY;
+        return CRUX_UPDATE_COUNTER_RECOVERY_NOT_READY;
     }
     counter_view_t v;
     counter_read(&v);
     counter_note(&v);
     if (v.load == CRUX_UPDATE_PORT_COUNTER_IO || v.load == CRUX_UPDATE_PORT_COUNTER_CORRUPT) {
-        return CRUX_UPDATE_RECOVERY_FAILED; /* a copy unreadable, or not erased: write nothing */
+        /* A copy is unreadable, or was not erased: write nothing. */
+        return CRUX_UPDATE_COUNTER_RECOVERY_FAILED;
     }
     if (!v.verified) {
-        return CRUX_UPDATE_RECOVERY_IMAGE;
+        return CRUX_UPDATE_COUNTER_RECOVERY_IMAGE;
     }
     if (v.running < request->minimum) {
-        return CRUX_UPDATE_RECOVERY_BELOW_MINIMUM;
+        return CRUX_UPDATE_COUNTER_RECOVERY_BELOW_MINIMUM;
     }
     if (counter_write_due(&v) && !counter_write(&v)) {
-        return CRUX_UPDATE_RECOVERY_FAILED;
+        return CRUX_UPDATE_COUNTER_RECOVERY_FAILED;
     }
     /* Read both copies back: each must hold a valid value at or above M. */
     uint32_t lowest = 0;
@@ -1428,23 +1431,24 @@ recovery_finish_locked(const crux_update_recovery_request_t *request, uint32_t *
         uint32_t value = 0;
         if (crux_update_port_counter_load(c, &value) != CRUX_UPDATE_PORT_COUNTER_OK ||
             value < request->minimum) {
-            return CRUX_UPDATE_RECOVERY_FAILED;
+            return CRUX_UPDATE_COUNTER_RECOVERY_FAILED;
         }
         lowest = c == 0 || value < lowest ? value : lowest;
     }
     *stored = lowest;
-    return CRUX_UPDATE_RECOVERY_OK;
+    return CRUX_UPDATE_COUNTER_RECOVERY_OK;
 }
 
-crux_update_recovery_result_t
-crux_update_counter_recovery_finish(const crux_update_recovery_request_t *request, uint32_t *stored)
+crux_update_counter_recovery_result_t
+crux_update_counter_recovery_finish(const crux_update_counter_recovery_request_t *request,
+                                    uint32_t *stored)
 {
-    crux_update_recovery_result_t result = recovery_request_ok(request);
-    if (result != CRUX_UPDATE_RECOVERY_OK) {
+    crux_update_counter_recovery_result_t result = recovery_request_ok(request);
+    if (result != CRUX_UPDATE_COUNTER_RECOVERY_OK) {
         return result;
     }
     if (stored == NULL || !lock_take()) {
-        return CRUX_UPDATE_RECOVERY_NOT_READY;
+        return CRUX_UPDATE_COUNTER_RECOVERY_NOT_READY;
     }
     result = recovery_finish_locked(request, stored);
     publish(); /* the status field stored_minimum_behind */

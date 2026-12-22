@@ -413,7 +413,8 @@ config CRUX_UPDATE_AGENT_COUNTER_STORE
 	  not share storage with the attempt record, the settings or a file system that a factory
 	  reset erases. The composition also supplies the corrupt-store report and calls the
 	  provisioning step. CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH selects it; the native_sim test
-	  application selects it with a fake store.
+	  application selects it with a fake store. The provisioning function is in the image only
+	  with CRUX_UPDATE_AGENT_SERVICE.
 
 config CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH
 	bool "Two-copy security counter store on a dedicated partition [EXPERIMENTAL]"
@@ -429,7 +430,8 @@ config CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH
 	  least four native units (CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH_NATIVE_UNIT), and each
 	  erase page must be a whole number of native units. Keep the partition out of every file
 	  system, settings area and factory-reset erase. The composition still supplies the
-	  corrupt-store report (crux_update_port_counter_corrupt()) and calls the provisioning step.
+	  corrupt-store report (crux_update_port_counter_corrupt()) and calls the provisioning step,
+	  which needs CRUX_UPDATE_AGENT_SERVICE.
 
 	  Security limit: the CRC detects damage, not tampering. Anyone who can write the eMMC user
 	  area can forge a record, erase both copies or restore an older image of the partition, and
@@ -503,7 +505,10 @@ config CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING
 	  in an image that ships to the field: there an erased store would be rebuilt from the
 	  running image with no minimum. Every other rule of the provisioned-product option applies
 	  unchanged. It acts only inside the provisioning function, so the configuration refuses it
-	  without CRUX_UPDATE_AGENT_SERVICE.
+	  without CRUX_UPDATE_AGENT_SERVICE. When CRUX_UPDATE_AGENT_COUNTER_PROVISIONED is off,
+	  Kconfig drops this option with a warning only, and the image behaves as one without the
+	  provisioned-product option: provisioning, when it is in the image, writes an empty store,
+	  and an update falls back to the running image's verified counter when no copy is valid.
 
 config CRUX_UPDATE_AGENT_SERVICE
 	bool "Update agent service functions: counter provisioning and recovery [EXPERIMENTAL]"

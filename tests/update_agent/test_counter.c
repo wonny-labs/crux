@@ -813,6 +813,13 @@ static void provisioning(void)
     CHECK_INT(0, medium_counter_store_calls());
     CHECK_INT(9, stored_value());
 
+    CASE("Provisioning raises the lower copy to the higher one, both above the running counter");
+    fresh(5, 5, MEDIUM_COUNTER_OK, 9);
+    medium_counter_copy_set(1, MEDIUM_COUNTER_OK, 7);
+    CHECK_INT(CRUX_UPDATE_OK, crux_update_counter_provision());
+    expect_copies(9, 9);
+    CHECK_INT(1, medium_counter_store_calls());
+
     CASE("Provisioning raises a store below the running counter");
     fresh(5, 5, MEDIUM_COUNTER_OK, 3);
     CHECK_INT(CRUX_UPDATE_OK, crux_update_counter_provision());

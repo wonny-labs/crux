@@ -1,15 +1,27 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-// A portable consumer of the service header, as C++17. See service_consumer.c.
+// A portable consumer of the service header, as a C++17 program. See service_consumer.c.
 #include <crux/update_agent_service.h>
 
-static_assert(CRUX_UPDATE_RECOVERY_OK == 0, "the header must be usable from C++");
+static_assert(CRUX_UPDATE_COUNTER_RECOVERY_OK == 0, "the header must be usable from C++");
 
-extern "C" bool update_agent_service_consumer_cpp(const crux_update_source_t *release,
-                                                  uint32_t *stored)
+int main()
 {
-    crux_update_recovery_request_t request{};
+    crux_update_counter_recovery_request_t request{};
     request.authenticated = true;
-    return crux_update_counter_provision() == CRUX_UPDATE_OK ||
-           (crux_update_counter_recovery_check(&request, release) == CRUX_UPDATE_RECOVERY_OK &&
-            crux_update_counter_recovery_finish(&request, stored) == CRUX_UPDATE_RECOVERY_OK);
+    request.minimum_known = true;
+    request.minimum = 1;
+    const crux_update_source_t release{};
+    uint32_t stored = 0;
+    if (crux_update_counter_provision() != CRUX_UPDATE_ERR_NOT_READY) {
+        return 1;
+    }
+    if (crux_update_counter_recovery_check(&request, &release) !=
+        CRUX_UPDATE_COUNTER_RECOVERY_NOT_READY) {
+        return 2;
+    }
+    if (crux_update_counter_recovery_finish(&request, &stored) !=
+        CRUX_UPDATE_COUNTER_RECOVERY_NOT_READY) {
+        return 3;
+    }
+    return 0;
 }

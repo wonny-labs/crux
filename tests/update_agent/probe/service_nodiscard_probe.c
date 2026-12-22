@@ -5,7 +5,7 @@
  */
 #include <crux/update_agent_service.h>
 
-void update_agent_service_nodiscard_probe(const crux_update_recovery_request_t *request,
+void update_agent_service_nodiscard_probe(const crux_update_counter_recovery_request_t *request,
                                           const crux_update_source_t *release, uint32_t *stored)
 {
     crux_update_counter_provision();
