@@ -177,6 +177,7 @@ scripts/test-networking.sh
             ("spi-zephyr", "scripts/test-spi.sh"),
             ("web-native", "scripts/test-web.sh native"),
             ("web-assets-native", "scripts/test-web-assets.sh native"),
+            ("network-settings-native", "scripts/test-network-settings-native.sh"),
             ("rtt-development", "scripts/test-rtt-development.sh"),
         ],
     },
