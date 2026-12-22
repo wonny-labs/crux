@@ -55,10 +55,13 @@ config CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY
 	  nothing to the credential store, web management stays off, the status item
 	  device.certificate reads "identity missing", and the boot enters safe mode, with the log
 	  line "device identity missing: safe mode for this boot". The recovery is device
-	  preparation again. When the storage access step ends before the identity check, for
-	  example on an unusable credential store, the identity is not established and the boot
-	  also enters safe mode, with the log line "device identity not established: safe mode
-	  for this boot". Off, Crux makes a missing key and a self-signed certificate at the
+	  preparation again. When the presence of the identity is not established, because the
+	  storage access step ended before the identity check (an unusable credential store, for
+	  example) or the TLS certificate start ended before it found both records (a store read
+	  error, for example), the boot also enters safe mode, with the log line "device identity
+	  not established: safe mode for this boot". A stored identity that Crux refuses (an
+	  invalid or malformed record, a certificate of another key) turns only web management
+	  off. Off, Crux makes a missing key and a self-signed certificate at the
 	  first start, as in a development image.
 
 config CRUX_FRAMEWORK_CLI_SERIAL

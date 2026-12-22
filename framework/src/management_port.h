@@ -132,7 +132,10 @@ management_port_status_t crux_framework_mgmt_port_start(const management_port_co
  * the parameters of its own configuration, so they can be known only after init. A refused TLS
  * certificate start does not fail the core part; the services part then answers
  * MANAGEMENT_PORT_ERR_TLS_CERTIFICATE after it started configuration, status and the event thread,
- * and only web management stays off. Any other refusal leaves the services part off as a whole.
+ * and only web management stays off. Any other refusal of the services part returns its error; the
+ * services that started before it stay started (crux_framework_mgmt_port_config_started()), and
+ * the start function reports configuration and status failed and starts no command line and no
+ * reboot thread.
  */
 management_port_status_t
 crux_framework_mgmt_port_core_start(const management_port_config_t *config);
@@ -141,14 +144,21 @@ crux_framework_mgmt_port_services_start(const management_port_config_t *config);
 
 /* What happened to the TLS certificate in the core part, as the status service shows it: "not
  * started", "stored", "made at boot" (Crux made the key and a self-signed certificate in this boot,
- * specification section 5.5), "refused", or "identity missing" (require_existing_identity was set
- * and the key or the certificate is not stored). It copies a value, does not block and touches no
- * storage, as a status item source must. */
+ * specification section 5.5), "refused" (also when the start could not read whether the key and
+ * the certificate are stored), or "identity missing" (require_existing_identity was set and the key
+ * or the certificate is not stored). It copies a value, does not block and touches no storage, as a
+ * status item source must. */
 void crux_framework_mgmt_port_certificate(char *text, size_t size);
 
 /* True when the core part's TLS certificate start refused a missing device identity, which happens
  * only with require_existing_identity; the caller then enters safe mode for this boot. */
 bool crux_framework_mgmt_port_identity_absent(void);
+
+/* True when the core part's TLS certificate start established whether the key and the certificate
+ * are stored: it ran, and it did not end before it found both records or proved one missing (such
+ * as on a store read error or a lock that could not be made). With require_existing_identity the
+ * caller enters safe mode for this boot when this is false (specification section 5.5). */
+bool crux_framework_mgmt_port_presence_known(void);
 
 /*
  * The data part of a factory reset (specification section 5.3), after a successful core part, on

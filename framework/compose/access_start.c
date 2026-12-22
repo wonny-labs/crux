@@ -347,8 +347,10 @@ management_port_status_t crux_framework_mgmt_port_core_start(const management_po
     /* 3. With web management, the TLS certificate module, right after the credential store and
      * Access (startup step 4, specification sections 4.1 and 5.5). A refusal turns only web
      * management off: the core part stays started, Access serves the command line, and the
-     * serial console is the operator's path to recover the certificate. A refused missing identity
-     * (require_existing_identity) also puts the boot into safe mode, which the caller decides. */
+     * serial console is the operator's path to recover the certificate. With
+     * require_existing_identity, a refused missing identity, or a start that could not establish
+     * whether the identity is stored, also puts the boot into safe mode, which the caller decides
+     * (crux_framework_mgmt_port_presence_known()). */
     crux_framework_web_certificate_start(config->require_existing_identity);
 #endif
     return MANAGEMENT_PORT_OK;

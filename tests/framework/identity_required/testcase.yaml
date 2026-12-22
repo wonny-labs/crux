@@ -14,3 +14,9 @@ tests:
     timeout: 300
     extra_args:
       - CRUX_IDENTITY_SCENARIO=store_unusable
+  # The TLS certificate start cannot read the store, so the identity's presence is not established:
+  # the boot enters safe mode and the application is held.
+  crux.framework.native_sim.identity_required.certificate_unread:
+    timeout: 300
+    extra_args:
+      - CRUX_IDENTITY_SCENARIO=certificate_unread

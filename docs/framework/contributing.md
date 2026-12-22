@@ -135,12 +135,12 @@ The scripts and workflows named here are the source of truth; the counts of sour
   `performance` and `portability`; warnings are errors) runs over the 27 sources that the host tests
   build: `scripts/framework/analyze_host.py`, in the `Static analysis` job (`framework-static`). `.clang-tidy` also lists
   `readability-identifier-naming` without options, so it checks no naming rule. The script prints the
-  tracked sources that it did not analyse, 39: the sources that the host tests do not build,
+  tracked sources that it did not analyse, 40: the sources that the host tests do not build,
   because they need Zephyr or Crux headers or Kconfig values. It does so without failing.
 - **clang-tidy on the Zephyr sources.** `scripts/framework/analyze_zephyr.py` (check `static-analysis-zephyr`, `base build` job) runs the same analysis over this repository's sources in the compile database of the application scenario's `native_sim` build: the framework, the fixture application and the scenario. It drops the GCC options that clang refuses; any finding fails.
-- **The 39 not analysed by the host analysis.** 19 of those 39 are product sources (`tests/framework/fixture/image/`, `framework/`, `templates/product/app/`), built with
+- **The 40 not analysed by the host analysis.** 19 of those 40 are product sources (`tests/framework/fixture/image/`, `framework/`, `templates/product/app/`), built with
   `-Wall -Wextra -Werror` as `tests/framework/fixture/image/CMakeLists.txt`, `framework/compose/CMakeLists.txt`, `framework/CMakeLists.txt` and
-  `templates/product/app/CMakeLists.txt` set. The other 20 are the `native_sim` scenario
+  `templates/product/app/CMakeLists.txt` set. The other 21 are the `native_sim` scenario
   sources (`tests/framework/*/src/*.c`, the helpers `tests/framework/common/*.c`, the fixture application `tests/framework/fixture/fixture.c`, `tests/framework/product_integration/src/test_*.c`): the CMake
   files of the scenarios set those flags on the product sources that they pull in, not on the scenario source.
 - **Other gates.** The include rules (`scripts/framework/check_boundary.py` and the Crux product include check,
@@ -157,7 +157,7 @@ or functional-safety compliance. The Crux platform states its own position in it
 [coding guidelines](https://github.com/wonny-labs/crux/blob/751e04aead779ac08e438ec1e2640e57fc50e9fe/docs/coding-guidelines.md),
 read at that commit.
 
-Known gaps, not scheduled: of the 39 sources above, those of `tests/framework/fixture/image/` and of the scenarios other than the application scenario have no clang-tidy analysis.
+Known gaps, not scheduled: of the 40 sources above, those of `tests/framework/fixture/image/` and of the scenarios other than the application scenario have no clang-tidy analysis.
 
 The framework's names use the Crux area words `framework` and `app` ([glossary](../glossary.md#framework-and-build-configurations)): its C names start with `crux_framework_` or `crux_app_` and its macros, enumerators and header guards with `CRUX_FRAMEWORK_` or `CRUX_APP_`, and `tests/framework/fixture/image/`, `framework/` and `include/` define no other `crux_` or `CRUX_` name. Its headers are `<crux/framework.h>`, `<crux/app.h>` and `<crux/app_management.h>`, and its CMake alias target is `crux::framework`, a CMake target name and not a C++ namespace.
 Its Kconfig symbols are the enabling symbol `CRUX_FRAMEWORK` and the options `CRUX_FRAMEWORK_`; they are the framework's own symbols, not Crux platform symbols of a component.
