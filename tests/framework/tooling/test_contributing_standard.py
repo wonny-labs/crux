@@ -184,7 +184,9 @@ class StaticAnalysisSection(unittest.TestCase):
         # The factory reset's root_clear.c and its host test added two.
         # The network settings of the framework, their host test and Crux's address rules added three.
         # supervision_start.c, which a host test builds now, and that test added two.
-        self.assertEqual(40, len(analysed))
+        # configuration_close.c, its test, the three Crux sources that the test builds and the fake lock
+        # added six.
+        self.assertEqual(46, len(analysed))
         # access_start.c, the scenarios serial_only and identity_required and their variants
         # status_refused, store_unusable and certificate_unread added six; ssh_start.c and the
         # source of the scenario ssh added two.
@@ -194,7 +196,7 @@ class StaticAnalysisSection(unittest.TestCase):
         for family in ("bugprone", "clang-analyzer", "performance", "portability"):
             self.assertIn(f"`{family}`", body)
         self.assertIn("warnings are errors", body)
-        self.assertIn("the 40 sources", body)
+        self.assertIn("the 46 sources", body)
         self.assertIn("`scripts/framework/analyze_host.py`", body)
         self.assertIn("did not analyse, 44:", body)
         self.assertIn("of the 44 sources above", body)

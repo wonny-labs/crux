@@ -69,6 +69,7 @@ if(CONFIG_CRUX_FRAMEWORK)
 
     if(CONFIG_CRUX_FRAMEWORK_ACCESS)
         zephyr_library_sources(
+            "${crux_framework_root}/framework/src/configuration_close.c"
             "${crux_framework_root}/framework/src/management_policy.c"
             "${crux_framework_root}/framework/src/root_clear.c"
             "${crux_framework_root}/framework/src/service_progress.c")

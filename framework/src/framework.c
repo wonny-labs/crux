@@ -1612,12 +1612,12 @@ void crux_framework_control_planned_reset(void)
      * (factory_reset() refuses it otherwise), and before the marker: a power cut during it leaves
      * no marker, and the operator repeats it. Its time counts against the reboot thread's channel,
      * whose reload covers a Crux Reboot call (REBOOT_CALL_MS, 30 s, in reboot_zephyr.c); the same
-     * 30 s also cover the SSH stop and up to ROOT_CLEAR_ENTRIES_MAX removals from each root. Not
-     * measured; on FatFs each removal lists the directory again from its start, so about a thousand
-     * files can take longer. A reset that runs longer expires the channel: the watchdog resets the
-     * device, the operator can repeat the factory reset, and that fault reset counts towards safe
-     * mode. The reset follows whatever the result, as Crux's guide asks: the erase leaves the store
-     * unusable until a reset. */
+     * 30 s also cover the SSH stop, the wait for a running save (5 s) and up to
+     * ROOT_CLEAR_ENTRIES_MAX removals from each root. Not measured; on FatFs each removal lists the
+     * directory again from its start, so about a thousand files can take longer. A reset that runs
+     * longer expires the channel: the watchdog resets the device, the operator can repeat the
+     * factory reset, and that fault reset counts towards safe mode. The reset follows whatever the
+     * result, as Crux's guide asks: the erase leaves the store unusable until a reset. */
     if (atomic_exchange(&factory_reset_requested, false)) {
         char text[CRUX_LOG_TEXT_MAX];
         const management_port_status_t result = factory_reset();

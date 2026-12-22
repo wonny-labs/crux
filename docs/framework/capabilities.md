@@ -147,8 +147,8 @@ The command answers `restart requested`. The reset then runs before the restart,
 
 It removes every entry below the application data root and below the SFTP area (after it stops SSH, which ends
 every SSH and SFTP session), in every image with Access, then the settings file, and then erases the accounts.
-It does not end open console or HTTPS sessions, so save no settings while it runs: a save in that short time can
-write old values back, although the log says `done`.
+Before it removes anything it waits for a save that is running, and ends saving until the restart. Open console and
+HTTPS sessions stay, but a change or a save in them no longer writes a setting.
 It keeps the device identity: the TLS key, the certificate and the SSH host key. Removing a file does not erase
 its blocks; the erase method is a product decision ([specification section 5.3](design/framework-spec.md#53-storage-or-access-failure-and-factory-reset-d15)).
 
@@ -158,6 +158,7 @@ its blocks; the erase method is a product decision ([specification section 5.3](
 | The restart is refused (`restart refused: ...`, for example while application startup has not ended), or fails before the reset call | Nothing is removed; the log says `factory reset withdrawn` when the restart was accepted and then did not happen | Repeat it |
 | The reset call itself returns (not expected on a target) | The factory reset has already run: after `factory reset done` the data is gone, after `factory reset failed` some or all of it may remain. The device does not restart | Reset the device; repeat the factory reset if the log says that it failed |
 | The application's stop returned an error, or nothing stopped it | Nothing is removed; the log says `application not stopped, nothing removed; see safe mode`; the device restarts | Repeat it; if it is refused again, use safe mode (below) |
+| A save does not end within 5 seconds, or a changed setting cannot be saved | Nothing is removed (`a save could not be ended`); the device restarts, which drops the unsaved changes | Repeat it |
 | SSH does not stop, or is still starting | Nothing is removed (`ssh did not stop`) | Repeat it |
 | An entry or the settings file cannot be removed, a directory cannot be read (for example a file named `sftp`), or a path is 256 bytes or longer | The reset fails before the accounts are erased; some data may already be gone | Repeat it; if it fails again, the volume needs repair or preparation |
 | A root holds more than 1024 entries, files and directories together | The reset removes 1024 and fails before the accounts are erased | Repeat it; each repeat removes the next 1024 |

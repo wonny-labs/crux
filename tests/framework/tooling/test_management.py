@@ -827,6 +827,8 @@ class ManagementSources(unittest.TestCase):
         # The factory reset's emptying of the two data directories: portable code of framework/src
         # over the storage port, tested on the host (test_root_clear.c).
         '"../src/root_clear.h"',
+        # The end of saving before a factory reset removes anything.
+        '"../src/configuration_close.h"',
         "<crux/config_service.h>", "<crux/credential_store.h>", "<crux/logging.h>",
         # The factory reset (specification section 5.3): the erase composition interface, and the
         # Zephyr file system header of the zone's list for the settings file.

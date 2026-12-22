@@ -194,5 +194,25 @@ class Restart(unittest.TestCase):
                                r"crux_framework_progress_report\(SERVICE_THREAD_NETWORK_SETTINGS\);")
 
 
+class FactoryReset(unittest.TestCase):
+    """The decision is host tested (tests/framework/host/test_configuration_close.c)."""
+
+    def test_saving_ends_before_anything_is_removed(self):
+        reset = body(c_code(read("framework/compose/access_start.c")),
+                     "management_port_status_t crux_framework_mgmt_port_factory_reset(")
+        closed = reset.index("crux_framework_configuration_close(service_table, service_table_count)")
+        for removal in ("crux_framework_root_reset(", "unlinked(", "crux_credential_erase_accounts("):
+            self.assertLess(closed, reset.index(removal), removal)
+        self.assertRegex(reset, r"atomic_load\(&configuration_started\) &&\s*"
+                                r"!crux_framework_configuration_close\(")
+        self.assertIn("return MANAGEMENT_PORT_ERR_STEP_FAILED;", reset[closed:reset.index("crux_framework_root_reset(")])
+
+    def test_the_whole_table_of_the_service_is_closed(self):
+        start = body(c_code(read("framework/compose/access_start.c")),
+                     "crux_framework_mgmt_port_services_start(const management_port_config_t *config)\n{")
+        self.assertIn("crux_config_service_start(service_table, service_table_count)", start)
+        self.assertLess(start.index("service_table = "), start.index("crux_config_service_start("))
+
+
 if __name__ == "__main__":
     unittest.main()

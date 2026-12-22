@@ -174,6 +174,24 @@ target_compile_definitions(crux_framework_supervision_commands_test PRIVATE
 target_compile_options(crux_framework_supervision_commands_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
 add_test(NAME supervision_commands COMMAND crux_framework_supervision_commands_test)
 
+# The end of saving before a factory reset, over Crux's own configuration service with a fake lock and
+# record store. The withdrawal of a parameter is one-way, so each scenario is a run of its own.
+add_executable(crux_framework_configuration_close_test test_configuration_close.c
+    ../../config_service/fake_lock.c
+    ../../../framework/src/configuration_close.c
+    ../../../components/config_service/src/config_service.c
+    ../../../components/configuration/src/configuration.c ../../../components/configuration/src/configuration_text.c)
+target_include_directories(crux_framework_configuration_close_test PRIVATE ../../../framework/src
+    ../../../components/config_service/src ../../../components/configuration/src ../../config_service
+    ../../../components/access/include ../../../components/base/include
+    ../../../components/config_service/include ../../../components/configuration/include
+    ../../../components/logging/include ../../../components/sync/include)
+target_compile_options(crux_framework_configuration_close_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+foreach(scenario RANGE 6)
+    add_test(NAME configuration_close_${scenario}
+        COMMAND crux_framework_configuration_close_test ${scenario})
+endforeach()
+
 # The health verdict and the trial deadline of a test image (criterion 25, delivery stage 4), against
 # a fake image state port in the test. ISO C only; no image builds image_trial.c yet, because the
 # framework does not use Crux's Zephyr image state provider (gap C10).
