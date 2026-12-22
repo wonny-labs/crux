@@ -7,10 +7,11 @@
  * to the UART of the devicetree alias crux-serial0. No Zephyr header is needed: the devicetree
  * chooses the UART, and Crux opens it.
  *
- * The registry holds the built-in commands of Crux (help, logout, passwd and account list) and,
- * when the configuration asks for them, the framework's command table of health supervision
- * (supervision_start.h). The console makes the first account itself when a person types !setup at
- * the login prompt and no account exists; this file makes no account and holds no password.
+ * The registry holds the built-in commands of Crux (help, logout, passwd and the account
+ * commands) and, when the configuration asks for them, the framework's command table of health
+ * supervision (supervision_start.h). The console makes the first account itself when a person
+ * types !setup at the login prompt and no account exists; this file makes no account and holds no
+ * password.
  */
 
 #include "../src/cli_port.h"

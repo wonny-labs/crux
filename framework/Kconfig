@@ -78,8 +78,9 @@ config CRUX_FRAMEWORK_CLI_SERIAL
 	  console prints a login prompt and nothing before it. With no account, the word !setup
 	  at the prompt creates the first account, with the administrator role of the management
 	  policy; once an account exists, setup is refused and every command needs a login. The
-	  command line has the built-in commands of Crux (help, logout, passwd and account list)
-	  and no command table of the framework yet. The console owns its UART: no Zephyr
+	  command line has the built-in commands of Crux (help, logout, passwd and the account
+	  commands) and, with health supervision, the framework's command table. The console owns
+	  its UART: no Zephyr
 	  console, log backend or shell may use it. SSH is CRUX_FRAMEWORK_SSH.
 
 config CRUX_FRAMEWORK_SSH
