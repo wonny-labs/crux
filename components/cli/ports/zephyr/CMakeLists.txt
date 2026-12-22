@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # The command line on Zephyr. Without CONFIG_CRUX_CLI_CONSOLE this is compile evidence: nothing here is
 # linked into an image, and a composition that calls these functions has to supply them. No board is
 # operated.
@@ -40,12 +41,18 @@ if(CONFIG_CRUX_CLI_CONSOLE)
     # The start places its thread (ADR-0002 P3), and the event port is provided over the security events
     # that CONFIG_CRUX_ACCESS selects.
     target_sources(crux_cli_zephyr PRIVATE
+        cli_modules.c
         cli_serial_start.c
         ../../src/cli_security_events.c
     )
     target_include_directories(crux_cli_zephyr PRIVATE "${CRUX_CLI_COMPONENT_DIR}/ports/zephyr/include")
     target_link_libraries(crux_cli_zephyr PRIVATE crux::security_event crux_service_priority_placement)
     zephyr_append_cmake_library(crux_cli_zephyr)
+
+    # The section of the records that CRUX_CLI_MODULE() makes, in both of Zephyr's linker script
+    # pipelines (doc/kernel/iterable_sections/index.rst): only the selected one reads its declaration.
+    zephyr_linker_sources(SECTIONS cli_module.ld)
+    zephyr_iterable_section(NAME crux_cli_module GROUP RODATA_REGION)
 endif()
 # The console and Logging on one UART (Experimental). Logging builds the backend and its queue
 # (components/logging/ports/zephyr/logging_console_backend.c); the start reads its private header. A Kconfig

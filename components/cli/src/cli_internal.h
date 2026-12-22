@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 #ifndef CRUX_CLI_INTERNAL_H
 #define CRUX_CLI_INTERNAL_H
 
@@ -135,6 +136,8 @@ const crux_cli_command_t *crux_cli_registry_find(const char *const *tokens, size
 /* Visits commands in order. Returns NULL past the last. */
 const crux_cli_command_t *crux_cli_registry_at(size_t index);
 const char *crux_cli_registry_password_rule(void);
+/* The guard's answer for a command that passed every other check. True without a guard. */
+bool crux_cli_registry_guard_allows(const crux_cli_command_t *command);
 
 /* cli_session.c */
 /* crux_cli_run without its argument checks and without resetting the input state, so that the LF of

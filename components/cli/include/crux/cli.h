@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /**
  * @file
  * @brief Command tables and handlers for the Crux command line.
@@ -113,6 +114,50 @@ typedef struct {
  */
 crux_cli_result_t crux_cli_init(const crux_cli_command_t *const *tables, const size_t *counts,
                                 size_t table_count);
+
+/**
+ * Check tables as crux_cli_init() would, built-in commands included, and change nothing.
+ *
+ * For a composition that collects tables from modules: it can leave out the refused table and check
+ * the rest again. The answer does not depend on whether the registry is ready. The tables are read
+ * during the call only.
+ *
+ * @param tables Tables. May be NULL when table_count is zero.
+ * @param counts Number of commands in each table. May be NULL when table_count is zero.
+ * @param table_count Number of tables.
+ * @param[out] failed_table On a refusal, the index of the first refused table, or of the later
+ * table of a clashing pair. A clash with a built-in command names the table. table_count when
+ * tables or counts itself is NULL. Unchanged on success. May be NULL.
+ * @retval CRUX_CLI_OK crux_cli_init() accepts these tables, if the registry is not ready yet.
+ * @retval CRUX_CLI_ERR_INVALID_ARGUMENT A table is refused.
+ */
+crux_cli_result_t crux_cli_check(const crux_cli_command_t *const *tables, const size_t *counts,
+                                 size_t table_count, size_t *failed_table);
+
+/**
+ * Decides whether a command may run now. It can only refuse: the command has already passed every
+ * other check, which are the session, the channel, a forced password change, the permission, the
+ * refusal of an interactive command under exec, and the argument count.
+ *
+ * Called for every command, the built-in ones included, on the thread of its session, so calls may
+ * overlap. It must not block.
+ *
+ * @param command The entry in its table, so a composition can tell a command by its address.
+ * @return true to run the handler. false answers as CRUX_CLI_ERR_NOT_READY from the handler does:
+ * "service unavailable", exit status 1. help still lists the command.
+ */
+typedef bool (*crux_cli_guard_t)(const crux_cli_command_t *command);
+
+/**
+ * Set the guard. Once, from thread context, before crux_cli_init(). Takes no lock, as
+ * crux_cli_init() takes none. Without a guard, nothing more is checked.
+ *
+ * @param guard The guard, called for the program's life.
+ * @retval CRUX_CLI_OK Set.
+ * @retval CRUX_CLI_ERR_INVALID_ARGUMENT The guard is NULL, a guard is already set, or the registry
+ * is ready. Nothing changed.
+ */
+crux_cli_result_t crux_cli_set_guard(crux_cli_guard_t guard);
 
 /**
  * Set the text printed after "password not accepted", which states the policy's password rule.

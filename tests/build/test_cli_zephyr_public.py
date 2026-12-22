@@ -1,10 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
 """The Zephyr serial console start is a documented composition interface (ADR-0004, T2, phase 1b).
 
 `<crux/cli_zephyr.h>` and `crux::cli_zephyr` let a product start the serial console with the first-account
 setup without a frozen header (`<crux/serial.h>`, `<crux/thread.h>`) and without the private CLI adapter
-header, which pulls in first-account provisioning. These checks run on the host. They compile the header
-alone, read the CMake definition of the target and the module's wiring, and read the Kconfig symbols. No
-Zephyr build uses the target yet: the native_sim fixture of the next change is the first.
+header, which pulls in first-account provisioning. The header also publishes the record of a module's
+commands, CRUX_CLI_MODULE(), and the call that returns the linked records. These checks run on the host. They
+compile the header against stand-ins for the Zephyr headers that it includes, read the CMake definition of the
+target and the module's wiring, and read the Kconfig symbols. The native_sim and board builds of
+scripts/test-cli.sh --zephyr use the real Zephyr headers and linker script.
 """
 import os
 from pathlib import Path
@@ -33,12 +36,68 @@ int main(void) { return start && config.setup_role ? 0 : 1; }
 """
 
 
-def compile_source(source, roots, extra=()):
+CXX = os.environ.get("CXX", "c++")
+CXX_FLAGS = ["-std=c++17", "-Wall", "-Wextra", "-Wpedantic", "-Werror"]
+
+# The macros of the three Zephyr headers that matter here, with the shape they have at the pin: ARRAY_SIZE()
+# refuses a pointer in C and not in C++, and TYPE_SECTION_ITERABLE() only decorates the variable. The section
+# itself is left out, because its name is not valid in every host's object format.
+STAND_INS = {
+    "zephyr/toolchain.h": """
+#pragma once
+#pragma GCC system_header
+#ifdef __cplusplus
+#define BUILD_ASSERT(EXPR, MSG...) static_assert(EXPR, "" MSG)
+#else
+#define BUILD_ASSERT(EXPR, MSG...) _Static_assert((EXPR), "" MSG)
+#endif
+""",
+    "zephyr/sys/util.h": """
+#pragma once
+#pragma GCC system_header
+#ifdef __cplusplus
+#define ARRAY_SIZE(array) (sizeof(array) / sizeof((array)[0]))
+#else
+#define ZERO_OR_COMPILE_ERROR(cond) ((int)sizeof(char[1 - (2 * !(cond))]) - 1)
+#define IS_ARRAY(array) ZERO_OR_COMPILE_ERROR( \
+    !__builtin_types_compatible_p(__typeof__(array), __typeof__(&(array)[0])))
+#define ARRAY_SIZE(array) ((size_t)(IS_ARRAY(array) + (sizeof(array) / sizeof((array)[0]))))
+#endif
+""",
+    "zephyr/sys/iterable_sections.h": """
+#pragma once
+#pragma GCC system_header
+#include <zephyr/toolchain.h>
+#define TYPE_SECTION_ITERABLE(type, varname, secname, section_postfix) \
+    type varname __attribute__((__used__))
+""",
+}
+ZEPHYR_INCLUDES = ["zephyr/sys/iterable_sections.h", "zephyr/sys/util.h", "zephyr/toolchain.h"]
+# The table is declared as a module's private header declares it: extern, with its size.
+MODULE = """
+#include <crux/cli_zephyr.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
+extern const crux_cli_command_t pump_commands[2];
+extern const crux_cli_command_t *const pump_pointer;
+#ifdef __cplusplus
+}
+#endif
+"""
+
+
+def compile_source(source, roots, extra=(), language="c", output=None):
     with tempfile.TemporaryDirectory() as tmp:
-        path = Path(tmp) / "tu.c"
+        stand_in = Path(tmp) / "stand_in"
+        for name, text in STAND_INS.items():
+            (stand_in / name).parent.mkdir(parents=True, exist_ok=True)
+            (stand_in / name).write_text(text)
+        path = Path(tmp) / ("tu.cpp" if language == "c++" else "tu.c")
         path.write_text(source)
-        command = [CC, *FLAGS, *extra, *[arg for root in roots for arg in ("-I", str(root))],
-                   "-fsyntax-only", str(path)]
+        compiler = [CXX, *CXX_FLAGS] if language == "c++" else [CC, *FLAGS]
+        command = [*compiler, *extra, *[arg for root in [stand_in, *roots] for arg in ("-I", str(root))],
+                   *(["-fsyntax-only"] if output is None else ["-c", "-o", str(output)]), str(path)]
         return subprocess.run(command, capture_output=True, text=True)
 
 
@@ -60,7 +119,7 @@ class PublicHeader(unittest.TestCase):
         result = compile_source(USES, ROOTS)
         self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_the_include_set_has_no_frozen_adapter_serial_or_native_header(self):
+    def test_the_include_set_has_no_frozen_adapter_or_serial_header_and_only_the_zephyr_ones_it_needs(self):
         result = compile_source(USES, ROOTS, ["-H"])
         self.assertEqual(result.returncode, 0, result.stderr)
         included = [line.lstrip(". ").strip() for line in result.stderr.splitlines() if line.startswith(".")]
@@ -68,23 +127,36 @@ class PublicHeader(unittest.TestCase):
         self.assertEqual(crux, {"cli_zephyr.h", "cli.h", "access.h"})
         for name in crux:
             self.assertNotIn(name, FROZEN)
-        for path in [p for p in included if not p.startswith(str(ROOT))]:
+        # The stand-in root is the only place where a <zephyr/...> header can come from here.
+        zephyr = {path.split("/stand_in/")[-1] for path in included if "/stand_in/zephyr/" in path}
+        self.assertEqual(sorted(zephyr), ZEPHYR_INCLUDES)
+        for path in [p for p in included if not p.startswith(str(ROOT)) and "/stand_in/" not in p]:
             self.assertNotRegex(path.lower(), r"zephyr|nxp|cmsis|mcux|/boards?/|wolf|mbedtls|psa")
         includes = "\n".join(re.findall(r"^\s*#\s*include\s*[^\n]*$", HEADER.read_text(), re.M))
         for pattern in (r"crux_cli_adapter", r"crux_access_adapter", r"crux_cli_console\.h", r"crux/serial\.h",
-                        r"crux/(thread|sync|queue)\.h", r"(zephyr|wolf|mbedtls|psa)/"):
+                        r"crux/(thread|sync|queue)\.h", r"(wolf|mbedtls|psa)/"):
             self.assertNotRegex(includes, pattern)
-        self.assertEqual(includes.strip(), "#include <crux/cli.h>")
+        self.assertEqual(re.findall(r"#include <([^>]+)>", includes),
+                         ["crux/cli.h", *ZEPHYR_INCLUDES, "type_traits"])
 
-    def test_it_declares_one_function_and_one_type(self):
+    def test_it_declares_two_functions_two_types_and_one_macro(self):
         code = re.sub(r"/\*.*?\*/", "", HEADER.read_text(), flags=re.S)
+        self.assertEqual(set(re.findall(r"^#define (\w+)", code, re.M)), {"CRUX_CLI_ZEPHYR_H", "CRUX_CLI_MODULE"})
+        code = re.sub(r"\\\n", " ", code)
         code = re.sub(r"^#.*$", "", code, flags=re.M)
-        self.assertEqual(sorted(set(re.findall(r"\b(crux_\w+)\s*\([^;{]*\)\s*;", code))), ["crux_cli_serial_start"])
-        self.assertRegex(code, r"\}\s*crux_cli_serial_config_t\s*;")
-        self.assertEqual(len(re.findall(r"\btypedef\b", code)), 1)
+        self.assertEqual(sorted(set(re.findall(r"\b(crux_\w+)\s*\([^;{]*\)\s*;", code))),
+                         ["crux_cli_serial_start", "crux_cli_zephyr_modules"])
+        self.assertEqual(re.findall(r"\}\s*(crux_\w+)\s*;", code), ["crux_cli_module_t", "crux_cli_serial_config_t"])
+        self.assertEqual(len(re.findall(r"\btypedef\b", code)), 2)
+
+    def test_no_public_header_registers_or_removes_a_command_at_run_time(self):
+        for header in (HEADER, CLI / "include/crux/cli.h"):
+            code = re.sub(r"/\*.*?\*/", "", header.read_text(), flags=re.S)
+            self.assertNotRegex(code, r"\bcrux_cli_\w*(register|remove|append|add_|_add|unload|delete)\w*\s*\(")
 
     def test_the_header_names_its_tier_and_says_what_it_binds(self):
-        self.assertRegex(HEADER.read_text().split("*/", 1)[0], r"Status:\s+Experimental")
+        text = HEADER.read_text().removeprefix("/* SPDX-License-Identifier: Apache-2.0 */\n")
+        self.assertRegex(text.split("*/", 1)[0], r"Status:\s+Experimental")
         text = words(HEADER)
         for phrase in ("composition interface", "not a portable", "crux-serial0", "crux::cli_zephyr",
                        "owns the serial", "access.manage", "own thread", "no first account"):
@@ -114,6 +186,90 @@ class PublicHeader(unittest.TestCase):
     def test_the_public_path_is_unique_across_components(self):
         found = sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "components").rglob("cli_zephyr.h"))
         self.assertEqual(found, ["components/cli/ports/zephyr/include/crux/cli_zephyr.h"])
+
+
+class ModuleRecord(unittest.TestCase):
+    """CRUX_CLI_MODULE(id, table): what it accepts, what does not compile, and what does not link."""
+
+    def accepted(self, line, language):
+        result = compile_source(MODULE + line, ROOTS, language=language)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def refused(self, line, language, message=""):
+        result = compile_source(MODULE + line, ROOTS, language=language)
+        self.assertNotEqual(result.returncode, 0, line)
+        self.assertIn(message, result.stderr)
+
+    def test_a_table_with_a_known_size_makes_a_record_in_c_and_c_plus_plus(self):
+        for language in ("c", "c++"):
+            with self.subTest(language=language):
+                self.accepted("CRUX_CLI_MODULE(pump, pump_commands);\n", language)
+                self.accepted(f"CRUX_CLI_MODULE({'a' * 24}, pump_commands);\n", language)
+
+    def test_a_pointer_an_unsized_or_empty_array_and_a_long_id_do_not_compile(self):
+        for language in ("c", "c++"):
+            with self.subTest(language=language):
+                self.refused("CRUX_CLI_MODULE(pump, pump_pointer);\n", language,
+                             "array" if language == "c++" else "")
+                self.refused("extern const crux_cli_command_t open[];\nCRUX_CLI_MODULE(pump, open);\n", language)
+                self.refused(f"CRUX_CLI_MODULE({'a' * 25}, pump_commands);\n", language, "1 to 24 bytes")
+        # A zero-length array is a GNU extension, which -Wpedantic refuses first in the file above.
+        empty = ('#pragma GCC diagnostic ignored "-Wpedantic"\n#pragma GCC diagnostic ignored "-Wzero-length-array"\n'
+                 if "clang" in subprocess.run([CC, "--version"], capture_output=True, text=True).stdout
+                 else '#pragma GCC diagnostic ignored "-Wpedantic"\n')
+        empty += "extern const crux_cli_command_t none[0];\nCRUX_CLI_MODULE(pump, none);\n"
+        for language in ("c", "c++"):
+            with self.subTest(language=language, table="empty"):
+                self.refused(empty, language, "at least one command")
+
+    def test_the_record_holds_the_id_the_table_and_its_size(self):
+        body = MODULE + """
+CRUX_CLI_MODULE(pump, pump_commands);
+static crux_cli_result_t run(crux_cli_call_t *call, size_t argc, const char *const *argv, void *context)
+{
+    (void)call; (void)argc; (void)argv; (void)context;
+    return CRUX_CLI_OK;
+}
+const crux_cli_command_t pump_commands[2] = {
+    CRUX_CLI_COMMAND("pump show", "s", CRUX_CLI_SESSION_ONLY, 0, 0, CRUX_CLI_CHANNEL_SERIAL, run, NULL),
+    CRUX_CLI_COMMAND("pump start", "s", CRUX_CLI_SESSION_ONLY, 0, 0, CRUX_CLI_CHANNEL_SERIAL, run, NULL),
+};
+int main(void)
+{
+    const char *id = crux_cli_module_pump.id;
+    return id[0] == 'p' && id[4] == 0 && crux_cli_module_pump.table == pump_commands &&
+           crux_cli_module_pump.count == 2 && sizeof(crux_cli_module_t) == 3 * sizeof(void *) ? 0 : 1;
+}
+"""
+        for language in ("c", "c++"):
+            with self.subTest(language=language), tempfile.TemporaryDirectory() as tmp:
+                objects = Path(tmp) / "one.o"
+                result = compile_source(body, ROOTS, language=language, output=objects)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                program = Path(tmp) / "program"
+                linked = subprocess.run([CXX, str(objects), "-o", str(program)], capture_output=True, text=True)
+                self.assertEqual(linked.returncode, 0, linked.stderr)
+                self.assertEqual(subprocess.run([str(program)]).returncode, 0)
+
+    def test_two_records_with_one_id_do_not_link_whatever_their_language(self):
+        definition = "CRUX_CLI_MODULE(pump, pump_commands);\nconst crux_cli_command_t pump_commands[2] = {};\n"
+        for first, second in (("c", "c"), ("c", "c++"), ("c++", "c++")):
+            with self.subTest(pair=(first, second)), tempfile.TemporaryDirectory() as tmp:
+                objects = []
+                for index, language in enumerate((first, second)):
+                    # Only one object defines the table, so the record is the one duplicate symbol.
+                    source = MODULE + (definition if index == 0 else definition.split("\n")[0] + "\n")
+                    if language == "c":
+                        source = source.replace("= {};", "= {{0}};")
+                    objects.append(Path(tmp) / f"{index}.o")
+                    result = compile_source(source, ROOTS, ["-Wno-missing-field-initializers"], language, objects[-1])
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                main = Path(tmp) / "main.c"
+                main.write_text("int main(void) { return 0; }\n")
+                linked = subprocess.run([CXX, "-x", "c", str(main), "-x", "none", *map(str, objects), "-o",
+                                         str(Path(tmp) / "program")], capture_output=True, text=True)
+                self.assertNotEqual(linked.returncode, 0)
+                self.assertRegex(linked.stderr, r"(?s)(duplicate|multiple).*crux_cli_module_pump")
 
 
 class StartSource(unittest.TestCase):
@@ -190,6 +346,21 @@ class Target(unittest.TestCase):
 
     def test_the_composition_target_does_not_link_the_provider(self):
         self.assertNotIn("zephyr_append_cmake_library", self.body() or "")
+
+    def test_the_record_section_is_declared_in_both_linker_pipelines_under_the_console_symbol(self):
+        for needle in ("zephyr_linker_sources(SECTIONS cli_module.ld)",
+                       "zephyr_iterable_section(NAME crux_cli_module GROUP RODATA_REGION)", "cli_modules.c"):
+            self.assertEqual(self.code.count(needle), 1, needle)
+            index = self.code.index(needle)
+            opening = self.code.rfind("if(CONFIG_CRUX_CLI_CONSOLE)", 0, index)
+            closing = self.code.find("endif()", opening)
+            self.assertTrue(0 <= opening < index < closing, needle)
+        section = (PORT / "cli_module.ld").read_text()
+        self.assertIn("#include <zephyr/linker/iterable_sections.h>", section)
+        self.assertIn("ITERABLE_SECTION_ROM(crux_cli_module, Z_LINK_ITERABLE_SUBALIGN)", section)
+        code = re.sub(r"\s*\\\n\s*", " ", HEADER.read_text())
+        self.assertEqual(code.count("const TYPE_SECTION_ITERABLE(crux_cli_module_t, crux_cli_module_##id, "
+                                    "crux_cli_module, id) ="), 2)
 
     def test_the_target_comes_after_the_portable_target_it_links(self):
         call = re.search(r"^\s*crux_cli_zephyr_composition\(\)\s*$", self.cmake, re.M).start()
