@@ -812,9 +812,10 @@ static void expect_account_line(crux_access_session_t session, const char *line,
     CHECK(status == 1);
 }
 
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): a test's own helper.
+// NOLINTBEGIN(bugprone-easily-swappable-parameters): a test's own helper.
 static void expect_account_create(crux_access_session_t session, const char *line,
                                   const char *password, const char *output)
+// NOLINTEND(bugprone-easily-swappable-parameters)
 {
     static char input[256];
     static char expected[256];

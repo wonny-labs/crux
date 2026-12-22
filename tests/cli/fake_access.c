@@ -191,10 +191,11 @@ crux_access_result_t crux_access_account_list(crux_access_session_t session,
     return CRUX_ACCESS_OK;
 }
 
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the contract fixes this signature.
+// NOLINTBEGIN(bugprone-easily-swappable-parameters): the contract fixes this signature.
 crux_access_result_t crux_access_account_create(crux_access_session_t session, const char *user,
                                                 const char *role, const char *password,
                                                 size_t length)
+// NOLINTEND(bugprone-easily-swappable-parameters)
 {
     cli_fake_access.create_calls += 1;
     cli_fake_access.last_session = session;
