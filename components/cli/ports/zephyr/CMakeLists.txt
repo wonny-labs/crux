@@ -53,6 +53,8 @@ if(CONFIG_CRUX_CLI_CONSOLE)
     # pipelines (doc/kernel/iterable_sections/index.rst): only the selected one reads its declaration.
     zephyr_linker_sources(SECTIONS cli_module.ld)
     zephyr_iterable_section(NAME crux_cli_module GROUP RODATA_REGION)
+
+    include("${CMAKE_CURRENT_LIST_DIR}/cli_commands.cmake")
 endif()
 # The console and Logging on one UART (Experimental). Logging builds the backend and its queue
 # (components/logging/ports/zephyr/logging_console_backend.c); the start reads its private header. A Kconfig
