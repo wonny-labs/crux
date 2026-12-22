@@ -450,7 +450,23 @@ config CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH_NATIVE_UNIT
 	  reach a second slot or the other copy. The value for a product's eMMC part is not
 	  verified.
 
-config CRUX_UPDATE_AGENT_COUNTER
+config CRUX_UPDATE_AGENT_DISK_VOLUME_CHECK
+	bool "Refuse a disk file system volume over the update agent's partitions"
+	depends on CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH || CRUX_UPDATE_AGENT_RECORD_FLASH || \
+	           CRUX_UPDATE_AGENT_RECORD_NVS
+	default y
+	help
+	  The build fails when crux_update_counter_partition or crux_update_record_partition
+	  overlaps another partition of its fixed-partitions node, such as the partition of a
+	  LittleFS volume on a flash area. With this option it also fails when the partition is on a
+	  crux,flash-disk device and the image has a disk file system that covers it: the Reliance
+	  Edge volume (CONFIG_CRUX_FS_RELIANCE_EDGE_SECTOR_OFFSET and
+	  CONFIG_CRUX_FS_RELIANCE_EDGE_SECTOR_COUNT, where a count of 0 runs to the end of the disk),
+	  or LittleFS on a block device (FS_LITTLEFS_BLK_DEV), which always uses the whole disk.
+	  Partitions and volumes that only touch, one ending where the other starts, pass. The
+	  volume is mounted at run time, so the build takes it to be on the disk under that
+	  crux,flash-disk device. Turn the option off only when every such volume of the image is on
+	  another disk. The partition check stays on.
 	bool "Refuse an image whose security counter is below the stored minimum [EXPERIMENTAL]"
 	depends on CRUX_UPDATE_AGENT && CRUX_UPDATE_AGENT_COUNTER_STORE
 	help

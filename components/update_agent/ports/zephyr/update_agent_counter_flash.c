@@ -22,6 +22,7 @@
  * Not reentrant; the update agent's lock serialises every port call.
  */
 #include "update_agent_counter_store.h"
+#include "update_agent_layout.h"
 #include "update_agent_port.h"
 
 #include <zephyr/drivers/flash.h>
@@ -40,6 +41,9 @@ BUILD_ASSERT(PARTITION_OFFSET(crux_update_counter_partition) % NATIVE_UNIT == 0,
              "crux_update_counter_partition must start on a native unit");
 BUILD_ASSERT(PARTITION_SIZE(crux_update_counter_partition) >= 4 * NATIVE_UNIT,
              "crux_update_counter_partition needs at least four native units");
+
+/* No other partition and no disk file system volume covers the partition. */
+CRUX_UPDATE_LAYOUT_CHECK_PARTITION(crux_update_counter_partition)
 
 static bool area_read(void *context, uint32_t offset, void *data, uint32_t length)
 {
