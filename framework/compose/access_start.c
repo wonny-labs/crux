@@ -71,6 +71,8 @@
 static bool started;
 static bool core_done;
 static bool services_started;
+/* True when Crux refused to make the settings store ready, once per boot: no save writes then. */
+static bool saving_never_ready;
 /* True when the image serves SFTP (management_port.h, sftp_area); set by the core part. */
 static bool sftp_area;
 /* True once the configuration service has started, which a withdrawal needs, also when a later step
@@ -234,7 +236,8 @@ management_port_status_t crux_framework_mgmt_port_factory_reset(void)
     /* A console or HTTPS session is still open, and the network settings worker runs: from here on
      * no save of theirs writes, so the settings file stays removed. */
     if (atomic_load(&configuration_started) &&
-        !crux_framework_configuration_close(service_table, service_table_count)) {
+        !crux_framework_configuration_close(service_table, service_table_count,
+                                            !saving_never_ready)) {
         return MANAGEMENT_PORT_ERR_STEP_FAILED;
     }
     /* In an image with SSH the framework has stopped the server before this call, so no SFTP
@@ -378,7 +381,8 @@ management_port_status_t crux_framework_mgmt_port_core_start(const management_po
      * saving off: loads and saves then answer CRUX_CONFIG_ERR_NOT_READY, and the rest starts. */
     const crux_config_result_t saving = crux_config_zephyr_init();
 
-    if (saving != CRUX_CONFIG_OK) {
+    saving_never_ready = saving != CRUX_CONFIG_OK;
+    if (saving_never_ready) {
         char text[CRUX_LOG_TEXT_MAX];
 
         (void)snprintf(text, sizeof text, "configuration saving not ready result=%d", (int)saving);

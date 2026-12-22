@@ -11,11 +11,12 @@
  * for Crux Reboot's lock, its delay and its settle wait (1 s, 1 s and 15 s at their defaults), plus
  * its polls, the policy call and its event, so the reload period is longer than that bound
  * (specification section 5.1). The policy call on this thread includes the planned stop of the
- * application, so the reload period adds the longest wait for it, from the deadlines.
+ * application and a factory reset, so the reload period adds the longest wait for each.
  *
  * Status: built in CI for the board and run on native_sim; never run on a board.
  */
 
+#include "../../src/configuration_close.h"
 #include "../../src/factory_reset.h"
 #include "../../src/fault_injection.h"
 #include "../../src/framework_control.h"
@@ -34,10 +35,13 @@
 
 /* The device management band of the reference configuration (specification section 7.4). */
 #define REBOOT_PRIORITY 12
-#define REBOOT_STACK_BYTES 2048
+/* A factory reset saves the configuration on this thread, so it has the stack of the Crux threads
+ * that save. Not measured on a target. */
+#define REBOOT_STACK_BYTES CONFIG_CRUX_THREAD_STACK_BYTES
 /* The pause between two calls when no request waits. */
 #define REBOOT_IDLE_MS 500
-/* Longer than one call of crux_reboot_work_once() at Crux's defaults (17 s) plus its polls. */
+/* Longer than one call of crux_reboot_work_once() at Crux's defaults (17 s) plus its polls. The
+ * 13 s above that are for the removals and writes of a factory reset. */
 #define REBOOT_CALL_MS 30000u
 /*
  * The planned stop waits for the batch that the application thread is running, at most an operator
@@ -48,7 +52,19 @@
 #define REBOOT_PLANNED_STOP_MS                                                                     \
     ((uint32_t)CONFIG_CRUX_FRAMEWORK_DEADLINE_APP_MS +                                             \
      2u * (uint32_t)CONFIG_CRUX_FRAMEWORK_DEADLINE_STOP_MS)
-#define REBOOT_RELOAD_MS (REBOOT_CALL_MS + REBOOT_PLANNED_STOP_MS)
+/*
+ * The waits of a factory reset. The SSH stop has no bound of its own: a session first leaves the
+ * command that it is in, of which the longest known one waits 5 s for a running save, and then has
+ * the longer of 2 s and the time limit of its reads and writes to send what is left. The end of
+ * saving has its total (configuration_close.h).
+ */
+#ifdef CONFIG_CRUX_FRAMEWORK_SSH
+#define REBOOT_SSH_STOP_MS (7000u + (uint32_t)CONFIG_CRUX_SSH_IO_TIMEOUT_MS)
+#else
+#define REBOOT_SSH_STOP_MS 0u
+#endif
+#define REBOOT_FACTORY_RESET_MS (REBOOT_SSH_STOP_MS + CONFIGURATION_CLOSE_WAIT_MS)
+#define REBOOT_RELOAD_MS (REBOOT_CALL_MS + REBOOT_PLANNED_STOP_MS + REBOOT_FACTORY_RESET_MS)
 
 static K_THREAD_STACK_DEFINE(reboot_stack, REBOOT_STACK_BYTES);
 static struct k_thread reboot_thread;

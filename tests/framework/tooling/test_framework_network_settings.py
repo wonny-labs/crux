@@ -56,6 +56,12 @@ class Kconfig(unittest.TestCase):
         self.assertIn("\tselect CRUX_NETWORK_SETTINGS_APPLY_ZEPHYR\n",
                       kconfig_entry("CRUX_FRAMEWORK_NETWORK_SETTINGS"))
 
+    def test_the_worker_runs_in_the_device_management_band_by_default(self):
+        entry = re.search(r"^config CRUX_NETWORK_SETTINGS_WORKER_PRIORITY\n(.*?)(?=^\S)",
+                          read("zephyr/Kconfig"), flags=re.DOTALL | re.MULTILINE).group(1)
+        self.assertEqual(["11 if CRUX_FRAMEWORK_NETWORK_SETTINGS", "6"],
+                         re.findall(r"^\tdefault (.*)$", entry, flags=re.MULTILINE))
+
     def test_the_applications_share_of_the_channels_stays(self):
         text = read("framework/Kconfig")
         block = text[text.index("configdefault TASK_WDT_CHANNELS\n"):]
@@ -200,12 +206,48 @@ class FactoryReset(unittest.TestCase):
     def test_saving_ends_before_anything_is_removed(self):
         reset = body(c_code(read("framework/compose/access_start.c")),
                      "management_port_status_t crux_framework_mgmt_port_factory_reset(")
-        closed = reset.index("crux_framework_configuration_close(service_table, service_table_count)")
+        closed = reset.index("crux_framework_configuration_close(service_table, service_table_count,")
         for removal in ("crux_framework_root_reset(", "unlinked(", "crux_credential_erase_accounts("):
             self.assertLess(closed, reset.index(removal), removal)
         self.assertRegex(reset, r"atomic_load\(&configuration_started\) &&\s*"
                                 r"!crux_framework_configuration_close\(")
         self.assertIn("return MANAGEMENT_PORT_ERR_STEP_FAILED;", reset[closed:reset.index("crux_framework_root_reset(")])
+
+    def test_only_a_store_that_never_became_ready_in_this_boot_is_excused(self):
+        code = c_code(read("framework/compose/access_start.c"))
+        self.assertEqual(1, code.count("crux_config_zephyr_init()"))
+        self.assertEqual(1, len(re.findall(r"saving_never_ready = ", code)))
+        self.assertIn("saving_never_ready = saving != CRUX_CONFIG_OK;", code)
+        self.assertRegex(code, r"service_table_count,\s*!saving_never_ready\)")
+
+    def test_the_watchdog_channel_of_the_reboot_thread_covers_the_waits(self):
+        """The sum of the waits of one call, from the sources that hold them."""
+        def constant(path, name):
+            found = re.search(rf"^#define {name}\s+\(?(\d+)u?\b", read(path), flags=re.MULTILINE)
+            self.assertIsNotNone(found, name)
+            return int(found.group(1))
+
+        reboot = "components/reboot/src/reboot.c"
+        thread = "framework/ports/zephyr/reboot_zephyr.c"
+        call = sum(constant(reboot, f"CRUX_REBOOT_{name}_MS")
+                   for name in ("WORKER_WAIT", "DELAY", "SETTLE_WAIT"))
+        self.assertEqual(17000, call)
+        self.assertGreaterEqual(constant(thread, "REBOOT_CALL_MS") - call, 13000)
+        ssh = re.search(r"#ifdef CONFIG_CRUX_FRAMEWORK_SSH\n#define REBOOT_SSH_STOP_MS \((\d+)u \+ "
+                        r"\(uint32_t\)CONFIG_CRUX_SSH_IO_TIMEOUT_MS\)", read(thread))
+        save = constant("components/config_service/src/config_service_port.h",
+                        "CRUX_CONFIG_SERVICE_SAVE_WAIT_MS")
+        drain = constant("components/ssh/ports/zephyr/crux_ssh_wolf_provider.c", "WOLF_DRAIN_MS")
+        answer = constant("framework/src/factory_reset.h", "FACTORY_RESET_ANSWER_MS")
+        self.assertGreaterEqual(int(ssh.group(1)), max(save, answer) + drain)
+        self.assertIn("#define REBOOT_FACTORY_RESET_MS (REBOOT_SSH_STOP_MS + CONFIGURATION_CLOSE_WAIT_MS)",
+                      read(thread))
+        self.assertIn("#define REBOOT_RELOAD_MS (REBOOT_CALL_MS + REBOOT_PLANNED_STOP_MS + "
+                      "REBOOT_FACTORY_RESET_MS)", read(thread))
+
+    def test_the_reboot_thread_has_the_stack_of_the_threads_that_save(self):
+        self.assertIn("#define REBOOT_STACK_BYTES CONFIG_CRUX_THREAD_STACK_BYTES\n",
+                      read("framework/ports/zephyr/reboot_zephyr.c"))
 
     def test_the_whole_table_of_the_service_is_closed(self):
         start = body(c_code(read("framework/compose/access_start.c")),

@@ -1,13 +1,15 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
 /* The end of saving before a factory reset (framework/src/configuration_close.h), with Crux's own
- * configuration service and Configuration core. The lock, Access, the event port and the record
- * store are fakes: the lock plays the saves of other threads (tests/config_service/fake_lock.h). */
+ * configuration service and Configuration core. The lock, the clock, Access, the event port and the
+ * record store are fakes: the lock plays the saves of other threads
+ * (tests/config_service/fake_lock.h), and the clock shows how long it made the caller wait. */
 
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "config_service_port.h"
@@ -16,6 +18,7 @@
 #include "fake_lock.h"
 
 #include <crux/logging.h>
+#include <crux/time.h>
 
 static int failures;
 static int checks;
@@ -35,7 +38,20 @@ static struct {
     crux_config_result_t write_result;
     int writes;
     int log_lines;
+    bool clock_failed;
 } fake;
+
+_Static_assert(CONFIGURATION_CLOSE_SAVE_WAIT_MS >= CRUX_CONFIG_SERVICE_SAVE_WAIT_MS,
+               "one save must not wait longer than the end of saving counts for it");
+
+crux_status_t crux_monotonic_now(crux_monotonic_time_t *out)
+{
+    if (fake.clock_failed) {
+        return CRUX_ERR_IO;
+    }
+    out->private_ns = (int64_t)fake_lock_waited_ms() * 1000000;
+    return CRUX_OK;
+}
 
 crux_config_result_t crux_config_record_write(const char *key, const uint8_t *buffer, size_t length)
 {
@@ -130,19 +146,20 @@ static int writes_of_later_saves(void)
 /* The withdrawal is one-way, so each scenario is a run of its own. */
 static void scenario_nothing_is_marked(void)
 {
-    CHECK(crux_framework_configuration_close(table, 2u));
+    CHECK(crux_framework_configuration_close(table, 2u, true));
     CHECK(fake.writes == 0 && fake.log_lines == 0);
     CHECK(update("pump.speed", 1u) == CRUX_CONFIG_SERVICE_ERR_NOT_FOUND);
     CHECK(update("network.address", 1u) == CRUX_CONFIG_SERVICE_ERR_NOT_FOUND);
     CHECK(writes_of_later_saves() == 0);
-    CHECK(crux_framework_configuration_close(table, 2u)); /* again, after an abandoned reset */
+    CHECK(
+        crux_framework_configuration_close(table, 2u, true)); /* again, after an abandoned reset */
 }
 
 /* A value that a session changed and did not save yet: no later save may write it. */
 static void scenario_a_marked_value_is_not_written_later(void)
 {
     CHECK(update("pump.speed", 7u) == CRUX_CONFIG_SERVICE_OK);
-    CHECK(crux_framework_configuration_close(table, 2u));
+    CHECK(crux_framework_configuration_close(table, 2u, true));
     CHECK(writes_of_later_saves() == 0);
 }
 
@@ -151,7 +168,7 @@ static void scenario_a_running_save_is_waited_for(void)
 {
     CHECK(update("pump.speed", 7u) == CRUX_CONFIG_SERVICE_OK);
     fake_lock_set_saves(2);
-    CHECK(crux_framework_configuration_close(table, 2u));
+    CHECK(crux_framework_configuration_close(table, 2u, true));
     CHECK(fake_lock_saves_left() == 0 && fake_lock_waits() == 2);
     CHECK(update("pump.speed", 8u) == CRUX_CONFIG_SERVICE_ERR_NOT_FOUND);
     CHECK(writes_of_later_saves() == 0);
@@ -160,23 +177,70 @@ static void scenario_a_running_save_is_waited_for(void)
 static void scenario_a_save_that_does_not_end_fails_after_one_wait(void)
 {
     fake_lock_set_stuck();
-    CHECK(!crux_framework_configuration_close(table, 2u));
+    CHECK(!crux_framework_configuration_close(table, 2u, true));
+    CHECK(fake_lock_waits() == 1 && fake.log_lines == 1);
+    CHECK(fake_lock_waited_ms() <= CONFIGURATION_CLOSE_WAIT_MS);
+}
+
+/* Saves that follow each other without a gap, each just short of the longest wait of one: all the
+ * rounds together stay within the one total that the reboot thread's watchdog channel counts. */
+static void scenario_long_saves_without_end_fail_within_the_total(void)
+{
+    fake_lock_set_saves(1000);
+    fake_lock_set_wait_ms(CRUX_CONFIG_SERVICE_SAVE_WAIT_MS - 1u);
+    CHECK(!crux_framework_configuration_close(table, 2u, true));
+    CHECK(fake_lock_waited_ms() <= CONFIGURATION_CLOSE_WAIT_MS && fake.log_lines == 1);
+}
+
+static void scenario_short_saves_without_end_fail_within_the_total(void)
+{
+    fake_lock_set_saves(1000);
+    fake_lock_set_wait_ms(300u);
+    CHECK(!crux_framework_configuration_close(table, 2u, true));
+    CHECK(fake_lock_waited_ms() <= CONFIGURATION_CLOSE_WAIT_MS && fake.log_lines == 1);
+}
+
+/* Without a clock no total can be kept, so there is no second round. */
+static void scenario_a_clock_that_fails_allows_one_round(void)
+{
+    fake.clock_failed = true;
+    fake_lock_set_saves(1000);
+    CHECK(!crux_framework_configuration_close(table, 2u, true));
     CHECK(fake_lock_waits() == 1 && fake.log_lines == 1);
 }
 
-/* Saves that follow each other without a gap must not keep the reboot thread for ever. */
-static void scenario_saves_without_end_fail(void)
+/* The store was never ready in this boot, so no save writes, and a changed value that cannot be
+ * saved must not refuse the factory reset. */
+static void scenario_a_store_that_never_became_ready_passes(void)
 {
-    fake_lock_set_saves(1000);
-    CHECK(!crux_framework_configuration_close(table, 2u));
-    CHECK(fake_lock_waits() <= 5 && fake.log_lines == 1);
+    CHECK(update("pump.speed", 7u) == CRUX_CONFIG_SERVICE_OK);
+    fake.write_result = CRUX_CONFIG_ERR_NOT_READY;
+    CHECK(crux_framework_configuration_close(table, 2u, false));
+    CHECK(fake.log_lines == 0);
+}
+
+/* The same answer of a store that was ready proves nothing about a later save. */
+static void scenario_a_ready_store_that_is_not_ready_now_fails(void)
+{
+    CHECK(update("pump.speed", 7u) == CRUX_CONFIG_SERVICE_OK);
+    fake.write_result = CRUX_CONFIG_ERR_NOT_READY;
+    CHECK(!crux_framework_configuration_close(table, 2u, true));
+    CHECK(fake.log_lines == 1);
+}
+
+static void scenario_another_failure_of_a_store_that_never_became_ready_fails(void)
+{
+    CHECK(update("pump.speed", 7u) == CRUX_CONFIG_SERVICE_OK);
+    fake.write_result = CRUX_CONFIG_ERR_IO;
+    CHECK(!crux_framework_configuration_close(table, 2u, false));
+    CHECK(fake.log_lines == 1);
 }
 
 static void scenario_a_value_that_cannot_be_saved_fails(void)
 {
     CHECK(update("pump.speed", 7u) == CRUX_CONFIG_SERVICE_OK);
     fake.write_result = CRUX_CONFIG_ERR_IO;
-    CHECK(!crux_framework_configuration_close(table, 2u));
+    CHECK(!crux_framework_configuration_close(table, 2u, true));
     CHECK(fake.log_lines == 1);
 }
 
@@ -185,7 +249,7 @@ static void scenario_an_image_that_saves_nothing_passes(void)
 {
     CHECK(update("pump.speed", 7u) == CRUX_CONFIG_SERVICE_OK);
     fake.write_result = CRUX_CONFIG_ERR_NOT_SUPPORTED;
-    CHECK(crux_framework_configuration_close(table, 2u));
+    CHECK(crux_framework_configuration_close(table, 2u, true));
     CHECK(fake.log_lines == 0);
 }
 
@@ -194,7 +258,12 @@ static void (*const scenarios[])(void) = {
     scenario_a_marked_value_is_not_written_later,
     scenario_a_running_save_is_waited_for,
     scenario_a_save_that_does_not_end_fails_after_one_wait,
-    scenario_saves_without_end_fail,
+    scenario_long_saves_without_end_fail_within_the_total,
+    scenario_short_saves_without_end_fail_within_the_total,
+    scenario_a_clock_that_fails_allows_one_round,
+    scenario_a_store_that_never_became_ready_passes,
+    scenario_a_ready_store_that_is_not_ready_now_fails,
+    scenario_another_failure_of_a_store_that_never_became_ready_fails,
     scenario_a_value_that_cannot_be_saved_fails,
     scenario_an_image_that_saves_nothing_passes,
 };
@@ -202,7 +271,7 @@ static void (*const scenarios[])(void) = {
 int main(int argc, char **argv)
 {
     const int count = (int)(sizeof scenarios / sizeof scenarios[0]);
-    const int which = argc == 2 ? argv[1][0] - '0' : -1;
+    const int which = argc == 2 ? (int)strtol(argv[1], NULL, 10) : -1;
 
     if (which < 0 || which >= count) {
         printf("usage: %s 0..%d\n", argv[0], count - 1);

@@ -194,7 +194,8 @@ add_executable(crux_framework_configuration_close_test test_configuration_close.
     ../../config_service/fake_lock.c
     ../../../framework/src/configuration_close.c
     ../../../components/config_service/src/config_service.c
-    ../../../components/configuration/src/configuration.c ../../../components/configuration/src/configuration_text.c)
+    ../../../components/configuration/src/configuration.c ../../../components/configuration/src/configuration_text.c
+    ../../../components/time/src/time_types.c)
 target_include_directories(crux_framework_configuration_close_test PRIVATE ../../../framework/src
     ../../../components/config_service/src ../../../components/configuration/src ../../config_service
     ../../../components/access/include ../../../components/base/include
@@ -202,7 +203,7 @@ target_include_directories(crux_framework_configuration_close_test PRIVATE ../..
     ../../../components/logging/include ../../../components/sync/include
     ../../../components/thread/include ../../../components/time/include)
 target_compile_options(crux_framework_configuration_close_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
-foreach(scenario RANGE 6)
+foreach(scenario RANGE 11)
     add_test(NAME configuration_close_${scenario}
         COMMAND crux_framework_configuration_close_test ${scenario})
 endforeach()
