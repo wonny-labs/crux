@@ -9,7 +9,9 @@
  *
  * The suite runs twice. Without an argument the bootloader model erases a slot that it refuses.
  * With the argument "keep" it leaves the slot as it is: a row then expects what the slot still
- * holds, and every reset checks that no byte of either slot changed.
+ * holds, and every reset checks that no image byte of either slot changed. The trailer is checked
+ * through the slot state. The sweep then also starts from a slot that was refused and kept, whose
+ * image is newer than the one that replaces it.
  *
  * These are results over a hand model of the bootloader, not over the bootloader. Rows that
  * depend on how a real device tears a write or orders an erase are Not verified until a board and
@@ -26,10 +28,12 @@ static uint8_t image[MEDIUM_IMAGE_MAX];
 static size_t image_size;
 static uint8_t old_image[MEDIUM_IMAGE_MAX];
 static size_t old_image_size;
-static uint8_t standby[MEDIUM_IMAGE_MAX];
-static size_t standby_size;
+/* What slot 1 holds before the attempt, or size 0. */
+static uint8_t prior_image[MEDIUM_IMAGE_MAX];
+static size_t prior_size;
 
-typedef enum { X_EMPTY, X_STANDBY } prior_t;
+/* X_TRIED and X_STAGED are slots that the bootloader refused and kept, so only for "keep". */
+typedef enum { X_EMPTY, X_STANDBY, X_TRIED, X_STAGED } prior_t;
 
 /* The slot write block and the header size of the new image: the rows keep 1 and the default. */
 static uint32_t write_block = 1;
@@ -72,26 +76,56 @@ static size_t build_new(uint8_t *out, uint8_t major, uint8_t minor)
     return medium_image_build(&spec, out, (size_t)MEDIUM_IMAGE_MAX);
 }
 
-/* Running slot 0 with 1.0.0 confirmed; slot 1 empty or an older confirmed standby (0.9.0). */
+static crux_update_result_t begin_bytes(const uint8_t *data, size_t size)
+{
+    medium_source_t state;
+    crux_update_source_t source = medium_source(&state, data, size);
+    return crux_update_begin(&source);
+}
+
+/* A refused slot that the bootloader kept: an unconfirmed trial, or an image never requested. */
+static void leave_refused_slot(prior_t prior)
+{
+    prior_size = build_new(prior_image, 1, 2);
+    if (prior == X_TRIED) {
+        CHECK_INT(CRUX_UPDATE_OK, begin_bytes(prior_image, prior_size));
+        reset_and_start();
+        CHECK_INT(1, running_slot_now());
+    } else {
+        image_state_host_fail_nth_write(1);
+        medium_fail_next_slot_erase(true);
+        CHECK_INT(CRUX_UPDATE_ERR_REQUEST, begin_bytes(prior_image, prior_size));
+    }
+    reset_and_start();
+    CHECK_INT(0, running_slot_now());
+    CHECK_INT(prior == X_TRIED ? CRUX_IMAGE_SLOT_TRIED : CRUX_IMAGE_SLOT_STAGED,
+              medium_slot_state(1));
+}
+
+/*
+ * Running slot 0 with 1.0.0 confirmed; slot 1 empty, an older confirmed standby (0.9.0), or a
+ * refused and kept 1.2.0. The attempt stages 1.1.0.
+ */
 static void fresh(prior_t prior)
 {
     medium_init();
     medium_set_write_block(write_block);
     old_image_size = build_image(old_image, 1, 0, 0);
     image_size = build_new(image, 1, 1);
-    standby_size = 0;
+    prior_size = 0;
     if (prior == X_STANDBY) {
-        standby_size = build_new(standby, 0, 9);
-        medium_slot_load(1, standby, standby_size, true);
+        prior_size = build_new(prior_image, 0, 9);
+        medium_slot_load(1, prior_image, prior_size, true);
     }
     start_agent();
+    if (prior == X_TRIED || prior == X_STAGED) {
+        leave_refused_slot(prior);
+    }
 }
 
 static crux_update_result_t begin_image(void)
 {
-    medium_source_t state;
-    crux_update_source_t source = medium_source(&state, image, image_size);
-    return crux_update_begin(&source);
+    return begin_bytes(image, image_size);
 }
 
 /* Counts the operations of an uncut attempt from the given prior state. */
@@ -137,7 +171,17 @@ static void check_no_whole_magic_over_torn_header(void)
     const uint8_t *slot = medium_slot_bytes(1);
     if (memcmp(slot, image, 4) == 0) {
         CHECK(memcmp(slot, image, header_size) == 0 ||
-              (standby_size != 0 && memcmp(slot, standby, header_size) == 0));
+              (prior_size != 0 && memcmp(slot, prior_image, header_size) == 0));
+    }
+}
+
+/* A slot with a valid header holds every byte of the new image or of the image before it. */
+static void check_no_partial_image(void)
+{
+    if (medium_slot_state(1) != CRUX_IMAGE_SLOT_EMPTY) {
+        const uint8_t *slot = medium_slot_bytes(1);
+        CHECK(memcmp(slot, image, image_size) == 0 ||
+              (prior_size != 0 && memcmp(slot, prior_image, prior_size) == 0));
     }
 }
 
@@ -206,7 +250,7 @@ static void rows_before_the_header(void)
     cut_and_begin(op, MEDIUM_CUT_LANDS);
     expect_after_reset(0, CRUX_UPDATE_STATE_IDLE, CRUX_IMAGE_OUTCOME_NONE,
                        CRUX_IMAGE_SLOT_STANDBY_CONFIRMED);
-    CHECK(memcmp(medium_slot_bytes(1), standby, standby_size) == 0);
+    CHECK(memcmp(medium_slot_bytes(1), prior_image, prior_size) == 0);
     expect_retry_succeeds();
 
     CASE("PC3: a cut before the header sector's erase lands keeps the old standby: NONE");
@@ -454,6 +498,8 @@ static void sweep(prior_t prior, const char *label)
     static char name[128];
     size_t total = operations_of_attempt(prior);
     CHECK(total > 5u);
+    /* an image that is replaced is erased first, so the cuts below fall into its erase too */
+    CHECK((prior != X_EMPTY) == (medium_op_find(MEDIUM_OP_SLOT_ERASE, 0) != 0));
     for (size_t op = 1; op <= total; op++) {
         for (unsigned m = 0; m < 3u; m++) {
             (void)snprintf(name, sizeof(name), "U5 sweep (%s): cut at op %zu of %zu, mode %u",
@@ -463,10 +509,12 @@ static void sweep(prior_t prior, const char *label)
             cut_and_begin(op, modes[m]);
             reset_and_start();
             check_running_image_intact();
+            check_no_partial_image();
             crux_update_status_t status = status_now();
             crux_image_slot_t running = running_slot_now();
             if (running == 1) {
-                /* the request landed: the new image runs on trial */
+                /* the request landed: the new image runs on trial, never the one before it */
+                CHECK(memcmp(medium_slot_bytes(1), image, image_size) == 0);
                 CHECK_INT(CRUX_UPDATE_STATE_TESTING, status.state);
                 CHECK_INT(CRUX_IMAGE_OUTCOME_TESTING, status.outcome);
                 CHECK_INT(CRUX_UPDATE_OK, crux_update_confirm());
@@ -484,8 +532,24 @@ static void sweep(prior_t prior, const char *label)
     }
 }
 
+static void sweep_all(const char *const labels[4])
+{
+    sweep(X_EMPTY, labels[0]);
+    sweep(X_STANDBY, labels[1]);
+    if (keep) {
+        sweep(X_TRIED, labels[2]);
+        sweep(X_STAGED, labels[3]);
+    }
+}
+
 int main(int argc, char **argv)
 {
+    static const char *const labels[4] = {"slot empty", "older standby", "kept failed trial",
+                                          "kept image without a request"};
+    static const char *const labels_512[4] = {
+        "write block 512, slot empty", "write block 512, older standby",
+        "write block 512, kept failed trial", "write block 512, kept image without a request"};
+
     if (!refused_slot_mode(argc, argv, &keep)) {
         return 2;
     }
@@ -493,12 +557,10 @@ int main(int argc, char **argv)
     rows_of_the_header();
     rows_of_the_request();
     rows_after_the_boot();
-    sweep(X_EMPTY, "slot empty");
-    sweep(X_STANDBY, "older standby");
+    sweep_all(labels);
     /* One eMMC sector as the write block, so the header is one block written last. */
     write_block = 512;
     header_size = 512;
-    sweep(X_EMPTY, "write block 512, slot empty");
-    sweep(X_STANDBY, "write block 512, older standby");
+    sweep_all(labels_512);
     return harness_finish(keep ? "update_agent_power_cut keep" : "update_agent_power_cut");
 }

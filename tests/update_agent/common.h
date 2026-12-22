@@ -64,7 +64,10 @@ static inline bool refused_slot_mode(int argc, char **argv, bool *keep)
     return true;
 }
 
-/* A reset. A bootloader that keeps a refused slot changes no byte of the images. */
+/*
+ * A reset. A bootloader that keeps a refused slot changes no image byte. The medium holds a trailer
+ * as the double's slot view and not as bytes, so a suite checks the trailer through the slot state.
+ */
 static inline void reboot_checked(bool keep)
 {
     static uint8_t before[CRUX_IMAGE_SLOT_COUNT][MEDIUM_SLOT_SIZE];

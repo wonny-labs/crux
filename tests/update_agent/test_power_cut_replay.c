@@ -11,7 +11,8 @@
  *  - after the reset either the old image runs, confirmed, with the staging slot empty or holding
  *    a whole image, or the new image runs on trial and its slot holds every byte of it;
  *  - with the argument "keep", where the bootloader model leaves a slot that it refuses, the reset
- *    changes no byte of either slot, and a kept slot holds every byte of the new image;
+ *    changes no image byte of either slot (the trailer is checked through the slot state), and a
+ *    kept slot holds every byte of the new image or of the refused image that it replaces;
  *  - when the old image runs, a tampered image offered after the cut is refused with no medium
  *    operation;
  *  - when the old image runs, a retry with the valid image then succeeds and boots on trial.
@@ -42,19 +43,53 @@
 #define REPLAY_LABEL "default geometry"
 #endif
 
-typedef enum { PRIOR_EMPTY, PRIOR_STANDBY } prior_t;
+/* PRIOR_TRIED and PRIOR_STAGED are slots that the bootloader refused and kept, for "keep" only. */
+typedef enum { PRIOR_EMPTY, PRIOR_STANDBY, PRIOR_TRIED, PRIOR_STAGED } prior_t;
 
 static uint8_t candidate[MEDIUM_IMAGE_MAX];
 static size_t candidate_size;
 static uint8_t tampered[MEDIUM_IMAGE_MAX];
 static uint8_t standby[MEDIUM_IMAGE_MAX];
 static size_t standby_size;
+static uint8_t refused_image[MEDIUM_IMAGE_MAX]; /* 1.0.5, refused and kept, or size 0 */
+static size_t refused_size;
+static crux_image_slot_state_t refused_state;
 static uint8_t old_image[MEDIUM_IMAGE_MAX];
 static size_t old_image_size;
 static bool keep; /* the bootloader leaves a slot that it refuses, instead of erasing it */
 static unsigned kept_slots;
 
-/* Running slot 0 with 1.0.0 confirmed; slot 1 empty or an older confirmed standby (0.9.0). */
+static crux_update_result_t begin(const uint8_t *data, size_t size)
+{
+    medium_source_t state;
+    crux_update_source_t source = medium_source(&state, data, size);
+    return crux_update_begin(&source);
+}
+
+/* A refused slot that the bootloader kept: an unconfirmed trial, or an image never requested. */
+static void leave_refused_slot(prior_t prior)
+{
+    refused_size = build_image(refused_image, 1, 0, 5);
+    if (prior == PRIOR_TRIED) {
+        refused_state = CRUX_IMAGE_SLOT_TRIED;
+        CHECK_INT(CRUX_UPDATE_OK, begin(refused_image, refused_size));
+        reboot_and_start();
+        CHECK_INT(1, running_slot_now());
+    } else {
+        refused_state = CRUX_IMAGE_SLOT_STAGED;
+        image_state_host_fail_nth_write(1);
+        medium_fail_next_slot_erase(true);
+        CHECK_INT(CRUX_UPDATE_ERR_REQUEST, begin(refused_image, refused_size));
+    }
+    reboot_and_start();
+    CHECK_INT(0, running_slot_now());
+    CHECK_INT(refused_state, medium_slot_state(1));
+}
+
+/*
+ * Running slot 0 with 1.0.0 confirmed; slot 1 empty, an older confirmed standby (0.9.0), or a
+ * refused and kept 1.0.5.
+ */
 static void fresh(prior_t prior)
 {
     medium_init();
@@ -64,18 +99,15 @@ static void fresh(prior_t prior)
     memcpy(tampered, candidate, candidate_size);
     tampered[MEDIUM_HEADER_SIZE + 17u] ^= 0x01u;
     standby_size = 0;
+    refused_size = 0;
     if (prior == PRIOR_STANDBY) {
         standby_size = build_image(standby, 0, 9, 0);
         medium_slot_load(1, standby, standby_size, true);
     }
     start_ok();
-}
-
-static crux_update_result_t begin(const uint8_t *data, size_t size)
-{
-    medium_source_t state;
-    crux_update_source_t source = medium_source(&state, data, size);
-    return crux_update_begin(&source);
+    if (prior == PRIOR_TRIED || prior == PRIOR_STAGED) {
+        leave_refused_slot(prior);
+    }
 }
 
 static bool slot1_holds(const uint8_t *data, size_t size)
@@ -92,7 +124,8 @@ static void check_at_the_cut(crux_update_result_t result)
     }
     if (memcmp(slot, candidate, 4) == 0) { /* a whole magic is never over a torn header */
         CHECK(memcmp(slot, candidate, MEDIUM_HEADER_SIZE) == 0 ||
-              (standby_size != 0 && memcmp(slot, standby, MEDIUM_HEADER_SIZE) == 0));
+              (standby_size != 0 && memcmp(slot, standby, MEDIUM_HEADER_SIZE) == 0) ||
+              (refused_size != 0 && memcmp(slot, refused_image, MEDIUM_HEADER_SIZE) == 0));
     }
     if (memcmp(slot, candidate, MEDIUM_HEADER_SIZE) == 0) {
         /* the agent writes the body before the header, so a whole header means a whole image */
@@ -120,6 +153,9 @@ static void check_after_the_reset(void)
     CHECK_INT(1, record.running_version.major);
     CHECK_INT(0, record.running_version.minor);
     CHECK(status.state == CRUX_UPDATE_STATE_IDLE || status.state == CRUX_UPDATE_STATE_OUTCOME);
+    if (refused_size != 0 && slot1 == refused_state && slot1_holds(refused_image, refused_size)) {
+        return; /* the cut came before the erase: still refused, still whole */
+    }
     if (keep && (slot1 == CRUX_IMAGE_SLOT_STAGED || slot1 == CRUX_IMAGE_SLOT_INVALID)) {
         /* not requested, or a torn request: refused and kept, never a partial image */
         CHECK(slot1_holds(candidate, candidate_size));
@@ -165,6 +201,8 @@ static void replay(prior_t prior, const char *label)
     CHECK_INT(CRUX_UPDATE_OK, begin(candidate, candidate_size));
     const size_t total = medium_op_count();
     CHECK(total > 5u);
+    /* an image that is replaced is erased first, so the cuts below fall into its erase too */
+    CHECK((prior != PRIOR_EMPTY) == (medium_op_find(MEDIUM_OP_SLOT_ERASE, 0) != 0));
 
     for (size_t op = 1; op <= total; op++) {
         for (unsigned m = 0; m < 3u; m++) {
@@ -191,6 +229,10 @@ int main(int argc, char **argv)
     }
     replay(PRIOR_EMPTY, "slot empty");
     replay(PRIOR_STANDBY, "older standby");
+    if (keep) {
+        replay(PRIOR_TRIED, "kept failed trial");
+        replay(PRIOR_STAGED, "kept image without a request");
+    }
     CASE("the keep mode met at least one refused slot that was kept");
     CHECK(keep == (kept_slots > 0u));
     return harness_finish(keep ? "update_agent_power_cut_replay keep"
