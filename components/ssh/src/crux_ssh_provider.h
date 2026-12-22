@@ -57,8 +57,9 @@ typedef struct {
 } crux_ssh_peer_t;
 
 /**
- * Server configuration. start() copies this structure. The host key bytes stay borrowed until
- * stop() returns. All limits must be non-zero.
+ * Server configuration. start() copies this structure, and copies the host key bytes into memory
+ * of its own before it returns, so the caller may wipe them once start() has returned, whatever it
+ * returned. The provider wipes its own copy at stop(). All limits must be non-zero.
  */
 typedef struct {
     uint16_t port;

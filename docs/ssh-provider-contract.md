@@ -42,7 +42,7 @@ The provider owns every thread and all of the wolfSSH state. No other code calls
 | `WOLFSSH_CTX`, `WOLFSSH`, socket callbacks | Provider | Each `WOLFSSH` is used by its own worker only. |
 | `wolfSSH_accept`, `wolfSSH_worker`, stream calls, the SFTP loop | Provider | They run on the worker. |
 | Attempt and unauthenticated time limits | Provider | From `crux_ssh_config_t`. |
-| Algorithm lists, strict key exchange, host key loading | Provider | The host key bytes arrive through the configuration, borrowed until `stop` returns. |
+| Algorithm lists, strict key exchange, host key loading | Provider | The host key bytes arrive through the configuration, borrowed for the `start` call only: the provider copies them before `start` returns and wipes its copy at `stop`, so the caller wipes its own at once. The conformance case `start_copies_the_host_key` holds every provider to this. |
 | Password verification and sessions | Access adapter calling `crux_access` | Runs on the worker of its connection, so it stalls no other connection. |
 | Line handling, command execution, exit status | Command line | Runs inside the `shell` or `exec` callback, on the worker. It creates no thread. `shell` says whether a terminal exists, which sets the CLI's echo. |
 | File operations | SFTP port | Run on the worker, called by wolfSSH with the session's file handle. |

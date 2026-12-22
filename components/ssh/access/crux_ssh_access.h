@@ -47,6 +47,14 @@ crux_status_t crux_ssh_host_key_load(crux_ssh_key_type_t type, crux_ssh_host_key
 /** Wipes a key once the provider has stopped. NULL does nothing. */
 void crux_ssh_host_key_clear(crux_ssh_host_key_t *host_key);
 
+/**
+ * Says whether crux_access_init() has succeeded, so that the server does not start before Access
+ * can log anyone in. It asks Access about the zero session, which is never valid: the answer is
+ * CRUX_ACCESS_ERR_NOT_READY only before initialisation, and the question emits no event, refreshes
+ * nothing and changes no state (<crux/access.h>, crux_access_permitted()).
+ */
+bool crux_ssh_access_ready(void);
+
 #ifdef __cplusplus
 }
 #endif

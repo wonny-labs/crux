@@ -400,8 +400,23 @@ static void test_null_attachment_is_no_session(void)
     crux_ssh_access_connection_closed(NULL, NULL);
 }
 
+/* The server's start asks this before it reads the host key (crux_ssh_server.c). The question
+ * itself emits no Access event, before or after initialisation. */
+static void test_ready_follows_access_initialisation(void)
+{
+    crux_access_test_reset();
+    access_fake_reset();
+    SSH_CHECK(!crux_ssh_access_ready());
+    SSH_CHECK(access_fake_event_count() == 0u);
+    SSH_CHECK(crux_access_init(&access_test_profile_reference.policy) == CRUX_ACCESS_OK);
+    access_fake_events_clear();
+    SSH_CHECK(crux_ssh_access_ready());
+    SSH_CHECK(access_fake_event_count() == 0u);
+}
+
 int main(void)
 {
+    test_ready_follows_access_initialisation();
     test_password_login_holds_a_session_of_the_ssh_channel();
     test_every_refusal_is_a_denial_and_holds_no_slot();
     test_delay_is_a_denial_that_verifies_nothing();

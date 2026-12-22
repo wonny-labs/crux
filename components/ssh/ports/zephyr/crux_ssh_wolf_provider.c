@@ -1274,6 +1274,10 @@ static crux_status_t provider_start(const crux_ssh_config_t *config,
         status = CRUX_ERR_IO;
     } else {
         server.config = *config;
+        /* wolfSSH holds its own copy of the key from here (load_host_key), and the caller may wipe
+         * its bytes once this returns, so no pointer to them is kept. */
+        server.config.host_key = NULL;
+        server.config.host_key_length = 0u;
         server.callbacks = *callbacks;
         atomic_set(&server.stopping, 0);
         for (size_t i = 0; i < ARRAY_SIZE(server.connections); ++i) {
