@@ -98,6 +98,7 @@ typedef struct {
     atomic_bool fault_reported;
     atomic_bool fault_latched; /* a reset follows; never cleared */
     atomic_bool stopping;      /* a stop began, and no start succeeded since */
+    bool stop_failed;          /* stop returned an error: it is not called again before the reset */
     atomic_int state;          /* app_state_t */
     app_hold_t hold;           /* the reason, while held */
 } app_contract_t;
@@ -162,14 +163,15 @@ app_run_t crux_framework_contract_start(app_contract_t *contract,
 typedef enum {
     APP_STOPPED_OK = 0, /* stop succeeded and the clean-up ran */
     APP_STOP_HANG,      /* stop returned an error: a hang, which the caller latches (section 4.8) */
-    APP_STOP_NOT_NOW,   /* not running */
+    APP_STOP_NOT_NOW,   /* not running, or an earlier stop returned an error */
 } app_stop_t;
 
 /*
  * Stop the running application. stop runs with the reason; on success safe_state runs and every
  * active channel is deleted. For an operator stop or a planned reset the requirements stay
  * registered and the state is stopped; for a fault the registrations are released too and the state
- * is fault. On an error nothing more runs and the state stays running until the reset.
+ * is fault. On an error nothing more runs and the state stays running until the reset: a later stop
+ * for another reason calls nothing, so that a factory reset keeps refusing (section 5.3).
  */
 app_stop_t crux_framework_contract_stop(app_contract_t *contract, app_stop_reason_t reason);
 
