@@ -20,7 +20,7 @@ Run results are in the [SSH validation record](ssh-validation.md). To run it, se
 | --- | --- | --- |
 | `CONFIG_CRUX_SSH`, with `CONFIG_CRUX_SSH_CLI` and `CONFIG_CRUX_SSH_SFTP`, and the sizes of the provider as Kconfig symbols | **Built**, `zephyr/Kconfig`, read by `wolf_ssh_settings.cmake` | The integrated image; Kconfig loads unchanged in a workspace with no wolfSSH |
 | One image with web, sessions, status, configuration, CLI, events, file service, TLS certificate, network settings **and** SSH CLI **and** SFTP | **Built**, `tests/native/management_ssh`, from `management_services` plus `composition/ssh.cmake` | `native_sim`, Wolf profile: [results](#results) |
-| wolfSSH 1.6.0 and wolfSSL 5.9.4 beside the TLS socket backend and wolfPSA, in one image | **Built, unedited** | `native_sim` |
+| wolfSSH 1.6.0 and wolfSSL 5.9.4 beside the TLS socket backend and wolfPSA, in one image | **Built, unedited.** Not built yet with the current pin, [wolfSSL 5.9.6](dependency-review-wolfssl-5.9.6.md) | `native_sim` |
 | Access core and PSA providers | **Real**, shared by both listeners, as in the services image | Image check reads each from its source |
 | Command line and SFTP entry points | **Real**: `crux_ssh_cli.c` and `crux_ssh_sftp.c` on the real CLI core and the real file service on FatFs | `native_sim` |
 | Host key | **Real store, test form.** The credential store generates it from test entropy at the first boot and keeps it on the disk. The provider borrows it from a static buffer that is never wiped. | `native_sim`, [guards](#the-test-image-declaration) |
@@ -186,7 +186,7 @@ clients are OpenSSH 9.6 `ssh` and `sftp`, and `curl` against the declared test c
 | `case_ports` | The process holds exactly the two declared listening sockets, read from `/proc` |
 | `case_sessions_across_channels` | An account's fourth session ends its oldest, **whichever channel opened it**: a web login ended an SSH shell |
 | `case_slots_with_both_busy` | Four SSH shells, then three web logins, then an eighth session refused, and one shell leaving frees the slot: [below](#session-limits-when-both-listeners-are-busy) |
-| `case_silent_clients` | A silent client on one listener against a user of the other |
+| `case_silent_clients` | A silent client on one listener against a user of the other, and on every SSH slot against an SSH user: refused at the same address, and let in from another |
 | `case_load_on_every_listener` | SFTP transfers, CLI commands and HTTPS calls at once |
 | `case_resource_use` | Heap, stack and socket figures, after an `ecdh-sha2-nistp256` login |
 | `case_restart` | A second process on the same disk: the same host key, the same stored public key, HTTPS works |
@@ -227,7 +227,7 @@ flowchart LR
 | --- | --- | --- | --- |
 | Network session slots | **7**: `CRUX_ACCESS_SESSION_MAX` 8, and slot 0 is reserved for serial | **Both channels** | Four SSH shells and three web logins fill them. The eighth session, on either channel, is refused: the web answers `503 {"code":"busy"}`. A freed SSH slot is the web's again. |
 | Sessions per account | 3, `CRUX_ACCESS_SESSIONS_PER_ACCOUNT` | **Both channels** | Three SSH shells of one account, then a web login of it: the oldest, an SSH shell, ended and the two newer stayed |
-| SSH connections | 4, `CONFIG_CRUX_SSH_MAX_CONNECTIONS` | SSH only | A fifth client reads "too many connections" at once |
+| SSH connections | 4, `CONFIG_CRUX_SSH_MAX_CONNECTIONS` | SSH only | A fifth client reads "too many connections" at once, while the four are sessions |
 | Web session table | 8, `CRUX_WEB_SESSION_MAX` | Web only | Not reached: the core's table is smaller |
 | HTTPS clients | 3, `CONFIG_HTTP_SERVER_MAX_CLIENTS` | Web only | |
 
@@ -242,7 +242,7 @@ ready, so a client finds the slots that a deployment would have. Sizing `CRUX_AC
 | Situation | Effect |
 | --- | --- |
 | Load on every listener at once | No failure or starvation seen. Simulated CPU work takes no time, so this says nothing about contention for a CPU. |
-| Silent clients hold every SSH slot | HTTPS is not affected. A real SSH user is refused until `auth_timeout_ms`, as [decision 20](ssh-wolf-provider.md#decisions-for-review) records. |
+| Silent clients hold every SSH slot | HTTPS is not affected. One of them makes [room for a new client](ssh-wolf-provider.md#room-for-a-new-client), within the limits given there. |
 | Silent clients on the HTTPS port | SSH is not affected. Each silent TLS client costs the web server thread its 2 s handshake limit. |
 | Failed SSH logins, then a web login from the same address | The web login succeeds, though both use one delay table |
 | A web login when the session table is full | `503 busy`: the slots are shared |

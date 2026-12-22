@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 #include "conformance.h"
 
 #include <stdio.h>
@@ -969,6 +970,31 @@ static void case_connections_are_bounded(const crux_ssh_test_client_t *client)
     again = connect_ok(client, &client->peer_a);
     CHECK(client->is_connected(again));
     CHECK(client->is_connected(second));
+}
+
+/*
+ * A provider may end a connection that has not logged in to make room, but no other. One login is
+ * by password and one by key, because a provider can learn of the two in different places, and the
+ * login limit has passed, so that age protects neither.
+ */
+static void case_a_new_client_never_ends_a_login(const crux_ssh_test_client_t *client)
+{
+    int by_password;
+    int by_key;
+    int refused = -1;
+
+    start(client);
+    by_password = session_connection(client, &client->peer_a);
+    by_key = connect_ok(client, &client->peer_b);
+    state.key_check_result = CRUX_SSH_AUTH_ACCEPTED;
+    state.key_verified_result = CRUX_SSH_AUTH_ACCEPTED;
+    CHECK(client->key_login(by_key, "operator", ed25519, ED25519_KEY(client), true));
+    client->pass_auth_time(by_password);
+    CHECK(!client->connect(&client->peer_a, &refused));
+    CHECK(!client->connect(&client->peer_b, &refused));
+    CHECK(client->is_connected(by_password));
+    CHECK(client->is_connected(by_key));
+    CHECK(count_events(EVENT_CONNECTION_CLOSED) == 0);
 }
 
 /* ---- Public keys ---- */
@@ -1955,6 +1981,7 @@ const crux_ssh_conformance_case_t crux_ssh_conformance_cases[] = {
     CASE(callbacks_get_their_own_peer),
     CASE(auth_time_is_bounded),
     CASE(connections_are_bounded),
+    CASE(a_new_client_never_ends_a_login),
     CASE(key_types),
     CASE(rsa_keys_are_refused),
     CASE(malformed_key_blobs_are_refused),

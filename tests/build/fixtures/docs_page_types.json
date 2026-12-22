@@ -44,6 +44,7 @@
     "docs/dependency-review-mbed-tls-4.1.1.md": "record",
     "docs/dependency-review-mbed-tls-4.1.2.md": "record",
     "docs/dependency-review-wolf-pins.md": "record",
+    "docs/dependency-review-wolfssl-5.9.6.md": "record",
     "docs/dependency-review.md": "how-to",
     "docs/design/logging-design.md": "reference",
     "docs/design/serial-design.md": "reference",

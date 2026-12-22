@@ -18,7 +18,7 @@ The table describes the provider's own test image, `tests/zephyr/ssh_provider`. 
 
 | Part | State | Where |
 | --- | --- | --- |
-| SSH protocol, key exchange, ciphers, signatures | **Real.** wolfSSH v1.6.0 and wolfSSL v5.9.4 at their pins, unedited | `modules/crypto/` |
+| SSH protocol, key exchange, ciphers, signatures | **Real.** wolfSSH v1.6.0 and wolfSSL v5.9.6 at their pins, unedited | `modules/crypto/` |
 | Provider behind the private interface | **Real** | `components/ssh/ports/zephyr/crux_ssh_wolf_provider.c` |
 | Checks on names, keys, requests and the host key's public form | **Real**, one source for the Host tests and the provider | `components/ssh/src/crux_ssh_wire.c` |
 | Access adapter and attachment | **Real**, on the real `crux_access` core | `components/ssh/access/crux_ssh_access.c` |
@@ -40,7 +40,7 @@ flowchart TB
         harness["openssh_test.py"]
     end
     subgraph image["native_sim image"]
-        listener["Listener thread<br/>accept, or refuse past max_connections"]
+        listener["Listener thread<br/>accept, make room, or refuse"]
         subgraph worker["Worker thread, one per connection"]
             wolf["wolfSSH_accept, stream calls, SFTP loop"]
             auth["user_auth, user_auth_result<br/>in packet parsing"]
@@ -68,10 +68,10 @@ flowchart TB
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Refused: past max_connections
+    [*] --> Refused: no slot, and no connection makes room
     Refused --> [*]: version line, `SSH_DISCONNECT_TOO_MANY_CONNECTIONS` (RFC 4253 §11.1), half closed for 500 ms, close
     [*] --> Handshake: slot taken
-    Handshake --> Closed: auth_timeout_ms, a failure, or stop
+    Handshake --> Closed: auth_timeout_ms, room for a new client, a failure, or stop
     Handshake --> Authenticated: password, or key with a verified signature
     Authenticated --> Closed: access session gone, polled each 30 s
     Authenticated --> Session: shell or exec granted
@@ -84,6 +84,58 @@ stateDiagram-v2
 ```
 
 The slot is free before the socket closes, so a client that sees the close can connect again at once.
+
+## Room for a new client
+
+When every slot is taken, a connection that has not logged in can lose its slot to a new client. **A connection that has logged in never does.** The rule is in [`crux_ssh_admission.c`](../components/ssh/src/crux_ssh_admission.c), which names no SSH library type, so the Host tests it.
+
+A source is an IPv4 address or an IPv6 /64, as for the login delay. The provider counts the connections of each source that have not logged in, and counts the new client for its own source.
+
+```mermaid
+flowchart TB
+    new["New client, and no free slot"] --> any{"Has any connection<br/>not logged in?"}
+    any -->|no| refuse["Refuse: too many connections"]
+    any -->|yes| oldest["Take the source with the most of them,<br/>and its oldest connection"]
+    oldest --> more{"Does that source have more<br/>than the new client's source?"}
+    more -->|yes| ask["Ask that connection to end"]
+    more -->|no| old{"Is that connection at least<br/>auth_timeout_ms / 2 old?"}
+    old -->|yes| ask
+    old -->|no| refuse
+    ask --> free{"Slot free within 2 s?"}
+    free -->|yes| serve["Serve the new client"]
+    free -->|"no, or it logged in"| new
+```
+
+- Sources with equal counts compare by age. A connection whose password is being checked goes last among them.
+- The listener only asks. The connection's own worker ends it, and a login that succeeds first keeps the slot. The listener then looks again, for 2 s in all, and refuses the client after that.
+- **While it waits, the listener accepts nobody else**, so one new client can hold up the others for up to 2 s. They wait in the TCP backlog, which has `CRUX_SSH_WOLF_CONNECTIONS_MAX` places. A worker that waits for its client answers within 50 ms, so only a long callback or key operation makes the wait long.
+- **A password check can take longer than 2 s** on a target, where its time is [not measured](access-contract.md#bounds). If it is the connection that was asked to end, the new client is refused after 2 s and the request stays. A login that then succeeds keeps the slot. One that fails ends the connection, and the user has to connect again. The refused client can then find that slot free. Withdrawing the request was rejected: a connection that is always being checked could then keep its slot until `auth_timeout_ms`.
+- A client that is ended sees an ordinary disconnect. No event reports it, as for a refusal.
+- `Ssh.admission` holds the rule on the Host, over every state of up to four slots and against clients that reconnect without a pause. The cases on wolfSSH are in `openssh_test.py`: see [Results](#results).
+
+### What it gives, and what remains
+
+Count the slots that no session holds, and call that number *n*. A connection keeps its slot for the *hold time*, `auth_timeout_ms / 2` or 15 s by default, only against a client whose source has as many connections as its own. **So the hold time is sure only for a source with one login in progress.**
+
+| Clients that do not log in | What a user gets |
+| --- | --- |
+| At fewer than *n* other addresses, silent or reconnecting without a pause | With one login in progress at the user's address: a slot on the first try, kept through the login. With two or more there, a client from an address with fewer can end the oldest of them at once. |
+| At *n* other addresses or more | Can be refused until a held connection reaches the hold time. Then clients that reconnect compete for each slot, so a user may need several tries. One login in progress at the user's address then has the hold time to finish. |
+| At the user's own address, for example behind one address translator | Can be refused until the oldest connection there reaches the hold time. Once in, **the user has no hold time against a client from an address with fewer connections**. If the others connect again after the user, the user is the oldest there, and one such client ends that login at once. |
+
+**This is a bound, not a full defence.** An attacker with enough addresses, or one at the user's own address, can still delay a user, keep one out, or end a login in progress. Two cases are outside the rule: a flood that fills the listener's TCP backlog, and sessions that hold every slot. Bind the listener to a management network, and allow for the number of users when you set `max_connections`.
+
+### Why this rule
+
+| Option | Label | Why, or why not |
+| --- | --- | --- |
+| Count by source, and end a connection of the largest source | Counting by source is *documented but optional*: OpenSSH [`PerSourceMaxStartups` and `PerSourceNetBlockSize`](https://man.openbsd.org/sshd_config), and Dropbear [`MAX_UNAUTH_PER_IP`](https://github.com/mkj/dropbear/blob/master/src/default_options.h). Ending a held connection for it is *project-specific*. | **Chosen.** Both servers refuse the new client, and have more places to do it with. OpenSSH's `MaxStartups`, `10:30:100` by default, refuses 30% of new clients at random from 10 connections that have not logged in, rising to all of them at 100. Dropbear's `MAX_UNAUTH_CLIENTS` is 30. With four places and a limit of two for each source, two sources would hold them all and the user would be refused. |
+| End the oldest connection for every new client | *Documented but optional*: "Recycling the Oldest Half-Open TCB" in [RFC 4987](https://www.rfc-editor.org/rfc/rfc4987#section-3.4), which calls it not robust when the attack is fast or the backlog small | **Main rejected alternative.** One client that reconnects quickly would end every login in progress. |
+| Refuse past a limit for each source | *Documented but optional*, as above | A limit below `max_connections` also stops one user, or several behind one address, from using free slots. |
+| Reserve a slot | *Project-specific* | Before the login nothing says who may use it, so the attacker takes it too. |
+| Only shorten `auth_timeout_ms` | *Documented but optional*: OpenSSH `LoginGraceTime` | Reconnecting clients take the slots again at once, and a slow login fails. |
+
+Half of `auth_timeout_ms` is a *project-specific* value. It gives a login time to finish where it applies, and needs no second setting.
 
 ## Settings of the provider
 
@@ -117,7 +169,7 @@ The memory cost seen in simulation is in the [record](ssh-validation.md).
 It needs the optional stacks. No workflow runs it, so CI covers only the Host suites.
 It requires at least one conformance case but does not check the count, so a run that lost some cases would still pass.
 
-The OpenSSH cases cover: the host key fingerprint; password and key logins and their refusals; the attempt bound and the login delay; the algorithm lists and strict key exchange; the connection and unauthenticated time limits; concurrent logins, floods and `stop`; rekeying; back-pressure; clean close and exit status; heap use after connections; refused forwarding; and the test stand-ins.
+The OpenSSH cases cover: the host key fingerprint; password and key logins and their refusals; the attempt bound and the login delay; the algorithm lists and strict key exchange; the connection and unauthenticated time limits; room for a new client among silent and reconnecting ones; concurrent logins, floods and `stop`; rekeying; back-pressure; clean close and exit status; heap use after connections; refused forwarding; and the test stand-ins.
 Their observed results are in the [record](ssh-validation.md).
 
 ## Wire checks
@@ -259,7 +311,7 @@ connection, and the web ones are per HTTP request.
 | Delay after refused attempts | The core's delay, by source, IPv4 address or IPv6 /64 | The same core's delay, by source | Yes: one table, one policy |
 | A second verification on the channel while one runs | Refused as `BUSY` by the core, a denial on the wire that counts | `503 busy` with `Retry-After`, from the web's own queue in front of the core | Partly: SSH relies on the core's rule per channel, and the web also queues |
 | Attempts per connection | `max_auth_attempts`, then the connection ends, with an `ssh.auth_limit` event ([how](ssh-provider-contract.md#security-events-from-the-access-adapter)) | Not applicable: one attempt per request | No |
-| Time to log in | `auth_timeout_ms` from accept | The attempt expires after 20 s | No |
+| Time to log in | `auth_timeout_ms` from accept, or less when every slot is taken: see [Room for a new client](#room-for-a-new-client) | The attempt expires after 20 s | No |
 | Sessions | One per connection, `CRUX_SSH_ACCESS_ATTACHMENT_MAX` attachments | `CRUX_WEB_SESSION_MAX` | The core's session table holds both |
 | Password copies | Wiped in wolfSSH's input buffer after the callback | Cleared in the server's buffers | Each channel's own |
 
@@ -288,7 +340,7 @@ Their reasons and the effect of changing them are in the [record](ssh-validation
 | 2 | Non-blocking socket calls and a poll of at most 50 ms |
 | 3 | `wolfSSH_CTX_SetChannelReqAnyCb` decides every channel request. `pty-req` and `window-change` are accepted, with `WOLFSSH_TERM` off |
 | 4 | `sftp_open` runs as soon as the request is granted, before the client's `SSH_FXP_INIT` |
-| 5 | Refusal past the limit is the version line and a plain `SSH_MSG_DISCONNECT` with reason 12, in one non-blocking send from the listener, and the socket stays half closed for 500 ms, for at most two refusals at a time. A composition counts two more sockets. |
+| 5 | Refusal past the limit is the version line and a plain `SSH_MSG_DISCONNECT` with reason 12, in one non-blocking send from the listener, and the socket stays half closed for 500 ms, for at most two refusals at a time. A composition counts three more sockets: those two, and a new client that waits for room. |
 | 6 | A logged-in connection with no session polls `session_alive` every 30 s |
 | 7 | Only a finished SFTP request resets the SFTP idle timer, and `SSH_MSG_IGNORE` does not, by the loop's construction and with no test of its own |
 | 8 | An IPv4-mapped IPv6 address is that IPv4 source for the delay key |
@@ -301,7 +353,7 @@ Their reasons and the effect of changing them are in the [record](ssh-validation
 | 17 | `io_receive` hands back after 16 KiB with a 1 ms sleep, as if the socket were empty. It bounds a connection to about 16 MB/s. |
 | 18 | While `wolfSSH_stream_exit` runs, a send that would block waits for room, for up to 2 s. It is not retried from the worker loop. |
 | 19 | wolfSSH's `MAX_PACKET_SZ` stays, because RFC 4253 section 6.1 requires packets up to 35,000 bytes. The [heap rule](#resource-use) allows for it |
-| 20 | **Pre-auth connection exhaustion stays, as a limit** (CWE-400, which OpenSSH's `MaxStartups` addresses; the slot lockout). `max_connections` silent clients hold every slot for `auth_timeout_ms`, and a real user is refused meanwhile. A composition chooses the two numbers. |
+| 20 | **Pre-auth connection exhaustion (CWE-400) is bounded by source, not removed.** With no free slot, a connection that has not logged in makes [room for a new client](#room-for-a-new-client). A composition chooses `max_connections` and `auth_timeout_ms`. |
 | 22 | **A user key whose blob is not its type's exact form is refused before `key_check`**, and counts as an attempt on the connection, as an RSA key does |
 | 24 | **Replacing the host key is not built.** No command or route calls `crux_credential_key_replace()`. |
 | 26 | The stored host key image formats a blank disk only when the test passes `format`. A product composition sets its own medium policy. |

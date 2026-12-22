@@ -37,7 +37,7 @@ The provider owns every thread and all of the wolfSSH state. No other code calls
 
 | Item | Owner | Rule |
 | --- | --- | --- |
-| Listening socket and accept | Provider | A connection past `max_connections` is closed without a callback. The listener binds every IPv4 address, or the one address in `crux_ssh_config_t.bind_address` when it is set. A text that is not an IPv4 address makes `start()` fail. |
+| Listening socket and accept | Provider | With `max_connections` in use, a provider refuses a new client without a callback, or first ends a connection that has not logged in. It never ends one that has logged in for this. The conformance case `a_new_client_never_ends_a_login` holds that, and [Room for a new client](ssh-wolf-provider.md#room-for-a-new-client) has the wolfSSH provider's rule. The listener binds every IPv4 address, or the one address in `crux_ssh_config_t.bind_address` when it is set. A text that is not an IPv4 address makes `start()` fail. |
 | One worker thread per connection | Provider | At most `max_connections` workers and one listener. Stack sizes: see [the provider's settings](ssh-wolf-provider.md#settings-of-the-provider). |
 | `WOLFSSH_CTX`, `WOLFSSH`, socket callbacks | Provider | Each `WOLFSSH` is used by its own worker only. |
 | `wolfSSH_accept`, `wolfSSH_worker`, stream calls, the SFTP loop | Provider | They run on the worker. |
@@ -95,7 +95,7 @@ thread, and the wolfSSH calls belong to the provider alone.
 
 ```mermaid
 flowchart TB
-    listener["Listener thread: accept, or refuse past max_connections"] -->|socket| accept
+    listener["Listener thread: accept, make room, or refuse"] -->|socket| accept
     subgraph worker["One worker thread per connection, owned by the provider"]
         accept["wolfSSH_accept"]
         session{"Which session?"}
