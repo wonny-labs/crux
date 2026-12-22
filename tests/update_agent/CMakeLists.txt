@@ -111,6 +111,32 @@ set_tests_properties(UpdateAgent.counter_provisioned UpdateAgent.counter_recover
     UpdateAgent.counter_recovery.provisioned UpdateAgent.counter_provisioned.manufacturing
     UpdateAgent.counter_recovery.manufacturing PROPERTIES TIMEOUT 60)
 
+# A cancel against the end of its attempt and the begin of the next one, over the default core and
+# over the core with the security counter check. The core is compiled again with a hook after each
+# atomic load, so that the suite chooses the interleaving.
+foreach(variant IN ITEMS default counter_on)
+    set(target update_agent_cancel_race_${variant})
+    add_library(${target}_core STATIC ${CRUX_UPDATE_AGENT_CORE_SOURCES})
+    target_include_directories(${target}_core PRIVATE ${UPDATE_AGENT_DIR}/src)
+    target_link_libraries(${target}_core PUBLIC crux_update_agent_api crux_image_state_core)
+    target_compile_options(${target}_core PRIVATE -Wall -Wextra -Wpedantic -Werror
+        -include ${CMAKE_CURRENT_LIST_DIR}/atomic_load_hook.h)
+    if(variant STREQUAL "counter_on")
+        target_compile_definitions(${target}_core PRIVATE CRUX_UPDATE_AGENT_COUNTER=1)
+    endif()
+    add_executable(${target} test_cancel_race.c harness.c medium.c
+        $<TARGET_OBJECTS:crux_image_state_host>)
+    target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_LIST_DIR}
+        ${UPDATE_AGENT_DIR}/src ${UPDATE_AGENT_IMAGE_STATE_DIR}/src
+        ${UPDATE_AGENT_IMAGE_STATE_DIR}/ports/host)
+    target_link_libraries(${target} PRIVATE ${target}_core Threads::Threads)
+    target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Werror)
+endforeach()
+add_test(NAME UpdateAgent.cancel_race COMMAND update_agent_cancel_race_default)
+add_test(NAME UpdateAgent.cancel_race.counter_on COMMAND update_agent_cancel_race_counter_on)
+set_tests_properties(UpdateAgent.cancel_race UpdateAgent.cancel_race.counter_on
+    PROPERTIES TIMEOUT 20)
+
 # The power-cut replay, once per slot geometry, over the default core and over the core with the
 # security counter check. Each geometry builds its own copy of the medium, because the medium's
 # sizes are compile-time values. The values are provisional until the secure boot development plan
