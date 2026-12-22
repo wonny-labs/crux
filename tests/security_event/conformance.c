@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Every identifier, the field rules and the log line, on the core with a controlled clock. The
  * table here is written out on purpose: a change to a value, name or class must change a test. */
 #include "access_check_stub.h"

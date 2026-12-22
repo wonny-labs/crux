@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 message(STATUS "Crux Zephyr integration module discovered")
 
 # Crux's own targets are not product code. This directory definition reaches the targets that

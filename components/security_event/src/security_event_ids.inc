@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* The identifier table: one list, used for the lookup table and for the build's name length check.
  * Values live in the public header. A later change adds rows and never reuses a value. */
 SECURITY_EVENT_ROW(CRUX_SECURITY_EVENT_ID_ACCESS_LOGIN_OK, "access.login_ok", CRUX_SECURITY_EVENT_CHANGE)
