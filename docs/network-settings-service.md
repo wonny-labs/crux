@@ -117,7 +117,7 @@ flowchart TD
     none -->|"no"| rej{"Any record invalid?"}
     rej -->|"yes"| r_rej["RECORD_INVALID"]
     rej -->|"no"| flag{"Flag record present and false?"}
-    flag -->|"yes"| r_dis["DISABLED: the recovery command"]
+    flag -->|"yes"| r_dis["DISABLED: a recovery, or a save that failed at the flag"]
     flag -->|"no"| miss{"Any record missing?"}
     miss -->|"yes"| r_inc["INCOMPLETE: a mixed set"]
     miss -->|"no"| val{"Values pass the rules?"}
@@ -137,7 +137,7 @@ flowchart TD
 | `NOT_SUPPORTED` | The composition links no Configuration provider | Defaults |
 | `STORE_ERROR` | A record could not be read | Defaults |
 | `RECORD_INVALID` | A record is torn or of another type | Defaults |
-| `DISABLED` | The flag is false: `network recover` ran | Defaults |
+| `DISABLED` | The flag is false: `network recover` ran, or a save failed at the flag | Defaults |
 | `INCOMPLETE` | Some records exist and others do not | Defaults |
 | `VALUES_INVALID` | The values fail the rules, as another firmware's might | Defaults |
 | `CHECK_MISMATCH` | The check key is not that of the values | Defaults |
@@ -258,6 +258,10 @@ its values and its new check key were stored, the stored flag is true, and one o
 
 The operator's way out of all three is another save, or `network recover`, that succeeds.
 
+The flag can stay true although `network recover` had set it to false: a later save fails at the flag, and the Configuration service
+is too busy to take the flag back but then takes the zero. The failed set does not boot. The next save boots its own set from its
+third phase on, as on a store that was never recovered.
+
 The old set can be lost later than the failure: when the first write, of the zero, fails and changes nothing, the old set is whole
 and boots, but the zero stays marked, and the next save of any session writes it. That is the safe side. The display already says that no set is saved.
 
@@ -274,7 +278,7 @@ without its record stored, on a store that then works again.
 | Undo | The next successful save sets the flag back to true as its last record. |
 | Failure | One fixed line, `not saved, run the command again`, `network.save_failed`, and the session goes on. The flag may or may not be stored. |
 | With a save queued or running | `busy, try again` |
-| After a failed recovery | `GET` still shows the saved set, the opposite of a failed save: the flag may or may not be stored, the command told the operator to run it again, and the saved set is the state before it ran |
+| After a failed recovery | `GET` still shows the saved set, or none when the last save had failed. This is the opposite of a failed save: the flag may or may not be stored, the command told the operator to run it again, and the saved set is the state before it ran |
 | With no provider | `nothing can be saved on this device` |
 
 It waits on storage, so it runs on the console's own thread and never on the server thread. A composition with no serial console
