@@ -49,7 +49,7 @@ if(CONFIG_CRUX_FRAMEWORK)
     add_library(crux::framework ALIAS crux_framework_api)
     # <crux/app_management.h> takes the Crux types of the status and configuration
     # services, so an image that includes it gets their public headers.
-    if(CONFIG_CRUX_FRAMEWORK_MANAGEMENT)
+    if(CONFIG_CRUX_FRAMEWORK_ACCESS)
         target_link_libraries(crux_framework_api INTERFACE crux::mgmt_status crux::config_service)
     endif()
 
@@ -65,7 +65,7 @@ if(CONFIG_CRUX_FRAMEWORK)
                             "and the build gave none (KERNEL_VERSION_STRING)")
     endif()
 
-    if(CONFIG_CRUX_FRAMEWORK_MANAGEMENT)
+    if(CONFIG_CRUX_FRAMEWORK_ACCESS)
         zephyr_library_sources(
             "${crux_framework_root}/framework/src/management_policy.c"
             "${crux_framework_root}/framework/src/service_progress.c")
@@ -109,7 +109,7 @@ if(CONFIG_CRUX_FRAMEWORK)
             "${crux_framework_root}/framework/ports/zephyr/fatal_zephyr.c"
             "${crux_framework_root}/framework/ports/zephyr/retained_zephyr.c"
             "${crux_framework_root}/framework/ports/zephyr/supervisor_zephyr.c")
-        if(CONFIG_CRUX_FRAMEWORK_MANAGEMENT)
+        if(CONFIG_CRUX_FRAMEWORK_ACCESS)
             zephyr_library_sources("${crux_framework_root}/framework/ports/zephyr/storage_worker_zephyr.c")
         endif()
         zephyr_library_link_libraries(crux::system)
@@ -123,9 +123,9 @@ if(CONFIG_CRUX_FRAMEWORK)
         # unsatisfied dependency into an error in CMake.
         set(crux_framework_services
             "NETWORK:CRUX_NETIF:network (Crux NetIf)"
-            "STORAGE:CRUX_FRAMEWORK_MANAGEMENT:storage (web management)"
-            "ACCESS:CRUX_FRAMEWORK_MANAGEMENT:Access (web management)"
-            "CONFIGURATION:CRUX_FRAMEWORK_MANAGEMENT:configuration (web management)"
+            "STORAGE:CRUX_FRAMEWORK_ACCESS:storage (the framework's Access service)"
+            "ACCESS:CRUX_FRAMEWORK_ACCESS:Access (the framework's Access service)"
+            "CONFIGURATION:CRUX_FRAMEWORK_ACCESS:configuration (the framework's Access service)"
             "TIME:CRUX_FRAMEWORK_TIME_SYNC:time synchronisation"
             "WEB:CRUX_FRAMEWORK_MANAGEMENT:web management"
             "CLI:CRUX_FRAMEWORK_CLI_SERIAL:the serial command line")

@@ -145,12 +145,14 @@ FROZEN_CRUX_HEADERS = frozenset({"crux/thread.h", "crux/sync.h", "crux/serial.h"
 # web_zephyr.h binds the Web server for the HTTPS management composition, cli_zephyr.h starts
 # the serial console with its first-account setup on the UART of the alias crux-serial0, and
 # service_priority_zephyr.h registers the one progress function of the Crux service threads, which
-# the supervision of those threads feeds its task watchdog channels from (gap C8), and
+# the supervision of those threads feeds its task watchdog channels from (gap C8),
 # credential_store_zephyr.h erases the accounts of the credential store for the factory reset
-# (gap C9).
+# (gap C9), and configuration_zephyr.h makes the Settings File provider of Crux Configuration ready
+# for configuration saving (gap C22).
 COMPOSITION_CRUX_HEADERS = frozenset(
     {"crux/file_zephyr.h", "crux/web_zephyr.h", "crux/cli_zephyr.h",
-     "crux/service_priority_zephyr.h", "crux/credential_store_zephyr.h"}
+     "crux/service_priority_zephyr.h", "crux/credential_store_zephyr.h",
+     "crux/configuration_zephyr.h"}
 )
 
 CRUX_PUBLIC = re.compile(r"^crux/[A-Za-z0-9_]+\.h$")

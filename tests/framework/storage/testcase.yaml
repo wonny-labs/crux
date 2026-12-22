@@ -31,8 +31,8 @@ tests:
         - "access.account_created"
         - "access.logout"
         - "storage scenario: a credential save succeeds with the data root full"
-        # No application parameter, so the save has nothing to write (gap C22 blocks a real save).
-        - "storage scenario: parameter save result=0"
+        # The application's parameter is saved in the settings file on the same volume (gap C22).
+        - "storage scenario: parameter save result=0 saved=1"
         - "storage scenario: the read-only account cannot run the factory reset"
         - "access.role_changed"
         - "access.password_reset"
@@ -45,6 +45,7 @@ tests:
         - "boot class=fault counter=1 threshold=10 safe mode=no retained region"
         - "storage scenario: the accounts are still in place after the power cut"
         - "storage scenario: the data root is empty"
+        - "storage scenario: the parameter has its default after the power cut"
         - "factory reset requested by an operator"
         # The framework's own security event; Crux Reboot waits for the events to drain before its
         # last policy check, which runs the factory reset (criterion 44, without persistence).
@@ -57,6 +58,12 @@ tests:
         - "storage scenario: first-account setup is open after the factory reset"
         - "storage scenario: the data root is empty after the factory reset"
         - "storage scenario: the device identity was kept"
+        - "storage scenario: the parameter has its default after the factory reset"
+        - "storage scenario: parameter saved before a restart"
         - "access.login_failed"
         - "access.delayed"
+        - "storage scenario: restart to read the saved parameter"
+        # Boot 4: the application's init loads the value saved in boot 3 (criterion 12, gap C22).
+        - "storage scenario boot 4"
+        - "storage scenario: the saved parameter kept its value after the restart"
         - "storage scenario done"

@@ -59,6 +59,8 @@ tests:
         - "application fault: stopped and released state=fault"
         - "application scenario: reported fault: stop, then safe state, device operational"
         - "application scenario: the status service shows the application in fault and its item released"
+        # Gap C20: the framework withdraws the released application's parameter.
+        - "application scenario: the configuration service answers the released parameter as missing"
         - "application scenario: restart requested"
         # Boot 2: stop returns an error (criterion 8).
         - "application scenario boot 2"

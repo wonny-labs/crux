@@ -31,10 +31,10 @@
 #include "../src/device_state.h"
 #include "../src/framework_status.h"
 #include "../src/supervision_compose.h"
-#ifdef CONFIG_CRUX_WEB_MANAGEMENT
+#ifdef CONFIG_CRUX_FRAMEWORK_MANAGEMENT
 #include "../src/management_port.h"
 #endif
-#if defined(CONFIG_CRUX_FRAMEWORK_MANAGEMENT) && defined(CONFIG_CRUX_THREAD)
+#if defined(CONFIG_CRUX_FRAMEWORK_ACCESS) && defined(CONFIG_CRUX_THREAD)
 #include "../src/service_progress.h"
 
 #include <crux/service_priority_zephyr.h>
@@ -79,7 +79,7 @@ static const text_source_t sources[] = {
     crux_framework_status_device,         crux_framework_status_app,
     crux_framework_status_boot,           crux_framework_status_watchdog,
     crux_framework_status_last_fault,     crux_framework_status_stack,
-#ifdef CONFIG_CRUX_WEB_MANAGEMENT
+#ifdef CONFIG_CRUX_FRAMEWORK_MANAGEMENT
     crux_framework_mgmt_port_certificate,
 #endif
 };
@@ -146,7 +146,7 @@ static const crux_mgmt_status_item_t framework_items[] = {
     HEALTH_ITEM("device.health.time", SERVICE_TIME),
     HEALTH_ITEM("device.health.web", SERVICE_WEB),
     HEALTH_ITEM("device.health.command-line", SERVICE_COMMAND_LINE),
-#ifdef CONFIG_CRUX_WEB_MANAGEMENT
+#ifdef CONFIG_CRUX_FRAMEWORK_MANAGEMENT
     /* How the TLS certificate started: stored, made at boot, refused or not started (section 5.5).
      */
     TEXT_ITEM("device.certificate", 6),
@@ -431,7 +431,7 @@ const crux_cli_command_t *crux_framework_supervision_commands(size_t *count)
 }
 #endif
 
-#if defined(CONFIG_CRUX_FRAMEWORK_MANAGEMENT) && defined(CONFIG_CRUX_THREAD)
+#if defined(CONFIG_CRUX_FRAMEWORK_ACCESS) && defined(CONFIG_CRUX_THREAD)
 /* The progress function: Crux calls it on each service thread, possibly on several at once. It maps
  * the identifier and feeds, and takes no lock and never waits, as <crux/service_priority_zephyr.h>
  * requires. */
