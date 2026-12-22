@@ -474,6 +474,24 @@ crux_network_result_t crux_network_settings_request(crux_access_session_t sessio
 
 /* The save. */
 
+/* True while the worker, and no other caller of crux_network_settings_work_once(), saves. Under
+ * op_lock. */
+static bool worker_saves;
+
+/* One save can wait for the Configuration service several times, so each step of a wait and each of
+ * its three saves counts as a pass of the worker: between two reports is at most one save of the
+ * Configuration service. */
+static void report_progress(void)
+{
+#ifdef CRUX_SERVICE_PRIORITY_PLACEMENT
+    if (worker_saves) {
+        crux_service_progress_report(CRUX_SERVICE_THREAD_NETWORK_SETTINGS_WORKER);
+    }
+#else
+    (void)worker_saves;
+#endif
+}
+
 static crux_network_failure_t failure_of_update(crux_config_service_result_t result)
 {
     return result == CRUX_CONFIG_SERVICE_ERR_BUSY ? CRUX_NETWORK_FAILURE_BUSY
@@ -502,6 +520,7 @@ static crux_config_service_result_t update_parameter(size_t index, uint32_t numb
         }
         (void)crux_semaphore_take(sleeper, CRUX_NETWORK_SETTINGS_BUSY_STEP_MS);
         waited += CRUX_NETWORK_SETTINGS_BUSY_STEP_MS;
+        report_progress();
     }
 }
 
@@ -510,8 +529,10 @@ static crux_config_service_result_t update_parameter(size_t index, uint32_t numb
 static crux_network_failure_t save_marks(void)
 {
     crux_config_service_save_report_t report;
-    crux_config_service_result_t result = crux_config_service_save_local(&report);
+    crux_config_service_result_t result;
 
+    report_progress();
+    result = crux_config_service_save_local(&report);
     switch (result) {
     case CRUX_CONFIG_SERVICE_OK:
         return CRUX_NETWORK_FAILURE_NONE;
@@ -562,7 +583,7 @@ static crux_network_failure_t save_set(const crux_network_settings_t *set)
     return phase(flag_at, flag_number, 1u, true);
 }
 
-bool crux_network_settings_work_once(void)
+static bool save_once(bool on_worker)
 {
     crux_network_settings_t set;
     crux_access_session_t session;
@@ -580,6 +601,7 @@ bool crux_network_settings_work_once(void)
         (void)crux_mutex_unlock(op_lock);
         return false;
     }
+    worker_saves = on_worker;
     svc.job = JOB_RUNNING;
     set = svc.pending;
     session = svc.session;
@@ -610,6 +632,7 @@ bool crux_network_settings_work_once(void)
     svc.failure = failure;
     svc.session.value = 0u;
     unlock_state();
+    worker_saves = false;
     (void)crux_mutex_unlock(op_lock);
 
     crux_network_settings_port_event(failure == CRUX_NETWORK_FAILURE_NONE
@@ -617,6 +640,11 @@ bool crux_network_settings_work_once(void)
                                          : CRUX_NETWORK_SETTINGS_EVENT_SAVE_FAILED,
                                      session);
     return true;
+}
+
+bool crux_network_settings_work_once(void)
+{
+    return save_once(false);
 }
 
 static void worker_main(void *argument)
@@ -628,11 +656,12 @@ static void worker_main(void *argument)
 #endif
     for (;;) {
 #ifdef CRUX_SERVICE_PRIORITY_PLACEMENT
-        /* Once per pass, which waits at most CRUX_NETWORK_SETTINGS_WORKER_WAIT_MS. */
+        /* Once per pass, which waits at most CRUX_NETWORK_SETTINGS_WORKER_WAIT_MS, and during a
+         * save (report_progress()). */
         crux_service_progress_report(CRUX_SERVICE_THREAD_NETWORK_SETTINGS_WORKER);
 #endif
         (void)crux_semaphore_take(work_signal, CRUX_NETWORK_SETTINGS_WORKER_WAIT_MS);
-        while (crux_network_settings_work_once()) {
+        while (save_once(true)) {
         }
     }
 }

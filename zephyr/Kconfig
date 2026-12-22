@@ -101,6 +101,9 @@ config CRUX_REBOOT_WORKER_PRIORITY
 
 config CRUX_NETWORK_SETTINGS_WORKER_PRIORITY
 	int "Network settings service worker"
+	# The framework starts the worker in its device management band, below the application
+	# (framework/Kconfig). A default there would come after this one and not apply.
+	default 11 if CRUX_FRAMEWORK_NETWORK_SETTINGS
 	default 6
 	range 0 NUM_PREEMPT_PRIORITIES
 	help

@@ -452,7 +452,9 @@ config CRUX_FRAMEWORK_SERVICE_RELOAD_MS
 	  CRUX_THREAD; when Crux refuses the function, no channel is added. A thread
 	  reports at least about once a second when idle, and at the end of each piece
 	  of work, so the period must exceed the longest work of one pass, such as a
-	  password derivation or a save to storage. A factory reset runs on the
+	  password derivation or a save to storage. A save waits up to 5 s for
+	  another one and then writes; the network settings worker reports before
+	  each of its three saves. A factory reset runs on the
 	  framework's reboot thread, under that thread's channel, not under this one.
 	  A starting value, not measured.
 
