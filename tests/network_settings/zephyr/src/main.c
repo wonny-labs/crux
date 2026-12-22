@@ -176,6 +176,17 @@ ZTEST(network_settings_apply_zephyr, test_a_netmask_set_elsewhere_fails_and_the_
     zassert_false(on_interface(same_subnet.address), "the new address is removed again");
     check_nothing_applied();
 
+    /* The boot's fallback while the defaults are still held. The add finds the held slot and offers
+     * it again, so the netmask goes to the address that apply checks, and the fallback succeeds
+     * although a holder remains. */
+    zassert_true(crux_network_settings_port_apply(&defaults));
+    zassert_true(on_interface(defaults.address));
+    zassert_false(on_interface(same_subnet.address));
+    zassert_equal(netmask_of(defaults.address), ADDRESS(255, 255, 255, 0));
+    zassert_equal(gateway(), defaults.gateway);
+    check_running(&defaults);
+
+    /* Once the holder lets go, the fallback still applies. */
     release_all(NULL);
     zassert_true(crux_network_settings_port_apply(&defaults));
     check_running(&defaults);

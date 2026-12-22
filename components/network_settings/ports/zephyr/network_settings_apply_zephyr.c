@@ -6,9 +6,13 @@
  * apply makes the settings the only IPv4 configuration of the interface. It stops DHCPv4 when the
  * image has it, clears the gateway, removes every IPv4 address, adds the address as a manual
  * address with no lifetime, sets its netmask and checks it, and sets the gateway. The service
- * calls it only at boot, before any management channel starts, so no session is connected yet.
- * When a step fails, apply returns false and leaves DHCPv4 stopped, the gateway cleared and no
- * IPv4 address offered for new connections, so the boot's fallback starts from a known state.
+ * calls it only at boot, and the composition calls the boot before anything opens a connection.
+ * When the add or the netmask fails, apply returns false and leaves DHCPv4 stopped, the gateway
+ * cleared and no IPv4 address offered for new connections, so the boot's fallback starts from that
+ * state. With no default interface it changes nothing. When an address is still offered after the
+ * removal, which needs other code adding addresses at the same time, it returns false and that
+ * address stays. An address that a connection holds keeps its slot until the holder lets go, so
+ * both of the boot's calls can fail.
  *
  * running reports, from one pass over the interface with its lock held, the first preferred
  * address, a link-local one only when there is no other, its netmask as a prefix length, and the

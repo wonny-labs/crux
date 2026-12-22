@@ -1,6 +1,6 @@
 # Network settings service
 
-Status: Host results, and the routes run over HTTPS on `native_sim` in [the services image](native-management-services.md) with a no-op apply port. The optional Zephyr apply port has a `native_sim` loopback test that has not run yet. Nothing here has run on a board, and nothing has applied an address to a physical interface. Host and `native_sim` results are interim
+Status: Host results, and the routes run over HTTPS on `native_sim` in [the services image](native-management-services.md) with a no-op apply port. The optional Zephyr apply port has a `native_sim` loopback suite. Nothing here has run on a board, and nothing has applied an address to a physical interface. Host and `native_sim` results are interim
 results, and physical evidence stays tracked apart. Decisions W5 to W8 and W14 of [the frontend foundation
 design](plans/web-frontend-foundation-design.md#network-settings) and [the owner's approval on #183](https://github.com/wonny-labs/crux/issues/183#issuecomment-6637976084)
 are the basis.
@@ -25,7 +25,7 @@ The routes are in `components/web/management/web_management_network.c` and are d
 | Commands `network show` and `network set`, on serial and SSH | **Built** | Host, the same way |
 | The mock and the TypeScript client | **Changed, small** | Node.js unit tests, including the shared vectors |
 | Apply port: Host fake, and a no-op provider for a composition that applies nothing | **Built** | The fake is used by every other suite. The no-op is linked by `tests/network_settings/no_apply.c`, which shows that its boot report reads not applied. |
-| Apply port on Zephyr, over `net_if`, selected by `CONFIG_CRUX_NETWORK_SETTINGS_APPLY_ZEPHYR` | **Built, optional** | A `native_sim` suite on the loopback interface (`tests/network_settings/zephyr`), **not run yet**. No image of the repository selects the symbol, so the module path is checked by `tests/build` only. |
+| Apply port on Zephyr, over `net_if`, selected by `CONFIG_CRUX_NETWORK_SETTINGS_APPLY_ZEPHYR` | **Built, optional** | A `native_sim` suite on the loopback interface (`tests/network_settings/zephyr`). No image of the repository selects the symbol, so the module path is checked by `tests/build` only. |
 | A composition that serves the routes, links the service or owns the table | **Not in #213.** [The services image](native-management-services.md) of #242 does, with a no-op apply port. | `native_sim` |
 | `native_sim` | **Not run by #213.** Run later in [the services image](native-management-services.md): the read, and a change that answers `501 not_supported` because nothing can be saved. | `native_sim` |
 | RT1060 compile | **Not run.** | |
@@ -221,7 +221,7 @@ failed is among them, and a write of it would complete a set that the display ca
 updates the check key in memory to **zero**, which is never a valid key. Every later save then writes a zero, which cannot match
 any set. The recovery command does the same first when the last save failed, so that a power loss after its first write cannot make
 the failed set bootable. Both are best effort: the update waits for a busy Configuration service for the same bounded time as a
-save, and gives up after it. The next accepted `PUT` replaces the zero with the key of its own set.
+save, and gives up after it. The next save, by `PUT` or `network set`, replaces the zero with the key of its own set.
 
 The consequence is one more way to lose the old set: after a failed save, a save by anyone of the pending marks writes a zero, and
 the old set, which a failure at the first write left whole, stops booting. That is the safe side. The display already says that
@@ -360,7 +360,7 @@ the worker ran leaves the event with no origin and no user, as the configuration
 | An address change can invalidate a certificate that names the old address | #190 states how the certificate model behaves |
 | The records are overwritten in place | A save cut in the middle uses the defaults and not the old set |
 | A network save also saves other marks, and a session's `config.save` also writes this service's marks | The Configuration service's design. The check key covers the second. The first persists other sessions' pending changes without `config.save` and without a `config.saved` event, and clears their `unsaved` markers: [Another session's save](#another-sessions-save) |
-| After a failed save the display says `saved` is absent until the next `PUT` | [State after a failure](#state-after-a-failure) |
+| After a failed save the display says `saved` is absent until the next successful save, by `PUT` or `network set` | [State after a failure](#state-after-a-failure) |
 | The five parameters belong to this component's storage | One instance for the program. A second table cannot hold them. |
 | No role may hold `network.private` | A role that held it would list and edit the five parameters through the configuration routes, without the check key |
 | `crux_network_settings_recover` waits on storage, up to the Configuration service's 5 s and this service's own bounds | Never on the server thread |
@@ -407,10 +407,15 @@ type.
 | `apply` | Stops DHCPv4 when the image has it, and clears the gateway. Removes every IPv4 address, link-local ones too. Adds the address as `NET_ADDR_MANUAL` with no lifetime, sets its netmask from the prefix length, reads the netmask back from the new address, and sets the gateway, or leaves 0.0.0.0 when there is none. Returns false when there is no default interface, when an address is still offered after its removal, when the add fails, or when the new address does not have the netmask. |
 | `running` | The first preferred IPv4 address, a link-local one only when there is no other, the prefix length of its netmask, and the gateway, read in one pass with the interface lock held. False when there is no preferred address, or the netmask is not contiguous. |
 
-When `apply` returns false, DHCPv4 is stopped, the gateway is 0.0.0.0 and the interface offers no IPv4 address for new
-connections, so the boot's second call, with the defaults, starts from that state. An address that a connection still holds
-is no longer offered once removed, and Zephyr frees it when the last holder lets go; until then it keeps its slot, so the add
-or the netmask of the new address can fail. Nothing holds an address at boot, before the management channels start.
+When `apply` returns false after a failed add or netmask, DHCPv4 is stopped, the gateway is 0.0.0.0 and the interface offers
+no IPv4 address for new connections, so the boot's second call, with the defaults, starts from that state. With no default
+interface, nothing changes. An address that a connection still holds stops being offered once removed, and Zephyr frees it
+when the last holder lets go. Until then it keeps its slot, so both calls can fail and leave the device with no address. The
+composition therefore calls `crux_network_settings_boot()` before anything opens a connection.
+
+`apply` also returns false when an address is still offered after the removal. At v4.5.0 `net_if_ipv4_addr_rm()` stops
+offering every address it finds, so this needs other code that adds addresses to the interface at the same time. That
+address then stays, and the composition must not run such code during boot.
 
 Limits:
 
@@ -422,13 +427,14 @@ Limits:
   applied, the defaults are not applied, and the device has no IPv4 address until a restart without the conflict, or
   `network recover` on the serial console and a restart.
 - `running` reads the netmask and gateway from Zephyr's `struct net_if_ipv4` inside `net_if_ipv4_addr_foreach()`, which holds
-  the interface lock. That structure is public, but Zephyr documents no rule that the callback's address lies in it; if it
-  does not, `running` reads false.
+  the interface lock. That structure is public, but Zephyr documents no rule that the callback's address lies in it; if a
+  later Zephyr version changes that, `running` reads false and `apply` returns false for every set, so the device has no
+  address. Run the `native_sim` suite at each Zephyr upgrade.
 
 `tests/network_settings/zephyr` has eight cases for the `native_sim` loopback interface, which is the image's default. They
 include a saved link-local address, an add that fails because held addresses fill both slots, and a netmask that Zephyr
-gives to a held address in the same subnet, each followed by the fallback to the defaults. The suite has not run yet: no
-Zephyr build ran for this change. No board has run it.
+gives to a held address in the same subnet, each followed by the fallback to the defaults, which the netmask case also
+applies while the old address is still held. CI runs the suite as `network-settings-native`. No board has run the port.
 
 ### What the product owns
 
@@ -460,7 +466,7 @@ console, or service access, undoes it.
 | `NetworkSettings.no_provider` | 1 | The target's behaviour above |
 | `NetworkSettings.no_apply` | 2 | The no-op apply port: saved values and the defaults both read not applied, with `source` default, and `GET` shows the saved set and no running values |
 | `NetworkSettings.cli` | 16 | The table through the real registry. `network recover`: serial and not SSH, hidden without the permission, a failed save, a save in progress. `network show` and `network set`: both channels, each permission, the five lines, no running address, a set that saves for the next boot and applies nothing now, a remote session that goes on after a set, each rule's refusal with the names of `PUT`, 13 malformed lines, a busy service and a failed save |
-| `crux.network_settings.apply_zephyr` | 8 | `native_sim`, `scripts/test-network-settings-native.sh`, **not run yet**: the Zephyr apply port on the loopback interface. The defaults replace the image's address; the saved set replaces the defaults, as the boot after a set does; a repeated apply; a saved link-local address read back and replaced; a failed add and a netmask set elsewhere, each leaving no address and no gateway, then the fallback; no address, no running values; refused arguments |
+| `crux.network_settings.apply_zephyr` | 8 | `native_sim`, `scripts/test-network-settings-native.sh`: the Zephyr apply port on the loopback interface. The defaults replace the image's address; the saved set replaces the defaults, as the boot after a set does; a repeated apply; a saved link-local address read back and replaced; a failed add and a netmask set elsewhere, each leaving no address and no gateway, then the fallback, after a netmask failure also while the old address is held; no address, no running values; refused arguments |
 | `Web.network_routes` | 18 | Both routes for success, no session, no permission, the forgery checks, each rule, 39 malformed bodies, content type, size, methods, one save at a time, a failed save, the closed connection, an ended session |
 | `Web.network_short_reads` | 1 | The same bodies, with the core handing them over 1, 2, 3, 7, 16, 255 and 256 bytes at a time through a wrapped `crux_web_read_body`, and the same answers |
 | `ManagementProviders.events` | | Now also the real event provider of this service: the three identifiers, their results, the user and channel of the session, no subject, and an ended session |
@@ -605,12 +611,13 @@ Local runs in container `crux-213`, image `crux-pilot-devcontainer:local` under 
 - A composition on `native_sim` that runs `network set`, restarts and applies the saved set through the Zephyr port: the
   Host suites show the commands and the boot's decision, and the `native_sim` suite is written to show the port, each on
   its own.
-- The `native_sim` suite of the Zephyr port, until `scripts/test-network-settings-native.sh` passes.
 - Conflict detection and DHCPv4 with the Zephyr port, and an address held by a connection at the moment of a boot.
+- Two failure paths of the Zephyr port: no default interface, and a clean-up removal that itself fails after a netmask
+  failure. Neither can be produced with real Zephyr state on `native_sim`.
 - An image that selects `CONFIG_CRUX_NETWORK_SETTINGS_APPLY_ZEPHYR` through the module, the port on a physical interface,
   and a board.
 - The worker's stack and time, the handlers' time on the server thread, and how long a save takes on a target.
 - Safari, and a browser against the real routes: the Preact screen was not run against them.
 - A real Configuration provider. Every power loss here is the fake provider's.
 - `host-sanitize` with clang: the local clang has no sanitizer runtime, so the local sanitizer run is on GCC.
-- The Zephyr build of any of this.
+- `network show` and `network set` in a Zephyr image.
