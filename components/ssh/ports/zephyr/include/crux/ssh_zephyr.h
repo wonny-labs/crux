@@ -36,7 +36,12 @@
  * The first start, when the store holds no host key yet, generates the key and saves the store on
  * the calling thread. The key generation, the sealing and the file writes run on the caller's
  * stack, which also holds short-lived copies of the key that are wiped before they go out of
- * scope. The stack that this takes is not measured on a target; a later start only reads the key.
+ * scope. The stack that this takes is not measured on a target.
+ *
+ * A later start reads the key, and can still make a file write on the calling thread: the store
+ * keeps the key in two slots, and when the other slot lacks it or is damaged, the store copies
+ * the active slot over it first, without generating or sealing anything. If that repair fails,
+ * the start returns CRUX_ERR_NO_DATA although the key exists.
  */
 
 #include <crux/status.h>
@@ -56,8 +61,11 @@ extern "C" {
  *
  * @retval CRUX_OK Serving.
  * @retval CRUX_ERR_NOT_READY Access is not initialised. Nothing was read or started.
- * @retval CRUX_ERR_NO_DATA The credential store gave no host key. The store has recorded the
- * security event ssh.host_key_missing, no other key is made in its place, and nothing was started.
+ * @retval CRUX_ERR_NO_DATA The credential store gave no host key: it is not ready, or could not
+ * generate, save, repair or read the key. No other key is made in its place, and nothing was
+ * started. The start emits the security event ssh.host_key_missing through
+ * crux_security_event_emit(), which can drop it, for example when the event ring is full or not
+ * initialised (docs/security-event-contract.md).
  * @retval CRUX_ERR_INVALID_STATE Already started. The running server and its sessions are
  * unchanged.
  * @retval CRUX_ERR_BUSY Another start, stop or fingerprint read is running.

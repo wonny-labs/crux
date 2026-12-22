@@ -65,7 +65,7 @@ static crux_status_t start_held(const crux_ssh_server_t *server)
         return CRUX_ERR_NOT_READY;
     }
     if (server->host_key_load(server->host_key_type, &held_key) != CRUX_OK) {
-        /* The store has reported ssh.host_key_missing, and generates no other key. */
+        /* The load has emitted ssh.host_key_missing, and the store generates no other key. */
         wipe(&held_key, sizeof(held_key));
         return CRUX_ERR_NO_DATA;
     }

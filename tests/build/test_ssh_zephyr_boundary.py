@@ -146,6 +146,23 @@ class PublicHeader(unittest.TestCase):
         for phrase in ("first start", "calling thread", "caller's stack", "not measured"):
             self.assertIn(phrase, text, phrase)
 
+    def test_the_header_states_that_a_later_start_can_repair_the_store(self):
+        # crux_credential_key_ensure() copies the active slot over a second slot that lacks the key or is
+        # damaged (components/credential/src/credential_store.c, key_acknowledge()), so a later start can write.
+        text = " ".join(HEADER.read_text().replace("\n *", " ").split())
+        self.assertNotIn("only reads the key", text)
+        for phrase in ("A later start reads the key", "other slot", "file write", "If that repair fails"):
+            self.assertIn(phrase, text, phrase)
+
+    def test_the_header_states_the_missing_key_event_as_emitted_not_recorded(self):
+        # crux_ssh_host_key_load() emits ssh.host_key_missing through crux_security_event_emit(), which drops a
+        # record when the ring is full or not initialised (docs/security-event-contract.md, "Admission").
+        text = " ".join(HEADER.read_text().replace("\n *", " ").split())
+        self.assertNotIn("The store has recorded", text)
+        for phrase in ("emits the security event ssh.host_key_missing", "crux_security_event_emit()",
+                       "can drop it"):
+            self.assertIn(phrase, text, phrase)
+
     def test_the_header_is_usable_from_c_plus_plus_and_fits_the_column_limit(self):
         text = HEADER.read_text()
         self.assertIn('extern "C" {', text)
