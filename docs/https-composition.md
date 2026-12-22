@@ -297,7 +297,7 @@ TLS 1.2 would then need its own declared suite, `ECDHE-ECDSA-AES128-GCM-SHA256`.
 | Command | Level | Covers |
 | --- | --- | --- |
 | `scripts/test-web.sh https mbedtls` | `native_sim` | Builds the HTTPS image on the Mbed profile, checks its configuration and symbols, runs `https_driver.py`. In CI, in the PSA workflow. |
-| `scripts/test-web.sh https wolfssl` | `native_sim` | The same on a patched copy of Zephyr. Local only. |
+| `scripts/test-web.sh https wolfssl` | `native_sim` | The same on a patched copy of Zephyr v4.4.2. Local only. It stops at configuration until [Issue #815](https://github.com/wonny-labs/crux/issues/815) is done, because the test's offload fix accepts only Zephyr v4.5.0. |
 | `CRUX_WEB_FIREFOX=<binary> scripts/test-web.sh https ...` | `native_sim`, by hand | Adds the Firefox check |
 | `scripts/test-web.sh native` | `native_sim` | The plain suite, with its Access double and the driver's TLS off |
 | `scripts/test-web.sh host` | Host | Also checks the HTTPS image's route review list, the declared TLS profile in the adapter's source, and that check's negative cases (`tests/build/test_web_tls_profile.py`) |

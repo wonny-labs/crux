@@ -159,15 +159,18 @@ prepare_patched_zephyr() {
         fi
         printf '%s  %s\n' "$patch_sha256" "$patch" | sha256sum --check --quiet
         git clone -q --shared --no-checkout "$workspace/zephyr" "$tree"
-        crux_git_fetch_missing "$tree" "$zephyr_url" "$zephyr_revision" || fail "Zephyr v4.4.2 is not available"
-        crux_git_fetch_missing "$tree" "$zephyr_url" "$zephyr_patch_base" || fail "Zephyr v4.4.1 is not available"
+        crux_git_fetch_missing "$tree" "$zephyr_url" "$zephyr_revision" ||
+            fail "Zephyr v4.4.2 is not available. Delete $tree before the next run."
+        crux_git_fetch_missing "$tree" "$zephyr_url" "$zephyr_patch_base" ||
+            fail "Zephyr v4.4.1 is not available. Delete $tree before the next run."
         git -C "$tree" config core.sparseCheckout true
         git -C "$tree" config core.sparseCheckoutCone false
         printf '/*\n!/doc/\n!/tests/\n!/samples/\n' > "$tree/.git/info/sparse-checkout"
         git -C "$tree" checkout -q --detach "$zephyr_revision"
         git -C "$tree" apply --3way "$patch"
     fi
-    [[ "$(git -C "$tree" write-tree)" == "$merged_tree" ]] || fail "$tree does not hold the expected merge"
+    [[ "$(git -C "$tree" write-tree)" == "$merged_tree" ]] ||
+        fail "$tree does not hold the expected merge. Delete it to make it again."
     patched_zephyr="$tree"
 }
 
