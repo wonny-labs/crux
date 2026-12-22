@@ -47,8 +47,8 @@ tests:
         - "storage scenario: the data root is empty"
         - "storage scenario: the parameter has its default after the power cut"
         - "factory reset requested by an operator"
-        # The framework's own security event; Crux Reboot waits for the events to drain before its
-        # last policy check, which runs the factory reset (criterion 44, without persistence).
+        # The framework's own security event (criterion 44, without persistence). The command emits it
+        # before its answer, and the scenario then waits until the drain has written it.
         - "device.factory_reset"
         # The factory reset's own log lines can be lost: the reset follows before the deferred log
         # thread writes them. Boot 3 shows the result.

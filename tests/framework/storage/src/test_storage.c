@@ -491,7 +491,10 @@ static void boot_2(void)
     }
     scenario_say("storage scenario: the parameter has its default after the power cut");
     scenario_console_type("factory reset");
-    if (!expect("restart requested")) {
+    /* The command emits its event before this answer. The restart follows 1 s later, before the
+     * deferred log thread writes the event's line by itself: crux_system_reset() then writes it to
+     * the emulated UART, which nobody reads any more. So bring it out here. */
+    if (!expect("restart requested") || !events_drained()) {
         return;
     }
     scenario_say("storage scenario: factory reset requested again");
