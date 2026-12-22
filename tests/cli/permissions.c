@@ -674,6 +674,14 @@ static void expire_session_in_the_next_write(void *context)
     cli_test_fake.on_write = expire_session;
 }
 
+/* Copies a text with its end, and returns where the next one goes. */
+static char *append_text(char *at, const char *text)
+{
+    size_t length = strlen(text);
+    memcpy(at, text, length + 1u);
+    return at + length;
+}
+
 /* Input that comes without a pause, from a client that takes the echo as slowly as it likes. No
  * step of the prompt goes on for longer than one attempt or line end after the session. */
 static void session_end_while_typing(void)
@@ -728,15 +736,15 @@ static void session_end_while_typing(void)
     /* While the session lasts, a slow terminal gets every byte of it. */
     begin();
     static char expected[4u * CRUX_CLI_LINE_MAX + 16u];
-    size_t length = 0;
-    memcpy(expected, "> ", 2);
-    memset(expected + 2, 'x', CRUX_CLI_LINE_MAX);
-    length = 2u + CRUX_CLI_LINE_MAX;
+    char *end = append_text(expected, "> ");
     for (size_t index = 0; index < CRUX_CLI_LINE_MAX; ++index) {
-        memcpy(expected + length, "\b \b", 3);
-        length += 3u;
+        end = append_text(end, "x");
     }
-    memcpy(expected + length, "sess\n> ", 8);
+    for (size_t index = 0; index < CRUX_CLI_LINE_MAX; ++index) {
+        end = append_text(end, "\b \b");
+    }
+    end = append_text(end, "sess\n> ");
+    CHECK((size_t)(end - expected) < sizeof(expected));
     cli_test_fake.write_limit = 1;
     cli_fake_input_bytes(&cli_test_fake, input, CRUX_CLI_LINE_MAX);
     cli_fake_input(&cli_test_fake, "\x15sess\n");
