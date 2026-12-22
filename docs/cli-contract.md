@@ -29,6 +29,7 @@ Owner: `components/cli`.
 | --- | --- |
 | Registry, bounded parser and line editor (no history, L6), session entry points, transport | Built |
 | Built-in commands `help`, `logout`, `passwd`, `account list` | Built |
+| Built-in [account commands](#account-commands) `account create`, `account remove`, `account role`, `account key` | Built. Host tests only |
 | Serial login loop, first-account setup `!setup` (L4) and serial console over `crux_serial` (L1) | Built. Host tests, and `native_sim` in `tests/native/cli_console` and the scenario `crux.framework.native_sim.interactive` |
 | Security events | `crux_cli_security_events`: [below](#connecting-the-real-security-events) |
 | Zephyr shell rule (L5) | [Below](#zephyr-shell-rule) |
@@ -77,7 +78,7 @@ Defaults, each a build setting: `CRUX_CLI_LINE_MAX` and `CRUX_CLI_TOKENS_MAX` as
 
 A build check refuses a line limit below the 301 bytes that `config set <31-byte name> "<128-byte value>"` needs with every value byte escaped. That size comes from the proposal: no `config set` command is registered yet.
 
-Memory: a `crux_cli_context_t` is about 800 bytes on 64-bit Linux, with the line, the argument pointers and three password buffers, and it belongs to the caller, one per session. Keeping the secrets there rather than on the stack makes "cleared on every path" testable. No session allocates. **Stack use is unmeasured.** `account list` holds up to 8 account records on the stack, about 640 bytes. No image's cost on a target is measured.
+Memory: a `crux_cli_context_t` is about 800 bytes on 64-bit Linux, with the line, the argument pointers and three password buffers, and it belongs to the caller, one per session. Keeping the secrets there rather than on the stack makes "cleared on every path" testable. No session allocates. **Stack use is unmeasured.** `account list` holds up to 8 account records on the stack, about 640 bytes, and `account key` holds a decoded key of up to 192 bytes. No image's cost on a target is measured.
 
 ## Input
 
@@ -145,6 +146,41 @@ Rule L3 is the fan-in to `unknown command`: hidden, wrong channel, forced change
 | `cli.console_error`, outcome `FAILED` | A port that will not open, a transport failure, or a failed close | Channel |
 
 `help` uses `crux_access_permitted`, so it leaves no denial, whatever it hides, and `help <hidden>` leaves no event at all.
+
+## Account commands
+
+Each command needs `access.manage`, on serial and SSH, and calls one `crux_access` function. Access decides every rule: names, roles, password policy, the last administrator, key types and table limits. The command adds no rule of its own. To a session without `access.manage`, or during a forced password change, each is an `unknown command` (rule L3), and Access records `access.permission_denied`. Access also records one event per change (`access.account_created`, `access.account_removed`, `access.role_changed`, `access.key_added`, `access.key_removed`) and `access.change_rejected` for a refusal, as the [security event contract](security-event-contract.md) lists. Their fields hold no password and no key.
+
+| Command | Access call | Notes |
+| --- | --- | --- |
+| `account create <user> <role>` | `crux_access_account_create` | Prompts `password: ` and `repeat: `, with no echo. Entries that differ give `passwords differ`, and nothing is created. A password is never an argument. Interactive only: `exec` gives `not available for exec`. |
+| `account remove <user>` | `crux_access_account_remove` | Access ends the account's sessions. Removing your own account ends your session. |
+| `account role <user> <role>` | `crux_access_account_set_role` | |
+| `account key add <user> <key line>` | `crux_access_account_add_key` | The key line is `<type> <base64> [comment]` |
+| `account key remove <user> <key line>` | `crux_access_account_remove_key` | The same line as was added. The comment may differ. |
+
+Lines for Access's answers. Any other answer is `command failed`. Each refusal has `exec` status 1.
+
+| Answer | `create` | `remove` | `role` | `key add` | `key remove` |
+| --- | --- | --- | --- | --- | --- |
+| `OK` (status 0) | `account created` | `account removed` | `role set` | `key added` | `key removed` |
+| `ALREADY_EXISTS` | `account exists` | | | `key already added` | |
+| `NOT_FOUND` | | `no such account` | `no such account` | `no such account` | `no such account or key` |
+| `INVALID_ARGUMENT` | `invalid name or role` | `invalid name` | `invalid name or role` | `invalid name or key` | `invalid name or key` |
+| `NO_RESOURCES` | `account table full` | | | `key table full` | |
+| `LAST_ADMINISTRATOR` | | `last administrator, not changed` | `last administrator, not changed` | | |
+| `PASSWORD_REJECTED` | `password not accepted`, then the rule's text | | | | |
+| `DENIED`, `BUSY`, `STORE`, `NOT_READY` | `permission denied`, `busy, try again`, `could not save, a later boot may use either`, `service unavailable` | The same | The same | The same | The same |
+| `SESSION_INVALID` | `session ended`, and the session stops | The same | The same | The same | The same |
+
+The key line follows the OpenSSH `authorized_keys` form, without options ([sshd(8)](https://man.openbsd.org/sshd.8), "AUTHORIZED_KEYS FILE FORMAT"). The base64 text is decoded strictly ([RFC 4648](https://www.rfc-editor.org/rfc/rfc4648) sections 3.3 and 3.5): whole groups of four, padding only at the end, no other character, and zero pad bits. The decoded key must start with the type name of the line ([RFC 4253](https://www.rfc-editor.org/rfc/rfc4253) section 6.6). A line that fails gives `invalid key line`, status 1, and calls nothing. Access accepts `ssh-ed25519` ([RFC 8709](https://www.rfc-editor.org/rfc/rfc8709)) and `ecdsa-sha2-nistp256` with an uncompressed point ([RFC 5656](https://www.rfc-editor.org/rfc/rfc5656)), and refuses other types as `invalid name or key`.
+
+Limits:
+
+- A decoded key over 192 bytes, Access's own limit, is `invalid key line`. Each supported type fits.
+- The longest supported line without a comment is 208 bytes: a 31-byte user and an ECDSA key. It fits the smallest allowed line limit, 301 bytes, and a build check keeps it so.
+- `account key` needs at least 6 tokens. With `CRUX_CLI_TOKENS_MAX` below 6 it is not registered. Each comment word uses one token, so the default of 10 allows four; more is `invalid line`.
+- Access holds up to 8 accounts and 2 keys for each.
 
 ## Serial console
 
@@ -342,9 +378,9 @@ Every image, with or without management, may set `CONFIG_USE_SEGGER_RTT` or any 
 | `tests/cli/parser.c` | Limits at and over the bound, quotes, escapes, line ends, backspace at the start, Ctrl-U, Ctrl-C, ANSI sequences split across reads, bytes above 0x7F, NUL, embedded controls, an overlong line followed by a good one, the longest `config set`, the line buffer cleared afterwards, the `exec` form |
 | `tests/cli/registry.c` | Each refused entry and table, a zero-initialised entry, built-in clashes, not ready, a retried and a repeated init, the recovery command's shape |
 | `tests/cli/rejection.c` | L3 on both channels and in both forms: unknown, hidden, wrong channel, with wrong counts, interactive under `exec`, a hidden two-word name beside a visible first word, `help` on each, the limits, and the Zephyr shell's built-in names |
-| `tests/cli/permissions.c` | Each class with no session, expired, unpermitted and permitted, a forced change for every class, `help` leaving no event, each handler result, prompts, the output path, a stuck write ended by expiry, `passwd` and `account list` |
+| `tests/cli/permissions.c` | Each class with no session, expired, unpermitted and permitted, a forced change for every class, `help` leaving no event, each handler result, prompts, the output path, a stuck write ended by expiry, `passwd`, `account list`, and for each account command its hiding, each answer's line, its prompts or key lines, and secrets absent from output, events and memory |
 | `tests/cli/login.c` | Every row of both tables on a scripted access control, prompts, and each buffer cleared on each path |
-| `tests/cli/login_real.c` | Every row again on the real `crux_access` with a fake store, login delay, forced change, permission denial with Access's event, expiry, a lost lock at each point, and known secrets absent from output, events and memory |
+| `tests/cli/login_real.c` | Every row again on the real `crux_access` with a fake store, login delay, forced change, permission denial with Access's event, expiry, a lost lock at each point, and known secrets absent from output, events and memory. Each account command on both channels: the change in the next `account list`, one Access event per change, refusal without `access.manage`, and Access's own refusals |
 | `tests/cli/console.c` | A scripted Serial: open and close, CR LF across short writes, waits, the `IO` latch, a quarantined binding, a refused close, the run loop |
 | `tests/cli/console_pty.c` | The real Linux Serial provider on a pseudo-terminal, from login to hang-up |
 | `tests/cli/ssh_shape.c` | The SSH adapter's transport mapping, and the same output as serial |
@@ -363,7 +399,7 @@ These apply. Their reasons are in the [record](cli-validation.md).
 | Where the console's types live | `crux_cli_console.h` and target `crux_cli_console`, not the adapter header |
 | Field order of `crux_cli_command_t` | Pointers first, so a table entry has no padding worth the name. `CRUX_CLI_COMMAND`'s argument order is the proposal's. |
 | Line ends on a terminal | Added `crux_cli_write_terminal` and `crux_cli_line_ends_t` to the adapter header |
-| Built-in commands | `help`, `logout`, `passwd` and `account list` are always registered by `crux_cli_init` |
+| Built-in commands | `help`, `logout`, `passwd`, `account list` and the [account commands](#account-commands) are always registered by `crux_cli_init`, `account key` only with 6 or more tokens. A project table cannot reuse their names. |
 | Added result | `CRUX_CLI_ERR_CANCELLED`, for Ctrl-C at a prompt |
 | Session over, from `crux_cli_run` and `crux_cli_exec` | `CRUX_CLI_ERR_DENIED`, with `session ended` |
 | Output of a stuck write ended by expiry | `CRUX_CLI_ERR_OUTPUT` |
@@ -389,6 +425,9 @@ These apply. Their reasons are in the [record](cli-validation.md).
 - **Clearing covers the CLI's own buffers only.** The context's line and secret buffers are zeroed on every path, and the byte being read too. Typed password bytes also pass through buffers the CLI cannot reach, and they stay there until overwritten. On Zephyr, that is Serial's RX ring, `native.rx_storage` in `components/serial/ports/zephyr/serial_zephyr.c`, which neither `ring_buf_get` nor `ring_buf_reset` clears, and neither does close. It is also the UART driver's FIFO. On Linux, it is the Serial provider's staging buffer and the kernel's TTY queues. On SSH, it is the provider's and the SSH library's buffers. See the follow-up below.
 - **A session-only command can set `CRUX_CLI_FLAG_FORCED_CHANGE_OK`.** Nothing refuses that, so a project's such command runs during a forced password change, before the new password is set, without a permission check. Only the review of its name in `session-only-commands.txt` would notice, and that list covers Crux's own code. Access still refuses a service's own check during a forced change, so the handler's service is what stops it.
 - All of the proposal's limits stand: the serial wire is not encrypted, a session survives an unplugged cable until the idle limit, a paste beyond the receive ring can latch `IO` and end the session, a quarantined binding keeps the console down until a reset, a sensitive value cannot be set through `exec`, and a project handler's output is its own responsibility.
+- **A new account is not made to change its password.** `crux_access_account_create` has no such option, so `account create` cannot ask for it. The administrator who sets the password knows it until the user changes it with `passwd`.
+- A key is removed by its full line, because Access lists no keys and gives no fingerprint. `account list` shows only the number of keys.
+- Only `access.manage` can add or remove keys from the command line, although Access also lets `access.self` change its own keys.
 - A handler that returns success after a failed write still ends the session when it returns, because the failure is remembered.
 - Two threads must not share a context. Nothing detects it.
 - `crux_cli_init` and `crux_cli_set_password_rule` must return before any session starts. They take no lock.
