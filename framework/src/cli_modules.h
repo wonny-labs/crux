@@ -64,13 +64,14 @@ size_t crux_framework_cli_modules_select(const cli_modules_port_t *port, cli_mod
 /* True when the image has a record of an application module, whether or not it joins. */
 bool crux_framework_cli_modules_have_app(const cli_modules_port_t *port);
 
-/* True when the command is an entry of an application module's table in the set, by its address. */
-bool crux_framework_cli_modules_is_app(const cli_module_set_t *set,
-                                       const crux_cli_command_t *command);
-
-/* What an application command does, by its permission. False, with *access untouched, for any other
- * permission and for a command without one. */
-bool crux_framework_cli_modules_access(const crux_cli_command_t *command,
-                                       app_command_access_t *access);
+/*
+ * The guard of the command line: whether this command may run now. Only an entry of an application
+ * module's table in the set is judged, by its address and not by its name; every other command, the
+ * built-in ones of Crux included, may run. decide() answers for the access that the command's
+ * permission names (framework_control.h); NULL refuses every application command.
+ */
+bool crux_framework_cli_modules_allow(const cli_module_set_t *set,
+                                      const crux_cli_command_t *command,
+                                      bool (*decide)(app_command_access_t access));
 
 #endif

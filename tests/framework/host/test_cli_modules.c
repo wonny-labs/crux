@@ -248,26 +248,69 @@ static void test_the_rules_of_an_application_command(void)
     CHECK(!dropped(&serial_only, &good));
 }
 
-/* The guard judges a command by its table address, so a platform command with the same permission
- * is not judged. */
-static void test_the_guard_knows_an_application_command_by_its_table(void)
+static bool answer;
+static unsigned asked;
+static app_command_access_t asked_access;
+
+static bool decide(app_command_access_t access)
+{
+    asked++;
+    asked_access = access;
+    return answer;
+}
+
+/* True when the guard asked the framework about this access and gave its answer. */
+static bool judged_as(const cli_module_set_t *set, const crux_cli_command_t *command,
+                      app_command_access_t access)
+{
+    const unsigned before = asked;
+
+    answer = true;
+    const bool allowed = crux_framework_cli_modules_allow(set, command, decide);
+
+    answer = false;
+    const bool refused = !crux_framework_cli_modules_allow(set, command, decide);
+
+    return allowed && refused && asked == before + 2u && asked_access == access;
+}
+
+/* True when the guard let the command run without asking. */
+static bool passed_by(const cli_module_set_t *set, const crux_cli_command_t *command)
+{
+    const unsigned before = asked;
+
+    answer = false;
+    return crux_framework_cli_modules_allow(set, command, decide) && asked == before;
+}
+
+/* The guard judges a command by its table address, so a platform command or a built-in one with the
+ * same name and permission is not judged. */
+static void test_the_guard_judges_the_application_commands_and_no_other(void)
 {
     static const cli_module_t modules[] = {{"crux_framework", status, 2u}, {"pump", pump, 2u}};
     static const crux_cli_command_t same = COMMAND("pump show", READS, SERIAL);
-    app_command_access_t access = APP_COMMAND_WRITE;
     cli_module_set_t set;
 
     image(modules, 2u);
     CHECK(crux_framework_cli_modules_select(&serial_only, &set) == 0u);
-    CHECK(crux_framework_cli_modules_is_app(&set, &pump[0]));
-    CHECK(crux_framework_cli_modules_is_app(&set, &pump[1]));
-    CHECK(!crux_framework_cli_modules_is_app(&set, &status[0]));
-    CHECK(!crux_framework_cli_modules_is_app(&set, &status[1]));
-    CHECK(!crux_framework_cli_modules_is_app(&set, &same));
+    CHECK(judged_as(&set, &pump[0], APP_COMMAND_READ));
+    CHECK(judged_as(&set, &pump[1], APP_COMMAND_WRITE));
+    CHECK(passed_by(&set, &status[0]));
+    CHECK(passed_by(&set, &status[1]));
+    CHECK(passed_by(&set, &same));
+}
 
-    CHECK(crux_framework_cli_modules_access(&pump[0], &access) && access == APP_COMMAND_READ);
-    CHECK(crux_framework_cli_modules_access(&pump[1], &access) && access == APP_COMMAND_WRITE);
-    CHECK(!crux_framework_cli_modules_access(&status[0], &access) && access == APP_COMMAND_WRITE);
+/* An image without health supervision has no application contract, so nothing can say yes. */
+static void test_without_a_decision_every_application_command_is_refused(void)
+{
+    static const cli_module_t modules[] = {{"crux_framework", status, 2u}, {"pump", pump, 2u}};
+    cli_module_set_t set;
+
+    image(modules, 2u);
+    CHECK(crux_framework_cli_modules_select(&serial_only, &set) == 0u);
+    CHECK(!crux_framework_cli_modules_allow(&set, &pump[0], NULL));
+    CHECK(!crux_framework_cli_modules_allow(&set, &pump[1], NULL));
+    CHECK(crux_framework_cli_modules_allow(&set, &status[0], NULL));
 }
 
 int main(void)
@@ -278,7 +321,8 @@ int main(void)
     test_the_prefix_decides_the_group();
     test_a_module_beyond_the_most_is_dropped();
     test_the_rules_of_an_application_command();
-    test_the_guard_knows_an_application_command_by_its_table();
+    test_the_guard_judges_the_application_commands_and_no_other();
+    test_without_a_decision_every_application_command_is_refused();
     printf("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

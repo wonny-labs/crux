@@ -57,7 +57,7 @@ class Kconfig(unittest.TestCase):
 
     def test_leaving_them_out_leaves_out_their_table(self):
         zone = c_code(read("framework/compose/supervision_start.c"))
-        table = zone.index("static const crux_cli_command_t commands[]")
+        table = zone.index("const crux_cli_command_t crux_framework_supervision_commands[")
         opening = zone.rindex("\n#ifdef CONFIG_CRUX_FRAMEWORK_SUPERVISION_CLI\n", 0, table)
         self.assertNotIn("\n#ifdef CONFIG_CRUX_FRAMEWORK_CLI_SERIAL\n", zone)
         # Every handler lies in the same block, so none is left in the image.
@@ -65,11 +65,66 @@ class Kconfig(unittest.TestCase):
             self.assertGreater(zone.index(f"static crux_cli_result_t {handler}"), opening)
 
 
+    def test_leaving_them_out_leaves_out_their_record(self):
+        # The record is the only thing that names the table outside its own file.
+        compose = read("framework/compose/CMakeLists.txt")
+        block = re.search(r"if\(CONFIG_CRUX_FRAMEWORK_SUPERVISION_CLI\)(.*?)\n    ?endif\(\)", compose,
+                          flags=re.DOTALL)
+        self.assertIsNotNone(block)
+        self.assertIn("supervision_record.c", block.group(1))
+        self.assertEqual(1, compose.count("supervision_record.c"))
+
+
+class Record(unittest.TestCase):
+    def test_the_framework_states_its_table_with_one_record(self):
+        record = c_code(read("framework/compose/supervision_record.c"))
+        self.assertIn("CRUX_CLI_MODULE(crux_framework, crux_framework_supervision_commands);", record)
+        header = c_code(read("framework/compose/supervision_start.h"))
+        self.assertRegex(header, r"extern const crux_cli_command_t\s+"
+                                 r"crux_framework_supervision_commands\[SUPERVISION_COMMAND_COUNT\];")
+        for path in sorted((ROOT / "framework").rglob("*.[ch]")):
+            name = path.relative_to(ROOT).as_posix()
+            if name not in ("framework/compose/supervision_record.c", "framework/compose/supervision_start.c",
+                            "framework/compose/supervision_start.h"):
+                self.assertNotIn("crux_framework_supervision_commands", c_code(path.read_text()), name)
+
+    def test_the_record_is_built_into_the_zephyr_library(self):
+        # Zephyr links its own libraries whole. The library of the composition zone is a plain one,
+        # so the linker would drop an object that nothing refers to, without a word.
+        compose = read("framework/compose/CMakeLists.txt")
+        self.assertRegex(compose, r"target_sources\(crux_framework PRIVATE\s+"
+                                  r'"\$\{CMAKE_CURRENT_LIST_DIR\}/supervision_record\.c"\)')
+        self.assertIn("target_link_libraries(crux_framework PRIVATE crux::cli_zephyr)", compose)
+
+
 class Permissions(unittest.TestCase):
     def test_the_interface_names_both(self):
         header = c_code(read("framework/include/crux/app_management.h"))
         self.assertIn('#define CRUX_APP_PERMISSION_READ "app.read"', header)
         self.assertIn('#define CRUX_APP_PERMISSION_WRITE "app.write"', header)
+
+
+    def test_both_roles_read_and_the_administrator_writes(self):
+        code = c_code(read("framework/src/framework.c"))
+        start = code.index("application_grants[] = {")
+        table = re.findall(r"\{(MANAGEMENT_PERMISSION_\w+),\s*(CRUX_APP_PERMISSION_\w+)\}",
+                           code[start:code.index("};", start)])
+        self.assertEqual([("MANAGEMENT_PERMISSION_STATUS_READ", "CRUX_APP_PERMISSION_READ"),
+                          ("MANAGEMENT_PERMISSION_ACCESS_MANAGE", "CRUX_APP_PERMISSION_READ"),
+                          ("MANAGEMENT_PERMISSION_ACCESS_MANAGE", "CRUX_APP_PERMISSION_WRITE")], table)
+
+    def test_only_an_image_with_an_application_record_gives_them(self):
+        config = body(c_code(read("framework/src/framework.c")),
+                      "static management_port_config_t management_config(void)")
+        self.assertRegex(config, r"if \(crux_framework_cli_port_application_commands\(\)\) \{\s*"
+                                 r"config\.grants = application_grants;")
+
+
+class Health(unittest.TestCase):
+    def test_a_refused_module_degrades_the_command_line_and_not_the_step(self):
+        phase = body(c_code(read("framework/src/framework.c")), "static int phase_command_line(void)")
+        self.assertIn("crux_framework_cli_port_modules_refused() ? SERVICE_DEGRADED", phase)
+        self.assertIn("return result;", phase)
 
 
 class Fault(unittest.TestCase):

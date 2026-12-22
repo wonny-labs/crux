@@ -76,4 +76,12 @@ if(CONFIG_CRUX_FRAMEWORK_SUPERVISION)
     if(CONFIG_CRUX_FRAMEWORK_REBOOT)
         target_link_libraries(crux_framework_compose PRIVATE crux::reboot)
     endif()
+    # The record of the framework's own commands. It goes into the Zephyr library crux_framework,
+    # which Zephyr links whole: nothing refers to a record, so the linker would drop it from the
+    # plain library of this zone. The library gets the console's composition interface here and not
+    # in framework/CMakeLists.txt, because only this zone may use it.
+    if(CONFIG_CRUX_FRAMEWORK_SUPERVISION_CLI)
+        target_sources(crux_framework PRIVATE "${CMAKE_CURRENT_LIST_DIR}/supervision_record.c")
+        target_link_libraries(crux_framework PRIVATE crux::cli_zephyr)
+    endif()
 endif()

@@ -87,6 +87,7 @@ class PortAndZone(unittest.TestCase):
         code = code_of(read("framework/compose/cli_start.c"))
         self.assertIn("#include <crux/cli_zephyr.h>", code)
         self.assertIn('#include "../src/cli_port.h"', code)
+        self.assertLess(code.index("crux_cli_set_guard("), code.index("crux_cli_init("))
         self.assertLess(code.index("crux_cli_init("), code.index("crux_cli_serial_start("))
         self.assertNotIn("crux_access_provision", code)
         self.assertNotRegex(code, r"#\s*include\s*<zephyr/")

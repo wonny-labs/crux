@@ -76,6 +76,7 @@
 #include "service_progress.h"
 
 #include "storage_port.h"
+#include <crux/app_management.h>
 #include <crux/security_event.h>
 
 /* The versions that the status service reports come from the build (framework/CMakeLists.txt), and
@@ -117,10 +118,6 @@
 #include "supervision.h"
 #include "supervision_compose.h"
 #include "supervisor_port.h"
-
-#ifdef CONFIG_CRUX_FRAMEWORK_ACCESS
-#include <crux/app_management.h>
-#endif
 
 #ifdef CONFIG_CRUX_NETIF
 #include <crux/netif.h>
@@ -974,6 +971,16 @@ static bool management_services_started;
 /* True once the core part started storage and Access. */
 static bool core_started;
 
+#ifdef CONFIG_CRUX_FRAMEWORK_CLI_SERIAL
+/* The permissions of the application commands (<crux/app_management.h>), by what a role may already
+ * do: a role that reads the status reads, and one that manages accounts also changes. */
+static const management_grant_t application_grants[] = {
+    {MANAGEMENT_PERMISSION_STATUS_READ, CRUX_APP_PERMISSION_READ},
+    {MANAGEMENT_PERMISSION_ACCESS_MANAGE, CRUX_APP_PERMISSION_READ},
+    {MANAGEMENT_PERMISSION_ACCESS_MANAGE, CRUX_APP_PERMISSION_WRITE},
+};
+#endif
+
 static management_port_config_t management_config(void)
 {
     management_port_config_t config = {
@@ -995,6 +1002,12 @@ static management_port_config_t management_config(void)
     config.bind_app_root = application_present();
     config.app_root_max_bytes = (uint64_t)CONFIG_CRUX_FRAMEWORK_APP_ROOT_MAX_BYTES;
     config.parameters = crux_framework_contract_parameters(&fw.app, &config.parameter_count);
+#endif
+#ifdef CONFIG_CRUX_FRAMEWORK_CLI_SERIAL
+    if (crux_framework_cli_port_application_commands()) {
+        config.grants = application_grants;
+        config.grant_count = sizeof application_grants / sizeof application_grants[0];
+    }
 #endif
 #ifdef CONFIG_CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY
     config.require_existing_identity = true;
@@ -1147,9 +1160,6 @@ static int phase_command_line(void)
     /* The first account gets the role of the management policy that manages accounts. */
     cli_port_config_t config = {.setup_role = MANAGEMENT_ROLE_ADMINISTRATOR};
 
-#ifdef CONFIG_CRUX_FRAMEWORK_SUPERVISION_CLI
-    config.framework_commands = true;
-#endif
 #ifdef SERVICE_PROGRESS_ON
     config.console_started = console_started;
 #endif
@@ -1159,7 +1169,11 @@ static int phase_command_line(void)
     const int result = (int)crux_framework_cli_port_start(&config);
 
 #ifdef CONFIG_CRUX_FRAMEWORK_SUPERVISION
-    set_health(SERVICE_COMMAND_LINE, result == 0 ? SERVICE_HEALTHY : SERVICE_FAILED);
+    /* A module that was left out degrades the command line, which runs with the others. */
+    const service_health_t started =
+        crux_framework_cli_port_modules_refused() ? SERVICE_DEGRADED : SERVICE_HEALTHY;
+
+    set_health(SERVICE_COMMAND_LINE, result == 0 ? started : SERVICE_FAILED);
 #endif
     return result;
 }

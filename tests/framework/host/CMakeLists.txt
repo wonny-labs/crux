@@ -125,6 +125,29 @@ target_compile_definitions(crux_framework_cli_modules_test PRIVATE CONFIG_CRUX_F
 target_compile_options(crux_framework_cli_modules_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
 add_test(NAME cli_modules COMMAND crux_framework_cli_modules_test)
 
+# The start of the serial command line over the records of an image, against fakes of the Crux command
+# line and Logging. <crux/cli_zephyr.h> is the real header; zephyr_stand_in/ holds what it needs of
+# three Zephyr headers. One program per case, because the start runs once: an image without SSH, one
+# with the command line over SSH, and one that also lets product commands run over it.
+foreach(image serial ssh ssh_commands)
+    set(target crux_framework_cli_start_${image}_test)
+    add_executable(${target} test_cli_start.c ../../../framework/compose/cli_start.c
+        ../../../framework/src/cli_modules.c)
+    target_include_directories(${target} PRIVATE zephyr_stand_in ../../../framework/src
+        ../../../framework/include ../../../components/cli/include
+        ../../../components/cli/ports/zephyr/include ../../../components/access/include
+        ../../../components/config_service/include ../../../components/configuration/include
+        ../../../components/logging/include ../../../components/mgmt_status/include
+        ../../../components/system/include ../../../components/base/include)
+    target_compile_definitions(${target} PRIVATE CONFIG_CRUX_FRAMEWORK_CLI_MODULES_MAX=4
+        CONFIG_CRUX_FRAMEWORK_SUPERVISION=1 CONFIG_CRUX_LOG_TEXT_MAX=128)
+    target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    add_test(NAME cli_start_${image} COMMAND ${target})
+endforeach()
+target_compile_definitions(crux_framework_cli_start_ssh_test PRIVATE CONFIG_CRUX_SSH_CLI=1)
+target_compile_definitions(crux_framework_cli_start_ssh_commands_test PRIVATE CONFIG_CRUX_SSH_CLI=1
+    CONFIG_CRUX_FRAMEWORK_APP_COMMANDS_SSH=1)
+
 # The health verdict and the trial deadline of a test image (criterion 25, delivery stage 4), against
 # a fake image state port in the test. ISO C only; no image builds image_trial.c yet, because the
 # framework does not use Crux's Zephyr image state provider (gap C10).

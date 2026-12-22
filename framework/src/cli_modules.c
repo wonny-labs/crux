@@ -14,8 +14,9 @@ static bool is_platform(const char *id)
     return id != NULL && strncmp(id, PLATFORM_PREFIX, sizeof PLATFORM_PREFIX - 1u) == 0;
 }
 
-bool crux_framework_cli_modules_access(const crux_cli_command_t *command,
-                                       app_command_access_t *access)
+/* What an application command does, by its permission. False for any other permission and for a
+ * command without one. */
+static bool access_of(const crux_cli_command_t *command, app_command_access_t *access)
 {
     if (command->access_class != CRUX_CLI_ACCESS_PERMISSION || command->permission == NULL) {
         return false;
@@ -40,7 +41,7 @@ static bool product_rules_hold(const cli_module_t *module, bool ssh_allowed)
     for (size_t index = 0; index < module->count; index++) {
         app_command_access_t access = APP_COMMAND_READ;
 
-        if (!crux_framework_cli_modules_access(&module->table[index], &access) ||
+        if (!access_of(&module->table[index], &access) ||
             (module->table[index].flags & refused_flags) != 0u) {
             return false;
         }
@@ -105,8 +106,7 @@ bool crux_framework_cli_modules_have_app(const cli_modules_port_t *port)
     return false;
 }
 
-bool crux_framework_cli_modules_is_app(const cli_module_set_t *set,
-                                       const crux_cli_command_t *command)
+static bool is_application_command(const cli_module_set_t *set, const crux_cli_command_t *command)
 {
     /* Integers, because comparing pointers into different tables is not defined in C. */
     const uintptr_t address = (uintptr_t)command;
@@ -119,4 +119,16 @@ bool crux_framework_cli_modules_is_app(const cli_module_set_t *set,
         }
     }
     return false;
+}
+
+bool crux_framework_cli_modules_allow(const cli_module_set_t *set,
+                                      const crux_cli_command_t *command,
+                                      bool (*decide)(app_command_access_t access))
+{
+    app_command_access_t access = APP_COMMAND_WRITE;
+
+    if (!is_application_command(set, command)) {
+        return true;
+    }
+    return decide != NULL && access_of(command, &access) && decide(access);
 }

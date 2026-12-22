@@ -396,7 +396,7 @@ static crux_cli_result_t application_start_command(crux_cli_call_t *call, size_t
     return control_reply(call, crux_framework_control_app_start(), "application start requested\n");
 }
 
-static const crux_cli_command_t commands[] = {
+const crux_cli_command_t crux_framework_supervision_commands[SUPERVISION_COMMAND_COUNT] = {
     CRUX_CLI_COMMAND("status", "Show the status items",
                      CRUX_CLI_PERMISSION(CRUX_MGMT_STATUS_PERMISSION_READ), 0u, 0u,
                      CRUX_CLI_CHANNEL_SERIAL, status_command, NULL),
@@ -421,14 +421,6 @@ static const crux_cli_command_t commands[] = {
                      CRUX_CLI_CHANNEL_SERIAL, factory_reset_command, NULL),
 #endif
 };
-
-const crux_cli_command_t *crux_framework_supervision_commands(size_t *count)
-{
-    if (count != NULL) {
-        *count = sizeof commands / sizeof commands[0];
-    }
-    return commands;
-}
 #endif
 
 #if defined(CONFIG_CRUX_FRAMEWORK_ACCESS) && defined(CONFIG_CRUX_THREAD)
