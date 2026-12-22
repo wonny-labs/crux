@@ -72,11 +72,11 @@ static inline void reboot_checked(bool keep)
 {
     static uint8_t before[CRUX_IMAGE_SLOT_COUNT][MEDIUM_SLOT_SIZE];
     for (crux_image_slot_t s = 0; s < CRUX_IMAGE_SLOT_COUNT; s++) {
-        memcpy(before[s], medium_slot_bytes(s), MEDIUM_SLOT_SIZE);
+        memcpy(before[s], medium_slot_bytes(s), sizeof(before[s]));
     }
     medium_reboot();
     for (crux_image_slot_t s = 0; keep && s < CRUX_IMAGE_SLOT_COUNT; s++) {
-        CHECK(memcmp(before[s], medium_slot_bytes(s), MEDIUM_SLOT_SIZE) == 0);
+        CHECK(memcmp(before[s], medium_slot_bytes(s), sizeof(before[s])) == 0);
     }
 }
 
