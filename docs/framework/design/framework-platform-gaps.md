@@ -27,7 +27,7 @@ When the pin moves, each gap is checked again. A gap whose Crux change is at the
 | [C14](#c14-operator-reset-marker-and-crux-reboot) | None | — | — | None |
 | [C15](#c15-size-limit-of-the-application-data-root) | A size limit per File root | Resolved | 1 | Framework completion stage (criterion 24); Framework Complete |
 | [C16](#c16-security-counter) | A security counter in the image state contract and its storage | Crux change needed | 2 | Product readiness stage (RDY7) |
-| [C17](#c17-security-event-persistence) | A composition-level reader of security events | Planned in Crux | 2 | Framework completion stage (criterion 44); Framework Complete |
+| [C17](#c17-security-event-persistence) | A composition-level sink that keeps security events in files | Resolved (Experimental) | 2 | Framework completion stage (criterion 44); Framework Complete |
 | [C18](#c18-request-rate-limit) | A request rate limit in Crux Web | Crux change needed | 3 | Product readiness stage (criterion 45); Product Ready |
 | [C19](#c19-credential-store-at-rest) | A hardware-bound key basis for the credential store | Crux change needed when a product's record (SEC9) asks for it | 3 | Product Ready of that product |
 | [C20](#c20-removing-a-configuration-parameter) | A configuration service call that removes or disables a parameter | Resolved | Open | Framework completion stage; Framework Complete |
@@ -243,8 +243,9 @@ Crux refuses every form of it:
 - Evidence: Crux security events go to a RAM ring that a reset loses, and a low-priority thread hands the ring to Logging; the records are not tamper-proof (`components/security_event/include/crux/security_event.h:8-15`).
 - Evidence: the only reader, `crux_security_event_read()`, needs an Access session with `events.read` (`security_event.h:252-276`), and the framework has no session of its own.
 - Effect: persisted events share the volume with the credential store and the settings file, so they have a size limit and rotation that the product sets ([specification section 6.2](framework-spec.md#62-security-items)).
-- Crux change: a composition-level reader or sink that the framework uses to persist events. State: Planned in Crux (direction adopted, not built; the start of the work is not approved). Priority 2. Source: a statement of the Crux maintainers; no Crux issue yet.
-- Interim state: security events reach the log only. Replacement criterion: none; criterion 44 needs the change.
+- With this change: the drain hands each line, after the log, to an optional sink (`crux_security_event_set_sink()` in `security_event.h`), and the file store `crux_security_event_store_attach(root)` in `<crux/security_event_store.h>` appends it to at most `CONFIG_CRUX_SECURITY_EVENT_STORE_FILES` files of `CONFIG_CRUX_SECURITY_EVENT_STORE_FILE_BYTES` in a File root that the composition binds, as a framework composition would (Crux `docs/security-event-contract.md`, "File store"). A failed write is counted in `sink_errors` and never reaches the emitter. A reader reads the files through the File service; the store is not tamper-proof and shares its volume. The framework's on/off option (D16) maps to `CONFIG_CRUX_SECURITY_EVENT_STORE`, and its size and rotation to the two size options.
+- Crux change: a composition-level sink that the framework uses to persist events. State: Resolved (Experimental). Priority 2.
+- Remaining: the framework composition that binds the root and attaches the store, and criterion 44's evidence on a target; no power-cut test on a board has been made.
 
 ### C18. Request rate limit
 

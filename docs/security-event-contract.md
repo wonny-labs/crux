@@ -6,7 +6,8 @@ Purpose: the reference for `components/security_event`: its interface, identifie
 In short:
 
 - Events go into a RAM ring and drain to Logging on a low-priority thread. Emitting never waits on storage or the log.
-- There is no persistence and no tamper evidence: a reset loses the ring.
+- An optional [file store](#file-store) also appends each line to a few files of bounded total size, so lines that reached
+  it survive a reset. Without it a reset loses the ring. Nothing is tamper-evident.
 - The API is Experimental. It runs on the Host and on `native_sim`. Physical verification: no board evidence exists.
 
 Why it is shaped so is in [the accepted proposal](plans/security-events-contract-proposal.md), with decisions E1 to E6 accepted in the [gate record](https://github.com/wonny-labs/crux/pull/209).
@@ -22,6 +23,7 @@ Provider of the Access event port: object target `crux_security_event_access_por
 | --- | --- |
 | Public contract, identifier table, portable core (ring, admission, sequence numbers, read, counters) | Built |
 | Drain to Logging on a low-priority thread | Built |
+| Drain sink, and the [file store](#file-store) on it | Built, Experimental. Host tests on the in-memory File fake; `native_sim` on LittleFS over a RAM disk. No board evidence. |
 | Recording fake of the public contract | `tests/security_event/fake`, for consumers' Host tests |
 | Providers of other components' event ports | Access (`crux_security_event_access_port`), credential store (`crux_credential_security_events`, in the store's component, because this component names no storage type), [command line and file service](#from-the-command-line-and-file-service-ports) (`crux_cli_security_events`, `crux_file_service_security_events`), [SSH adapter](#from-the-ssh-adapter-port), [web session](#from-the-web-session-port), [network settings](network-settings-service.md#security-events) (`crux_network_settings_security_events`), [reboot](reboot-service.md#security-events) (`crux_reboot_security_events`), [update agent](#from-the-update-agent-port) (`crux_update_agent_security_events`) and TLS certificate. The credential store's port is `crux_credential_port_event`. |
 | Services that emit | Credential store, configuration service, network settings service, reboot service, file service, command line, TLS certificate, web session and the SSH access adapter |
@@ -108,6 +110,7 @@ crux_status_t crux_security_event_get_stats(crux_security_event_stats_t *out);
 crux_security_event_read_result_t crux_security_event_read(crux_access_session_t session, uint32_t *cursor,
                                                            crux_security_event_record_t *out);
 const char *crux_security_event_name(crux_security_event_id_t id);
+crux_status_t crux_security_event_set_sink(const crux_security_event_sink_t *sink); /* Experimental */
 ```
 
 | Function | Context | Waits | Fails |
@@ -118,12 +121,13 @@ const char *crux_security_event_name(crux_security_event_id_t id);
 | `crux_security_event_get_stats` | Any thread, before init too | None: atomic loads | `INVALID_ARGUMENT` for NULL |
 | `crux_security_event_read` | Thread | The state lock, through `crux_access_check`. Ring lock, 10 ms by default. The Time authority lock. | See the header |
 | `crux_security_event_name` | Any thread | None | Returns `event.unknown` for an unknown value |
+| `crux_security_event_set_sink` | Thread, before `crux_security_event_start` | None | `INVALID_ARGUMENT` for NULL or no `write`, `INVALID_STATE` after the start |
 
 For a consumer that only emits, such as the status service or the command line:
 
 | Need | Use |
 | --- | --- |
-| Counts for `security.events_*` | `crux_security_event_get_stats`. Field names are `emitted`, `dropped`, `delivered`, `log_errors`, `invalid_fields` and `high_water`. |
+| Counts for `security.events_*` | `crux_security_event_get_stats`. Field names are `emitted`, `dropped`, `delivered`, `log_errors`, `invalid_fields`, `high_water` and `sink_errors`. |
 | Record a CLI or config event | `crux_security_event_emit` with `CRUX_SECURITY_EVENT_ID_CLI_LINE_REJECTED`, `_CLI_CONSOLE_ERROR`, `_CONFIG_UPDATED`, `_CONFIG_REJECTED`, `_CONFIG_SAVED` or `_CONFIG_SAVE_FAILED` |
 | Its origin | `crux_access_session_origin`, which gives the channel and source in the form the record takes |
 | A test without the core | Link `crux_security_event_fake`, include `security_event_fake.h`, and use `security_event_fake_count_of` and `security_event_fake_last`, or set counts with `security_event_fake_stats_set` |
@@ -198,7 +202,8 @@ built without `printf`, so there is no format string, and the drain's stack hold
 | `crux_log_write` returned an error | `log_errors` | The record stays readable. No retry. |
 | Native log queue dropped it after `OK` | Not by Crux | A gap in `seq`, and the native report. Not tested here. |
 | Filtered by the Logging threshold | Not by Crux | Missing from the log, still readable, `delivered` overstates. Tested, decision E6. |
-| Reset or power loss | Not counted | The sequence restarts |
+| Store write failed | `sink_errors` | Missing from the files, still in the log. The next line tries again. |
+| Reset or power loss | Not counted | The sequence restarts. With the store, lines already in the files stay. |
 | UART or later transport | Not by Crux | A gap in `seq` |
 
 A gap does not always mean a lost event. Each `event.lost` line takes a number and is not a ring record, so a reader of the ring
@@ -225,6 +230,52 @@ burst also holds at most one `event.lost` line. A pause after a failed wait only
 | Source | The log line's text: an IPv4 address, or an IPv6 `/64` prefix | One form for both outputs |
 | Errors | An ended session `401`; a denial `403`; the ring not started or its lock not taken in 10 ms `503` `not_ready` with `Retry-After`. Any error drops the page. | A partial page could hide a record behind a later cursor |
 | Static RAM | About 4.5 KiB: the response and one record | Server thread only; emitters never wait for a reader |
+
+## File store
+
+Experimental. The drain hands each line to an optional sink after `crux_log_write`, whatever that returned. The store is
+that sink over Crux File: it appends the line to a file in a root that the composition binds. Crux supplies the mechanism;
+the composition chooses the root, its volume and the sizes.
+
+```c
+#include <crux/security_event_store.h>  /* usage target crux::security_event_store, or CONFIG_CRUX_SECURITY_EVENT_STORE */
+crux_status_t crux_security_event_store_attach(crux_file_root_t root);
+```
+
+A composition binds the root, calls `crux_security_event_store_attach` after `crux_security_event_init` and before
+`crux_security_event_start`, and starts. Attach makes no File call, so a root that is not bound yet is not an error: the
+first line fails, is counted, and the next one tries again.
+
+| Item | Value | Why |
+| --- | --- | --- |
+| Zephyr options | `CONFIG_CRUX_SECURITY_EVENT_STORE` (off), `CONFIG_CRUX_SECURITY_EVENT_STORE_FILE_BYTES` (16384, 1024 to 1048576), `CONFIG_CRUX_SECURITY_EVENT_STORE_FILES` (4, 2 to 32) | Off leaves an image unchanged. The Host build takes the same names as CMake cache values. |
+| Default size | 4 files of 16 KiB, at most 64 KiB | At least 255 lines of the longest kind (256 bytes and a line feed), and about 640 of 100 bytes; small next to a volume of megabytes. Not measured against a product's event rate. |
+| Files | `events-NNNNNNNNNN.log`, 10 decimal digits, from 1. The highest number is the current file. Any other name in the root is left alone. | Numbered files and no rename, as Zephyr's file-system log backend (`subsys/logging/backends/Kconfig.fs`, v4.5.0) |
+| Rotation | A line that would take the current file past the size starts the next number. The store first removes the file that falls out of the window of `FILES`, then creates the new one. | So a cut between the two leaves one file fewer, never one more |
+| Bound | At most `FILES` files of at most `FILE_BYTES` each. A file that holds one line only can be smaller. | `FILES` × `FILE_BYTES` in all |
+| Write | One write of the line and its line feed, then a sync, for each line. The file is open only during a drain pass, and closed at its end and when the drain stops. | A line is on the volume when the next one is formed. A reader of the root waits only for the pass. |
+| Context | The drain thread only. An emitter never waits on, or fails because of, the store. | The ring is the only thing between them |
+| Failure | Root not bound, volume full, or any File error: the line is lost from the files, `sink_errors` rises, the log line is still written, and the store closes its handle. The next line opens again. | No retry queue: the ring already bounds memory |
+
+**Framing rule.** A line is an event only if it ends with a line feed and does not start with `#`. When the store opens
+the current file and its last byte is not a line feed, it writes `#` over the first byte of that last line, syncs, and
+then ends it with a line feed. The partial line is then a comment, and the next event starts on a line of its own.
+
+A reader opens a file through the File service, reads it, and skips lines that start with `#` or have no line feed.
+`crux_security_event_read` reads the RAM ring only. While a drain pass writes, the File service refuses other handles on
+the current file with `INVALID_STATE`; the reader tries again.
+
+What a power cut can lose:
+
+- Lines still in the ring, as before.
+- The line being written: it is torn, and closed as a comment when the store opens again.
+- On a file system without atomic metadata, such as FAT, the file being created or removed at the cut. LittleFS commits
+  at each sync. The tests use LittleFS on `native_sim` and an in-memory fake that cuts after every step; no real power
+  cut has been made.
+
+The store is not tamper-proof. Anyone who can write the root or its volume can change or remove lines, and the store
+shares the volume's free space with the root's other users. Each line takes the next sequence number, so a reader sees a
+gap, but not a change within a line.
 
 ## Identifiers
 
@@ -422,6 +473,10 @@ They were taken without the owner, and apply until the owner changes them. Their
 | 22 | `ssh.host_key_missing` is reported by `crux_ssh_host_key_load()` | It reports a failure of the store to supply a key, and not a key that the provider's `start()` then refuses as unusable |
 | 23 | An image with no event core | Links `crux_ssh_access_events_none.c`, which drops the SSH reports |
 | 24 | The fields of `ssh.host_key_missing` | Channel 3, and no source, user or subject |
+| 25 | When the sink sees a line, and the counts | After `crux_log_write`, whatever it returned, and before `delivered` or `log_errors` counts it, so the reboot service's wait also covers the store. A sink failure counts in `sink_errors` only. |
+| 26 | `sink_errors` in the stats | Appended as the last field, so existing field names and their order stay |
+| 27 | Store file names after 4294967295 | The number wraps to 0 and on; the newest is found by serial comparison |
+| 28 | No production stop path for the store | The drain's end closes it. A composition that resets keeps what was synced. |
 
 ## What is real and faked in the tests
 
@@ -446,7 +501,10 @@ They were taken without the owner, and apply until the owner changes them. Their
 
 ## Limits
 
-- No persistence. Nothing is tamper-evident.
+- Persistence only through the optional [file store](#file-store), and only for lines that reached it. Nothing is
+  tamper-evident.
+- The store syncs each line. The flash wear this causes, and how long a sync takes on a target volume, are not measured.
+- The drain's stack with the store and LittleFS on a target is not measured.
 - The `host-sanitize` preset is ASan and UBSan, which do not detect data races.
 - Loss after `crux_log_write` returns `OK` is only visible as a gap, or through the native report.
 - A long subject is truncated, with a mark, so two long file names can look alike in a line.
@@ -487,3 +545,14 @@ tests, and the boundary check. The root build also runs them as `SecurityEvent.*
 | `integration` | Product cores, provider as objects, real Logging, Thread and Sync, and Time's real authority lock and monotonic clock over its controlled `memory` provider | Lines on the real provider's stderr. Real read. An emit with the Time authority lock held on another thread. Pacing of 12 lines together and of 36 lines in batches of 3. The threshold limit of E6. |
 | `public_core`, `public_fake` | Core, and fake | One suite on the public header alone, on both, so a consumer's test on the fake holds on the core |
 | `fake_cases` | Fake | The controls consumers use |
+
+The store's own suites run as `SecurityEventStore.*` under `scripts/check-host.sh`, and on `native_sim` through
+`scripts/test-security-event-store.sh`.
+
+| Suite | Composition | Covers |
+| --- | --- | --- |
+| `sink` | Core, controlled time and log | Sink refusals, order of log and sink, counts, release after each pass and at the drain's end |
+| `file`, `file_default` | Store over the File fake, 1 KiB × 3 and the default sizes | Append order, restart, rotation bounds, the framing rule, each File error and its recovery, a full volume, foreign files, the number wrap, and a cut after every File step with the bounds and framing checked after it |
+| `path` | Core, store and File fake, with real threads | An event of each field kind as one line in the file and in the log, an unbound root, a full volume, a file error, the drain stop, and six emitters across rotations with every admitted line in the files |
+| `secrets` | Real Access, provider, core, store and File fake | Access's `tests/access/secrets.c` through the store, and every file scanned for known secrets |
+| `native_sim` `security_event_store` | Core, store, Zephyr Thread, Sync, Time and File over LittleFS on a RAM disk | Lines found after an unmount and mount, and the next ones after them; a torn last line closed before the next |
