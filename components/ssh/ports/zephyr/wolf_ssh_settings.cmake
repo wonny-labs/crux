@@ -142,7 +142,11 @@ function(crux_ssh_wolf_settings)
 
         # The wolfSSH module adds its sources to `app`. They are upstream code at a pin, and unedited, so they
         # keep their own warnings: an application that builds `app` with -Werror still builds, and Crux's own
-        # sources, which are built apart above, keep their -Werror.
+        # sources, which are built apart above, keep their -Werror. One warning stays an error: wolfSSH calls
+        # strtok_r and localtime_r, which a C library declares under Zephyr's strict C standard only with a
+        # POSIX feature macro, and an undeclared function returns int, which cuts a pointer to 32 bits on a
+        # 64-bit target. So the sources get _POSIX_C_SOURCE=200809L, as Zephyr's 3.6 migration guide asks of a
+        # library that needs POSIX declarations, and a C library that still lacks one stops the build.
         get_target_property(app_sources app SOURCES)
         set(wolfssh_sources)
         foreach(source IN LISTS app_sources)
@@ -153,6 +157,8 @@ function(crux_ssh_wolf_settings)
         if(NOT wolfssh_sources)
             message(FATAL_ERROR "No wolfSSH source is in the application: is CONFIG_WOLFSSH on and the module found?")
         endif()
-        set_source_files_properties(${wolfssh_sources} TARGET_DIRECTORY app PROPERTIES COMPILE_OPTIONS "-Wno-error")
+        set_source_files_properties(${wolfssh_sources} TARGET_DIRECTORY app PROPERTIES
+            COMPILE_OPTIONS "-Wno-error;-Werror=implicit-function-declaration"
+            COMPILE_DEFINITIONS "_POSIX_C_SOURCE=200809L")
     endif()
 endfunction()

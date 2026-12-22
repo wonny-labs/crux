@@ -86,6 +86,16 @@ static unsigned deny_check_call;           /* Refuse the n-th Access check from 
 static unsigned end_session_at_check_call; /* End the session at the n-th check; 0: never. */
 static void end_the_session(void);
 
+/* Counts one Access check down; true at the n-th check. A count of 0 never fires. */
+static bool count_down_to_this_check(unsigned *count)
+{
+    if (*count == 0u) {
+        return false;
+    }
+    *count -= 1u;
+    return *count == 0u;
+}
+
 crux_file_service_result_t __wrap_crux_file_service_open(crux_access_session_t session,
                                                          const char *area, const char *name,
                                                          crux_file_service_open_t mode,
@@ -136,12 +146,12 @@ crux_file_service_result_t __wrap_crux_file_service_read(crux_access_session_t s
 
 crux_access_result_t __wrap_crux_access_check(crux_access_session_t session, const char *permission)
 {
-    if (deny_check_call != 0u && --deny_check_call == 0u) {
+    if (count_down_to_this_check(&deny_check_call)) {
         cli_fake_access.check_calls += 1;
         cli_fake_access.check_denials += 1;
         return CRUX_ACCESS_ERR_DENIED;
     }
-    if (end_session_at_check_call != 0u && --end_session_at_check_call == 0u) {
+    if (count_down_to_this_check(&end_session_at_check_call)) {
         end_the_session();
     }
     return __real_crux_access_check(session, permission);
@@ -155,6 +165,7 @@ crux_access_result_t __wrap_crux_access_check(crux_access_session_t session, con
 static bool session_ended;
 
 /* Origin SSH, with the session's value as a 4-byte address, so that a record shows its session. */
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): crux/access.h fixes this signature
 crux_access_result_t crux_access_session_origin(crux_access_session_t session, uint8_t *channel,
                                                 uint8_t source[16], uint8_t *source_length)
 {
@@ -701,17 +712,17 @@ static void an_agent_that_has_not_started_says_so(void)
     CHECK(said("update agent not ready"));
     CHECK(run("update acknowledge") == 1);
     CHECK(said("update agent not ready"));
-    /* crux_update_cancel() answers STATE, not NOT_READY, when no attempt runs. */
     CHECK(run("update cancel") == 1);
     CHECK(said("refused: no attempt is running"));
     CHECK(run("update status") == 0);
     CHECK(said("state: not started\n"));
-    /* The apply, the confirm, the acknowledge and the cancel: one refusal each, with its actor. */
+    /* The apply, the confirm and the acknowledge: one refusal each, with its actor; the cancel: a
+     * refusal for the agent's state, because no attempt is running. */
     CHECK(recorded_count == 4u);
     for (unsigned i = 0; i < 3u; ++i) {
         expect_record_at(i, CRUX_UPDATE_MANAGEMENT_EVENT_REFUSED, CRUX_UPDATE_ERR_NOT_READY);
     }
-    expect_record_at(3, CRUX_UPDATE_MANAGEMENT_EVENT_REFUSED, CRUX_UPDATE_ERR_STATE);
+    expect_record_at(3u, CRUX_UPDATE_MANAGEMENT_EVENT_REFUSED, CRUX_UPDATE_ERR_STATE);
 }
 
 static void an_empty_file_is_not_an_image(void)
@@ -728,6 +739,7 @@ static void an_empty_file_is_not_an_image(void)
 /* ---- criterion 5 -------------------------------------------------------------------------------
  */
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the progress port fixes this signature
 static void note_erase(crux_update_state_t phase, uint32_t done, uint32_t total)
 {
     (void)done;
@@ -921,6 +933,7 @@ static void status_notes_a_stored_minimum_that_was_not_valid(void)
 
 static crux_update_state_t end_in_phase;
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the progress port fixes this signature
 static void end_the_session_in_phase(crux_update_state_t phase, uint32_t done, uint32_t total)
 {
     (void)done;
@@ -1005,6 +1018,7 @@ static void set_flag(bool *flag)
 }
 
 /* Holds the attempt during its body write until the second session has run its commands. */
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the progress port fixes this signature
 static void hold_in_body_write(crux_update_state_t phase, uint32_t done, uint32_t total)
 {
     (void)done;

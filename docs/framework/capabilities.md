@@ -127,7 +127,7 @@ exists. After login, the framework adds these commands (`framework/compose/super
 | `application stop`, `application start` | Stop the application, or start a stopped or held one | `system.reboot` |
 | `reboot` | Restarts the device | the permission of Crux Reboot |
 | `recovery clear`, `recovery exit` | Set the boot counter to zero; leave safe mode and restart | the permission of Crux Reboot |
-| `factory reset` | Removes the application data and settings, erases the accounts and restarts | `access.manage` |
+| `factory reset` | Removes the application data, the SFTP files (after it stops SSH) and the settings, erases the accounts and restarts | `access.manage` |
 
 A module of a product adds its own commands with one record at build time
 ([specification section 3.2](design/framework-spec.md#32-context)). The base image has no application and so no such command.

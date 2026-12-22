@@ -36,6 +36,8 @@ typedef enum {
     STORAGE_PORT_ERR_BIND = -4,   /* File refused the directory (absent, not a directory) */
     STORAGE_PORT_ERR_ALREADY_MOUNTED = -5, /* the volume is already mounted */
     STORAGE_PORT_ERR_ALREADY_BOUND = -6,   /* File is already bound; there is no rebind */
+    STORAGE_PORT_ERR_ABSENT = -7,          /* the root's directory is not on the volume (reset) */
+    STORAGE_PORT_ERR_IO = -8, /* the volume did not answer, or an entry did not fit (reset) */
 } storage_port_status_t;
 
 typedef enum {
@@ -103,10 +105,39 @@ storage_port_status_t crux_framework_storage_port_root_full(_Bool *full);
 #define STORAGE_PORT_FILES_ROOT 4
 
 /*
- * Create the directory "sftp" of the mounted volume, if it is not there yet, and bind it as the File
- * root STORAGE_PORT_FILES_ROOT, with no byte limit of its own: the File service holds the area's
- * limits. Same results and rules as crux_framework_storage_port_store_bind().
+ * Create the directory "sftp" of the mounted volume, if it is not there yet, and bind it as the
+ * File root STORAGE_PORT_FILES_ROOT, with no byte limit of its own: the File service holds the
+ * area's limits. Same results and rules as crux_framework_storage_port_store_bind().
  */
 storage_port_status_t crux_framework_storage_port_files_bind(void);
+
+/*
+ * The two calls of a factory reset (root_clear.h). They work on the directory of
+ * STORAGE_PORT_APP_ROOT ("app") or STORAGE_PORT_FILES_ROOT ("sftp") with the file system's own
+ * calls, not with Crux File, so they see every entry of any type and any name; a Crux File listing
+ * shows only regular files whose names it can decode. They bind nothing, create nothing and need no
+ * File root to be bound. relative is a path below that directory, with "/" between names, and ""
+ * for the directory itself. The file systems that Crux File supports have no symbolic links, so no
+ * path leads out of the directory through a link. No File handle may write to either directory
+ * once the reset has started: the framework refuses the reset while the application runs, and
+ * stops SSH first. They keep their state in static storage and are not reentrant: the factory
+ * reset, on the reboot thread, is their only caller.
+ *
+ * first_entry: the first entry of the directory at relative, "." and ".." left out. It writes the
+ * entry's name into name (capacity bytes) and whether it is a directory, or sets *end when the
+ * directory is empty. STORAGE_PORT_ERR_ABSENT when relative is "" and the mounted volume has no
+ * entry of the root's name; STORAGE_PORT_ERR_IO when the volume is not mounted, the path is not a
+ * directory, the listing fails or the name does not fit, and for another root.
+ */
+storage_port_status_t crux_framework_storage_port_first_entry(int root, const char *relative,
+                                                              char *name, unsigned long capacity,
+                                                              _Bool *directory, _Bool *end);
+
+/*
+ * remove_entry: remove the file or the empty directory at relative. Never the root's directory
+ * itself: relative "" is refused. STORAGE_PORT_ERR_IO when the file system refuses the removal
+ * (a directory that is not empty, a read-only volume), and for another root.
+ */
+storage_port_status_t crux_framework_storage_port_remove_entry(int root, const char *relative);
 
 #endif

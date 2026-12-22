@@ -63,9 +63,11 @@ config CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY
 	  invalid or malformed record, a certificate of another key) turns only web management
 	  off. Off, Crux makes a missing key and a self-signed certificate at the
 	  first start, as in a development image. With SSH (CRUX_FRAMEWORK_SSH), a boot that
-	  enters safe mode for the identity also leaves SSH off, with the step result -102,
-	  because the first SSH start saves a new host key in the credential store. On a boot
-	  with the identity, SSH starts and makes its host key if the store has none.
+	  enters safe mode for the identity also leaves SSH off, because the first SSH start
+	  saves a new host key in the credential store. On a boot with the identity, SSH starts
+	  and makes its host key if the store has none. No image can have both options at the
+	  pinned Zephyr: this one needs web management, whose HTTPS needs the Mbed profile
+	  there, and SSH refuses the Mbed profile (zephyr/CMakeLists.txt).
 
 config CRUX_FRAMEWORK_CLI_SERIAL
 	bool "Serial command line"
@@ -119,11 +121,16 @@ config CRUX_FRAMEWORK_SSH
 	  public fingerprint. With CONFIG_CRUX_SSH_CLI an SSH session has the command line of
 	  the serial console, so that console must be on. With CONFIG_CRUX_SSH_SFTP the step
 	  first starts the Crux File service with one area, "files", on its own directory of
-	  the framework's volume, readable with file.read and writable with file.write. A role
-	  with access.manage gets both, a role with status.read gets file.read, and any other
-	  role gets neither. A factory reset stops SSH, which ends every session, and then
-	  removes the area's files. A refused start leaves the device running without SSH. The
-	  SSH threads have no task watchdog channel. Licence: wolfSSL, wolfSSH and wolfPSA are
+	  the framework's volume, readable with file.read and writable with file.write. The
+	  framework adds these permissions to two kinds of role only: a role with access.manage
+	  gets both, a role with status.read gets file.read. A product may grant them to any
+	  role itself, in its policy. A factory reset stops SSH, which ends every session, and
+	  then removes every entry below the area's directory, subdirectories included; an
+	  image with Access but without SFTP does so too when an earlier image left the
+	  directory on the volume. An entry that cannot be removed, or a directory that cannot
+	  be read, such as a file named "sftp", makes the factory reset fail before the
+	  accounts are erased. A refused start leaves the device running without SSH. The SSH
+	  threads have no task watchdog channel. Licence: wolfSSL, wolfSSH and wolfPSA are
 	  GPL-3.0-or-later or commercial, so an image with SSH links them under one of those
 	  licences.
 

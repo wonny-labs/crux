@@ -590,7 +590,7 @@ class ManagementBuildFiles(unittest.TestCase):
     # Approved behaviour change (delivery stage 2, specification section 5.1): the framework starts Crux
     # Reboot with its own callback policy. The assertion that no build file names reboot becomes: only
     # the composition zone names it, by linking crux::reboot under the framework's reboot symbol, and no
-    # build file names the network settings or the file service.
+    # build file names the network settings. The file service is named only in the SFTP block below.
     def test_no_build_file_names_a_reboot_network_or_file_service_symbol_or_route(self):
         reboot_block = ("    if(CONFIG_CRUX_FRAMEWORK_REBOOT)\n"
                         "        target_link_libraries(crux_framework_compose PRIVATE crux::reboot)\n"
@@ -813,14 +813,13 @@ class ManagementSources(unittest.TestCase):
         # The names of the SFTP file permissions that an image with SFTP adds to the roles: a port
         # header of framework/src, plain C with no include.
         '"../src/ssh_port.h"',
-        # The factory reset's removal of a root's files: portable code of framework/src over the
-        # public <crux/file.h>, tested on the host (test_root_clear.c).
+        # The factory reset's emptying of the two data directories: portable code of framework/src
+        # over the storage port, tested on the host (test_root_clear.c).
         '"../src/root_clear.h"',
         "<crux/config_service.h>", "<crux/credential_store.h>", "<crux/logging.h>",
-        # The factory reset (specification section 5.3): Crux File for the data root, the erase
-        # composition interface, and the Zephyr file system header of the zone's list for the
-        # settings file.
-        "<crux/credential_store_zephyr.h>", "<crux/file.h>", "<zephyr/fs/fs.h>", "<errno.h>",
+        # The factory reset (specification section 5.3): the erase composition interface, and the
+        # Zephyr file system header of the zone's list for the settings file.
+        "<crux/credential_store_zephyr.h>", "<zephyr/fs/fs.h>", "<errno.h>",
         # The framework's own security event identifiers, declared to Crux at the event start.
         '"../src/framework_events.h"',
         "<crux/management_status.h>", "<crux/security_event.h>", "<crux/status.h>",

@@ -1479,11 +1479,20 @@ void crux_framework_control_restart_ended(void)
 }
 
 #ifdef CONFIG_CRUX_FRAMEWORK_ACCESS
-/* The factory reset on the reboot thread. With SSH the server stops first, which ends every SSH
- * and SFTP session, so that no session writes a file or a setting while the reset removes it; a
- * server that does not stop fails the reset before anything is removed. */
+/* The factory reset on the reboot thread. An application that is still running fails it before
+ * anything is removed: its stop returned an error, which the supervisor handles as a hang
+ * (run_stop()), or the reset could not be planned, so nothing stopped it, and one of its threads
+ * could write a file back after its root was emptied. With SSH the server stops next, which ends
+ * every SSH and SFTP session, so that no session writes a file or a setting while the reset removes
+ * it; a server that does not stop fails the reset before anything is removed. */
 static management_port_status_t factory_reset(void)
 {
+    if (application_present() &&
+        !crux_framework_requests_quiet_for_reset(
+            &fw.requests, crux_framework_contract_state(&fw.app) == APP_RUNNING)) {
+        say(CRUX_LOG_ERROR, "factory reset: the application did not stop, nothing was removed");
+        return MANAGEMENT_PORT_ERR_STEP_FAILED;
+    }
 #ifdef CONFIG_CRUX_FRAMEWORK_SSH
     if (crux_framework_ssh_port_stop() != SSH_PORT_OK) {
         say(CRUX_LOG_ERROR, "factory reset: ssh did not stop, nothing was removed");
@@ -1503,11 +1512,16 @@ void crux_framework_control_planned_reset(void)
         crux_framework_app_port_call(REQUEST_PLANNED_STOP);
     }
 #ifdef CONFIG_CRUX_FRAMEWORK_ACCESS
-    /* A factory reset runs here, with no application thread left to write its data root, and
-     * before the marker: a power cut during it leaves no marker, and the operator repeats it. Its
-     * time counts against the reboot thread's channel, whose reload covers a Crux Reboot call. The
-     * reset follows whatever the result, as Crux's guide asks: the erase leaves the store unusable
-     * until a reset. */
+    /* A factory reset runs here, once no application thread is left to write its data root
+     * (factory_reset() refuses it otherwise), and before the marker: a power cut during it leaves
+     * no marker, and the operator repeats it. Its time counts against the reboot thread's channel,
+     * whose reload covers a Crux Reboot call (REBOOT_CALL_MS, 30 s, in reboot_zephyr.c); the same
+     * 30 s also cover the SSH stop and up to ROOT_CLEAR_ENTRIES_MAX removals from each root. Not
+     * measured; on FatFs each removal lists the directory again from its start, so about a thousand
+     * files can take longer. A reset that runs longer expires the channel: the watchdog resets the
+     * device, the operator can repeat the factory reset, and that fault reset counts towards safe
+     * mode. The reset follows whatever the result, as Crux's guide asks: the erase leaves the store
+     * unusable until a reset. */
     if (atomic_exchange(&factory_reset_requested, false)) {
         char text[CRUX_LOG_TEXT_MAX];
         const management_port_status_t result = factory_reset();
