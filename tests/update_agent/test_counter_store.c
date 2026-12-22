@@ -148,6 +148,16 @@ static void record_encoding(void)
     bad[19] = (uint8_t)(c2 >> 24);
     CHECK(!update_counter_record_decode(bad, 1, 0, &sequence, &counter));
 
+    CASE("record: a wrong magic is refused even with a matching CRC");
+    memcpy(bad, bytes, sizeof(bad));
+    bad[0] ^= 0x01u;
+    c2 = update_record_crc32(bad, 16);
+    bad[16] = (uint8_t)c2;
+    bad[17] = (uint8_t)(c2 >> 8);
+    bad[18] = (uint8_t)(c2 >> 16);
+    bad[19] = (uint8_t)(c2 >> 24);
+    CHECK(!update_counter_record_decode(bad, 1, 0, &sequence, &counter));
+
     CASE("record: neither erased pattern decodes");
     uint8_t ff[UPDATE_COUNTER_RECORD_SIZE];
     uint8_t zero[UPDATE_COUNTER_RECORD_SIZE];
@@ -199,6 +209,17 @@ static void geometry(void)
     m = medium();
     CHECK(!update_counter_slot_offset(&m, 2, 0, &offset));
     CHECK(!update_counter_slot_offset(&m, 0, 2, &offset));
+
+    CASE("geometry: a page that is not a whole number of write blocks is refused");
+    m = medium();
+    m.write_block = 8;
+    m.page_size = 36; /* the record area (24 bytes) fits, but the page is 4.5 write blocks */
+    m.native_unit = 4;
+    m.size = 4u * 36u;
+    CHECK(!update_counter_slot_offset(&m, 0, 0, &offset));
+    m.page_size = 40;
+    m.size = 4u * 40u;
+    CHECK(update_counter_slot_offset(&m, 0, 0, &offset));
 
     CASE("geometry: a page that is not a whole number of native units is refused");
     m = medium();
@@ -310,6 +331,19 @@ static void store_and_load(void)
     CASE("store: the record area is padded with zero bytes to the write block");
     CHECK_INT(0, slot_bytes(0, 0)[UPDATE_COUNTER_RECORD_SIZE]);
     CHECK_INT(0, slot_bytes(0, 0)[511]);
+
+    CASE("store: the write is the record padded to the fewest whole write blocks");
+    static const struct {
+        uint32_t write_block;
+        uint32_t area;
+    } padded[] = {{1, 20}, {4, 20}, {8, 24}, {16, 32}};
+    for (size_t i = 0; i < sizeof(padded) / sizeof(padded[0]); i++) {
+        fake_setup(4, 64, padded[i].write_block, 0xFF, 0xFF);
+        CHECK(store(0, 9));
+        CHECK_INT(2, fake.ops); /* the erase of the slot's page, then the write */
+        CHECK_INT(64, fake.op_length[0]);
+        CHECK_INT(padded[i].area, fake.op_length[1]);
+    }
 
     CASE("store: a write block of 1 and of 8 work the same");
     static const uint32_t blocks[] = {1, 8};
@@ -444,6 +478,26 @@ static void slot_combinations(void)
     CHECK_INT(1, s);
     CHECK(update_counter_record_decode(slot_bytes(0, 1), 0, 1, &s, &c));
     CHECK_INT(0, s);
+
+    CASE("slots: with equal counters, the newer sequence in slot 0 is kept and slot 1 is written");
+    fake_setup(4, 512, 512, 0xFF, 0xFF);
+    put_slot(0, 0, SLOT_VALID, 2, 5);
+    put_slot(0, 1, SLOT_VALID, 1, 5);
+    CHECK(store(0, 6));
+    CHECK(update_counter_record_decode(slot_bytes(0, 0), 0, 0, &s, &c));
+    CHECK_INT(2, s);
+    CHECK_INT(5, c);
+    CHECK(update_counter_record_decode(slot_bytes(0, 1), 0, 1, &s, &c));
+    CHECK_INT(3, s);
+    CHECK_INT(6, c);
+
+    CASE("slots: a store continues the sequence of a single valid slot from the upper half");
+    fake_setup(4, 512, 512, 0xFF, 0xFF);
+    put_slot(0, 0, SLOT_VALID, 0x90000000u, 5);
+    CHECK(store(0, 6));
+    CHECK(update_counter_record_decode(slot_bytes(0, 1), 0, 1, &s, &c));
+    CHECK_INT(0x90000001u, s);
+    CHECK_INT(6, c);
 
     CASE("slots: a store refuses a value below the higher valid slot");
     fake_setup(4, 512, 512, 0xFF, 0xFF);

@@ -475,6 +475,49 @@ static void raise_points(void)
     CHECK_INT(0, medium_running_read_calls());
     CHECK(!status_now().stored_minimum_behind); /* unknown until a load: reported as false */
     CHECK(!status_now().stored_minimum_reset);
+
+    CASE("stored_minimum_behind is false when the store equals the running counter");
+    fresh(5, 5, MEDIUM_COUNTER_OK, 5);
+    size = build_counter(image, 6, 4);
+    expect_refusal(size, CRUX_UPDATE_ERR_COUNTER);
+    CHECK(!status_now().stored_minimum_behind);
+
+    CASE("stored_minimum_behind is true for an empty store beside a running counter of 0");
+    fresh(5, 0, MEDIUM_COUNTER_EMPTY, 0);
+    size = build_counter(image, 5, 0);
+    expect_refusal(size, CRUX_UPDATE_ERR_NOT_NEWER);
+    CHECK(status_now().stored_minimum_behind);
+
+    CASE("An empty store and an unverified running image: the raise after confirm writes nothing");
+    fresh(5, 5, MEDIUM_COUNTER_OK, 5);
+    size = build_counter(image, 7, 7);
+    CHECK_INT(CRUX_UPDATE_OK, begin(image, size));
+    reboot_and_start();
+    CHECK_INT(CRUX_UPDATE_STATE_TESTING, state_now());
+    medium_counter_set(MEDIUM_COUNTER_EMPTY, 0);
+    medium_running_read_fails(true);
+    {
+        size_t stores = medium_counter_store_calls();
+        CHECK_INT(CRUX_UPDATE_OK, crux_update_confirm());
+        CHECK_INT(stores, medium_counter_store_calls());
+        uint32_t value = 0;
+        CHECK_INT(MEDIUM_COUNTER_EMPTY, medium_counter_get(&value));
+    }
+    medium_running_read_fails(false);
+
+    CASE("A damaged store at confirm is reported once, as recovered, before the raise repairs it");
+    fresh(5, 5, MEDIUM_COUNTER_OK, 5);
+    size = build_counter(image, 7, 7);
+    CHECK_INT(CRUX_UPDATE_OK, begin(image, size));
+    reboot_and_start();
+    CHECK_INT(CRUX_UPDATE_STATE_TESTING, state_now());
+    medium_counter_set(MEDIUM_COUNTER_CORRUPT, 0);
+    CHECK_INT(CRUX_UPDATE_OK, crux_update_confirm());
+    CHECK_INT(1, medium_counter_corrupt_calls());
+    CHECK(medium_counter_corrupt_recovered());
+    CHECK_INT(7, medium_counter_corrupt_value());
+    CHECK_INT(7, stored_value());
+    CHECK(status_now().stored_minimum_reset);
 }
 
 static void exceptions(void)
