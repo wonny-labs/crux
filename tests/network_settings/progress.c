@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* The worker reports its progress inside one save too: while it waits for another session's save
- * and before each of its three saves. A supervisor's channel then covers one save, not the sum of a
+ * and before each of its four saves. A supervisor's channel then covers one save, not the sum of a
  * request's waits. The worker is built with its per-service placement, as in a Zephyr image. */
 #include "net_test.h"
 
@@ -60,18 +60,33 @@ static void wait_for_the_save(void)
     CHECK(false);
 }
 
-/* The address, the prefix length and the gateway are one save, the check key the second and the
- * flag the third. */
-static void each_of_the_three_saves_starts_with_a_report(void)
+/* One save clears the check key, the next holds the address, the prefix length and the gateway,
+ * then come the new check key and the flag. The keys show which writes begin a save. */
+static void each_of_the_four_saves_starts_with_a_report(void)
 {
+    static const struct {
+        const char *key;
+        bool begins_a_save;
+    } expected[] = {
+        {CRUX_NETWORK_SETTINGS_KEY_CHECK, true},   {CRUX_NETWORK_SETTINGS_KEY_ADDRESS, true},
+        {CRUX_NETWORK_SETTINGS_KEY_PREFIX, false}, {CRUX_NETWORK_SETTINGS_KEY_GATEWAY, false},
+        {CRUX_NETWORK_SETTINGS_KEY_CHECK, true},   {CRUX_NETWORK_SETTINGS_KEY_USE_SAVED, true},
+    };
+    const size_t count = sizeof expected / sizeof expected[0];
+
     net_start();
+    config_fault_write_log_clear();
     config_fault_write_hook(note_the_write, NULL);
     CHECK(crux_network_settings_start_worker() == CRUX_NETWORK_OK);
     CHECK(crux_network_settings_request(s_both, &net_set_a, NULL) == CRUX_NETWORK_OK);
     wait_for_the_save();
-    CHECK(atomic_load(&writes) == 5u);
-    CHECK(at_write[3] > at_write[2]);
-    CHECK(at_write[4] > at_write[3]);
+    CHECK(atomic_load(&writes) == count && config_fault_write_log_count() == count);
+    CHECK(at_write[0] > 0u);
+    for (size_t index = 0u; index < count; ++index) {
+        CHECK(strcmp(config_fault_write_log_key(index), expected[index].key) == 0);
+        CHECK(index == 0u || !expected[index].begins_a_save ||
+              at_write[index] > at_write[index - 1u]);
+    }
     CHECK(!atomic_load(&other_thread_reported));
 }
 
@@ -139,8 +154,8 @@ static void a_recovery_after_a_save_reports_nothing(void)
 
 int main(void)
 {
-    net_run_case("each of the three saves starts with a report",
-                 each_of_the_three_saves_starts_with_a_report);
+    net_run_case("each of the four saves starts with a report",
+                 each_of_the_four_saves_starts_with_a_report);
     net_run_case("the wait for another save reports", the_wait_for_another_save_reports);
     net_run_case("work on another thread reports nothing", work_on_another_thread_reports_nothing);
     net_run_case("a recovery after a save reports nothing",

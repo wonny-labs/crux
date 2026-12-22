@@ -482,7 +482,7 @@ crux_network_result_t crux_network_settings_request(crux_access_session_t sessio
 static bool worker_saves;
 
 /* One save can wait for the Configuration service several times, so each step of a wait and each of
- * its three saves counts as a pass of the worker: between two reports is at most one save of the
+ * its four saves counts as a pass of the worker: between two reports is at most one save of the
  * Configuration service. */
 static void report_progress(void)
 {
