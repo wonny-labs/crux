@@ -9,6 +9,11 @@
  * to Zephyr and is used here only to stand in for that connection. */
 #include <crux/network_settings_apply_port.h>
 
+/* Before net_if.h, which compares the log level of net_if with LOG_LEVEL_DBG and does not include
+ * its definition. Without it, both are 0 in an image without logging, and net_if_addr_ref() names a
+ * function that only a debug build has. */
+#include <zephyr/logging/log.h>
+
 #include <zephyr/net/net_if.h>
 #include <zephyr/net/net_ip.h>
 #include <zephyr/ztest.h>
