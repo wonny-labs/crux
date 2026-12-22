@@ -159,7 +159,7 @@ static void test_a_text_that_is_no_address_or_mask_is_refused(void)
         crux_framework_network_boot(&wrong[index]);
         CHECK(fake.boots == 0 && fake.lines == 1 && fake.level == CRUX_LOG_ERROR);
         CHECK(logged("CONFIG_NET_CONFIG_MY_IPV4"));
-        CHECK(crux_framework_network_health() == SERVICE_FAILED);
+        CHECK(crux_framework_network_health(SERVICE_HEALTHY) == SERVICE_FAILED);
         CHECK(crux_framework_network_listen_address() == NULL);
     }
     /* Read as addresses, and refused by the service's own rules. */
@@ -168,7 +168,7 @@ static void test_a_text_that_is_no_address_or_mask_is_refused(void)
     memset(&fake, 0, sizeof fake);
     crux_framework_network_boot(&loopback);
     CHECK(fake.boots == 1 && fake.level == CRUX_LOG_ERROR && logged("CONFIG_NET_CONFIG_MY_IPV4"));
-    CHECK(crux_framework_network_health() == SERVICE_FAILED);
+    CHECK(crux_framework_network_health(SERVICE_HEALTHY) == SERVICE_FAILED);
     CHECK(crux_framework_network_listen_address() == NULL);
 }
 
@@ -177,19 +177,19 @@ static void test_the_address_that_was_asked_for_is_healthy(void)
     boot(CRUX_NETWORK_BOOT_SAVED, true, "192.0.2.77");
     CHECK(fake.defaults.address == 0xC0000201u);
     CHECK(fake.level == CRUX_LOG_INFO && logged("saved address 192.0.2.77/24"));
-    CHECK(crux_framework_network_health() == SERVICE_HEALTHY);
+    CHECK(crux_framework_network_health(SERVICE_HEALTHY) == SERVICE_HEALTHY);
     CHECK(strcmp(crux_framework_network_listen_address(), "192.0.2.77") == 0);
 
     boot(CRUX_NETWORK_BOOT_NOT_STORED, true, "192.0.2.1");
     CHECK(fake.level == CRUX_LOG_INFO && logged("default address 192.0.2.1/24"));
     CHECK(logged("nothing saved"));
-    CHECK(crux_framework_network_health() == SERVICE_HEALTHY);
+    CHECK(crux_framework_network_health(SERVICE_HEALTHY) == SERVICE_HEALTHY);
     CHECK(strcmp(crux_framework_network_listen_address(), "192.0.2.1") == 0);
 
     /* An operator asked for the default with network recover. */
     boot(CRUX_NETWORK_BOOT_DISABLED, true, "192.0.2.1");
     CHECK(fake.level == CRUX_LOG_INFO && logged("network recover"));
-    CHECK(crux_framework_network_health() == SERVICE_HEALTHY);
+    CHECK(crux_framework_network_health(SERVICE_HEALTHY) == SERVICE_HEALTHY);
 }
 
 static void test_saved_settings_that_cannot_be_used_leave_the_default_and_a_way_back(void)
@@ -211,7 +211,7 @@ static void test_saved_settings_that_cannot_be_used_leave_the_default_and_a_way_
         boot(fallbacks[index].reason, true, "192.0.2.1");
         CHECK(fake.level == CRUX_LOG_WARN && logged(fallbacks[index].word));
         CHECK(logged("default address 192.0.2.1/24") && logged("network set"));
-        CHECK(crux_framework_network_health() == SERVICE_DEGRADED);
+        CHECK(crux_framework_network_health(SERVICE_HEALTHY) == SERVICE_DEGRADED);
         /* The listener follows the address that runs, not the saved one. */
         CHECK(strcmp(crux_framework_network_listen_address(), "192.0.2.1") == 0);
     }
@@ -222,10 +222,31 @@ static void test_an_interface_that_takes_no_address_is_a_failure(void)
     /* Whatever was saved: without a default interface the port refuses the defaults too. */
     boot(CRUX_NETWORK_BOOT_NOT_STORED, false, "192.0.2.1");
     CHECK(fake.level == CRUX_LOG_ERROR && logged("no address applied"));
-    CHECK(crux_framework_network_health() == SERVICE_FAILED);
+    CHECK(crux_framework_network_health(SERVICE_HEALTHY) == SERVICE_FAILED);
     CHECK(crux_framework_network_listen_address() == NULL);
     boot(CRUX_NETWORK_BOOT_APPLY_FAILED, false, "192.0.2.1");
-    CHECK(crux_framework_network_health() == SERVICE_FAILED);
+    CHECK(crux_framework_network_health(SERVICE_HEALTHY) == SERVICE_FAILED);
+}
+
+/* The network's health is the worse of the interface's own (Crux NetIf) and the settings'. */
+static void test_the_health_is_the_worse_of_the_interface_and_the_settings(void)
+{
+    boot(CRUX_NETWORK_BOOT_SAVED, true, "192.0.2.77");
+    CHECK(crux_framework_network_health(SERVICE_DEGRADED) == SERVICE_DEGRADED); /* no link */
+    CHECK(crux_framework_network_health(SERVICE_FAILED) == SERVICE_FAILED);
+    CHECK(crux_framework_network_health(SERVICE_ABSENT) == SERVICE_HEALTHY); /* without NetIf */
+    boot(CRUX_NETWORK_BOOT_RECORD_INVALID, true, "192.0.2.1");
+    CHECK(crux_framework_network_health(SERVICE_HEALTHY) == SERVICE_DEGRADED);
+    CHECK(crux_framework_network_health(SERVICE_FAILED) == SERVICE_FAILED);
+}
+
+/* A core part that failed: the boot call never ran, so the settings say nothing. */
+static void test_before_the_boot_call_the_interface_alone_decides(void)
+{
+    CHECK(crux_framework_network_health(SERVICE_DEGRADED) == SERVICE_DEGRADED);
+    CHECK(crux_framework_network_health(SERVICE_HEALTHY) == SERVICE_HEALTHY);
+    CHECK(crux_framework_network_listen_address() == NULL);
+    CHECK(!crux_framework_network_save_pending(NULL));
 }
 
 static void test_the_table_holds_the_applications_entries_and_then_the_five(void)
@@ -281,7 +302,7 @@ static void test_the_service_starts_and_a_restart_waits_for_its_save(void)
     CHECK(!crux_framework_network_save_pending(NULL)); /* no worker yet: nothing to wait for */
     CHECK(crux_framework_network_start());
     CHECK(fake.workers == 1);
-    CHECK(crux_framework_network_health() == SERVICE_HEALTHY);
+    CHECK(crux_framework_network_health(SERVICE_HEALTHY) == SERVICE_HEALTHY);
     CHECK(crux_framework_network_save_pending(NULL));
     fake.pending = false;
     CHECK(!crux_framework_network_save_pending(NULL));
@@ -297,23 +318,25 @@ static void test_a_service_that_does_not_start_degrades_and_never_blocks_a_resta
         CHECK(!crux_framework_network_start());
         CHECK(fake.workers == part);
         CHECK(fake.level == CRUX_LOG_ERROR && logged("not started"));
-        CHECK(crux_framework_network_health() == SERVICE_DEGRADED);
+        CHECK(crux_framework_network_health(SERVICE_HEALTHY) == SERVICE_DEGRADED);
         CHECK(!crux_framework_network_save_pending(NULL));
     }
     /* A failure stays a failure. */
     boot(CRUX_NETWORK_BOOT_NOT_STORED, false, "192.0.2.1");
     fake.start_result = CRUX_NETWORK_ERR_NOT_READY;
     CHECK(!crux_framework_network_start());
-    CHECK(crux_framework_network_health() == SERVICE_FAILED);
+    CHECK(crux_framework_network_health(SERVICE_HEALTHY) == SERVICE_FAILED);
 }
 
 int main(void)
 {
+    test_before_the_boot_call_the_interface_alone_decides();
     test_the_defaults_come_from_the_texts_of_the_build();
     test_a_text_that_is_no_address_or_mask_is_refused();
     test_the_address_that_was_asked_for_is_healthy();
     test_saved_settings_that_cannot_be_used_leave_the_default_and_a_way_back();
     test_an_interface_that_takes_no_address_is_a_failure();
+    test_the_health_is_the_worse_of_the_interface_and_the_settings();
     test_the_table_holds_the_applications_entries_and_then_the_five();
     test_the_roles_get_the_two_permissions_and_never_the_private_one();
     test_the_service_starts_and_a_restart_waits_for_its_save();

@@ -18,10 +18,13 @@
  *                   roots of the credential store, the application data root when there is an
  *                   application, configuration saving, the credential store and Access, then,
  *                   with web management, the TLS certificate (management_port.h, core part).
+ *                   With network settings the framework then applies the saved or the default
+ *                   address to the interface (network_settings_start.h).
  *   app init (5)    with an application: its init on the application thread, which
  *                   registers its channel requirements, status items and parameter table; in safe
  *                   mode the application is held instead. Left out with no application.
- *   web management (6, 7, 10)  Crux Reboot with the framework's policy, the configuration service
+ *   web management (6, 7, 10)  Crux Reboot with the framework's policy, with network settings
+ *                   their service and its worker, the configuration service
  *                   with the application's parameter table, the status service with the captured
  *                   reset cause and the framework's and the application's items, then, with web
  *                   management, the TLS material, sessions and web management and the HTTPS
@@ -46,7 +49,8 @@
  * Each step from storage access on has a software deadline (Kconfig), which the supervisor
  * enforces. Without an application the two management steps run one after the other. The network
  * interface has its static address before main() (the Zephyr network configuration library, which
- * does not wait for the link), and Crux Logging needs no start. A step after the clock that fails
+ * does not wait for the link); with network settings that is the default address, which the storage
+ * step replaces with the saved one. Crux Logging needs no start. A step after the clock that fails
  * is reported and the device runs without that service.
  *
  * The application thread (app_port.h) runs init, start and stop, and the operator stop and start
@@ -114,6 +118,9 @@
 #include "fault_injection.h"
 #include "framework_control.h"
 #include "framework_status.h"
+#ifdef CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS
+#include "network_settings_start.h"
+#endif
 #include "recovery.h"
 #include "storage_worker_port.h"
 #include "supervision.h"
@@ -168,12 +175,13 @@ _Static_assert((int)CRUX_APP_STOP_FAULT == (int)APP_STOP_FAULT &&
 #define DEADLINE_STOP_MS ((uint32_t)CONFIG_CRUX_FRAMEWORK_DEADLINE_STOP_MS)
 #define STABLE_PERIOD_MS ((uint64_t)CONFIG_CRUX_FRAMEWORK_STABLE_PERIOD_S * 1000u)
 
-/* The framework's own task watchdog channels, seven at most: the time synchronisation thread, the
+/* The framework's own task watchdog channels, eight at most: the time synchronisation thread, the
  * reboot thread, the storage worker and one per Crux service thread that the framework starts (gap
- * C8: the security event drain with Access, the two web workers with web management, the console
- * with the command line). The application's requirements share the rest of the table (section 4.4,
- * "Capacity"). The Crux service channels are reserved whether or not their thread starts, so the
- * application's capacity does not depend on the boot. */
+ * C8: the security event drain with Access, the two web workers with web management, the network
+ * settings worker with network settings, the console with the command line). The application's
+ * requirements share the rest of the table (section 4.4, "Capacity"). The Crux service channels are
+ * reserved whether or not their thread starts, so the application's capacity does not depend on the
+ * boot. */
 #ifdef CONFIG_CRUX_FRAMEWORK_TIME_SYNC
 #define CHANNELS_TIME 1u
 #else
@@ -200,6 +208,11 @@ _Static_assert((int)CRUX_APP_STOP_FAULT == (int)APP_STOP_FAULT &&
 #define CHANNELS_CRUX_MANAGEMENT 0u
 #define CHANNELS_CRUX_CONSOLE 0u
 #endif
+#ifdef CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS
+#define CHANNELS_CRUX_NETWORK 1u
+#else
+#define CHANNELS_CRUX_NETWORK 0u
+#endif
 /* The storage worker, with Access (gap C15). */
 #ifdef CONFIG_CRUX_FRAMEWORK_ACCESS
 #define CHANNELS_STORAGE 1u
@@ -208,7 +221,7 @@ _Static_assert((int)CRUX_APP_STOP_FAULT == (int)APP_STOP_FAULT &&
 #endif
 #define CHANNELS_FRAMEWORK                                                                         \
     (CHANNELS_TIME + CHANNELS_REBOOT + CHANNELS_CRUX_MANAGEMENT + CHANNELS_CRUX_CONSOLE +          \
-     CHANNELS_STORAGE)
+     CHANNELS_CRUX_NETWORK + CHANNELS_STORAGE)
 #define CHANNELS_LIMIT                                                                             \
     ((size_t)CONFIG_TASK_WDT_CHANNELS < (size_t)SUPERVISION_CHANNELS_MAX                           \
          ? (size_t)CONFIG_TASK_WDT_CHANNELS                                                        \
@@ -459,17 +472,24 @@ static void withdraw_released_parameters(void)
 #endif
 
 /* The network's health from Crux NetIf (section 4.7): healthy with the link up and an address,
- * failed when the interface is not up or cannot be read, degraded otherwise. */
+ * failed when the interface is not up or cannot be read, degraded otherwise. With network settings
+ * it is the worse of that and of what the boot made of the settings (network_settings_start.h). */
 static void update_network_health(void)
 {
+#if defined(CONFIG_CRUX_NETIF) || defined(CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS)
+    service_health_t health = SERVICE_ABSENT;
 #ifdef CONFIG_CRUX_NETIF
     crux_netif_status_t status;
-    service_health_t health = SERVICE_FAILED;
 
+    health = SERVICE_FAILED;
     if (crux_netif_get_status(&status) == CRUX_OK && status.administrative_up) {
         health = status.link == CRUX_NETIF_LINK_UP && status.ipv4_available ? SERVICE_HEALTHY
                                                                             : SERVICE_DEGRADED;
     }
+#endif
+#ifdef CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS
+    health = crux_framework_network_health(health);
+#endif
     set_health(SERVICE_NETWORK, health);
 #endif
 }
@@ -980,6 +1000,52 @@ static const management_grant_t application_grants[] = {
     {MANAGEMENT_PERMISSION_ACCESS_MANAGE, CRUX_APP_PERMISSION_READ},
     {MANAGEMENT_PERMISSION_ACCESS_MANAGE, CRUX_APP_PERMISSION_WRITE},
 };
+#define APPLICATION_GRANTS (sizeof application_grants / sizeof application_grants[0])
+#endif
+
+#if defined(CONFIG_CRUX_FRAMEWORK_CLI_SERIAL) || defined(CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS)
+/* Put grants behind those that the configuration has, in the one list that Access gets. The build
+ * bounds their number below. */
+static void add_grants(management_port_config_t *config, const management_grant_t *grants,
+                       size_t count)
+{
+    static management_grant_t image_grants[MANAGEMENT_PORT_GRANTS_MAX];
+
+    (void)memcpy(&image_grants[config->grant_count], grants, count * sizeof grants[0]);
+    config->grants = image_grants;
+    config->grant_count += count;
+}
+#endif
+
+#ifdef CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS
+#ifdef CONFIG_CRUX_FRAMEWORK_CLI_SERIAL
+_Static_assert(APPLICATION_GRANTS + NETWORK_SETTINGS_GRANTS <= MANAGEMENT_PORT_GRANTS_MAX,
+               "the permissions that the image adds must fit the management port");
+#endif
+
+/* The default address of the device, the one that Zephyr's network configuration sets before
+ * main().
+ */
+static const network_defaults_t network_defaults = {
+    CONFIG_NET_CONFIG_MY_IPV4_ADDR,
+    CONFIG_NET_CONFIG_MY_IPV4_NETMASK,
+    CONFIG_NET_CONFIG_MY_IPV4_GW,
+};
+
+/* The hook of the services part once the security events run: Crux Reboot, then the network
+ * settings service with its worker. A service that does not start degrades the network's health and
+ * refuses nothing. */
+static int start_after_events(void)
+{
+    const int result = crux_framework_compose_reboot_start();
+
+    if (result == 0 && crux_framework_network_start()) {
+        supervise_crux_thread(SERVICE_THREAD_NETWORK_SETTINGS);
+    }
+    return result;
+}
+#elif defined(CONFIG_CRUX_FRAMEWORK_SUPERVISION)
+#define start_after_events crux_framework_compose_reboot_start
 #endif
 
 static management_port_config_t management_config(void)
@@ -999,16 +1065,18 @@ static management_port_config_t management_config(void)
     config.reset_cause_causes = fw.cause.causes;
     config.status_items =
         crux_framework_compose_status_items(items, app_items, &config.status_item_count);
-    config.after_events = crux_framework_compose_reboot_start;
+    config.after_events = start_after_events;
     config.bind_app_root = application_present();
     config.app_root_max_bytes = (uint64_t)CONFIG_CRUX_FRAMEWORK_APP_ROOT_MAX_BYTES;
     config.parameters = crux_framework_contract_parameters(&fw.app, &config.parameter_count);
 #endif
 #ifdef CONFIG_CRUX_FRAMEWORK_CLI_SERIAL
     if (crux_framework_cli_port_app_commands()) {
-        config.grants = application_grants;
-        config.grant_count = sizeof application_grants / sizeof application_grants[0];
+        add_grants(&config, application_grants, APPLICATION_GRANTS);
     }
+#endif
+#ifdef CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS
+    add_grants(&config, crux_framework_network_grants, NETWORK_SETTINGS_GRANTS);
 #endif
 #ifdef CONFIG_CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY
     config.require_existing_identity = true;
@@ -1066,6 +1134,14 @@ static int phase_storage_and_access(void)
     const management_port_status_t status = crux_framework_mgmt_port_core_start(&config);
 
     core_started = status == MANAGEMENT_PORT_OK;
+#ifdef CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS
+    /* The volume and configuration saving are ready, and nothing listens or connects yet. In safe
+     * mode too: the operator reaches the device at the address that it had. After a failed core
+     * part nothing can be read, and the default address stays. */
+    if (core_started) {
+        crux_framework_network_boot(&network_defaults);
+    }
+#endif
 #ifdef CONFIG_CRUX_FRAMEWORK_SUPERVISION
     const service_health_t health = core_started ? SERVICE_HEALTHY : SERVICE_FAILED;
 
@@ -1115,7 +1191,22 @@ static int phase_storage_and_access(void)
 static int phase_management(void)
 {
     /* The application's items and parameters are known now: init has run. */
-    const management_port_config_t config = management_config();
+    management_port_config_t config = management_config();
+#ifdef CONFIG_CRUX_FRAMEWORK_SUPERVISION
+    const void *const application_parameters = config.parameters;
+    const size_t application_parameter_count = config.parameter_count;
+#endif
+#ifdef CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS
+    const crux_config_service_entry_t *table = NULL;
+    size_t table_count = 0u;
+
+    if (crux_framework_network_table(application_parameters, application_parameter_count, &table,
+                                     &table_count)) {
+        config.parameters = table;
+        config.parameter_count = table_count;
+    }
+    config.listen_address = crux_framework_network_listen_address();
+#endif
     const management_port_status_t status = core_started
                                                 ? crux_framework_mgmt_port_services_start(&config)
                                                 : MANAGEMENT_PORT_ERR_NOT_READY;
@@ -1124,15 +1215,16 @@ static int phase_management(void)
     management_services_started =
         status == MANAGEMENT_PORT_OK || status == MANAGEMENT_PORT_ERR_TLS_CERTIFICATE;
 #ifdef CONFIG_CRUX_FRAMEWORK_SUPERVISION
-    /* The table that the configuration service now holds, for a withdrawal after a release (gap
-     * C20). The service holds it once it started, also when a later step of the services part
-     * refused, so the port says so apart from the part's result. A release before the table is
-     * given waits until it is; the supervisor then retries the withdrawal once per period, also
-     * while the configuration service is busy, until it succeeds. */
-    if (crux_framework_mgmt_port_config_started() && config.parameters != NULL &&
-        config.parameter_count > 0u) {
-        given_parameters = config.parameters;
-        given_parameter_count = config.parameter_count;
+    /* The application's part of the table that the configuration service now holds, for a
+     * withdrawal after a release (gap C20). The service holds it once it started, also when a later
+     * step of the services part refused, so the port says so apart from the part's result. A
+     * release before the table is given waits until it is; the supervisor then retries the
+     * withdrawal once per period, also while the configuration service is busy, until it succeeds.
+     */
+    if (crux_framework_mgmt_port_config_started() && application_parameters != NULL &&
+        application_parameter_count > 0u) {
+        given_parameters = application_parameters;
+        given_parameter_count = application_parameter_count;
         atomic_store(&parameters_given, true);
     }
     const service_health_t health = management_services_started ? SERVICE_HEALTHY : SERVICE_FAILED;
@@ -1639,6 +1731,13 @@ crux_app_result_t crux_app_status_register(crux_app_context_t *context,
     return result_of(crux_framework_contract_add_status(&fw.app, items, count));
 }
 
+/* The most parameters of an application: the service's table less the framework's own entries. */
+#ifdef CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS
+#define PARAMETERS_APPLICATION_MAX NETWORK_SETTINGS_TABLE_ROOM
+#else
+#define PARAMETERS_APPLICATION_MAX ((size_t)CRUX_CONFIG_SERVICE_MAX)
+#endif
+
 crux_app_result_t crux_app_parameters_register(crux_app_context_t *context,
                                                const crux_config_service_entry_t *entries,
                                                size_t count)
@@ -1646,7 +1745,7 @@ crux_app_result_t crux_app_parameters_register(crux_app_context_t *context,
     if (!context_valid(context)) {
         return CRUX_APP_ERR_INVALID;
     }
-    if (count > (size_t)CRUX_CONFIG_SERVICE_MAX) {
+    if (count > PARAMETERS_APPLICATION_MAX) {
         return CRUX_APP_ERR_FULL;
     }
     return result_of(crux_framework_contract_add_parameters(&fw.app, entries, count));

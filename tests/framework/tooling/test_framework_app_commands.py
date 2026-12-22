@@ -117,7 +117,7 @@ class Permissions(unittest.TestCase):
         config = body(c_code(read("framework/src/framework.c")),
                       "static management_port_config_t management_config(void)")
         self.assertRegex(config, r"if \(crux_framework_cli_port_app_commands\(\)\) \{\s*"
-                                 r"config\.grants = application_grants;")
+                                 r"add_grants\(&config, application_grants, APPLICATION_GRANTS\);")
 
 
 class Health(unittest.TestCase):

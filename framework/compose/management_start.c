@@ -137,7 +137,9 @@ static int tls_credentials_register(void)
     return result;
 }
 
-/* The certificate names the one address that the listener binds, and a DNS name. The options are
+/* The certificate names the listen address of the build, and a DNS name. After network settings
+ * moved the device to another address the name does not match, and a client says so; the
+ * certificate is made once and keeps its fingerprint. The options are
  * borrowed by Crux for the program's life, so they are static. The clock is not trusted before
  * time synchronisation, so the module's default start of validity applies, and the validity is
  * the module's default too. */
@@ -262,17 +264,20 @@ management_port_status_t crux_framework_web_start(const management_port_config_t
     thread_started(config, MANAGEMENT_PORT_THREAD_WEB_MANAGEMENT);
 
     /* 7. The listener. It opens on Zephyr's own thread, so a success here is not a connection. */
-    static const crux_web_config_t web = {
+    const char *const address =
+        config->listen_address != NULL ? config->listen_address : CONFIG_CRUX_WEB_BIND_ADDRESS;
+    const crux_web_config_t web = {
         .authenticate = crux_web_session_authenticate,
         .authenticate_context = NULL,
         .request_deadline_ms = CONFIG_CRUX_WEB_REQUEST_DEADLINE_MS,
         .handler_limit_ms = HANDLER_LIMIT_MS,
+        .bind_address = config->listen_address,
     };
     if (crux_web_start(&web) != CRUX_WEB_OK) {
         return failed("https listener");
     }
-    (void)snprintf(text, sizeof text, "https management started on %s port %d",
-                   CONFIG_CRUX_WEB_BIND_ADDRESS, CONFIG_CRUX_WEB_PORT);
+    (void)snprintf(text, sizeof text, "https management started on %s port %d", address,
+                   CONFIG_CRUX_WEB_PORT);
     note(CRUX_LOG_INFO, text);
     return MANAGEMENT_PORT_OK;
 }

@@ -132,7 +132,7 @@ The scripts and workflows named here are the source of truth; the counts of sour
 
 - **Format.** clang-format 18.1.8 over every tracked C file is a gate: `scripts/check-format.sh`, the one format check of the repository, in Crux's `host` job.
 - **clang-tidy.** clang-tidy 18 with Crux's root `.clang-tidy`, the one configuration of the repository, whose header filter covers `framework/` (checks from `bugprone`, `clang-analyzer`,
-  `performance` and `portability`; warnings are errors) runs over the 35 sources that the host tests
+  `performance` and `portability`; warnings are errors) runs over the 38 sources that the host tests
   build: `scripts/framework/analyze_host.py`, in the `Static analysis` job (`framework-static`). `.clang-tidy` also lists
   `readability-identifier-naming` without options, so it checks no naming rule. The script prints the
   tracked sources that it did not analyse, 45: the sources that the host tests do not build,

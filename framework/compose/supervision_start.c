@@ -34,6 +34,9 @@
 #ifdef CONFIG_CRUX_FRAMEWORK_MANAGEMENT
 #include "../src/management_port.h"
 #endif
+#ifdef CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS
+#include "../src/network_settings_start.h"
+#endif
 #if defined(CONFIG_CRUX_FRAMEWORK_ACCESS) && defined(CONFIG_CRUX_THREAD)
 #include "../src/service_progress.h"
 
@@ -221,14 +224,29 @@ static bool reboot_policy(void *context, crux_reboot_refusal_t *refusal)
     return false;
 }
 
+/* The work that a restart waits for. A save of the network settings that is cut leaves the old or
+ * the new settings, but the operator who asked for both expects the new ones, so a save that is
+ * still pending when the wait ends fails the restart. Label: documented, Crux
+ * docs/reboot-service.md ("blocks_reset" yes for crux_network_settings_save_pending()). */
+#ifdef CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS
+static const crux_reboot_wait_source_t wait_sources[] = {
+    {crux_framework_network_save_pending, NULL, true},
+};
+#define WAIT_SOURCES wait_sources
+#define WAIT_SOURCE_COUNT (sizeof wait_sources / sizeof wait_sources[0])
+#else
+#define WAIT_SOURCES NULL
+#define WAIT_SOURCE_COUNT 0u
+#endif
+
 int crux_framework_compose_reboot_start(void)
 {
     static const crux_reboot_config_t reboot = {
         .policy_kind = CRUX_REBOOT_POLICY_CALLBACK,
         .policy = reboot_policy,
         .policy_context = NULL,
-        .wait_sources = NULL,
-        .wait_source_count = 0u,
+        .wait_sources = WAIT_SOURCES,
+        .wait_source_count = WAIT_SOURCE_COUNT,
     };
 
     /* The administrator's copy of the permission must be the text that Crux Reboot checks. */
@@ -443,10 +461,12 @@ static void on_progress(crux_service_thread_t thread, void *context)
     case CRUX_SERVICE_THREAD_CLI_CONSOLE:
         crux_framework_progress_report(SERVICE_THREAD_CONSOLE);
         break;
+    case CRUX_SERVICE_THREAD_NETWORK_SETTINGS_WORKER:
+        crux_framework_progress_report(SERVICE_THREAD_NETWORK_SETTINGS);
+        break;
     default:
         /* The reboot worker is never started, and Crux Reboot reports its identifier on the
-         * framework's reboot thread, which feeds its own channel (gap C14); the network settings
-         * worker is not started either. */
+         * framework's reboot thread, which feeds its own channel (gap C14). */
         break;
     }
 }

@@ -128,9 +128,12 @@ void crux_framework_network_boot(const network_defaults_t *texts)
     say(CRUX_LOG_INFO, text);
 }
 
-service_health_t crux_framework_network_health(void)
+service_health_t crux_framework_network_health(service_health_t interface)
 {
-    return (service_health_t)atomic_load(&health);
+    const service_health_t settings = (service_health_t)atomic_load(&health);
+
+    /* The enumeration goes from absent to failed, so the greater value is the worse one. */
+    return settings > interface ? settings : interface;
 }
 
 const char *crux_framework_network_listen_address(void)

@@ -127,6 +127,10 @@ typedef struct {
      * added permission, and the log says so. */
     const management_grant_t *grants;
     size_t grant_count;
+    /* With web management: the one address that the listener binds, a dotted IPv4 text, borrowed
+     * for the services part's call; NULL for the address of the build
+     * (CONFIG_CRUX_WEB_BIND_ADDRESS). The certificate names the address of the build either way. */
+    const char *listen_address;
 } management_port_config_t;
 
 /* Start the Access services and, when built, HTTPS management, or refuse and leave it off. Returns

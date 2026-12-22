@@ -370,10 +370,13 @@ class ManagementNotBuilt(unittest.TestCase):
         # framework/include/crux/app_management.h.
         # Changed with the start of Access without web management (gap C7): the zone's start is split
         # into access_start.c and the web part management_start.c, joined by web_start.h.
+        # Changed with the network settings in the framework: their part takes the health type and
+        # the grants of the policy.
         allowed = {"tests/framework/fixture/image/src/composition.c", "framework/compose/management_start.c",
                    "framework/compose/access_start.c", "framework/compose/web_start.h",
                    "framework/src/framework.c", "framework/compose/supervision_start.c",
-                   "framework/include/crux/app_management.h"}
+                   "framework/include/crux/app_management.h",
+                   "framework/src/network_settings_start.h"}
         paths = [p for tree in ("tests/framework/fixture/image", "framework")
                  for p in (ROOT / tree).rglob("*") if p.suffix in (".c", ".h")]
         for path in sorted(paths):
@@ -581,7 +584,10 @@ class ManagementBuildFiles(unittest.TestCase):
                     # Approved behaviour change (SSH and SFTP work package): the SSH start, under
                     # the framework's SSH symbol, with the File service of SFTP
                     # (test_framework_ssh.py).
-                    "crux::ssh_zephyr", "crux::file_service"}
+                    "crux::ssh_zephyr", "crux::file_service",
+                    # Approved behaviour change (network settings in the framework): the save that
+                    # a restart waits for, under the framework's network settings symbol.
+                    "crux::network_settings"}
         self.assertEqual(expected, names)
 
     def test_the_zone_keeps_the_application_warnings_on_the_management_source(self):
@@ -589,8 +595,8 @@ class ManagementBuildFiles(unittest.TestCase):
 
     # Approved behaviour change (delivery stage 2, specification section 5.1): the framework starts Crux
     # Reboot with its own callback policy. The assertion that no build file names reboot becomes: only
-    # the composition zone names it, by linking crux::reboot under the framework's reboot symbol, and no
-    # build file names the network settings. The file service is named only in the SFTP block below.
+    # the composition zone names it, by linking crux::reboot under the framework's reboot symbol, and
+    # the network settings only in their own block of that file. The file service is named only in the SFTP block below.
     def test_no_build_file_names_a_reboot_network_or_file_service_symbol_or_route(self):
         reboot_block = ("    if(CONFIG_CRUX_FRAMEWORK_REBOOT)\n"
                         "        target_link_libraries(crux_framework_compose PRIVATE crux::reboot)\n"
@@ -601,6 +607,9 @@ class ManagementBuildFiles(unittest.TestCase):
                       "        target_link_libraries(crux_framework_compose PRIVATE crux::file_service"
                       " crux::file)\n"
                       "    endif()")
+        network_block = ("    if(CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS)\n"
+                         "        target_link_libraries(crux_framework_compose PRIVATE crux::network_settings)\n"
+                         "    endif()")
         for path in (self.APP_CMAKE, self.MANAGEMENT_CMAKE, self.COMPOSE_CMAKE):
             text = "\n".join(code_lines(path))
             if path == self.COMPOSE_CMAKE:
@@ -608,6 +617,8 @@ class ManagementBuildFiles(unittest.TestCase):
                 text = text.replace(reboot_block, "")
                 self.assertEqual(1, text.count(sftp_block), path.name)
                 text = text.replace(sftp_block, "")
+                self.assertEqual(1, text.count(network_block), path.name)
+                text = text.replace(network_block, "")
             for word in ("reboot", "REBOOT", "network_settings", "NETWORK_SETTINGS", "file_service",
                          "FILE_SERVICE", "crux::reboot", "crux::network_settings"):
                 self.assertNotIn(word, text, f"{path.name}: {word}")
