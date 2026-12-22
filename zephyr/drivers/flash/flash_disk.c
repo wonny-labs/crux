@@ -20,6 +20,11 @@
  *  - A write block is one 512-byte sector, and offsets and lengths that are not whole write
  *    blocks, or leave the device, are refused before any command is issued.
  *  - Partitions must start and end on a page of the layout, checked at build time.
+ *  - CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE, for a bootloader image only, refuses every erase with
+ *    -ENOTSUP and one warning, issues no command for it, and still writes. It keeps the images in
+ *    place: MCUboot skips a slot that it cannot start, and only the update agent erases a slot.
+ *    The device still reports explicit erase, because bootutil overwrites a slot by writes on a
+ *    device that does not.
  *
  * Nothing here is evidence about an eMMC device: the tests run it on native_sim against a model.
  */
@@ -35,6 +40,15 @@
 #include <zephyr/logging/log.h>
 #include <zephyr/storage/disk_access.h>
 #include <zephyr/sys/util.h>
+
+#if defined(CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE) &&                                                \
+    (defined(CONFIG_BOOT_RAM_LOAD_REVERT) || defined(CONFIG_BOOT_DIRECT_XIP_REVERT))
+/* The compiler checks this, because no Kconfig symbol says whether NDEBUG is defined: a HAL module
+ * or the image defines it for every source of the image. It sees this file's flags only. */
+#ifndef NDEBUG
+#error "CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE needs NDEBUG: bootutil asserts the erase result"
+#endif
+#endif
 
 LOG_MODULE_REGISTER(crux_flash_disk, CONFIG_FLASH_LOG_LEVEL);
 
@@ -220,6 +234,10 @@ static int flash_disk_erase(const struct device *dev, off_t offset, size_t size)
     int rc;
 
     if (IS_ENABLED(CONFIG_CRUX_FLASH_DISK_READ_ONLY)) {
+        return -ENOTSUP;
+    }
+    if (IS_ENABLED(CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE)) {
+        LOG_WRN("erase refused disk=%s offset_bytes=%lld", config->disk_name, (long long)offset);
         return -ENOTSUP;
     }
     if (size == 0U || !in_range(data, offset, size) ||

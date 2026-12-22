@@ -30,8 +30,11 @@ foreach(suite IN ITEMS gates table power_cut negative counter_off)
     add_test(NAME UpdateAgent.${suite} COMMAND update_agent_${suite})
 endforeach()
 target_compile_definitions(update_agent_table PRIVATE _POSIX_C_SOURCE=200809L)
+# The power-cut suites run twice: as they are, over a bootloader model that erases a slot it
+# refuses, and with the argument "keep", over one that leaves the slot as it is.
+add_test(NAME UpdateAgent.power_cut.keep COMMAND update_agent_power_cut keep)
 set_tests_properties(UpdateAgent.gates UpdateAgent.table UpdateAgent.power_cut
-    UpdateAgent.negative UpdateAgent.counter_off PROPERTIES TIMEOUT 60)
+    UpdateAgent.power_cut.keep UpdateAgent.negative UpdateAgent.counter_off PROPERTIES TIMEOUT 60)
 
 # The core with the security counter check built in (CRUX_UPDATE_AGENT_COUNTER), and the suites
 # that run over it: the counter suite, and the power-cut table with the check on. Each links its
@@ -54,7 +57,9 @@ foreach(suite IN ITEMS counter power_cut)
 endforeach()
 add_test(NAME UpdateAgent.counter COMMAND update_agent_counter_counter_on)
 add_test(NAME UpdateAgent.power_cut.counter_on COMMAND update_agent_power_cut_counter_on)
-set_tests_properties(UpdateAgent.counter UpdateAgent.power_cut.counter_on PROPERTIES TIMEOUT 60)
+add_test(NAME UpdateAgent.power_cut.counter_on.keep COMMAND update_agent_power_cut_counter_on keep)
+set_tests_properties(UpdateAgent.counter UpdateAgent.power_cut.counter_on
+    UpdateAgent.power_cut.counter_on.keep PROPERTIES TIMEOUT 60)
 
 # The core with the counter check and the provisioned-product option
 # (CRUX_UPDATE_AGENT_COUNTER_PROVISIONED): an empty or damaged store refuses every update, and
@@ -176,7 +181,8 @@ foreach(geometry IN LISTS UPDATE_AGENT_REPLAY_GEOMETRIES)
         target_link_libraries(${target} PRIVATE ${core} Threads::Threads)
         target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Werror)
         add_test(NAME ${test_name} COMMAND ${target})
-        set_tests_properties(${test_name} PROPERTIES TIMEOUT 120)
+        add_test(NAME ${test_name}.keep COMMAND ${target} keep)
+        set_tests_properties(${test_name} ${test_name}.keep PROPERTIES TIMEOUT 120)
     endforeach()
 endforeach()
 

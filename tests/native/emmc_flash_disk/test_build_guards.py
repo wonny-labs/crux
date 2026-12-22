@@ -14,7 +14,51 @@ import tempfile
 import unittest
 
 APP = os.path.dirname(os.path.abspath(__file__))
+DRIVER_CMAKE = os.path.abspath(os.path.join(APP, '../../../zephyr/drivers/flash/CMakeLists.txt'))
 ZEPHYR_BASE = os.environ.get('ZEPHYR_BASE')
+
+
+# What the build refuses together with CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE, and what it says.
+REFUSED_WITH_REFUSE_ERASE = {
+    'not a bootloader': ((), 'is for a bootloader image only'),
+    'update agent': (('CONFIG_IS_BOOTLOADER', 'CONFIG_CRUX_UPDATE_AGENT'),
+                     'the update agent must erase'),
+    'read only': (('CONFIG_IS_BOOTLOADER', 'CONFIG_CRUX_FLASH_DISK_READ_ONLY'),
+                  'excludes CONFIG_CRUX_FLASH_DISK_READ_ONLY'),
+    'MCUboot without erase': (('CONFIG_IS_BOOTLOADER', 'CONFIG_MCUBOOT_STORAGE_WITHOUT_ERASE'),
+                              'needs CONFIG_MCUBOOT_STORAGE_WITH_ERASE=y'),
+}
+
+
+@unittest.skipUnless(shutil.which('cmake'), 'needs cmake')
+class DriverCMakeTest(unittest.TestCase):
+    """The driver's own CMake file, run as a script with the settings given and no Zephyr."""
+
+    def run_file(self, *settings):
+        with tempfile.NamedTemporaryFile('w', suffix='.cmake') as script:
+            script.write('function(zephyr_library_named)\nendfunction()\n'
+                         'function(zephyr_library_sources)\nendfunction()\n'
+                         f'include("{DRIVER_CMAKE}")\n')
+            script.flush()
+            result = subprocess.run(
+                ['cmake', *(f'-D{setting}=y' for setting in settings), '-P', script.name],
+                capture_output=True, text=True)
+        return result.returncode, ' '.join((result.stdout + result.stderr).split())
+
+    def test_refuse_erase_is_an_error_in_each_configuration_that_must_not_have_it(self):
+        base = ('CONFIG_CRUX_MMC_CACHE_FLUSH', 'CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE')
+        for name, (extra, message) in REFUSED_WITH_REFUSE_ERASE.items():
+            with self.subTest(name):
+                returncode, output = self.run_file(*base, *extra)
+                self.assertNotEqual(returncode, 0)
+                self.assertIn(message, output)
+                returncode, output = self.run_file('CONFIG_CRUX_MMC_CACHE_FLUSH', *extra)
+                self.assertEqual(returncode, 0, output)
+        with_erase = 'CONFIG_MCUBOOT_STORAGE_WITH_ERASE'
+        for extra in ((), (with_erase,), (with_erase, 'CONFIG_MCUBOOT_STORAGE_WITHOUT_ERASE')):
+            with self.subTest(accepted=extra):
+                returncode, output = self.run_file(*base, 'CONFIG_IS_BOOTLOADER', *extra)
+                self.assertEqual(returncode, 0, output)
 
 
 @unittest.skipUnless(ZEPHYR_BASE and shutil.which('cmake') and shutil.which('ninja'),
@@ -31,7 +75,9 @@ class BuildGuardTest(unittest.TestCase):
             command.append(f'-DEXTRA_DTC_OVERLAY_FILE={overlay}')
         result = subprocess.run(command + list(extra), capture_output=True, text=True, env=env)
         if build and result.returncode == 0:
-            result = subprocess.run(['ninja', '-C', out], capture_output=True, text=True, env=env)
+            target = [build] if isinstance(build, str) else []
+            result = subprocess.run(['ninja', '-C', out] + target, capture_output=True, text=True,
+                                    env=env)
         # CMake wraps its messages, so compare the words and not the line breaks.
         return result.returncode, ' '.join((result.stdout + result.stderr).split())
 
@@ -47,6 +93,36 @@ class BuildGuardTest(unittest.TestCase):
     def test_a_read_only_driver_does_not_need_it(self):
         returncode, output = self.configure('-DCONFIG_CRUX_MMC_CACHE_FLUSH=n',
                                             '-DCONFIG_CRUX_FLASH_DISK_READ_ONLY=y')
+        self.assertEqual(returncode, 0, output[-1500:])
+
+    REFUSE_ERASE = ('-DCONFIG_IS_BOOTLOADER=y', '-DCONFIG_CRUX_FLASH_DISK_REFUSE_ERASE=y')
+
+    def test_a_driver_that_refuses_erase_is_for_a_bootloader_without_the_update_agent(self):
+        # A build that only warned would go on without the option, so the refusal is an error.
+        for name, (extra, message) in REFUSED_WITH_REFUSE_ERASE.items():
+            if name == 'update agent':
+                continue  # the agent's own checks stop this configuration first; see below
+            with self.subTest(name):
+                settings = [f'-D{setting}=y' for setting in extra]
+                returncode, output = self.configure('-DCONFIG_CRUX_FLASH_DISK_REFUSE_ERASE=y',
+                                                    *settings)
+                self.assertNotEqual(returncode, 0)
+                self.assertIn(message, output)
+
+    def test_a_driver_that_refuses_erase_needs_the_cache_flush_correction(self):
+        returncode, output = self.configure(*self.REFUSE_ERASE, '-DCONFIG_CRUX_MMC_CACHE_FLUSH=n')
+        self.assertNotEqual(returncode, 0)
+        self.assertIn('requires CONFIG_CRUX_MMC_CACHE_FLUSH=y', output)
+
+    def test_revert_and_a_refused_erase_needs_asserts_off(self):
+        for mode in ('DIRECT_XIP', 'RAM_LOAD'):
+            with self.subTest(mode):
+                revert = self.REFUSE_ERASE + (f'-DCONFIG_BOOT_{mode}_REVERT=y',)
+                returncode, output = self.configure(*revert, build='crux_flash_disk')
+                self.assertNotEqual(returncode, 0)
+                self.assertIn('CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE needs NDEBUG', output)
+        returncode, output = self.configure(*revert, '-DEXTRA_CFLAGS=-DNDEBUG',
+                                            build='crux_flash_disk')
         self.assertEqual(returncode, 0, output[-1500:])
 
     def overlay(self, text):

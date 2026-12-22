@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /*
  * The Host double of the image state contract: a fake medium and a hand model of the bootloader
  * (see image_state_host.h). The model's version order is written out here on purpose and does not
@@ -23,6 +24,7 @@ static size_t log_count;
 static size_t writes_until_failure;
 static void (*write_hook)(void);
 static bool copy_done_write_fails;
+static bool refused_slot_kept; /* kept across image_state_host_init() */
 static bool read_fails[CRUX_IMAGE_SLOT_COUNT];
 
 void image_state_host_init(void)
@@ -118,6 +120,11 @@ void image_state_host_set_write_hook(void (*hook)(void))
 void image_state_host_set_copy_done_write_fails(bool fails)
 {
     copy_done_write_fails = fails;
+}
+
+void image_state_host_set_refused_slot_kept(bool kept)
+{
+    refused_slot_kept = kept;
 }
 
 /* Logs the write and says whether it lands. A failed write changes nothing and is not logged. */
@@ -221,11 +228,13 @@ void image_state_host_boot(void)
         }
         crux_image_slot_t slot = (crux_image_slot_t)best;
         tried[slot] = true;
-        /* Select or erase, before the image is loaded or validated. */
+        /* Select or refuse, before the image is loaded or validated. */
         if (slots[slot].magic != CRUX_IMAGE_PORT_MAGIC_GOOD ||
             (slots[slot].copy_done == CRUX_IMAGE_PORT_FLAG_SET &&
              slots[slot].image_ok != CRUX_IMAGE_PORT_FLAG_SET)) {
-            erase(slot);
+            if (!refused_slot_kept) {
+                erase(slot);
+            }
             continue;
         }
         if (!copy_done_write_fails) {

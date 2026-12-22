@@ -988,7 +988,7 @@ static void invalidate(const attempt_t *a)
             (void)crux_update_port_slot_erase(a->slot, s);
         }
     }
-    agent.slot_staged = !header_erased; /* the bootloader erases it at the next reset */
+    agent.slot_staged = !header_erased; /* the bootloader refuses it at the reset */
 }
 
 static crux_update_result_t abandon(const attempt_t *a, crux_update_result_t reason)

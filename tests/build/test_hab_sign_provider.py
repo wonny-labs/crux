@@ -71,14 +71,15 @@ class StandInProviderSigning(unittest.TestCase):
         self.keys = self.work / "keys"
         shared.fake_key_set(self.keys)
         self.output = self.work / "signed.bin"
-        self.calls, self.checked, self.srk_indices = [], [], []
+        self.calls, self.checked, self.srk_indices, self.unlocks = [], [], [], []
         self.verdict = None  # None: the check passes; else the Refused or ToolMissing it raises
         self.crypto_missing = False  # True: the `cryptography` package cannot be imported
 
     def fake_verifier(self):
-        def verify(data, medium, srk_hash, srk_index=0):
+        def verify(data, medium, srk_hash, srk_index=0, unlock_srk_revocation=False):
             self.checked.append((data, medium, srk_hash))
             self.srk_indices.append(srk_index)
+            self.unlocks.append(unlock_srk_revocation)
             if self.verdict is not None:
                 raise self.verdict
             return "stand-in pass"
@@ -176,6 +177,23 @@ class StandInProviderSigning(unittest.TestCase):
         code, _, err = self.sign("--srk-index", "1")
         self.assertEqual(0, code, err)
         self.assertEqual([1], self.srk_indices)
+
+    def test_the_check_requires_the_unlock_only_when_the_option_asked_for_it(self):
+        code, out, err = self.sign()
+        self.assertEqual(0, code, err)
+        self.assertNotIn("revocation", out)
+        code, out, err = self.sign("--unlock-srk-revocation")
+        self.assertEqual(0, code, err)
+        self.assertEqual([False, True], self.unlocks)
+        self.assertIn("a dedicated revocation image", out)
+        self.assertIn("never release it", out)
+
+    def test_a_provider_signs_a_revocation_image_with_the_same_config_line(self):
+        code, _, err = self.sign("--csf-signer", CSF_SIGNER, "--img-signer", IMG_SIGNER, "--srk-hash", EXPECTED,
+                                 "--unlock-srk-revocation")
+        self.assertEqual(0, code, err)
+        self.assertEqual(1, self.config.count("- Unlock:"))
+        self.assertEqual([True], self.unlocks)
 
     def test_provider_signing_with_another_srk_uses_that_srk_and_is_checked_for_it(self):
         shared.fake_key_set(self.keys, indices=(2,))

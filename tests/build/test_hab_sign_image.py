@@ -504,7 +504,7 @@ class StandInSigning(unittest.TestCase):
                               "--key-size", "3072", "-o", str(self.output), *extra])
         return code, err.getvalue()
 
-    def exported(self, extra=()):
+    def exported(self, extra=(), medium="nor"):
         """The config and the work folder files that `nxpimage hab export` would read, for these options."""
         seen = {}
 
@@ -517,8 +517,8 @@ class StandInSigning(unittest.TestCase):
                 return 1, "stopped by the test"
             self.fail(f"{argv[:3]} ran after export failed")
 
-        code, err = self.sign(stand_in, extra=extra)
-        self.assertEqual(1, code)
+        code, err = self.sign(stand_in, medium=medium, extra=extra)
+        self.assertEqual(1, code, err)
         self.assertIn("config", seen, err)
         return seen
 
@@ -535,6 +535,94 @@ class StandInSigning(unittest.TestCase):
         # Pinned: the default selects SRK 0, as every config did before --srk-index existed.
         self.assertEqual(["      InstallSRK_SourceIndex: 0"],
                          [line for line in default.splitlines() if "InstallSRK_SourceIndex" in line])
+
+    # The whole config for zephyr_image(), as make_config wrote it before --unlock-srk-revocation existed. Only
+    # the four addresses differ between the media.
+    CONFIG_WITHOUT_UNLOCK = """\
+options:
+  flags: 8
+  startAddress: {start}
+  ivtOffset: {ivt}
+  initialLoadSize: {load}
+  entryPointAddress: {entry}
+  family: mimxrt1060
+  signatureTimestamp: 01/01/2026 00:00:00
+  DCDFilePath: dcd.bin
+inputImageFile: payload.bin
+output_format: bin
+sections:
+  - Header:
+      Header_Version: '4.2'
+      Header_HashAlgorithm: sha256
+      Header_Engine: ANY
+      Header_EngineConfiguration: 0
+      Header_CertificateFormat: x509
+      Header_SignatureFormat: CMS
+  - InstallSRK:
+      InstallSRK_Table: srk_table.bin
+      InstallSRK_SourceIndex: 0
+  - InstallCSFK:
+      InstallCSFK_File: csfk_cert.pem
+      InstallCSFK_CertificateFormat: x509
+  - AuthenticateCSF:
+      AuthenticateCSF_EngineConfiguration: 0
+      AuthenticateCSF_CertificateFormat: x509
+      AuthenticateCSF_SignatureFormat: CMS
+      Signer: type=file;file_path=csf_key.pem
+  - InstallKey:
+      InstallKey_File: img_cert.pem
+      InstallKey_VerificationIndex: 0
+      InstallKey_TargetIndex: 2
+  - AuthenticateData:
+      AuthenticateData_VerificationIndex: 2
+      AuthenticateData_Engine: ANY
+      AuthenticateData_EngineConfiguration: 0
+      Signer: type=file;file_path=img_key.pem
+"""
+    CONFIG_ADDRESSES = {
+        "nor": {"start": "0x60000000", "ivt": "0x1000", "load": "0x2000", "entry": "0x60002000"},
+        "emmc": {"start": "0x20210000", "ivt": "0x400", "load": "0x1000", "entry": "0x20212000"},
+    }
+
+    def test_without_the_unlock_option_the_config_is_unchanged(self):
+        for medium, addresses in self.CONFIG_ADDRESSES.items():
+            with self.subTest(medium=medium):
+                self.assertEqual(self.CONFIG_WITHOUT_UNLOCK.format(**addresses), self.exported(medium=medium)["config"])
+
+    def test_the_unlock_option_adds_one_last_unlock_of_srk_revocation_only(self):
+        for medium in ("nor", "emmc"):
+            with self.subTest(medium=medium):
+                default = self.exported(medium=medium)["config"]
+                config = self.exported(medium=medium, extra=("--unlock-srk-revocation",))["config"]
+                self.assertEqual(default + "  - Unlock:\n"
+                                           "      Unlock_Engine: OCOTP\n"
+                                           "      Unlock_Features: SRK REVOKE\n", config)
+
+    def test_the_unlock_option_takes_no_engine_or_feature(self):
+        for extra in (("--unlock-srk-revocation=SCS",), ("--unlock-srk-revocation", "SCS")):
+            with self.subTest(extra=extra):
+                code, err = self.sign(lambda argv, cwd: self.fail("ran"), extra=extra)
+                self.assertEqual(2, code)
+                self.assertIn("usage:", err)
+                self.assertFalse(self.output.exists())
+
+    def test_an_abbreviated_option_is_a_usage_error(self):
+        """Only the whole name asks for the Unlock command, so --unlock or a slip such as --u does not."""
+        for option in ("--u", "--unlock", "--unlock-srk"):
+            with self.subTest(option=option):
+                code, err = self.sign(lambda argv, cwd: self.fail("ran"), extra=(option,))
+                self.assertEqual(2, code)
+                self.assertIn(f"unrecognized arguments: {option}", err)
+                self.assertFalse(self.output.exists())
+
+    def test_the_other_commands_take_no_abbreviated_option(self):
+        for argv in (["keys", "--out", str(self.work / "new-keys"), "--key-size", "3072"],
+                     ["inspect", str(self.output), "--medium", "nor", "--key", "3072"]):
+            with self.subTest(argv=argv[:2]):
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    self.assertEqual(2, tool.main(argv))
+                self.assertIn("usage:", err.getvalue())
 
     def test_an_srk_index_selects_that_srk_and_the_keys_it_issued(self):
         fake_key_set(self.keys, indices=(0, 1, 2, 3))

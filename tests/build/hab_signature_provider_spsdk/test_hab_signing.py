@@ -174,7 +174,7 @@ class ProviderSigning(unittest.TestCase):
         self.assertIn("the CSF signature does not verify", err)
 
     def test_the_check_after_signing_decides_even_when_every_other_step_passes(self):
-        def refuse(data, medium, srk_hash, srk_index=0):
+        def refuse(data, medium, srk_hash, srk_index=0, unlock_srk_revocation=False):
             raise verifier.Refused("refused by the test")
 
         stand_in = mock.Mock(verify=refuse, Refused=verifier.Refused, ToolMissing=verifier.ToolMissing)

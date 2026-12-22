@@ -145,7 +145,8 @@ typedef struct {
     bool attempt_present;         /**< The attempt record holds @c attempt. */
     crux_image_attempt_t attempt;
     bool record_lost; /**< The attempt record was unreadable at start: an outcome may be lost. */
-    bool slot_staged; /**< FAILED left a staged image that the bootloader erases at the reset. */
+    bool slot_staged; /**< FAILED left a staged image. The bootloader refuses it at the reset, and
+                           erases it or leaves it for the next update to erase. */
     uint32_t progress_done;  /**< Bytes erased, written or read back in the current phase. */
     uint32_t progress_total; /**< Bytes of the current phase. */
     /**

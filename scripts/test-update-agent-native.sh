@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # The update agent on native_sim/native/64 over its Zephyr providers and the real MCUboot bootutil
-# library (tests/update_agent/zephyr): a confirmed test boot, a revert, refused images, the version
-# rule against the bootloader model (case V2), the NVS record with a cut at every byte, a corrupt
-# record, and power cuts across a whole attempt. A second configuration repeats them with the
+# library (tests/update_agent/zephyr): a confirmed test boot, a revert, refused images, the change
+# of the image signing key to the standby key, the version rule against the bootloader model (case
+# V2), the NVS record with a cut at every byte, a corrupt record, and power cuts across a whole
+# attempt. A second configuration repeats them with the
 # security counter check and adds its cases. A third runs the same cases with the slots on the eMMC
 # model at a write block of 512 (no power cuts there, which reach only the flash simulator) and a
 # geometry case. Another keeps the counter store, the attempt record and a data partition on the
@@ -71,19 +72,19 @@ with open(sys.argv[2], "w") as summary:
     for s in suites:
         for c in s.get("testcases", []):
             summary.write(f"{s['name']} {c.get('identifier')} {c.get('status')}\n")
-# The counter configuration adds five cases to the default seven. The emmc configuration leaves out
+# The counter configuration adds five cases to the default ten. The emmc configuration leaves out
 # the power-cut case and adds the 512-byte geometry case. The emmc_counter_store configuration also
 # leaves out the record cut case, adds the five counter cases and four cases of the counter store
 # beside the data partition. The all_options configuration replaces the provisioning case with the
 # provisioned-product option's refusals of an empty and of a damaged store, and adds the case of
 # the image that imgtool signed at build time.
 expected = {
-    "crux.update_agent.native.tf_psa_crypto": 7,
-    "crux.update_agent.native.tf_psa_crypto.counter": 12,
-    "crux.update_agent.native.tf_psa_crypto.emmc": 7,
-    "crux.update_agent.native.tf_psa_crypto.record_flash": 7,
-    "crux.update_agent.native.tf_psa_crypto.emmc_counter_store": 15,
-    "crux.update_agent.native.tf_psa_crypto.all_options": 17,
+    "crux.update_agent.native.tf_psa_crypto": 10,
+    "crux.update_agent.native.tf_psa_crypto.counter": 15,
+    "crux.update_agent.native.tf_psa_crypto.emmc": 10,
+    "crux.update_agent.native.tf_psa_crypto.record_flash": 10,
+    "crux.update_agent.native.tf_psa_crypto.emmc_counter_store": 18,
+    "crux.update_agent.native.tf_psa_crypto.all_options": 20,
 }
 found = {s["name"].rsplit("/", 1)[-1]: s for s in suites}
 if len(suites) != len(expected) or set(found) != set(expected):

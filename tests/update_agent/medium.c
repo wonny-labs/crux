@@ -371,6 +371,10 @@ static void erase_sector_bytes(crux_image_slot_t slot, uint32_t sector, uint32_t
     if (trailer_sector(sector) && length == MEDIUM_SECTOR_SIZE) {
         clear_trailer(slot);
     }
+    if (sector == 0) {
+        /* the double's verdict was about the old image, which is gone with its header */
+        image_state_host_slot_set_image_valid(slot, true);
+    }
     sync_header(slot);
 }
 
