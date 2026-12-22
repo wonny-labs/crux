@@ -7,10 +7,11 @@
 # <crux/network_settings_apply_port.h>, and an application that applies settings to an interface
 # implements them. With CONFIG_CRUX_NETWORK_SETTINGS_NO_APPLY the module builds the
 # port that applies nothing (src/network_settings_no_apply.c) instead, for native_sim and for an image whose
-# application applies nothing. The two must not be combined: an application's own port would then define
-# the same symbols twice.
+# application applies nothing. With CONFIG_CRUX_NETWORK_SETTINGS_APPLY_ZEPHYR it builds Crux's port on the
+# default Zephyr interface (network_settings_apply_zephyr.c). Only one of the three may be in an image: two
+# would define the same symbols twice.
 #
-# The serial recovery command (src/network_settings_cli.c) belongs to the command line and is not built here.
+# The network commands (src/network_settings_cli.c) belong to the command line and are not built here.
 # Publishes the portable target crux::network_settings. The sources are
 # the ones the Host build lists in components/network_settings/CMakeLists.txt, and
 # tests/build/test_management_module.py holds the two lists together.
@@ -42,6 +43,13 @@ add_library(crux_network_settings_zephyr STATIC
 if(CONFIG_CRUX_NETWORK_SETTINGS_NO_APPLY)
   target_sources(crux_network_settings_zephyr PRIVATE
     ../../src/network_settings_no_apply.c
+  )
+endif()
+# Crux's own port on the default interface, the alternative to an application's port and to the
+# no-op port. Kconfig refuses it beside the no-op port.
+if(CONFIG_CRUX_NETWORK_SETTINGS_APPLY_ZEPHYR)
+  target_sources(crux_network_settings_zephyr PRIVATE
+    network_settings_apply_zephyr.c
   )
 endif()
 target_include_directories(crux_network_settings_zephyr PRIVATE

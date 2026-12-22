@@ -777,6 +777,13 @@ scope = "not-docs"
 run = "scripts/test-web-assets.sh native"
 fast = ["web", "web-ui"]
 
+# The Zephyr apply port of the network settings service on native_sim, on the loopback interface.
+[[check]]
+id = "network-settings-native"
+job = "zephyr-io"
+scope = "not-docs"
+run = "scripts/test-network-settings-native.sh"
+
 # SEGGER RTT is the optional west group crux-rtt, so the script enables the group itself. It is the
 # last zephyr-io check, so that no earlier check runs with the group enabled. Build only: nothing is
 # flashed or run.

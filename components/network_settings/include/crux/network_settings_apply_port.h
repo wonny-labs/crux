@@ -8,10 +8,11 @@
  * declares the two functions, the product defines them with its own native code, such as Zephyr's
  * network interface calls, and this header names no native type.
  *
- * The product implements both. Alternatively it links the port that applies nothing and reports no
- * running values: CONFIG_CRUX_NETWORK_SETTINGS_NO_APPLY in the Zephyr module, the
- * crux_network_settings_no_apply target on Host. Never both: two definitions of one symbol do not
- * link. An image that does neither does not link.
+ * The product implements both. Alternatively it selects one port of Crux:
+ * CONFIG_CRUX_NETWORK_SETTINGS_APPLY_ZEPHYR, on the default Zephyr interface, or the port that
+ * applies nothing and reports no running values, CONFIG_CRUX_NETWORK_SETTINGS_NO_APPLY in the
+ * Zephyr module and the crux_network_settings_no_apply target on Host. Never two: two definitions
+ * of one symbol do not link. An image with none does not link.
  *
  * Thread context only. Neither function may call back into the network settings service.
  */

@@ -1,13 +1,18 @@
 /**
  * @file
- * @brief The serial recovery command of the network settings service, for the command line
- * registry.
+ * @brief The commands of the network settings service, for the command line registry.
+ *
+ * `network show` prints the running, saved and next-boot address, with `network.read`, on serial
+ * and SSH. `network set <address>/<prefix length> [<gateway>]` validates and queues a save with the
+ * rules of PUT /api/v1/network, with `network.write`, on serial and SSH. Nothing applies until the
+ * next boot, so a set never cuts off the session that made it.
  *
  * `network recover` saves the `use_saved` flag as false, so that the next boot uses the
  * composition's default address and not the saved one. It is for a device whose saved address makes
  * it unreachable, and it needs a console on the serial channel, so a composition without one needs
  * another way to recover. The command exists on the serial channel only, in no form on SSH, and it
  * needs `network.write`. Put the table in crux_cli_init() beside the others.
+ * docs/network-settings-service.md states the output of each.
  */
 #ifndef CRUX_NETWORK_SETTINGS_CLI_H
 #define CRUX_NETWORK_SETTINGS_CLI_H
