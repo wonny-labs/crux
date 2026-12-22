@@ -299,7 +299,7 @@ The table is `crux_network_settings_cli_commands()` of `<crux/network_settings_c
 | `network set` | `network.write` | Serial and SSH | `<address>/<prefix length> [<gateway>]` |
 
 Each needs a session and its permission, so none can run before login. `network recover` does not exist on SSH, in any form.
-A forced password change holds it back, and its failed save reaches the user as one fixed line.
+A forced password change holds all three back, and a failed save of `network recover` reaches the user as one fixed line.
 A command that needs its own wording for a failed save prints it and returns `CRUX_CLI_OK`.
 
 ## Zephyr shell rule

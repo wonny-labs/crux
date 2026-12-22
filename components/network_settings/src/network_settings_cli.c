@@ -142,8 +142,9 @@ static crux_cli_result_t show(crux_cli_call_t *call, size_t argc, const char *co
 
 /* network set */
 
-/* A prefix length: decimal digits with no sign and no leading zero, as a JSON integer is written,
- * and at most what a 32-bit number holds. Its value is for the rules to judge. */
+/* A prefix length: decimal digits with no sign and no leading zero, and at most what a 32-bit
+ * number holds. Its value is for the rules to judge. A sign or a larger number is a usage error
+ * here, where PUT answers prefix_not_usable; both refuse it. */
 static bool parse_prefix(const char *text, uint32_t *value)
 {
     size_t length = strlen(text);

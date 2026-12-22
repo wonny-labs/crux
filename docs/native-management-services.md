@@ -18,7 +18,7 @@ The services it shares with the first image are in the [management composition](
 | Services | Web, sessions, status, configuration, command line (CLI), security events, file service, TLS certificate, network settings and a packaged web folder, from `composition/services.cmake` beside `composition.cmake` |
 | PSA ports: Access, store, web sessions, TLS certificate | **Real**: TF-PSA-Crypto on the Mbed profile, wolfPSA on the Wolf profile |
 | Security event providers of the CLI and the file service | **Real**: `crux_cli_security_events` and `crux_file_service_security_events`, [mapped](security-event-contract.md#from-the-command-line-and-file-service-ports) like the other providers |
-| Network settings apply port | **No-op provider** (`network_settings_no_apply.c`). Nothing is applied to an interface, no Zephyr `net_if` port is written, and `GET /api/v1/network` reports no running address. |
+| Network settings apply port | **No-op provider** (`network_settings_no_apply.c`). Nothing is applied to an interface, this image does not select the Zephyr port, and `GET /api/v1/network` reports no running address. |
 | Configuration and network saves | **No Configuration provider** (decision C6). A configuration save reports `not_supported`, and a network change gets `501 not_supported`. |
 | Listener certificate | **The declared test certificate.** The TLS certificate module's own certificate is generated and checked, and not handed to the listener ([open decisions](#open-decisions-about-the-tls-certificate)). |
 | First account | **Test step**: serial provisioning called directly |

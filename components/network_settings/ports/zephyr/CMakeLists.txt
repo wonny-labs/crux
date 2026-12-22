@@ -11,7 +11,7 @@
 # default Zephyr interface (network_settings_apply_zephyr.c). Only one of the three may be in an image: two
 # would define the same symbols twice.
 #
-# The serial recovery command (src/network_settings_cli.c) belongs to the command line and is not built here.
+# The network commands (src/network_settings_cli.c) belong to the command line and are not built here.
 # Publishes the portable target crux::network_settings. The sources are
 # the ones the Host build lists in components/network_settings/CMakeLists.txt, and
 # tests/build/test_management_module.py holds the two lists together.

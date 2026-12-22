@@ -3,8 +3,8 @@
  * @brief The commands of the network settings service, for the command line registry.
  *
  * `network show` prints the running, saved and next-boot address, with `network.read`, on serial
- * and SSH. `network set <address>/<prefix length> [<gateway>]` validates and queues a save exactly
- * as PUT /api/v1/network does, with `network.write`, on serial and SSH. Nothing applies until the
+ * and SSH. `network set <address>/<prefix length> [<gateway>]` validates and queues a save with the
+ * rules of PUT /api/v1/network, with `network.write`, on serial and SSH. Nothing applies until the
  * next boot, so a set never cuts off the session that made it.
  *
  * `network recover` saves the `use_saved` flag as false, so that the next boot uses the
