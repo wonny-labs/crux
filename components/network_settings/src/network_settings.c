@@ -4,16 +4,18 @@
  *
  * The five parameters belong to the Configuration service once it has started, so this service
  * reads, updates and saves them through its application calls and never through the mechanism. A
- * save has three phases, each a save of its own, and so each a point where the power can fail:
+ * save has four phases, each a save of its own, and so each a point where the power can fail:
  *
- *   1. the address, prefix length and gateway,
- *   2. the check key over those three,
- *   3. the `use_saved` flag, set to true.
+ *   1. a check key of zero, which no set has,
+ *   2. the address, prefix length and gateway,
+ *   3. the check key over those three,
+ *   4. the `use_saved` flag, set to true.
  *
- * The check key and the flag are updated in memory and written only after the phase before them
- * has been acknowledged, whatever the order of the table. A set that is made of parts of two sets
- * therefore never has a check key that matches it, whether the cause is a power loss, a failed
- * write, or another session's save of the configuration landing between two steps. */
+ * The parameters of a phase are updated in memory and written only after the phase before has been
+ * acknowledged, whatever the order of the table. While the store holds parts of two sets its check
+ * key is therefore zero, whether the cause is a power loss, a failed write, or another session's
+ * save of the configuration landing between two steps. The first phase is needed because a set of
+ * mixed parts can have the same 32-bit key as the old set. */
 #include "network_settings_internal.h"
 #include "network_settings_port.h"
 
@@ -549,12 +551,17 @@ static crux_network_failure_t save_set(const crux_network_settings_t *set, bool 
     const size_t values_at[3] = {P_ADDRESS, P_PREFIX, P_GATEWAY};
     const uint32_t values[3] = {set->address, set->prefix_length, set->gateway};
     const size_t check_at[1] = {P_CHECK};
+    const uint32_t no_check[1] = {0u};
     const uint32_t check[1] = {crux_network_settings_check_key(set)};
     const size_t flag_at[1] = {P_FLAG};
     const uint32_t flag_number[1] = {0u};
     crux_network_failure_t failure;
 
     *key_used = false;
+    failure = phase(check_at, no_check, 1u, false);
+    if (failure != CRUX_NETWORK_FAILURE_NONE) {
+        return failure;
+    }
     failure = phase(values_at, values, 3u, false);
     if (failure != CRUX_NETWORK_FAILURE_NONE) {
         return failure;
@@ -574,8 +581,9 @@ static crux_network_failure_t save_set(const crux_network_settings_t *set, bool 
  *
  * Then in the store, when the new check key was used. The store may hold it already: a failed write
  * may have landed, or another session's save may have written the mark before the zero replaced it.
- * A save that failed before it used the key writes nothing here, because the old set may still be
- * whole. No save is made either when the zero is not in memory: it would write the new key.
+ * A save that failed before it used the key writes nothing here: the store holds the zero already,
+ * or the old set, which may still be whole. No save is made either when the zero is not in memory:
+ * it would write the new key.
  *
  * Best effort. If the store refuses the zero too, the mark stays for the next save. */
 static void invalidate_failed_set(bool key_used)

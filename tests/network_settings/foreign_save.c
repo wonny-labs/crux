@@ -11,41 +11,54 @@ crux_config_service_result_t
 __wrap_crux_config_service_try_update(const char *name, const crux_config_value_t *candidate);
 // NOLINTEND(bugprone-reserved-identifier)
 
+/* The updates of a save, by number from one. After them a failed save makes the set unusable. */
+enum { ZERO_UPDATE = 1u, KEY_UPDATE = 5u, FLAG_UPDATE = 6u };
+
 static size_t calls;
 static size_t inject_after;  /* 1 is after the first try_update. 0 is never. */
 static size_t inject_before; /* 1 is before the first try_update. 0 is never. */
 static bool cut_after_inject;
-static bool refuse_zero_key; /* The check key of zero never reaches the Configuration service. */
+/* The store refuses this key, from the update of this number until the next foreign save. */
+static const char *failing_key;
+static size_t failing_from;
+/* The Configuration service refuses updates of this key, from the first number to the last. */
+static const char *refuse_key;
+static size_t refuse_from;
+static size_t refuse_to;
 static unsigned injected;
 static crux_network_boot_reason_t reason_after_inject;
 static crux_network_settings_t values_after_inject;
+
+static void foreign_save(void)
+{
+    crux_config_service_save_report_t report;
+
+    CHECK(crux_config_service_save(s_saver, &report) == CRUX_CONFIG_SERVICE_OK);
+    ++injected;
+    reason_after_inject = net_reboot_decision(&values_after_inject);
+}
 
 crux_config_service_result_t
 __wrap_crux_config_service_try_update(const char *name, const crux_config_value_t *candidate)
 {
     crux_config_service_result_t result;
 
-    if (calls + 1u == inject_before) {
-        crux_config_service_save_report_t report;
-
+    ++calls;
+    if (calls == inject_before) {
         /* The fault that failed this service's save is over. */
         config_fault_write_fail_key(NULL, CRUX_CONFIG_OK);
-        CHECK(crux_config_service_save(s_saver, &report) == CRUX_CONFIG_SERVICE_OK);
-        ++injected;
-        reason_after_inject = net_reboot_decision(&values_after_inject);
+        foreign_save();
     }
-    if (refuse_zero_key && strcmp(name, CRUX_NETWORK_SETTINGS_KEY_CHECK) == 0 &&
-        candidate->data.u32 == 0u) {
+    if (calls >= refuse_from && calls <= refuse_to && strcmp(name, refuse_key) == 0) {
         config_fault_write_fail_key(NULL, CRUX_CONFIG_OK);
         return CRUX_CONFIG_SERVICE_ERR_NOT_READY;
     }
     result = __real_crux_config_service_try_update(name, candidate);
-    if (++calls == inject_after) {
-        crux_config_service_save_report_t report;
-
-        CHECK(crux_config_service_save(s_saver, &report) == CRUX_CONFIG_SERVICE_OK);
-        ++injected;
-        reason_after_inject = net_reboot_decision(&values_after_inject);
+    if (failing_key != NULL && calls == failing_from) {
+        config_fault_write_fail_key(failing_key, CRUX_CONFIG_ERR_IO);
+    }
+    if (calls == inject_after) {
+        foreign_save();
         if (cut_after_inject) {
             net_power_cut_after(0u, false);
         }
@@ -53,17 +66,41 @@ __wrap_crux_config_service_try_update(const char *name, const crux_config_value_
     return result;
 }
 
+static void start_on(const crux_network_settings_t *stored, bool flag)
+{
+    config_fault_reset();
+    if (stored != NULL) {
+        net_store_set(stored, flag);
+    }
+    net_start_on_store();
+    calls = 0;
+}
+
+static void save_of_b_fails(void)
+{
+    crux_network_state_t state;
+
+    CHECK(crux_network_settings_request(s_both, &net_set_b, NULL) == CRUX_NETWORK_OK);
+    CHECK(crux_network_settings_work_once());
+    CHECK(crux_network_settings_get(s_both, &state) == CRUX_NETWORK_OK);
+    CHECK(state.save == CRUX_NETWORK_SAVE_FAILED && !state.has_saved);
+}
+
+static void save_of_b_works(void)
+{
+    crux_network_settings_t values;
+
+    CHECK(crux_network_settings_request(s_both, &net_set_b, NULL) == CRUX_NETWORK_OK);
+    CHECK(crux_network_settings_work_once());
+    CHECK(net_reboot_decision(&values) == CRUX_NETWORK_BOOT_SAVED && net_same(&values, &net_set_b));
+}
+
 static void run(bool saved_before, size_t after, bool cut)
 {
     crux_network_settings_t values;
     crux_network_state_t state;
 
-    config_fault_reset();
-    if (saved_before) {
-        net_store_set(&net_set_a, true);
-    }
-    net_start_on_store();
-    calls = 0;
+    start_on(saved_before ? &net_set_a : NULL, true);
     inject_after = after;
     cut_after_inject = cut;
     CHECK(crux_network_settings_request(s_both, &net_set_b, NULL) == CRUX_NETWORK_OK);
@@ -75,7 +112,7 @@ static void run(bool saved_before, size_t after, bool cut)
     crux_network_boot_reason_t reason = net_reboot_decision(&values);
     CHECK(crux_network_settings_get(s_both, &state) == CRUX_NETWORK_OK);
     /* After the last update nothing is left to write, so the cut finds nothing to cut. */
-    if (cut && after < 5u) {
+    if (cut && after < 6u) {
         CHECK(state.save == CRUX_NETWORK_SAVE_FAILED);
         CHECK(reason != CRUX_NETWORK_BOOT_SAVED || net_same(&values, &net_set_a) ||
               net_same(&values, &net_set_b));
@@ -88,59 +125,60 @@ static void run(bool saved_before, size_t after, bool cut)
 
 /* This service's save fails, and another session's save lands before the service has made the set
  * unusable. It writes the mark that the failed phase left, which completes the set in the store. */
-static void run_after_a_failure(const char *failing_key, bool flag_before, size_t before)
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): a test helper
+static void run_after_a_failure(const char *key, size_t from, size_t before)
 {
     crux_network_settings_t values;
-    crux_network_state_t state;
 
-    config_fault_reset();
-    net_store_set(&net_set_a, flag_before);
-    net_start_on_store();
-    calls = 0;
+    /* With the flag, the recovery command had set the stored one to false. */
+    start_on(&net_set_a, from != FLAG_UPDATE);
+    failing_key = key;
+    failing_from = from;
     inject_before = before;
-    config_fault_write_fail_key(failing_key, CRUX_CONFIG_ERR_IO);
-    CHECK(crux_network_settings_request(s_both, &net_set_b, NULL) == CRUX_NETWORK_OK);
-    CHECK(crux_network_settings_work_once());
+    save_of_b_fails();
     CHECK(injected == 1u);
-    CHECK(reason_after_inject == CRUX_NETWORK_BOOT_SAVED &&
-          net_same(&values_after_inject, &net_set_b));
     /* The operator is told that the save failed, so the set must not be the one that boots. */
-    CHECK(crux_network_settings_get(s_both, &state) == CRUX_NETWORK_OK);
-    CHECK(state.save == CRUX_NETWORK_SAVE_FAILED && !state.has_saved);
     CHECK(net_reboot_decision(&values) != CRUX_NETWORK_BOOT_SAVED);
-    /* The next save is whole again. */
-    CHECK(crux_network_settings_request(s_both, &net_set_b, NULL) == CRUX_NETWORK_OK);
-    CHECK(crux_network_settings_work_once());
-    CHECK(net_reboot_decision(&values) == CRUX_NETWORK_BOOT_SAVED && net_same(&values, &net_set_b));
+    failing_key = NULL;
+    save_of_b_works();
 }
 
-/* The check key is the fourth update, and the one after it makes the set unusable. */
 static void after_a_failed_check_key(void)
 {
-    run_after_a_failure(CRUX_NETWORK_SETTINGS_KEY_CHECK, true, 5u);
+    run_after_a_failure(CRUX_NETWORK_SETTINGS_KEY_CHECK, KEY_UPDATE, KEY_UPDATE + 1u);
+    CHECK(reason_after_inject == CRUX_NETWORK_BOOT_SAVED &&
+          net_same(&values_after_inject, &net_set_b));
 }
 
-/* The flag is the fifth update. The recovery command had set the stored one to false. */
 static void after_a_failed_flag(void)
 {
-    run_after_a_failure(CRUX_NETWORK_SETTINGS_KEY_USE_SAVED, false, 6u);
+    run_after_a_failure(CRUX_NETWORK_SETTINGS_KEY_USE_SAVED, FLAG_UPDATE, FLAG_UPDATE + 1u);
+    CHECK(reason_after_inject == CRUX_NETWORK_BOOT_SAVED &&
+          net_same(&values_after_inject, &net_set_b));
 }
 
-/* When the zero cannot be put in memory, the mark is still the new check key, so the service must
- * not make the save that would write it. */
+/* The key write fails, and then the zero cannot be put in memory, where the new check key is still
+ * marked. The service must make no save that would write it: not at the end of the failed save, and
+ * not in the next one. */
 static void no_save_without_the_zero_key(void)
 {
     crux_network_settings_t values;
 
-    config_fault_reset();
-    net_store_set(&net_set_a, true);
-    net_start_on_store();
-    refuse_zero_key = true;
-    config_fault_write_fail_key(CRUX_NETWORK_SETTINGS_KEY_CHECK, CRUX_CONFIG_ERR_IO);
-    CHECK(crux_network_settings_request(s_both, &net_set_b, NULL) == CRUX_NETWORK_OK);
-    CHECK(crux_network_settings_work_once());
-    CHECK(config_fault_write_log_count() == 4u);
+    start_on(&net_set_a, true);
+    failing_key = CRUX_NETWORK_SETTINGS_KEY_CHECK;
+    failing_from = KEY_UPDATE;
+    refuse_key = CRUX_NETWORK_SETTINGS_KEY_CHECK;
+    refuse_from = KEY_UPDATE + 1u;
+    refuse_to = (size_t)-1;
+    save_of_b_fails();
+    CHECK(config_fault_write_log_count() == 5u);
     CHECK(net_reboot_decision(&values) != CRUX_NETWORK_BOOT_SAVED);
+    save_of_b_fails();
+    CHECK(config_fault_write_log_count() == 5u);
+    CHECK(net_reboot_decision(&values) != CRUX_NETWORK_BOOT_SAVED);
+    failing_key = NULL;
+    refuse_to = 0u;
+    save_of_b_works();
 }
 
 #define CASES(saved, after)                                                                        \
@@ -157,7 +195,8 @@ static void no_save_without_the_zero_key(void)
     CASES(saved, 2)                                                                                \
     CASES(saved, 3)                                                                                \
     CASES(saved, 4)                                                                                \
-    CASES(saved, 5)
+    CASES(saved, 5)                                                                                \
+    CASES(saved, 6)
 #define STORE_fresh false
 #define STORE_old true
 ALL(fresh)
@@ -172,7 +211,8 @@ ALL(old)
     REGISTER(saved, 2);                                                                            \
     REGISTER(saved, 3);                                                                            \
     REGISTER(saved, 4);                                                                            \
-    REGISTER(saved, 5)
+    REGISTER(saved, 5);                                                                            \
+    REGISTER(saved, 6)
 
 int main(void)
 {

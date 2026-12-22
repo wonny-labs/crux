@@ -15,8 +15,8 @@ The routes are in `components/web/management/web_management_network.c` and are d
 | --- | --- | --- |
 | The checks of the specification, the address text and the check key | **Built** | Host, with vectors shared with the TypeScript client, an oracle, and 250,000 random pairs of sets |
 | Boot: load, decide, apply through the product's port, fall back | **Built** | Host, on the real Configuration mechanism and the fake provider |
-| The service: state, request, save in three phases, recovery, events | **Built** | Host, on the real Access core and the real Configuration service |
-| A save cut by a power loss between any two writes | **Built as a test**, with the fake provider | Host: 4 starting states, 6 cut points, 2 ways of cutting |
+| The service: state, request, save in four phases, recovery, events | **Built** | Host, on the real Access core and the real Configuration service |
+| A save cut by a power loss between any two writes | **Built as a test**, with the fake provider | Host: 4 starting states, 7 cut points, 2 ways of cutting |
 | Another session's `config.save` landing in the middle of a set, or right after a failed phase | **Built as a test** | Host, through a wrapped `try_update` |
 | `GET` and `PUT /api/v1/network` | **Built** | Host, on the real Web core, session module and services |
 | A bounded reader of the `PUT` body | **Built** | Host, with generated and mutated input |
@@ -74,9 +74,10 @@ configuration routes. `crux_network_settings_entries()` returns them, and the co
 The defaults mean "nothing saved". They are not the composition's address, which `crux_network_settings_boot()` takes
 separately, so an empty store can never look like a saved set.
 
-The check key is a 32-bit mix of a fixed tag and the three values: FNV-1a, then the finaliser of MurmurHash3. It catches a set made
-of parts of two sets, which is its whole purpose. It is not a defence against anyone who can write the store, who can also
-write a matching key.
+The check key is a 32-bit mix of a fixed tag and the three values: FNV-1a, then the finaliser of MurmurHash3. It tells a set
+made of parts of two sets from a whole one, but not always: two sets can share a 32-bit key, as 10.0.225.100/23 and
+10.243.205.41/17 do, both without a gateway. A save therefore [stores a key of zero](#save), which no set has, before it writes a
+value. The key is not a defence against anyone who can write the store, who can also write a matching key.
 
 ## Rules
 
@@ -148,8 +149,8 @@ boot: the identifiers of the contract name a change, a failed save and a recover
 
 ## Save
 
-A `PUT` is checked and queued on the server thread, and a worker saves it. The save has three phases, each a save of its own
-through `crux_config_service_save_local()`, so each is a point where the power can fail. The check key and the flag are
+A `PUT` is checked and queued on the server thread, and a worker saves it. The save has four phases, each a save of its own
+through `crux_config_service_save_local()`, so each is a point where the power can fail. The parameters of a phase are
 updated in memory and written only after the phase before has been acknowledged, **whatever the order of the composition's
 table**.
 
@@ -162,42 +163,46 @@ sequenceDiagram
     S->>S: permission, rules, provider, one save at a time
     S-->>S: 202 pending
     S->>W: signal
+    W->>C: try_update check key = 0
+    W->>C: save_local
+    C->>P: write 1
     W->>C: try_update address, prefix, gateway
     W->>C: save_local
-    C->>P: write 1, 2, 3
-    W->>C: try_update check key
-    W->>C: save_local
-    C->>P: write 4
-    W->>C: try_update flag = true
+    C->>P: write 2, 3, 4
+    W->>C: try_update check key of the set
     W->>C: save_local
     C->>P: write 5
+    W->>C: try_update flag = true
+    W->>C: save_local
+    C->>P: write 6
     W->>W: one event: network.changed, or network.save_failed
 ```
 
-What makes a mixed set unbootable is the check key, whichever record is written when. The order has two jobs. A stored set can only
-match its check key once everything the key covers is written. And the flag, which the recovery command saves false, comes back true
+What makes a mixed set unbootable is the check key of zero. The order has two jobs. While the values are a mixture the stored key
+is zero, so a stored set can only match its check key once everything the key covers is written. And the flag, which the recovery command saves false, comes back true
 only after a whole set: an interrupted save after `network recover` must not turn the old set back on.
 
 ### Cut by a power loss
 
-The suite cuts a save after each number of writes from 0 to 5, in two ways: the next write fails and changes nothing, or it
+The suite cuts a save after each number of writes from 0 to 6, in two ways: the next write fails and changes nothing, or it
 lands and its acknowledgement is lost. From four starting states it asks the boot's own decision what the store now holds.
 
-| Store before | 0 writes | 1 to 3 writes | 4 writes | 5 writes |
+| Store before | 0 writes | 1 to 4 writes | 5 writes | 6 writes |
 | --- | --- | --- | --- | --- |
 | Empty | Not stored | Incomplete: defaults | Incomplete: defaults | New set |
 | Old set, flag true | Old set | Check mismatch: defaults | **New set**, whole | New set |
 | Old set, flag false (recovered) | Disabled: defaults | Disabled: defaults | Disabled: defaults | New set |
 | Only the flag, false | Disabled: defaults | Disabled: defaults | Disabled: defaults | New set |
 
-A boot is never given a mixed set. A cut at 1 to 3 writes from an old set uses the defaults, and not the old set: the records are
-overwritten in place, so the old set is already gone. This is a limit, and it is the safe side of it.
+A boot is never given a mixed set, also when the mixture has the check key of the old set, which the suite cuts at every write too. A
+cut at 1 to 4 writes from an old set uses the defaults, and not the old set: the records are overwritten in place, the check key
+first, so the old set is already gone. This is a limit, and it is the safe side of it.
 
 ### Another session's save
 
 `crux_config_service_save` writes every parameter that something marked unsaved. A session holding `config.save` can therefore
-save part of a set between two of this service's `try_update` calls. The check key catches that exactly as it catches a power
-loss, and the suite lands a foreign save after each of the five updates, with and without a cut after it. The converse also
+save part of a set between two of this service's `try_update` calls. The order makes that as harmless as a power
+loss, and the suite lands a foreign save after each of the six updates, with and without a cut after it. The converse also
 holds: `save_local` writes any mark that another part of the image made, so **a network save also saves other pending
 configuration**. That is the Configuration service's design, and its document states it. Three effects follow, and none is
 hidden by the routes:
@@ -221,11 +226,12 @@ The worker also makes the failed set unusable, before it reports the failure:
 | Step | When | Why |
 | --- | --- | --- |
 | Update the check key in memory to **zero**, which is never a valid key | After every failed save | The failed phase leaves marks, the new check key among them. The next save of any session would write that key and complete the set. |
-| Save once more, which writes the zero | Only when the save had reached its second phase, and the zero is in memory | The store may already hold the new key: a write that reported an error may have landed, or another session's `config.save` may have written the mark before the zero replaced it. |
+| Save once more, which writes the zero | Only when the save had reached its third phase, and the zero is in memory | The store may already hold the new key: a write that reported an error may have landed, or another session's `config.save` may have written the mark before the zero replaced it. |
 
-A save that fails in its first phase writes no zero, because the old set may still be whole. The recovery command also updates the
+A save that fails before its third phase makes no extra save: the store holds the zero already, or the old set, which may still be
+whole. The recovery command also updates the
 check key to zero first when the last save failed, so that a power loss after its first write cannot make the failed set bootable.
-The next save, by `PUT` or `network set`, that reaches its second phase replaces the zero with the key of its own set.
+The next save, by `PUT` or `network set`, that reaches its third phase replaces the zero with the key of its own set.
 
 **What remains.** The invalidation is one attempt. The set that the display calls failed is complete in the store, and boots, when
 its values and its new check key were stored, the stored flag is true, and one of these holds:
@@ -238,12 +244,12 @@ its values and its new check key were stored, the stored flag is true, and one o
 
 The operator's way out of all three is another save, or `network recover`, that succeeds.
 
-The consequence is one more way to lose the old set: after a save that failed in its first phase, a save by anyone of the pending
-marks writes a zero, and the old set, which a failure at the first write left whole, stops booting. That is the safe side. The
+The old set can be lost later than the failure: when the first write, of the zero, fails and changes nothing, the old set is whole
+and boots, but the zero stays marked, and the next save of any session writes it. That is the safe side. The
 display already says that no set is saved.
 
-`NetworkSettings.power_loss` fails a save at each of the five keys, runs the recovery command, and cuts it after 0 to 3 writes, in
-both ways. What boots is the old set or the defaults, never the failed set. The suite also fails one write of the five, with and
+`NetworkSettings.power_loss` fails a save at each of the six writes, runs the recovery command, and cuts it after 0 to 3 writes, in
+both ways. What boots is the old set or the defaults, never the failed set. The suite also fails one write of the six, with and
 without its record stored, on a store that then works again.
 
 ## Recovery
@@ -344,7 +350,7 @@ stateDiagram-v2
     [*] --> None: boot
     None --> Pending: PUT accepted
     Failed --> Pending: PUT accepted
-    Pending --> None: the three phases are acknowledged, with network.changed
+    Pending --> None: the four phases are acknowledged, with network.changed
     Pending --> Failed: a phase fails, with network.save_failed
     None --> None: PUT refused
     Pending --> Pending: PUT gets 503 busy
@@ -374,7 +380,8 @@ the worker ran leaves the event with no origin and no user, as the configuration
 | Nothing is applied live, and DHCP is not offered | W7 and W8 |
 | An address change can invalidate a certificate that names the old address | #190 states how the certificate model behaves |
 | The records are overwritten in place | A save cut in the middle uses the defaults and not the old set |
-| A network save also saves other marks, and a session's `config.save` also writes this service's marks | The Configuration service's design. The check key covers the second. The first persists other sessions' pending changes without `config.save` and without a `config.saved` event, and clears their `unsaved` markers: [Another session's save](#another-sessions-save) |
+| A save writes six records, the check key twice | One write more than the set has records, for each change. The wear on the target's flash was not measured. |
+| A network save also saves other marks, and a session's `config.save` also writes this service's marks | The Configuration service's design. The order of the phases covers the second. The first persists other sessions' pending changes without `config.save` and without a `config.saved` event, and clears their `unsaved` markers: [Another session's save](#another-sessions-save) |
 | The zero check key after a failed save is one attempt | When it cannot be stored, the failed set can boot: [State after a failure](#state-after-a-failure) |
 | After a failed save the display says `saved` is absent until the next successful save, by `PUT` or `network set`, or a restart that finds a whole set | [State after a failure](#state-after-a-failure) |
 | The five parameters belong to this component's storage | One instance for the program. A second table cannot hold them. |
@@ -473,9 +480,9 @@ console, or service access, undoes it.
 | --- | --- | --- |
 | `NetworkSettings.validation` | 7 | Every line of the shared vectors, the address text and its formatter, each rule at each edge, 200,000 random settings against an oracle written as arithmetic, 100,000 random strings, and every mix of 80 sets and of 250,000 random pairs against the check key |
 | `NetworkSettings.boot` | 6 | Every row of the decision, a first boot, saved values, each fault, a refused apply, bad arguments |
-| `NetworkSettings.service` | 21 | Not ready, start, both permissions with every kind of session, the state, validation, the save and its write order, each of five failed writes, a refused write, an ended session, other marks, recovery |
-| `NetworkSettings.power_loss` | 78 | The table above, again with the table in the opposite order, one failed write on a store that then works, with and without its record stored, a failed save at each key followed by the recovery cut after any write, a failed save at each key followed by another session's `config.save`, a failure at the first value that leaves the old set whole whatever the table's order, a torn record in each key at each length, and the 14 mixes of two stored sets |
-| `NetworkSettings.foreign_save` | 23 | A foreign `config.save` after each update, with and without a cut; one between a failed check key or flag and the zero check key; no save when the zero cannot be updated |
+| `NetworkSettings.service` | 22 | Not ready, start, both permissions with every kind of session, the state, validation, the save and its write order, each of six failed writes, a refused write, an ended session, other marks, recovery |
+| `NetworkSettings.power_loss` | 91 | The table above, again with the table in the opposite order, one failed write on a store that then works, with and without its record stored, a failed save at each write followed by the recovery cut after any write, a failed save at each write followed by another session's `config.save`, the check key written before and after the values whatever the table's order, a cut after each write between two sets whose mixture has the old check key, a torn record in each key at each length, and the 14 mixes of two stored sets |
+| `NetworkSettings.foreign_save` | 27 | A foreign `config.save` after each update, with and without a cut; one between a failed check key or flag and the zero check key; no save when the zero cannot be updated |
 | `NetworkSettings.busy` | 3 | A short hold waited out, a long hold failing the save with nothing half done, and a server thread that never waits |
 | `NetworkSettings.concurrency` | 1 | Three requesters, two readers and the worker, with consistent states and one event for each accepted request |
 | `NetworkSettings.lock_faults` | 2 | The state's lock, and the worker's lock, failing to come in time |
@@ -556,7 +563,7 @@ no test fails on is listed with its reason.
 | the reader accepts a leading zero in the prefix length | `Web.network_routes` |
 | the reader accepts a NUL in a key | `Web.network_routes` |
 | a negative prefix length reads as a large one | Equivalent: both values are not usable, and both give the same `prefix_not_usable` |
-| the check key is saved in the first phase, with a reversed table | `NetworkSettings.power_loss` |
+| the new check key is saved with the values, with a reversed table | `NetworkSettings.power_loss` |
 | a failed save leaves its check key marked | `NetworkSettings.power_loss` |
 | the body of the `PUT` is read once | `Web.network_short_reads` |
 | the real event provider maps a change to a failure | `ManagementProviders.events`, `Web.network_fuzz`, `Web.network_openapi` |
@@ -589,7 +596,7 @@ Local runs in container `crux-213`, image `crux-pilot-devcontainer:local` under 
 | # | Decision | Narrower choice | Alternative |
 | --- | --- | --- | --- |
 | 1 | The check key is a 32-bit mix of a tag and the three values | It needs no table or library, and the suites hold it against every mix of 80 sets and 250,000 random pairs | A CRC, or a longer key over a second record |
-| 2 | A save is three phases, each its own `save_local`, whatever the table's order | The ordering guarantee must not depend on a composition copying five entries in the right order | One `save_local` over a table in order, which `crux_network_settings_entries()` also provides |
+| 2 | A save is four phases, each its own `save_local`, whatever the table's order. The first stores a check key of zero. | The ordering guarantee must not depend on a composition copying five entries in the right order. Without the zero, a mixture that has the old set's 32-bit key would boot. | One `save_local` over a table in order, which `crux_network_settings_entries()` also provides. A longer key makes a collision rarer and does not exclude it. |
 | 3 | The parameters sit in the Configuration service's table under `network.private` and are saved with `save_local` | The service's own document names this, and a second user of the provider would break its serialisation | A private provider call, which the service forbids after start |
 | 4 | `use_saved` defaults to false, and a missing flag with other records is `INCOMPLETE` | An empty or half-written store must not apply anything | Default true |
 | 5 | A malformed address is `400` `bad_request`, and a prefix length that is a plain integer of any sign or size is `prefix_not_usable` | The mock did the same, and the specification has no field code for malformed text | A field code for malformed addresses, which is a specification change |

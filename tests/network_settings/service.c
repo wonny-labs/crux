@@ -163,16 +163,18 @@ static void invalid_settings_are_refused_whole(void)
     CHECK(state_of(s_both).save == CRUX_NETWORK_SAVE_NONE);
 }
 
+/* The check key is written twice: as zero before the values, and as the key of the set after them.
+ */
+static const char *const write_order[6] = {
+    CRUX_NETWORK_SETTINGS_KEY_CHECK,  CRUX_NETWORK_SETTINGS_KEY_ADDRESS,
+    CRUX_NETWORK_SETTINGS_KEY_PREFIX, CRUX_NETWORK_SETTINGS_KEY_GATEWAY,
+    CRUX_NETWORK_SETTINGS_KEY_CHECK,  CRUX_NETWORK_SETTINGS_KEY_USE_SAVED};
+
 static void expect_write_order(void)
 {
-    static const char *const order[] = {
-        CRUX_NETWORK_SETTINGS_KEY_ADDRESS, CRUX_NETWORK_SETTINGS_KEY_PREFIX,
-        CRUX_NETWORK_SETTINGS_KEY_GATEWAY, CRUX_NETWORK_SETTINGS_KEY_CHECK,
-        CRUX_NETWORK_SETTINGS_KEY_USE_SAVED};
-
-    CHECK(config_fault_write_log_count() == 5u);
-    for (size_t index = 0; index < 5u && index < config_fault_write_log_count(); ++index) {
-        CHECK(strcmp(config_fault_write_log_key(index), order[index]) == 0);
+    CHECK(config_fault_write_log_count() == 6u);
+    for (size_t index = 0; index < 6u && index < config_fault_write_log_count(); ++index) {
+        CHECK(strcmp(config_fault_write_log_key(index), write_order[index]) == 0);
     }
 }
 
@@ -246,10 +248,16 @@ static void a_write_only_session_sees_nothing_of_it(void)
     CHECK(crux_network_settings_get(s_writer, &state) == CRUX_NETWORK_ERR_DENIED);
 }
 
-static const char *const write_order[5] = {
-    CRUX_NETWORK_SETTINGS_KEY_ADDRESS, CRUX_NETWORK_SETTINGS_KEY_PREFIX,
-    CRUX_NETWORK_SETTINGS_KEY_GATEWAY, CRUX_NETWORK_SETTINGS_KEY_CHECK,
-    CRUX_NETWORK_SETTINGS_KEY_USE_SAVED};
+static size_t writes_until_fault;
+
+/* One write fails, and the store works again from the next one. */
+static void one_fault_hook(void *context)
+{
+    (void)context;
+    config_fault_write((config_fault_write_options_t){
+        writes_until_fault == 0u ? CRUX_CONFIG_ERR_NO_SPACE : CRUX_CONFIG_OK, false});
+    --writes_until_fault; /* Wraps after the fault, and does not come back to zero in a case. */
+}
 
 /* Each case starts the service anew, so each write that fails is a case. */
 static void a_failed_write_is_a_failed_save(size_t failing)
@@ -258,7 +266,8 @@ static void a_failed_write_is_a_failed_save(size_t failing)
     crux_network_settings_t reboot_values;
 
     net_start();
-    config_fault_write_fail_key(write_order[failing], CRUX_CONFIG_ERR_NO_SPACE);
+    writes_until_fault = failing;
+    config_fault_write_hook(one_fault_hook, NULL);
     CHECK(request(s_both, &net_set_a) == CRUX_NETWORK_OK);
     CHECK(crux_network_settings_work_once());
     state = state_of(s_both);
@@ -270,11 +279,11 @@ static void a_failed_write_is_a_failed_save(size_t failing)
     for (size_t index = 0; index <= failing; ++index) {
         CHECK(strcmp(config_fault_write_log_key(index), write_order[index]) == 0);
     }
-    /* Once the check key was used, one more save tries to store a check key of zero. That is the
-     * first mark, and the flag's mark follows only when the zero was stored. */
-    CHECK(config_fault_write_log_count() == failing + 1u + (failing < 3u ? 0u : failing - 2u));
+    /* Once the new check key was used, one more save stores a check key of zero, and after a failed
+     * flag also the flag as false. */
+    CHECK(config_fault_write_log_count() == failing + 1u + (failing < 4u ? 0u : failing - 3u));
     for (size_t index = failing + 1u; index < config_fault_write_log_count(); ++index) {
-        CHECK(strcmp(config_fault_write_log_key(index), write_order[index - failing + 2u]) == 0);
+        CHECK(strcmp(config_fault_write_log_key(index), write_order[index - failing + 3u]) == 0);
     }
     CHECK(net_events_count() == 1u);
     CHECK(net_events_get(0)->event == CRUX_NETWORK_SETTINGS_EVENT_SAVE_FAILED);
@@ -284,7 +293,6 @@ static void a_failed_write_is_a_failed_save(size_t failing)
     CHECK(net_reboot_decision(&reboot_values) != CRUX_NETWORK_BOOT_SAVED);
 
     /* The next accepted request clears the failure, and saves. */
-    config_fault_write_fail_key(NULL, CRUX_CONFIG_OK);
     CHECK(request(s_both, &net_set_a) == CRUX_NETWORK_OK);
     CHECK(state_of(s_both).save == CRUX_NETWORK_SAVE_PENDING);
     CHECK(crux_network_settings_work_once());
@@ -305,6 +313,7 @@ FAILING_CASE(1)
 FAILING_CASE(2)
 FAILING_CASE(3)
 FAILING_CASE(4)
+FAILING_CASE(5)
 
 static void a_refused_write_reports_its_kind(void)
 {
@@ -339,7 +348,7 @@ static void a_save_also_writes_other_marks(void)
           CRUX_CONFIG_SERVICE_OK);
     CHECK(request(s_both, &net_set_a) == CRUX_NETWORK_OK);
     CHECK(crux_network_settings_work_once());
-    CHECK(config_fault_write_log_count() == 6u);
+    CHECK(config_fault_write_log_count() == 7u);
     CHECK(strcmp(config_fault_write_log_key(0), NET_CFG_LIMIT) == 0);
     CHECK(net_events_count() == 1u);
 }
@@ -438,11 +447,12 @@ int main(void)
     net_run_case("saving the running values needs no reboot",
                  saving_the_running_values_needs_no_reboot);
     net_run_case("a write-only session sees nothing", a_write_only_session_sees_nothing_of_it);
-    net_run_case("a failed address write is a failed save", failing_0);
-    net_run_case("a failed prefix write is a failed save", failing_1);
-    net_run_case("a failed gateway write is a failed save", failing_2);
-    net_run_case("a failed check key write is a failed save", failing_3);
-    net_run_case("a failed flag write is a failed save", failing_4);
+    net_run_case("a failed zero check key write is a failed save", failing_0);
+    net_run_case("a failed address write is a failed save", failing_1);
+    net_run_case("a failed prefix write is a failed save", failing_2);
+    net_run_case("a failed gateway write is a failed save", failing_3);
+    net_run_case("a failed new check key write is a failed save", failing_4);
+    net_run_case("a failed flag write is a failed save", failing_5);
     net_run_case("a refused write reports its kind", a_refused_write_reports_its_kind);
     net_run_case("an ended session still leaves its event",
                  an_ended_session_still_leaves_its_event);
