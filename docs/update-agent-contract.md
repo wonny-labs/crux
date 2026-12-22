@@ -258,6 +258,40 @@ Experimental, `CONFIG_CRUX_UPDATE_AGENT_RECORD_FLASH`. Zephyr NVS refuses a devi
 
 **Limit.** The CRCs detect damage, not tampering. The attempt record carries no security decision.
 
+## Update commands
+
+Experimental, like the agent. An authenticated operator installs an image in two steps: upload the signed image by SFTP into a File service area, then run `update apply`. The commands are on the serial console and on SSH. No command resets the device; the operator restarts it by the product's own means, such as the reboot service.
+
+Owner: `components/update_agent/management`. Public header `<crux/update_agent_cli.h>`, usage target `crux::update_agent_management`. Host: built when the update agent, the command line and the File service are built. Zephyr: `CONFIG_CRUX_UPDATE_AGENT_MANAGEMENT`, which needs `CONFIG_CRUX_UPDATE_AGENT`, `CONFIG_CRUX_CLI_CONSOLE` and `CONFIG_CRUX_FILE_SERVICE`; off by default. A build without them contains none of this. The application adds `crux_update_agent_cli_commands()` to `crux_cli_init()`, after `crux_file_service_start()` and `crux_update_start()`.
+
+| Command | Permission | Agent call | What the operator sees on success |
+| --- | --- | --- | --- |
+| `update apply <area> <file>` | `update.install` | `crux_update_begin()` over the file | The image was checked and staged, and a restart boots it on trial |
+| `update status` | `update.read` | `crux_update_status_get()` | State, last result, outcome, the attempt's version and progress |
+| `update confirm` | `update.install` | `crux_update_confirm()` | The running image is confirmed |
+| `update acknowledge` | `update.install` | `crux_update_acknowledge()` | The outcome is cleared |
+| `update cancel` | `update.install` | `crux_update_cancel()` | The running attempt stops before the test boot |
+
+**Who checks what.** The agent checks no permission. Each command checks its permission with `crux_access_check()` before it does anything else, so `update apply` without `update.install` reads no file; Access records the denial. `update apply` then opens the file through the File service with the same session, so the File service checks that the session may read the area. Its refusal and a missing file give one answer, `refused: no such file, or the area may not be read`, so the answer does not tell what exists. The file is closed on every path.
+
+**The image source.** `update apply` builds a `crux_update_source_t` over the File service's `read` with the caller's session, and the agent reads the file twice: once to check it, once to write it. A file that changes between the two ends as a verify failure (`failed: the staged copy does not match the checked image`), never as a request. A file larger than `SIZE_MAX` is refused.
+
+**Threads.** `update apply` runs in the caller's session thread and holds it until the attempt ends. `update status` and `update cancel` answer from another session while it runs; `update confirm`, `update acknowledge` and a second `update apply` answer `busy`.
+
+**Answers.** Each refusal of the agent's checks prints its own words, such as `refused: the signature is missing or not from a trusted key` or `refused: the image is not newer than the running one`, and leaves the staging slot and the attempt record unchanged. A failure after the checks prints `failed:` and the reason, and `update status` then shows state `failed` until `update acknowledge`. Before `crux_update_start()`, the state-changing commands answer `update agent not ready`, and `update status` shows state `not started`.
+
+**Events.** `update.requested`, `update.refused`, `update.failed`, `update.cancelled` and `update.confirmed`, in [the security event contract](security-event-contract.md#from-the-update-commands). No event or log line carries a file name, an image byte or a key.
+
+**Operator flow.** Upload by SFTP; `update apply`; restart; `update status` shows outcome `testing`; check the product; `update confirm`. If the new image does not run, or the device restarts again before `update confirm`, the bootloader reverts it, and `update status` shows outcome `reverted` or `not booted` until `update acknowledge`.
+
+| Choice | Label | Source |
+| --- | --- | --- |
+| Test boot first, confirm by an explicit command, revert by the bootloader | Standard | MCUboot design (docs.mcuboot.com/design.html, read 2026-12-22): a test swap boots the image once, the application sets image-ok to make it permanent, and an unconfirmed image is reverted at the next reset. MCUmgr's image group has the same test and confirm requests. |
+| The whole image is checked before the first write | Project-specific (stricter than the common practice) | Zephyr SMP group 1 (smp_group_1.html, read 2026-12-22): an upload writes each chunk as it arrives, and an optional whole-image hash match comes at the end. Here gates G1 to G8 run first. |
+| Commands on the Crux command line, not MCUmgr image upload | Project-specific | Zephyr MCUmgr (mcumgr.html, read 2026-12-22) lists UART, raw UART, shell, Bluetooth, UDP, LoRaWAN and SPI transports, with no SSH, and the page describes no access control. The file arrives over SFTP, already behind Access. |
+| The apply blocks the caller's session thread; no worker thread | Project-specific | The commands own no thread, stack or state; status and cancel still work from another session, because the agent allows both from any thread. Rejected alternative: a worker thread, which needs its own stack and a lifetime beyond the session. |
+| One permission for every state change, a separate one to read | Project-specific | Follows the reboot and network settings commands, which check one permission with `crux_access_check()`. A monitoring role can read the state without being able to install. |
+
 ## Design choices and their sources
 
 A CRA point in this table is an engineering mapping to Annex I of the EU Cyber Resilience Act, under the rule in [eMMC boot path, labels and CRA mapping](boot-emmc-boot-path.md#labels-and-cra-mapping).

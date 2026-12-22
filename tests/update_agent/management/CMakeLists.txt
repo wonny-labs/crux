@@ -44,6 +44,21 @@ add_test(NAME UpdateAgent.management.commands.counter_on
 set_tests_properties(UpdateAgent.management.commands UpdateAgent.management.commands.counter_on
     PROPERTIES TIMEOUT 120)
 
+# The event provider against the recording fake of the security events and a real Access session.
+if(TARGET crux_update_agent_management_events AND TARGET crux_security_event_fake AND
+   TARGET crux_access_test_composition)
+    add_executable(update_agent_management_events test_events.c)
+    target_include_directories(update_agent_management_events PRIVATE ${UPDATE_MANAGEMENT_DIR}/src)
+    target_link_libraries(update_agent_management_events PRIVATE
+        crux_update_agent_management_events crux_security_event_fake crux_access_test_composition
+        crux_update_agent_api Threads::Threads)
+    target_compile_definitions(update_agent_management_events PRIVATE _POSIX_C_SOURCE=200809L)
+    target_compile_options(update_agent_management_events PRIVATE -Wall -Wextra -Wpedantic -Werror
+        -UNDEBUG)
+    add_test(NAME UpdateAgent.management.events COMMAND update_agent_management_events)
+    set_tests_properties(UpdateAgent.management.events PROPERTIES TIMEOUT 60)
+endif()
+
 # The public header must also compile for a C++ consumer.
 add_library(update_agent_management_cpp_header OBJECT cpp_header.cpp)
 target_include_directories(update_agent_management_cpp_header PRIVATE
