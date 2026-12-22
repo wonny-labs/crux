@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /*
  * Power-cut replay of the update agent over the simulated medium, for one slot geometry per build.
  * An uncut attempt is counted once; then, for every medium operation of it and each of the three
@@ -9,6 +10,8 @@
  *  - a whole header magic is never over a torn header;
  *  - after the reset either the old image runs, confirmed, with the staging slot empty or holding
  *    a whole image, or the new image runs on trial and its slot holds every byte of it;
+ *  - with the argument "keep", where the bootloader model leaves a slot that it refuses, the reset
+ *    changes no byte of either slot, and a kept slot holds every byte of the new image;
  *  - when the old image runs, a tampered image offered after the cut is refused with no medium
  *    operation;
  *  - when the old image runs, a retry with the valid image then succeeds and boots on trial.
@@ -48,6 +51,8 @@ static uint8_t standby[MEDIUM_IMAGE_MAX];
 static size_t standby_size;
 static uint8_t old_image[MEDIUM_IMAGE_MAX];
 static size_t old_image_size;
+static bool keep; /* the bootloader leaves a slot that it refuses, instead of erasing it */
+static unsigned kept_slots;
 
 /* Running slot 0 with 1.0.0 confirmed; slot 1 empty or an older confirmed standby (0.9.0). */
 static void fresh(prior_t prior)
@@ -115,6 +120,12 @@ static void check_after_the_reset(void)
     CHECK_INT(1, record.running_version.major);
     CHECK_INT(0, record.running_version.minor);
     CHECK(status.state == CRUX_UPDATE_STATE_IDLE || status.state == CRUX_UPDATE_STATE_OUTCOME);
+    if (keep && (slot1 == CRUX_IMAGE_SLOT_STAGED || slot1 == CRUX_IMAGE_SLOT_INVALID)) {
+        /* not requested, or a torn request: refused and kept, never a partial image */
+        CHECK(slot1_holds(candidate, candidate_size));
+        kept_slots++;
+        return;
+    }
     CHECK(slot1 == CRUX_IMAGE_SLOT_EMPTY || slot1 == CRUX_IMAGE_SLOT_STANDBY_CONFIRMED);
     if (slot1 == CRUX_IMAGE_SLOT_STANDBY_CONFIRMED) {
         /* a valid header is never over a partial image: only the untouched older standby */
@@ -165,16 +176,23 @@ static void replay(prior_t prior, const char *label)
             crux_update_result_t result = begin(candidate, candidate_size);
             CHECK(medium_power_lost());
             check_at_the_cut(result);
-            reboot_and_start();
+            reboot_checked(keep);
+            start_ok();
             check_after_the_reset();
             check_recovery();
         }
     }
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    if (!refused_slot_mode(argc, argv, &keep)) {
+        return 2;
+    }
     replay(PRIOR_EMPTY, "slot empty");
     replay(PRIOR_STANDBY, "older standby");
-    return harness_finish("update_agent_power_cut_replay");
+    CASE("the keep mode met at least one refused slot that was kept");
+    CHECK(keep == (kept_slots > 0u));
+    return harness_finish(keep ? "update_agent_power_cut_replay keep"
+                               : "update_agent_power_cut_replay");
 }

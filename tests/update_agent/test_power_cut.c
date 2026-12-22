@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /*
  * The power-interruption table of row U5 (PC0 to PC17), executable on Host: each row cuts the
  * power at its point, resets (the image state double's hand model of the bootloader runs), starts
@@ -5,6 +6,10 @@
  * A sweep then cuts at every medium operation of an attempt, in each of three ways, and checks the
  * invariants of U5: the running image survives, the agent starts, and a retry succeeds. It runs
  * with a write block of 1 and of 512 (one eMMC sector).
+ *
+ * The suite runs twice. Without an argument the bootloader model erases a slot that it refuses.
+ * With the argument "keep" it leaves the slot as it is: a row then expects what the slot still
+ * holds, and every reset checks that no byte of either slot changed.
  *
  * These are results over a hand model of the bootloader, not over the bootloader. Rows that
  * depend on how a real device tears a write or orders an erase are Not verified until a board and
@@ -30,6 +35,24 @@ typedef enum { X_EMPTY, X_STANDBY } prior_t;
 static uint32_t write_block = 1;
 static uint16_t header_size = MEDIUM_HEADER_SIZE;
 
+static bool keep;
+
+/* The state of a slot that the bootloader refused: EMPTY once erased, else what it still holds. */
+static crux_image_slot_state_t refused(crux_image_slot_state_t kept)
+{
+    return keep ? kept : CRUX_IMAGE_SLOT_EMPTY;
+}
+
+/*
+ * The outcome of an attempt whose request never landed although the record says `requested` (PC7,
+ * PC17). Once the slot is erased nothing tells it from a reverted image. A kept slot still reads
+ * STAGED, so rule 6 of crux_image_outcome() reports that the image was not booted.
+ */
+static crux_image_outcome_t outcome_without_request(void)
+{
+    return keep ? CRUX_IMAGE_OUTCOME_NOT_BOOTED : CRUX_IMAGE_OUTCOME_REVERTED;
+}
+
 static void start_agent(void)
 {
     const crux_update_config_t config = {header_size, MEDIUM_LOAD_ADDRESS};
@@ -38,7 +61,7 @@ static void start_agent(void)
 
 static void reset_and_start(void)
 {
-    medium_reboot();
+    reboot_checked(keep);
     start_agent();
 }
 
@@ -241,13 +264,17 @@ static void rows_of_the_header(void)
                        CRUX_IMAGE_SLOT_EMPTY);
     expect_retry_succeeds();
 
-    CASE("PC6: after the header, before the requested record: the bootloader erases X");
+    CASE("PC6: after the header, before the requested record: the bootloader refuses X");
     fresh(X_EMPTY);
     cut_and_begin(op, MEDIUM_CUT_LANDS);
     CHECK_INT(CRUX_IMAGE_SLOT_STAGED, medium_slot_state(1));
     expect_after_reset(0, CRUX_UPDATE_STATE_OUTCOME, CRUX_IMAGE_OUTCOME_NOT_BOOTED,
-                       CRUX_IMAGE_SLOT_EMPTY);
-    CHECK(medium_slot_blank(1)); /* the whole slot, by the model */
+                       refused(CRUX_IMAGE_SLOT_STAGED));
+    if (keep) {
+        CHECK(memcmp(medium_slot_bytes(1), image, image_size) == 0);
+    } else {
+        CHECK(medium_slot_blank(1)); /* the whole slot, by the model */
+    }
     expect_retry_succeeds();
 }
 
@@ -256,27 +283,27 @@ static void rows_of_the_request(void)
     size_t op;
 
     CASE("PC7: after the requested record, before the request: REVERTED for an image that "
-         "never ran (the stated window)");
+         "never ran (the stated window), NOT_BOOTED when the slot is kept");
     op = op_of(X_EMPTY, MEDIUM_OP_RECORD_STORE, UINT32_MAX, 2);
     fresh(X_EMPTY);
     cut_and_begin(op, MEDIUM_CUT_LANDS);
-    expect_after_reset(0, CRUX_UPDATE_STATE_OUTCOME, CRUX_IMAGE_OUTCOME_REVERTED,
-                       CRUX_IMAGE_SLOT_EMPTY);
+    expect_after_reset(0, CRUX_UPDATE_STATE_OUTCOME, outcome_without_request(),
+                       refused(CRUX_IMAGE_SLOT_STAGED));
     expect_retry_succeeds();
 
     CASE("PC7 variant: the requested record torn: the previous record stands, NOT_BOOTED");
     fresh(X_EMPTY);
     cut_and_begin(op, MEDIUM_CUT_TORN);
     expect_after_reset(0, CRUX_UPDATE_STATE_OUTCOME, CRUX_IMAGE_OUTCOME_NOT_BOOTED,
-                       CRUX_IMAGE_SLOT_EMPTY);
+                       refused(CRUX_IMAGE_SLOT_STAGED));
     expect_retry_succeeds();
 
-    CASE("PC8: a torn request magic: the bootloader erases X, REVERTED (case 7)");
+    CASE("PC8: a torn request magic: the bootloader refuses X, REVERTED (case 7)");
     op = op_of(X_EMPTY, MEDIUM_OP_CONTRACT_WRITE, UINT32_MAX, 1);
     fresh(X_EMPTY);
     cut_and_begin(op, MEDIUM_CUT_TORN);
     expect_after_reset(0, CRUX_UPDATE_STATE_OUTCOME, CRUX_IMAGE_OUTCOME_REVERTED,
-                       CRUX_IMAGE_SLOT_EMPTY);
+                       refused(CRUX_IMAGE_SLOT_INVALID));
     expect_retry_succeeds();
 
     CASE("PC9: after the magic, before the swap information: X boots on trial (case 2)");
@@ -304,14 +331,15 @@ static void rows_of_the_request(void)
     CHECK_INT(1, running_slot_now());
     CHECK_INT(CRUX_UPDATE_STATE_TESTING, state_now());
 
-    CASE("PC12: the bootloader refuses the image: the old image runs, REVERTED, erased next reset");
+    CASE("PC12: the bootloader refuses the image: the old image runs, REVERTED, refused again at "
+         "the next reset");
     fresh(X_EMPTY);
     CHECK_INT(CRUX_UPDATE_OK, begin_image());
     image_state_host_slot_set_image_valid(1, false);
     expect_after_reset(0, CRUX_UPDATE_STATE_OUTCOME, CRUX_IMAGE_OUTCOME_REVERTED,
                        CRUX_IMAGE_SLOT_TRIED);
     expect_after_reset(0, CRUX_UPDATE_STATE_OUTCOME, CRUX_IMAGE_OUTCOME_REVERTED,
-                       CRUX_IMAGE_SLOT_EMPTY);
+                       refused(CRUX_IMAGE_SLOT_TRIED));
     expect_retry_succeeds();
 }
 
@@ -319,13 +347,13 @@ static void rows_after_the_boot(void)
 {
     size_t op;
 
-    CASE("PC13: a reset in TESTING before the confirm: X erased, the old image runs, REVERTED");
+    CASE("PC13: a reset in TESTING before the confirm: X refused, the old image runs, REVERTED");
     fresh(X_EMPTY);
     CHECK_INT(CRUX_UPDATE_OK, begin_image());
     reset_and_start();
     CHECK_INT(CRUX_UPDATE_STATE_TESTING, state_now());
     expect_after_reset(0, CRUX_UPDATE_STATE_OUTCOME, CRUX_IMAGE_OUTCOME_REVERTED,
-                       CRUX_IMAGE_SLOT_EMPTY);
+                       refused(CRUX_IMAGE_SLOT_TRIED));
     check_running_image_intact();
     expect_retry_succeeds();
 
@@ -340,7 +368,7 @@ static void rows_after_the_boot(void)
     CHECK(!medium_slot_blank(1));
     expect_retry_succeeds();
 
-    CASE("PC14: the erase cut with the header left and the magic bad: erased again at the reset");
+    CASE("PC14: the erase cut with the header left and the magic bad: refused again at the reset");
     fresh(X_EMPTY);
     CHECK_INT(CRUX_UPDATE_OK, begin_image());
     {
@@ -350,7 +378,7 @@ static void rows_after_the_boot(void)
     }
     medium_slot_erase_sector(1, 3);
     expect_after_reset(0, CRUX_UPDATE_STATE_OUTCOME, CRUX_IMAGE_OUTCOME_REVERTED,
-                       CRUX_IMAGE_SLOT_EMPTY);
+                       refused(CRUX_IMAGE_SLOT_INVALID));
     expect_retry_succeeds();
 
     CASE("PC15: the confirm write lands: CONFIRMED (case 2) at every start");
@@ -371,7 +399,7 @@ static void rows_after_the_boot(void)
     medium_cut_at(1, MEDIUM_CUT_TORN);
     CHECK(crux_update_confirm() != CRUX_UPDATE_OK);
     expect_after_reset(0, CRUX_UPDATE_STATE_OUTCOME, CRUX_IMAGE_OUTCOME_REVERTED,
-                       CRUX_IMAGE_SLOT_EMPTY);
+                       refused(CRUX_IMAGE_SLOT_INVALID));
     check_running_image_intact();
     expect_retry_succeeds();
 
@@ -382,7 +410,7 @@ static void rows_after_the_boot(void)
     medium_cut_at(1, MEDIUM_CUT_LOST);
     CHECK(crux_update_confirm() != CRUX_UPDATE_OK);
     expect_after_reset(0, CRUX_UPDATE_STATE_OUTCOME, CRUX_IMAGE_OUTCOME_REVERTED,
-                       CRUX_IMAGE_SLOT_EMPTY);
+                       refused(CRUX_IMAGE_SLOT_TRIED));
 
     CASE("PC16: a cut during the clear after the confirm: CONFIRMED is reported again");
     fresh(X_EMPTY);
@@ -407,15 +435,15 @@ static void rows_after_the_boot(void)
                        CRUX_IMAGE_SLOT_EMPTY);
     expect_retry_succeeds();
 
-    CASE("PC17: the same, with the invalidation also failing: the bootloader erases X");
+    CASE("PC17: the same, with the invalidation also failing: the bootloader refuses X");
     fresh(X_EMPTY);
     image_state_host_fail_nth_write(1);
     medium_fail_next_slot_erase(true);
     CHECK_INT(CRUX_UPDATE_ERR_REQUEST, begin_image());
     CHECK(status_now().slot_staged);
     CHECK_INT(CRUX_IMAGE_SLOT_STAGED, medium_slot_state(1));
-    expect_after_reset(0, CRUX_UPDATE_STATE_OUTCOME, CRUX_IMAGE_OUTCOME_REVERTED,
-                       CRUX_IMAGE_SLOT_EMPTY);
+    expect_after_reset(0, CRUX_UPDATE_STATE_OUTCOME, outcome_without_request(),
+                       refused(CRUX_IMAGE_SLOT_STAGED));
     expect_retry_succeeds();
 }
 
@@ -456,8 +484,11 @@ static void sweep(prior_t prior, const char *label)
     }
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    if (!refused_slot_mode(argc, argv, &keep)) {
+        return 2;
+    }
     rows_before_the_header();
     rows_of_the_header();
     rows_of_the_request();
@@ -469,5 +500,5 @@ int main(void)
     header_size = 512;
     sweep(X_EMPTY, "write block 512, slot empty");
     sweep(X_STANDBY, "write block 512, older standby");
-    return harness_finish("update_agent_power_cut");
+    return harness_finish(keep ? "update_agent_power_cut keep" : "update_agent_power_cut");
 }
