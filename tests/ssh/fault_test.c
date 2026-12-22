@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /*
  * Shows that the conformance cases can fail: each deliberate defect in the fake must be caught by
  * the case named for it. It keeps a defect from passing unseen when a real provider runs these
@@ -84,6 +85,7 @@ static const expectation_t expectations[] = {
     {CRUX_SSH_FAKE_FAULT_AUTH_LIMIT_ON_NAME_CHANGE, "auth_limit_is_not_reported_for_other_ends"},
     {CRUX_SSH_FAKE_FAULT_AUTH_LIMIT_ON_VERIFIED_REFUSAL,
      "auth_limit_is_not_reported_for_other_ends"},
+    {CRUX_SSH_FAKE_FAULT_NEW_CLIENT_ENDS_A_SESSION, "a_new_client_never_ends_a_login"},
 };
 
 static crux_ssh_fake_fault_t active_fault;

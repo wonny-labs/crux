@@ -307,7 +307,7 @@ The web frontend has its own tools under `web/` and needs Node.js. Its commands,
 
 ## SSH provider
 
-The standard Host CTest includes `Ssh.ProviderConformance` (the cases in `tests/ssh/conformance.c` against a fake provider), `Ssh.ConformanceCatchesDefects` (each deliberate defect must fail its named case), `Ssh.Boundaries` (`scripts/check-ssh-boundaries.py`, with `tests/build/test_ssh_boundaries.py` showing it rejects each violation), `Ssh.FakeProvider`, `Ssh.AttachmentDouble` and `Ssh.CallbackTable`. The fake runs every callback on the calling thread, so it shows no concurrency, timing or protocol behaviour.
+The standard Host CTest includes `Ssh.ProviderConformance` (the cases in `tests/ssh/conformance.c` against a fake provider), `Ssh.ConformanceCatchesDefects` (each deliberate defect must fail its named case), `Ssh.Boundaries` (`scripts/check-ssh-boundaries.py`, with `tests/build/test_ssh_boundaries.py` showing it rejects each violation), `Ssh.FakeProvider`, `Ssh.AttachmentDouble`, `Ssh.CallbackTable` and `Ssh.admission` (which connection makes room for a new client: every state of up to four slots, and clients that reconnect without a pause). The fake runs every callback on the calling thread, so it shows no concurrency, timing or protocol behaviour.
 
 The runners below need the optional `crux-secure-management` west group, and no default workflow runs them:
 

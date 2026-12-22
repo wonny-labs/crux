@@ -186,7 +186,7 @@ clients are OpenSSH 9.6 `ssh` and `sftp`, and `curl` against the declared test c
 | `case_ports` | The process holds exactly the two declared listening sockets, read from `/proc` |
 | `case_sessions_across_channels` | An account's fourth session ends its oldest, **whichever channel opened it**: a web login ended an SSH shell |
 | `case_slots_with_both_busy` | Four SSH shells, then three web logins, then an eighth session refused, and one shell leaving frees the slot: [below](#session-limits-when-both-listeners-are-busy) |
-| `case_silent_clients` | A silent client on one listener against a user of the other |
+| `case_silent_clients` | A silent client on one listener against a user of the other, and on every SSH slot against an SSH user: refused at the same address, and let in from another |
 | `case_load_on_every_listener` | SFTP transfers, CLI commands and HTTPS calls at once |
 | `case_resource_use` | Heap, stack and socket figures, after an `ecdh-sha2-nistp256` login |
 | `case_restart` | A second process on the same disk: the same host key, the same stored public key, HTTPS works |
@@ -227,7 +227,7 @@ flowchart LR
 | --- | --- | --- | --- |
 | Network session slots | **7**: `CRUX_ACCESS_SESSION_MAX` 8, and slot 0 is reserved for serial | **Both channels** | Four SSH shells and three web logins fill them. The eighth session, on either channel, is refused: the web answers `503 {"code":"busy"}`. A freed SSH slot is the web's again. |
 | Sessions per account | 3, `CRUX_ACCESS_SESSIONS_PER_ACCOUNT` | **Both channels** | Three SSH shells of one account, then a web login of it: the oldest, an SSH shell, ended and the two newer stayed |
-| SSH connections | 4, `CONFIG_CRUX_SSH_MAX_CONNECTIONS` | SSH only | A fifth client reads "too many connections" at once |
+| SSH connections | 4, `CONFIG_CRUX_SSH_MAX_CONNECTIONS` | SSH only | A fifth client reads "too many connections" at once, while the four are sessions |
 | Web session table | 8, `CRUX_WEB_SESSION_MAX` | Web only | Not reached: the core's table is smaller |
 | HTTPS clients | 3, `CONFIG_HTTP_SERVER_MAX_CLIENTS` | Web only | |
 
@@ -242,7 +242,7 @@ ready, so a client finds the slots that a deployment would have. Sizing `CRUX_AC
 | Situation | Effect |
 | --- | --- |
 | Load on every listener at once | No failure or starvation seen. Simulated CPU work takes no time, so this says nothing about contention for a CPU. |
-| Silent clients hold every SSH slot | HTTPS is not affected. A real SSH user is refused until `auth_timeout_ms`, as [decision 20](ssh-wolf-provider.md#decisions-for-review) records. |
+| Silent clients hold every SSH slot | HTTPS is not affected. One of them makes [room for a new client](ssh-wolf-provider.md#room-for-a-new-client), within the limits given there. |
 | Silent clients on the HTTPS port | SSH is not affected. Each silent TLS client costs the web server thread its 2 s handshake limit. |
 | Failed SSH logins, then a web login from the same address | The web login succeeds, though both use one delay table |
 | A web login when the session table is full | `503 busy`: the slots are shared |

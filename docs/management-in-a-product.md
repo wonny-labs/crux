@@ -213,7 +213,7 @@ Every figure is a `native_sim` or source figure, unless the row says otherwise. 
 | Largest packaged asset | 98,304 B at the default 3,000 ms deadline and 32,768 B/s client rate. Preact: 4 files, 23,208 B served. Angular: 5 files, 97,952 B served, largest file 92,064 B. | [Web assets](web-assets.md), [end to end](web-e2e-native.md#packaging-both-examples) |
 | Mbed TLS heap for three clients | 120,000 B, by a formula measured on `native_sim` | [HTTPS composition](https-composition.md) |
 | Handshake stall | One silent client stops every client for up to 2 s, and can repeat it | [HTTPS composition](https-composition.md) |
-| Four silent SSH clients | Hold every SSH slot for `auth_timeout_ms`. A real SSH user is refused meanwhile. HTTPS is not affected. | [Provider decision 20](ssh-wolf-provider.md#decisions-for-review) |
+| SSH clients that do not log in, on every slot | One makes room for a user at another address. From many addresses, or from the user's own, they can still delay the user, keep one out or end a login in progress. HTTPS is not affected. | [Room for a new client](ssh-wolf-provider.md#room-for-a-new-client) |
 | TLS | TLS 1.3 only, `TLS_AES_128_GCM_SHA256`. Clients without TLS 1.3 cannot connect: Windows 10's SChannel, Java before 8u261, Android before 10 (by their published support, not tested). | [HTTPS composition](https-composition.md) |
 | First connection on the Wolf profile | About 1 s late for a new connection in the first request, **unexplained**: [Issue #280](https://github.com/wonny-labs/crux/issues/280) | [HTTPS composition](https-composition.md) |
 
