@@ -76,6 +76,7 @@ static bool offered(const struct net_if_addr *if_addr)
 
 /* The netmask and gateway of the slot that holds if_addr. Called from net_if_ipv4_addr_foreach,
  * which holds the interface lock, so the values belong to the same state as the address. */
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the netmask, then the gateway, as set. */
 static bool slot_config(struct net_if *iface, const struct net_if_addr *if_addr,
                         struct net_in_addr *netmask, struct net_in_addr *gateway)
 {
