@@ -58,9 +58,34 @@ typedef enum {
     CERTIFICATE_MADE_AT_BOOT,
     CERTIFICATE_REFUSED,
     CERTIFICATE_IDENTITY_MISSING,
+    /* Refused before the start established whether the key and the certificate are stored, such
+     * as on a store read error or a lock that could not be made. The status service shows
+     * "refused". */
+    CERTIFICATE_UNREAD,
 } certificate_state_t;
 
 static atomic_int certificate_state = CERTIFICATE_NOT_STARTED;
+
+/* The state of a refused TLS certificate start. With require_existing_identity, Crux returns
+ * ERR_INVALID, ERR_MALFORMED and ERR_KEY_MISMATCH only after it found both records: from the stored
+ * key or certificate record, or the certificate's parse and its key comparison (Crux
+ * components/tls_certificate/src/tls_certificate.c, crux_tls_certificate_start()). Every other
+ * result can come from a start that did not find both records: ERR_STORE and ERR_NOT_READY from a
+ * store read or a lock, ERR_CRYPTO also from a key generation, ERR_TOO_LARGE only from building a
+ * certificate. It leaves the identity's presence unknown, and the framework fails closed on it. */
+static certificate_state_t refused_state(crux_tls_certificate_result_t result)
+{
+    switch (result) {
+    case CRUX_TLS_CERTIFICATE_ERR_NO_IDENTITY:
+        return CERTIFICATE_IDENTITY_MISSING;
+    case CRUX_TLS_CERTIFICATE_ERR_INVALID:
+    case CRUX_TLS_CERTIFICATE_ERR_MALFORMED:
+    case CRUX_TLS_CERTIFICATE_ERR_KEY_MISMATCH:
+        return CERTIFICATE_REFUSED;
+    default:
+        return CERTIFICATE_UNREAD;
+    }
+}
 
 /* The bind address, parsed by the check before any step and named in the certificate. */
 static uint8_t bind_octets[4];
@@ -146,7 +171,8 @@ void crux_framework_web_certificate_start(bool require_existing_identity)
      * requires an existing identity (C9). A refusal, such as a stored certificate of another key,
      * turns only web management off. With require_existing_identity, Crux refuses a missing key or
      * certificate with CRUX_TLS_CERTIFICATE_ERR_NO_IDENTITY and writes nothing; the framework then
-     * enters safe mode (specification section 5.5). */
+     * enters safe mode, as it does when the start could not establish whether both are stored
+     * (refused_state(), specification section 5.5). */
     crux_tls_certificate_start_t how = CRUX_TLS_CERTIFICATE_STARTED;
     char text[CRUX_LOG_TEXT_MAX];
 
@@ -154,9 +180,7 @@ void crux_framework_web_certificate_start(bool require_existing_identity)
     const crux_tls_certificate_result_t certificate =
         crux_tls_certificate_start(&certificate_options, &how);
     if (certificate != CRUX_TLS_CERTIFICATE_OK) {
-        atomic_store(&certificate_state, certificate == CRUX_TLS_CERTIFICATE_ERR_NO_IDENTITY
-                                             ? CERTIFICATE_IDENTITY_MISSING
-                                             : CERTIFICATE_REFUSED);
+        atomic_store(&certificate_state, refused_state(certificate));
         (void)snprintf(text, sizeof text,
                        "tls certificate start refused result=%d: web management stays off",
                        (int)certificate);
@@ -172,7 +196,12 @@ void crux_framework_mgmt_port_certificate(char *text, size_t size)
 {
     static const char *const names[] = {"not started", "stored", "made at boot", "refused",
                                         "identity missing"};
-    const int state = atomic_load(&certificate_state);
+    int state = atomic_load(&certificate_state);
+
+    /* An identity that the start could not read shows as "refused". */
+    if (state == CERTIFICATE_UNREAD) {
+        state = CERTIFICATE_REFUSED;
+    }
 
     if (text != NULL && size > 0u) {
         (void)snprintf(text, size, "%s",
@@ -184,6 +213,13 @@ void crux_framework_mgmt_port_certificate(char *text, size_t size)
 bool crux_framework_mgmt_port_identity_absent(void)
 {
     return atomic_load(&certificate_state) == CERTIFICATE_IDENTITY_MISSING;
+}
+
+bool crux_framework_mgmt_port_presence_known(void)
+{
+    const int state = atomic_load(&certificate_state);
+
+    return state != CERTIFICATE_NOT_STARTED && state != CERTIFICATE_UNREAD;
 }
 
 management_port_status_t crux_framework_web_start(const management_port_config_t *config)

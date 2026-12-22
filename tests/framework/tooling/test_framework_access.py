@@ -301,10 +301,48 @@ class RequireExistingIdentity(unittest.TestCase):
         phase = phase[:phase.index("\n}\n")]
         guard = phase.index("#ifdef CONFIG_CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY")
         block = phase[guard:phase.index("#endif", guard)]
-        self.assertRegex(block, r"if \(!core_started\)")
+        self.assertRegex(block, r"\(!core_started \|\| !crux_framework_mgmt_port_presence_known\(\)\)")
         self.assertIn('"device identity not established: safe mode for this boot"', block)
         self.assertLess(block.index("!core_started"), block.index("atomic_store(&fw.safe_mode, true)"))
         self.assertLess(guard, phase.index("application_present()"))
+
+    def test_an_identity_check_that_could_not_read_the_store_is_not_known(self):
+        # Fail closed: a TLS certificate start that ended before it found both records (a store read
+        # error, a lock that could not be made) leaves the identity's presence unknown. Only a
+        # result that the start gives after it found both records counts as known.
+        port = c_code(read("framework/src/management_port.h"))
+        self.assertRegex(port, r"bool\s+crux_framework_mgmt_port_presence_known\(void\);")
+        web = c_code(read("framework/compose/management_start.c"))
+        states = web[web.index("CERTIFICATE_NOT_STARTED = 0"):web.index("} certificate_state_t;")]
+        self.assertTrue(states.rstrip().rstrip(",").endswith("CERTIFICATE_UNREAD"), states)
+        mapping = web[web.index("static certificate_state_t refused_state("):]
+        mapping = mapping[:mapping.index("\n}\n")]
+        found = mapping[:mapping.index("CERTIFICATE_REFUSED")]
+        for result in ("CRUX_TLS_CERTIFICATE_ERR_INVALID:", "CRUX_TLS_CERTIFICATE_ERR_MALFORMED",
+                       "CRUX_TLS_CERTIFICATE_ERR_KEY_MISMATCH"):
+            self.assertIn(result, found, result)
+        for result in ("CRUX_TLS_CERTIFICATE_ERR_STORE", "CRUX_TLS_CERTIFICATE_ERR_NOT_READY",
+                       "CRUX_TLS_CERTIFICATE_ERR_CRYPTO", "CRUX_TLS_CERTIFICATE_ERR_TOO_LARGE"):
+            self.assertNotIn(result, mapping, result)
+        self.assertIn("CRUX_TLS_CERTIFICATE_ERR_NO_IDENTITY", mapping)
+        self.assertIn("return CERTIFICATE_UNREAD;", mapping)
+        known = web[web.index("bool crux_framework_mgmt_port_presence_known(void)"):]
+        known = known[:known.index("\n}\n")]
+        self.assertIn("CERTIFICATE_NOT_STARTED", known)
+        self.assertIn("CERTIFICATE_UNREAD", known)
+        self.assertIn('"refused"', web[web.index("crux_framework_mgmt_port_certificate("):])
+
+    def test_the_certificate_unread_scenario_holds_the_application(self):
+        cmake = cmake_code(read(f"{IDENTITY_SCENARIO}/CMakeLists.txt"))
+        self.assertIn("src/test_certificate_unread.c", cmake)
+        harness = read(f"{IDENTITY_SCENARIO}/testcase.yaml")
+        self.assertIn("crux.framework.native_sim.identity_required.certificate_unread", harness)
+        self.assertIn("CRUX_IDENTITY_SCENARIO=certificate_unread", harness)
+        code = c_code(read(f"{IDENTITY_SCENARIO}/src/test_certificate_unread.c"))
+        for text in ("__wrap_crux_tls_certificate_start(", "CRUX_TLS_CERTIFICATE_ERR_STORE",
+                     '"device identity not established: safe mode for this boot"',
+                     '"application held: safe mode"', '"phase storage access ok"'):
+            self.assertIn(text, code)
 
     def test_the_store_unusable_scenario_holds_the_application(self):
         cmake = cmake_code(read(f"{IDENTITY_SCENARIO}/CMakeLists.txt"))

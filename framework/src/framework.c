@@ -1051,14 +1051,16 @@ static int phase_storage_and_access(void)
 #ifdef CONFIG_CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY
     /* A prepared volume without the device identity: safe mode for this boot, before the
      * application's init (specification section 5.5). A core part that did not finish, such as an
-     * unusable credential store, never checked the identity, so its presence is not established
-     * and the boot fails closed the same way. The retained region is not written here. */
+     * unusable credential store, never checked the identity, and a TLS certificate start that ended
+     * before it found both records, such as on a store read error, did not finish the check; the
+     * identity's presence is then not established and the boot fails closed the same way. The
+     * retained region is not written here. */
     const char *identity = NULL;
 
-    if (!core_started) {
-        identity = "device identity not established: safe mode for this boot";
-    } else if (crux_framework_mgmt_port_identity_absent()) {
+    if (core_started && crux_framework_mgmt_port_identity_absent()) {
         identity = "device identity missing: safe mode for this boot";
+    } else if (!core_started || !crux_framework_mgmt_port_presence_known()) {
+        identity = "device identity not established: safe mode for this boot";
     }
     if (identity != NULL) {
         atomic_store(&fw.safe_mode, true);
