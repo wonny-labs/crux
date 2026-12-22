@@ -27,7 +27,7 @@ Crux's defaults suit development, not a shipped device. Decide each point below 
 2. **TLS certificate.** Every `native_sim` composition serves the test certificate, which must never ship; the product installs its own ([Security assumptions](secure-management-review.md#security-assumptions-of-a-product-composition)).
 3. **Credential store.** The credential store is not confidential ([Security assumptions](secure-management-review.md#security-assumptions-of-a-product-composition)).
 4. **Debug port and serial downloader.** On the RT1060-EVKB, debug is not locked ([threat model](secure-boot-and-update-review.md#8-threat-model-summary-and-assumptions)). The ROM serial downloader stays reachable, and removing it or fixing the boot configuration in fuses is a product choice ([per-board inputs](boot-porting-rt1062.md#3-what-must-be-re-derived-or-measured-per-board), row "Boot mode and serial downloader access").
-5. **Boot profile.** No check confirms that a product's boot composition keeps signature validation on and leaves out development entry points ([What stays out](boot-emmc-boot-path.md#what-stays-out)).
+5. **Boot profile.** The [boot profile check](../tests/suites.md#boot-profile-check) confirms that a product's boot composition keeps signature validation on and leaves out development entry points, for the bench boot profile only. No production profile is defined and no CI job runs it ([What stays out](boot-emmc-boot-path.md#what-stays-out)).
 
 Checks that exist today:
 
