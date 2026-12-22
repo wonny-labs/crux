@@ -182,8 +182,8 @@ static bool relogin(const char *user, const char *password)
     return login(user, password);
 }
 
-/* Make the read-only account in the administrator's name. Crux offers no command or route that
- * makes a second account, so the test logs in through Crux Access itself. */
+/* Make the read-only account in the administrator's name. The test makes it through
+ * Crux Access itself and not with the `account create` command. */
 static bool reader_created(void)
 {
     const crux_access_origin_t origin = {CRUX_ACCESS_CHANNEL_SERIAL, {0}, 0u};

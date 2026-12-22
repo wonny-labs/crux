@@ -26,8 +26,8 @@
  * command that the session may run, must name exactly the commands of the list, and the
  * administrator holds every permission that a framework command names
  * (tests/framework/tooling/test_framework_cli.py). Criterion 34 (permission part): an account of
- * the read-only role, which the test makes through Crux Access itself because no command or route
- * of the image makes a second account, sees in help only the commands its role permits, every other
+ * the read-only role, which the test makes through Crux Access itself and not with the
+ * `account create` command, sees in help only the commands its role permits, every other
  * registered command is refused as unknown with the volume unchanged, and the one web route whose
  * access class names a permission (POST /api/v1/config/save, config.save) answers 403.
  *
@@ -709,7 +709,7 @@ ZTEST(base, test_14_no_command_runs_without_a_login_after_the_first_account)
  * help only the commands its role permits; every other registered command, typed in its session, is
  * refused as unknown, and the volume and the log show that none ran. The account is made through
  * Crux Access in the administrator's name, as the application and storage scenarios make theirs,
- * because no command or route of the image makes a second account. */
+ * and not with the `account create` command. */
 ZTEST(base, test_15_a_read_only_session_cannot_run_the_other_commands)
 {
     const crux_access_origin_t origin = {CRUX_ACCESS_CHANNEL_SERIAL, {0}, 0u};

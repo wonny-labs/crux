@@ -203,7 +203,7 @@ static bool storage_health_is(const char *value)
     return false;
 }
 
-/* --- Crux Access in the administrator's name (no command makes a second account, gap C21) --- */
+/* --- Crux Access in the administrator's name (not the account commands, gap C21) --- */
 
 static bool admin_session(crux_access_session_t *session)
 {
@@ -346,7 +346,7 @@ static void boot_1(void)
     if (!login(USER, PASSWORD)) {
         return;
     }
-    /* Account changes that no command or route makes in the base image (gap C21), in the
+    /* Account changes made through Crux Access, not with the account commands (gap C21), in the
      * administrator's name, for their security events. The factory reset erases the account. */
     if (!admin_session(&session)) {
         fail("the administrator's session for the account changes");
