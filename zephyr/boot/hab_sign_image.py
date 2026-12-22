@@ -4,6 +4,7 @@
 
   keys -o <folder> --key-size {2048,3072}
   sign <image> --medium {nor,emmc} --keys <folder> --key-size {2048,3072} -o <output> [--max-size <bytes>]
+       [--srk-index {0,1,2,3}]
   inspect <signed> --medium {nor,emmc} --key-size {2048,3072} [--layout image|container]
 
 docs/boot-hab-signing.md is the procedure. keys and sign call `nxpcrypto` and `nxpimage` of the SPSDK
@@ -17,7 +18,9 @@ sign takes the unsigned image as the build writes it: the NOR MCUboot zephyr.bin
 bytes before the IVT, passes the image's DCD and the payload after the header area to `nxpimage hab
 export`, and writes the prefix followed by the HAB container. It refuses an image that already has a
 CSF, or whose header area holds bytes other than the IVT, boot data, DCD and fill, which signing would
-drop. It copies the key set into its private temporary work folder under fixed names, checks and signs
+drop. --srk-index (default 0) selects the SRK of the table that Install SRK names; the CSF and IMG keys
+are the ones that SRK issued (CSF<N>_0 and IMG<N>_0). The SRK table, and so the SRK hash, is the same
+for every index. It copies the key set into its private temporary work folder under fixed names, checks and signs
 with those copies, and removes the folder on every exit. Before signing, `nxpcrypto key verify` must
 confirm that the CSF key and the IMG key each match their certificate, because `nxpimage hab export`
 signs with a mismatched pair without an error; a key that SPSDK cannot load is refused too. It then
@@ -27,7 +30,7 @@ payload, DCD, entry and prefix against the input (a byte comparison, not a signa
 must be outside every Git work tree, because the signed image holds certificates. An existing key
 folder must have mode 700, and the CSF and IMG key files must hold a PEM private key.
 
-inspect reads the CSF of a signed image: the RSA size of each SRK in the SRK table, of the CSFK and IMG
+inspect reads the CSF of a signed image: the SRK that Install SRK selects, the RSA size of each SRK in the SRK table, of the CSFK and IMG
 certificates, the length of each CMS signature, and the address ranges of the image signature. It
 fails when a size differs from --key-size.
 
@@ -54,6 +57,8 @@ REQUIREMENTS = REPO / "tests/target/hab-requirements.txt"
 CHECKER = REPO / "tests/target/check_hab_structure.py"
 FAMILY = "mimxrt1060"
 KEY_SIZES = (2048, 3072)
+# A HABv4 SRK table holds up to four keys; Install SRK selects one by its index.
+SRK_INDICES = (0, 1, 2, 3)
 # The IVT offset and the size of the header area before the payload, as the SPSDK device data gives
 # them for the boot device, and as the Zephyr boot header lays them out.
 LAYOUTS = {
@@ -241,8 +246,8 @@ def read_csf(data, medium, layout="image"):
     if tag != CSF_TAG:
         raise SigningError(f"no CSF header at offset {_hex(at)} (tag {_hex(tag)})")
     region = data[at:]
-    report = {"srk_bits": [], "csfk_bits": None, "img_bits": None, "signature_bytes": [], "blocks": [],
-              "commands": []}
+    report = {"srk_bits": [], "srk_index": None, "csfk_bits": None, "img_bits": None, "signature_bytes": [],
+              "blocks": [], "commands": []}
     offset = 4
     while offset < length:
         command, size, _ = _header(region[:length], offset, "CSF command")
@@ -250,9 +255,10 @@ def read_csf(data, medium, layout="image"):
         if command in (INSTALL_KEY, AUTHENTICATE):
             if size < 12:
                 raise SigningError(f"CSF command {_hex(command)} at offset {_hex(offset)} is too short")
-            first, second, _, target, location = struct.unpack_from(">4BI", region, offset + 4)
+            first, second, source, target, location = struct.unpack_from(">4BI", region, offset + 4)
             if command == INSTALL_KEY and first == FORMAT_SRK:
                 report["srk_bits"] = srk_bits(_record(region, location, CERT_TAG, "SRK table"))
+                report["srk_index"] = source
             elif command == INSTALL_KEY and first == FORMAT_X509:
                 bits = certificate_bits(_record(region, location, CERT_TAG, "certificate"))
                 if target == TARGET_CSFK:
@@ -385,8 +391,10 @@ def _covered(blocks, low, high):
     return position >= high
 
 
-def make_config(parts, medium, has_dcd):
-    """The `nxpimage hab export` config. It names the key set's copies in the work folder only."""
+def make_config(parts, medium, has_dcd, srk_index=0):
+    """The `nxpimage hab export` config. It names the key set's copies in the work folder only.
+    srk_index is the SRK of the table that Install SRK selects; the CSF and IMG copies must be the keys
+    that this SRK issued."""
     layout = LAYOUTS[medium]
     lines = [
         "options:",
@@ -413,7 +421,7 @@ def make_config(parts, medium, has_dcd):
         "      Header_SignatureFormat: CMS",
         "  - InstallSRK:",
         f"      InstallSRK_Table: {SRK_TABLE}",
-        "      InstallSRK_SourceIndex: 0",
+        f"      InstallSRK_SourceIndex: {srk_index}",
         "  - InstallCSFK:",
         f"      InstallCSFK_File: {CSFK_CERT}",
         "      InstallCSFK_CertificateFormat: x509",
@@ -442,8 +450,9 @@ def _load_checker():
     return module
 
 
-def verify_signed(device, parts, medium, key_size):
-    """Problems of a signed device image against its unsigned parts: structure, key sizes and content."""
+def verify_signed(device, parts, medium, key_size, srk_index=0):
+    """Problems of a signed device image against its unsigned parts: structure, key sizes, the SRK that
+    Install SRK selects, and content."""
     layout = LAYOUTS[medium]
     ivt_offset, load = layout["ivt"], layout["load"]
     problems = []
@@ -458,6 +467,8 @@ def verify_signed(device, parts, medium, key_size):
     except SigningError as error:
         return problems + [f"the CSF cannot be read: {error}"]
     problems += key_size_problems(csf, key_size)
+    if csf["srk_index"] != srk_index:
+        problems.append(f"Install SRK selects SRK {csf['srk_index']}, not SRK {srk_index}")
     ivt = _ivt(device, medium, "image")
     if device[:ivt_offset] != parts["prefix"]:
         problems.append("the bytes before the IVT differ from the input")
@@ -581,7 +592,7 @@ def _sign_copies(work, image, args, shown):
     (work / "payload.bin").write_bytes(parts["payload"])
     if parts["dcd"]:
         (work / "dcd.bin").write_bytes(parts["dcd"])
-    (work / "config.yaml").write_text(make_config(parts, args.medium, bool(parts["dcd"])))
+    (work / "config.yaml").write_text(make_config(parts, args.medium, bool(parts["dcd"]), args.srk_index))
     code, out = _run([nxpimage, "hab", "export", "-c", "config.yaml", "-o", "container.bin"], cwd=work)
     if code:
         print(f"nxpimage hab export failed:\n{out[-1500:]}", file=sys.stderr)
@@ -598,17 +609,18 @@ def command_sign(args):
     keys = Path(args.keys).resolve()
     if _refuse_in_work_tree(output, "the signed image") or _refuse_in_work_tree(keys, "the key folder"):
         return 1
-    name = f"rsa{args.key_size}"
-    # Each file of the key set and the name of its copy in the work folder.
+    name, index = f"rsa{args.key_size}", args.srk_index
+    # Each file of the key set and the name of its copy in the work folder. `nxpcrypto pki-tree hab` names
+    # the CSF and IMG keys that SRK N issued CSF<N>_0 and IMG<N>_0 (SPSDK 3.14.1, spsdk/crypto/utils.py).
     key_set = [(keys / "srk_table.bin", SRK_TABLE),
-               (keys / "crts" / f"CSF0_0_{name}_cert.pem", CSFK_CERT),
-               (keys / "keys" / f"CSF0_0_{name}_key.pem", CSF_KEY),
-               (keys / "crts" / f"IMG0_0_{name}_cert.pem", IMG_CERT),
-               (keys / "keys" / f"IMG0_0_{name}_key.pem", IMG_KEY)]
+               (keys / "crts" / f"CSF{index}_0_{name}_cert.pem", CSFK_CERT),
+               (keys / "keys" / f"CSF{index}_0_{name}_key.pem", CSF_KEY),
+               (keys / "crts" / f"IMG{index}_0_{name}_cert.pem", IMG_CERT),
+               (keys / "keys" / f"IMG{index}_0_{name}_key.pem", IMG_KEY)]
     missing = [str(source.relative_to(keys)) for source, _ in key_set if not source.is_file()]
     if missing:
-        print(f"refused: {keys} holds no RSA-{args.key_size} key set made by the keys command (missing "
-              f"{', '.join(missing)})", file=sys.stderr)
+        print(f"refused: {keys} holds no RSA-{args.key_size} key set made by the keys command with the keys of "
+              f"SRK {index} (missing {', '.join(missing)})", file=sys.stderr)
         return 1
     image = Path(args.image).read_bytes()
     # mkdtemp makes the folder with mode 700; the context removes it, and the key copies, on every exit.
@@ -620,7 +632,7 @@ def command_sign(args):
     if signed is None:
         return 1
     device, parts = signed
-    problems = verify_signed(device, parts, args.medium, args.key_size)
+    problems = verify_signed(device, parts, args.medium, args.key_size, args.srk_index)
     if args.max_size is not None and len(device) > args.max_size:
         problems.append(f"the signed image is {len(device)} bytes, over --max-size {args.max_size}")
     for problem in problems:
@@ -630,8 +642,8 @@ def command_sign(args):
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_bytes(device)
     print(f"{output}: {len(device)} bytes, sha256 {hashlib.sha256(device).hexdigest()}")
-    print(f"HAB-signed for {args.medium} with a throwaway RSA-{args.key_size} set; the image has a well-formed "
-          "CSF and the structure is verified offline. No signature was verified.")
+    print(f"HAB-signed for {args.medium} with SRK {args.srk_index} of a throwaway RSA-{args.key_size} set; the "
+          "image has a well-formed CSF and the structure is verified offline. No signature was verified.")
     return 0
 
 
@@ -643,6 +655,7 @@ def command_inspect(args):
         print(f"CSF refused: {error}", file=sys.stderr)
         return 1
     print(f"SRK table: RSA-{', RSA-'.join(str(bits) for bits in report['srk_bits'])}")
+    print(f"Install SRK selects SRK {report['srk_index']} of {len(report['srk_bits'])}")
     print(f"CSFK certificate: RSA-{report['csfk_bits']}; IMG certificate: RSA-{report['img_bits']}")
     print(f"signatures: {', '.join(str(length) for length in report['signature_bytes'])} bytes")
     print("image signature blocks: " + ", ".join(f"[{_hex(a)}, {_hex(a + n)})" for a, n in report["blocks"]))
@@ -668,6 +681,8 @@ def main(argv=None):
     sign.add_argument("--key-size", **sizes)
     sign.add_argument("-o", "--output", required=True, help="the signed image, outside every Git work tree")
     sign.add_argument("--max-size", type=lambda text: int(text, 0), help="refuse a signed image larger than this")
+    sign.add_argument("--srk-index", type=int, choices=SRK_INDICES, default=0,
+                      help="the SRK of the table that signs: its CSF and IMG keys are used (default 0)")
     inspect = sub.add_parser("inspect", help="read the key and signature sizes in the CSF of a signed image")
     inspect.add_argument("image")
     inspect.add_argument("--medium", required=True, choices=sorted(LAYOUTS))
