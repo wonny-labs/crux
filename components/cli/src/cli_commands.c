@@ -370,8 +370,8 @@ static bool base64_decode(const char *text, uint8_t *output, size_t capacity, si
 
 /* An OpenSSH public key line, without options: the key type, then the key blob in base64. The blob
  * starts with its own type name as an SSH string (RFC 4253 section 6.6), which must be the same
- * word. Which types are accepted, and the form of the rest, is Access's decision. words holds the
- * type and the base64 text. */
+ * word and not empty (RFC 4251 section 6). Which types are accepted, and the form of the rest, is
+ * Access's decision. words holds the type and the base64 text. */
 static bool key_line_decode(const char *const *words, uint8_t *blob, size_t capacity,
                             size_t *length)
 {
@@ -381,7 +381,7 @@ static bool key_line_decode(const char *const *words, uint8_t *blob, size_t capa
     }
     size_t name_length = ((size_t)blob[0] << 24) | ((size_t)blob[1] << 16) |
                          ((size_t)blob[2] << 8) | (size_t)blob[3];
-    return name_length <= *length - 4u && name_length == strlen(type) &&
+    return name_length > 0u && name_length <= *length - 4u && name_length == strlen(type) &&
            memcmp(blob + 4, type, name_length) == 0;
 }
 

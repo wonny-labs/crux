@@ -1056,6 +1056,10 @@ static void account_bad_key_lines(void)
         "account key add bob ssh-ed25519 AAAAC3Nz",
         /* Empty. */
         "account key add bob ssh-ed25519 \"\"",
+        /* An empty type, matched by a blob whose type name is empty too. */
+        "account key add bob \"\" AAAAAA==",
+        "account key remove bob \"\" AAAAAA==",
+        "account key add bob \"\" AAAAAAAAAAAA",
     };
     for (size_t index = 0; index < sizeof(bad) / sizeof(bad[0]); ++index) {
         begin_manager();
