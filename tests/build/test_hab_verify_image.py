@@ -268,6 +268,23 @@ class RefusedBeforeCryptography(unittest.TestCase):
         image = set_command_byte(signed_shape(), "nor", 0, FIELD3, 4)  # the table holds SRK 0 to 3
         self.assert_fails(self.run(image), "selects SRK 4, but the table holds 4")
 
+    def test_an_image_that_installs_another_srk_than_expected_is_refused(self):
+        for index, expected in ((1, None), (1, "0"), (0, "1"), (3, "2")):
+            with self.subTest(index=index, expected=expected):
+                extra = () if expected is None else ("--srk-index", expected)
+                image = set_command_byte(signed_shape(), "nor", 0, FIELD3, index)
+                self.assert_fails(self.run(image, extra=extra),
+                                  f"Install SRK selects SRK {index}, not the expected SRK {expected or 0}")
+
+    def test_the_expected_srk_index_lets_its_image_reach_the_signature_checks(self):
+        """With --srk-index 1 an SRK 1 image passes every check before the cryptographic ones. The synthetic
+        certificates are not valid, so the run still fails, or stops for lack of `cryptography`."""
+        image = set_command_byte(signed_shape(), "nor", 0, FIELD3, 1)
+        code, out, err = self.run(image, extra=("--srk-index", "1"))
+        self.assertIn(code, (1, 2), err)
+        self.assertNotIn("Install SRK selects", err)
+        self.assertEqual("", out)
+
     def test_an_srk_table_hash_other_than_the_expected_one_is_refused(self):
         other = hashlib.sha256(b"another root of trust").hexdigest()
         self.assert_fails(self.run(signed_shape(), srk_hash=other), "SRK table hash")
@@ -314,6 +331,12 @@ class Usage(unittest.TestCase):
         for value in ("", "00" * 31, "zz" * 32, "00" * 33):
             with self.subTest(value=value):
                 code, _, err = self.run(signed_shape(), srk_hash=value)
+                self.assertEqual(2, code, err)
+
+    def test_an_srk_index_outside_0_to_3_is_a_usage_error(self):
+        for value in ("4", "-1", "one"):
+            with self.subTest(value=value):
+                code, _, err = self.run(signed_shape(), extra=("--srk-index", value))
                 self.assertEqual(2, code, err)
 
     def test_an_unreadable_image_is_exit_status_2(self):

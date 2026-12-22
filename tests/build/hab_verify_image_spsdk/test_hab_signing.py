@@ -96,6 +96,12 @@ class IndependentVerification(unittest.TestCase):
                               "--key-size", "3072", "-o", str(output)]) != 0:
                     raise AssertionError(f"signing the {medium} image with the {name} set failed")
                 cls.signed[medium, name] = output.read_bytes()
+            # The same release set, signed with its second SRK, as after moving off SRK 0.
+            output = cls.work / f"{medium}-release-srk1.signed.bin"
+            if tool.main(["sign", str(source), "--medium", medium, "--keys", str(cls.work / "release"),
+                          "--key-size", "3072", "-o", str(output), "--srk-index", "1"]) != 0:
+                raise AssertionError(f"signing the {medium} image with SRK 1 of the release set failed")
+            cls.signed[medium, "release-srk1"] = output.read_bytes()
 
     @classmethod
     def rot_hash(cls, name):
@@ -135,12 +141,13 @@ class IndependentVerification(unittest.TestCase):
         shutil.rmtree(work)
         return image
 
-    def verify(self, image, medium, srk_hash=None):
+    def verify(self, image, medium, srk_hash=None, extra=()):
         path = self.work / "under-test.bin"
         path.write_bytes(image)
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = verifier.main([str(path), "--medium", medium, "--srk-hash", srk_hash or self.hash["release"]])
+            code = verifier.main([str(path), "--medium", medium, "--srk-hash", srk_hash or self.hash["release"],
+                                  *extra])
         return code, out.getvalue(), err.getvalue()
 
     def assert_fails(self, result, phrase):
@@ -181,6 +188,35 @@ class IndependentVerification(unittest.TestCase):
         failed = subprocess.run(argv + [self.hash["other"]], capture_output=True, text=True)
         self.assertEqual(1, failed.returncode, failed.stdout)
         self.assertIn("SRK table hash", failed.stderr)
+
+    # --- the SRK in use ---
+
+    def test_an_image_signed_with_srk_1_passes_against_the_same_srk_hash_and_names_srk_1(self):
+        for medium in MEDIA:
+            with self.subTest(medium=medium):
+                code, out, err = self.verify(self.signed[medium, "release-srk1"], medium, extra=("--srk-index", "1"))
+                self.assertEqual(0, code, err)
+                self.assertTrue(out.startswith("PASS: "), out)
+                self.assertIn("chain to SRK 1", out)
+
+    def test_a_verify_that_expects_srk_0_refuses_an_srk_1_image(self):
+        for medium in MEDIA:
+            for extra in ((), ("--srk-index", "0")):
+                with self.subTest(medium=medium, extra=extra):
+                    self.assert_fails(self.verify(self.signed[medium, "release-srk1"], medium, extra=extra),
+                                      "Install SRK selects SRK 1, not the expected SRK 0")
+
+    def test_a_verify_that_expects_srk_1_refuses_an_srk_0_image(self):
+        self.assert_fails(self.verify(self.signed["nor", "release"], "nor", extra=("--srk-index", "1")),
+                          "Install SRK selects SRK 0, not the expected SRK 1")
+
+    def test_an_srk_1_image_with_its_index_changed_to_0_is_refused(self):
+        """The CSF signature covers Install SRK, and the certificates chain to SRK 1, not SRK 0."""
+        image = self.signed["nor", "release-srk1"]
+        offset, _, _ = commands(image, "nor")[0]
+        changed = bytearray(image)
+        changed[offset + 6] = 0  # the source index of Install SRK
+        self.assert_fails(self.verify(bytes(changed), "nor"), "not signed by SRK 0")
 
     # --- wrong root of trust ---
 
