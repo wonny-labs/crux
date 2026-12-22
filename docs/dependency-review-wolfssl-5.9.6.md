@@ -13,7 +13,9 @@ newer tag.
   AES core that wolfPSA selects.
 - **One requirement for other images:** an image that uses wolfSSL without wolfPSA sets
   `CONFIG_WOLFSSL_AES_CONSTANT_TIME=y`. 5.9.6 does not change that default.
-- **The Linux builds and runs of section 5 have to pass before the merge.** None has run with the new pin.
+- **The Linux builds and runs of section 5 have to pass before the merge.** All of them ran once with the new pin, at
+  `0e1d68db`, and six commands failed, as section 5 shows. Results at later heads are in
+  [PR #812](https://github.com/wonny-labs/crux/pull/812).
 
 **Labels.** **Verified** means read on 21 December 2026 in the cited file: wolfSSL paths are in the 5.9.4 or 5.9.6
 source at the pins of section 1, the others in this repository. **Inference** is the author's reading. **Not verified**
@@ -61,8 +63,8 @@ The notes also name one flaw without a CVE, in dual-algorithm certificates. That
 `CONFIG_WOLFPSA_AES_FAST`, or an image that uses wolfSSL without wolfPSA and without
 `CONFIG_WOLFSSL_AES_CONSTANT_TIME`. Each needs a new review.
 
-**Not established.** The resolved `.config` of a wolf image was not read, because no wolf image was built with the new
-pin. The configuration is read from the files.
+**Not established.** The resolved `.config` of a wolf image built with the new pin was not read. The configuration is
+read from the files.
 
 ## 3. What changes for Crux
 
@@ -100,23 +102,28 @@ decoupling patch touches no file that changed here, and Crux does not use it.
 wolfSSL versions: 45 cases, 0 failed, and the 2 declared deviations. wolfCrypt, wolfSSH and Crux's SFTP port compiled
 against both with the settings of the OpenSSH proof server. Neither is the supported Linux run.
 
-**Must pass on Linux before the merge**, in a workspace with the group `crux-secure-management`:
+**Must pass on Linux before the merge**, in a workspace with the group `crux-secure-management`. The result column is
+the one Linux run at `0e1d68db`, on Ubuntu 24.04, recorded with its environment and causes in
+[PR #812](https://github.com/wonny-labs/crux/pull/812). Results at later heads are recorded there too.
 
-| Command | Zephyr |
-| --- | --- |
-| `scripts/test-psa-crypto.sh host` | none |
-| `scripts/test-psa-crypto.sh zephyr`, then `target` | v4.5.0, from `west.yml` |
-| `scripts/test-wolf-entropy.sh all` | v4.5.0 |
-| `scripts/test-ssh-provider.sh` | v4.5.0 |
-| `scripts/test-ssh-sftp-native.sh` | v4.5.0 |
-| `scripts/test-ssh-sftp-openssh.sh` | none |
-| `scripts/test-ssh-wolf-settings.sh`, then `scripts/test-ssh-sftp-compile.sh` | v4.4.2 with the socket patch |
-| `scripts/test-web.sh https wolfssl`, then `target wolfssl` | v4.4.2 with the socket patch |
+| Command | Zephyr | Result at `0e1d68db` |
+| --- | --- | --- |
+| `scripts/test-psa-crypto.sh host` | none | Fail, only on the old UBSan count of 4 (see below). Every conformance result passes |
+| `scripts/test-psa-crypto.sh zephyr`, then `target` | v4.5.0, from `west.yml` | Pass |
+| `scripts/test-wolf-entropy.sh all` | v4.5.0 | Pass |
+| `scripts/test-ssh-provider.sh` | v4.5.0 | Fail at the last control, the Mbed-profile build, which Zephyr v4.5.0 no longer selects. Every conformance and OpenSSH case before it passes |
+| `scripts/test-ssh-sftp-native.sh` | v4.5.0 | Pass |
+| `scripts/test-ssh-sftp-openssh.sh` | none | Pass |
+| `scripts/test-ssh-wolf-settings.sh`, then `scripts/test-ssh-sftp-compile.sh` | v4.4.2 with the socket patch | Both fail: the target build stops in devicetree |
+| `scripts/test-web.sh https wolfssl`, then `target wolfssl` | v4.4.2 with the socket patch | Both fail: the HTTPS image does not configure, and the target build stops in devicetree |
+
+Only the `host` failure comes from this pin move. The causes of the other failures also occur on `main` with 5.9.4 and do
+not depend on the wolfSSL version. On `main`, `scripts/test-ssh-provider.sh` fails earlier, because 5.9.4 does not link
+on Zephyr v4.5.0.
 
 `scripts/test-psa-crypto.sh` pins the two deviations and the number of UBSan reports inside wolfSSL. 5.9.4 gave four.
-The first Linux `host` run with 5.9.6, at `0e1d68db`, gave none, with the same case results, and failed only on that
-pin. The pin is now 0, with the owner's approval of 22 December 2026 for this protected script. A run with the new pin
-has not happened yet. Why the four reports are gone:
+The `host` run at `0e1d68db` gave none, with the same case results, and failed only on that pin. The pin is now 0, with
+the owner's approval of 22 December 2026 for this protected script. Why the four reports are gone:
 
 - The signed overflow in `sp_256_num_bits_29_9` (`sp_c32.c`): wolfSSL commit `ad967742adb2`
   ([PR #12053](https://github.com/wolfSSL/wolfssl/pull/12053)) multiplies as unsigned there. It is in 5.9.6 and not in
