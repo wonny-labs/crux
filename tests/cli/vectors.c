@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* The cases of command_vectors.txt, which the build's command check reads too. Its header describes
  * the format. */
-#include "cli_test.h"
+#include "cli_session_test.h"
 
 #include <stdlib.h>
 
@@ -114,7 +114,7 @@ static void run_case(void)
     size_t failed = TABLES_MAX;
     unsigned before = cli_test_failures;
 
-    crux_cli_test_reset();
+    cli_test_begin(); /* as the other suites, which also links the scripted access control */
     CHECK(crux_cli_check(tables, current.counts, current.table_count, &failed) == expected);
     CHECK(failed == expected_table);
     CHECK(crux_cli_init(tables, current.counts, current.table_count) == expected);
