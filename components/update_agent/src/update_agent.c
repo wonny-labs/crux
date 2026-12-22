@@ -28,6 +28,10 @@
 #include "update_agent_image.h"
 #include "update_agent_port.h"
 
+#if defined(CRUX_UPDATE_AGENT_SERVICE)
+#include <crux/update_agent_service.h>
+#endif
+
 #include <stdatomic.h>
 #include <string.h>
 
@@ -103,6 +107,9 @@ static uint8_t tlv_area[TLV_AREA_MAX];
 #if defined(CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING)
 #if !defined(CRUX_UPDATE_AGENT_COUNTER_PROVISIONED)
 #error "CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING needs CRUX_UPDATE_AGENT_COUNTER_PROVISIONED"
+#endif
+#if !defined(CRUX_UPDATE_AGENT_SERVICE)
+#error "CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING needs CRUX_UPDATE_AGENT_SERVICE"
 #endif
 #define MANUFACTURING true
 #else
@@ -1279,7 +1286,12 @@ crux_update_source_t crux_update_source_memory(crux_update_memory_source_t *memo
     return (crux_update_source_t){size, memory_read, memory};
 }
 
-#if defined(CRUX_UPDATE_AGENT_COUNTER)
+#if defined(CRUX_UPDATE_AGENT_SERVICE)
+/* The service functions (crux/update_agent_service.h), left out of an image for the field. */
+#if !defined(CRUX_UPDATE_AGENT_COUNTER)
+#error "CRUX_UPDATE_AGENT_SERVICE needs CRUX_UPDATE_AGENT_COUNTER"
+#endif
+
 /* ---- provisioning: the first value of the stored minimum, from a confirmed image ---- */
 
 static crux_update_result_t provision_locked(void)

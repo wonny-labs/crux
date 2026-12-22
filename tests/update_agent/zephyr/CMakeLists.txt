@@ -70,6 +70,10 @@ target_include_directories(app PRIVATE src
     ${repo}/components/update_agent/ports/zephyr
     ${repo}/tests/image_state)
 target_link_libraries(app PRIVATE crux::update_agent MCUBOOT_BOOTUTIL)
+# The configurations with the counter check provision the store through the service interface.
+if(CONFIG_CRUX_UPDATE_AGENT_COUNTER)
+  target_link_libraries(app PRIVATE crux::update_agent_service)
+endif()
 target_compile_options(app PRIVATE -Wall -Wextra -Werror)
 # Build bootutil, the image state provider and the suite as an application of RAM load with revert
 # builds them: with MCUBOOT_BOOTUTIL_LIB_FOR_REVERT, so boot_set_next is the revert variant. A real

@@ -122,6 +122,15 @@ if(CONFIG_CRUX_IMAGE_STATE)
         "${CMAKE_CURRENT_BINARY_DIR}/image_state")
 endif()
 
+# Kconfig drops a symbol with an unmet dependency and only warns, so these combinations are refused here.
+if(CONFIG_CRUX_UPDATE_AGENT_SERVICE AND NOT (CONFIG_CRUX_UPDATE_AGENT AND CONFIG_CRUX_UPDATE_AGENT_COUNTER))
+    message(FATAL_ERROR "CONFIG_CRUX_UPDATE_AGENT_SERVICE needs CONFIG_CRUX_UPDATE_AGENT_COUNTER: the service "
+                        "functions provision and recover the security counter store")
+endif()
+if(CONFIG_CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING AND NOT CONFIG_CRUX_UPDATE_AGENT_SERVICE)
+    message(FATAL_ERROR "CONFIG_CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING needs CONFIG_CRUX_UPDATE_AGENT_SERVICE: "
+                        "it acts only inside the provisioning function")
+endif()
 if(CONFIG_CRUX_UPDATE_AGENT)
     add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/../components/update_agent/ports/zephyr"
         "${CMAKE_CURRENT_BINARY_DIR}/update_agent")

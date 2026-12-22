@@ -9,12 +9,13 @@
  * an authenticated service session does not supply M.
  *
  * The service tool's own steps (programming, erasing, resetting) are modelled here, in
- * service_route(); the device's steps are the private functions
+ * service_route(); the device's steps are the service functions
  * crux_update_counter_recovery_check() and crux_update_counter_recovery_finish(). The suite runs
  * over the core with the counter check and over the core with the provisioned-product option.
  */
 #include "common.h"
-#include "update_agent_port.h"
+
+#include <crux/update_agent_service.h>
 
 #include <stdio.h>
 #include <string.h>

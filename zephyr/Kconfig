@@ -502,7 +502,19 @@ config CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING
 	  image's verified counter into an empty store, as the first stored minimum. Never enable it
 	  in an image that ships to the field: there an erased store would be rebuilt from the
 	  running image with no minimum. Every other rule of the provisioned-product option applies
-	  unchanged.
+	  unchanged. It acts only inside the provisioning function, so the configuration refuses it
+	  without CRUX_UPDATE_AGENT_SERVICE.
+
+config CRUX_UPDATE_AGENT_SERVICE
+	bool "Update agent service functions: counter provisioning and recovery [EXPERIMENTAL]"
+	depends on CRUX_MODULE
+	help
+	  Experimental (docs/update-agent-contract.md, "Service functions"). Builds
+	  crux_update_counter_provision() and the two counter recovery functions into the update agent
+	  and defines the target crux::update_agent_service for <crux/update_agent_service.h>. For a
+	  manufacturing or service image. Leave it off in an image that ships to the field: the
+	  functions are then not in the image. The functions authenticate no one. The configuration
+	  refuses it without CRUX_UPDATE_AGENT_COUNTER.
 
 config CRUX_FILE_SIMULATOR
 	bool "Crux File VFS simulator candidate"
