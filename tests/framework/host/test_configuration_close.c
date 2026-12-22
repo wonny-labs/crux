@@ -104,6 +104,7 @@ void crux_config_service_port_event(crux_config_service_event_t event,
     (void)name;
 }
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the contract fixes this signature.
 crux_status_t crux_log_write(crux_log_level_t level, const char *tag, const char *text)
 {
     (void)tag;
@@ -179,7 +180,7 @@ static void scenario_a_save_that_does_not_end_fails_after_one_wait(void)
     fake_lock_set_stuck();
     CHECK(!crux_framework_configuration_close(table, 2u, true));
     CHECK(fake_lock_waits() == 1 && fake.log_lines == 1);
-    CHECK(fake_lock_waited_ms() <= CONFIGURATION_CLOSE_WAIT_MS);
+    CHECK(fake_lock_waited_ms() <= (uint64_t)CONFIGURATION_CLOSE_WAIT_MS);
 }
 
 /* Saves that follow each other without a gap, each just short of the longest wait of one: all the
@@ -189,7 +190,7 @@ static void scenario_long_saves_without_end_fail_within_the_total(void)
     fake_lock_set_saves(1000);
     fake_lock_set_wait_ms(CRUX_CONFIG_SERVICE_SAVE_WAIT_MS - 1u);
     CHECK(!crux_framework_configuration_close(table, 2u, true));
-    CHECK(fake_lock_waited_ms() <= CONFIGURATION_CLOSE_WAIT_MS && fake.log_lines == 1);
+    CHECK(fake_lock_waited_ms() <= (uint64_t)CONFIGURATION_CLOSE_WAIT_MS && fake.log_lines == 1);
 }
 
 static void scenario_short_saves_without_end_fail_within_the_total(void)
@@ -197,7 +198,7 @@ static void scenario_short_saves_without_end_fail_within_the_total(void)
     fake_lock_set_saves(1000);
     fake_lock_set_wait_ms(300u);
     CHECK(!crux_framework_configuration_close(table, 2u, true));
-    CHECK(fake_lock_waited_ms() <= CONFIGURATION_CLOSE_WAIT_MS && fake.log_lines == 1);
+    CHECK(fake_lock_waited_ms() <= (uint64_t)CONFIGURATION_CLOSE_WAIT_MS && fake.log_lines == 1);
 }
 
 /* Without a clock no total can be kept, so there is no second round. */

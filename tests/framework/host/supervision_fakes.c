@@ -22,6 +22,7 @@ crux_access_session_t crux_cli_session(const crux_cli_call_t *call)
     return (crux_access_session_t){1u};
 }
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the contract fixes this signature.
 crux_status_t crux_log_write(crux_log_level_t level, const char *tag, const char *text)
 {
     (void)level;

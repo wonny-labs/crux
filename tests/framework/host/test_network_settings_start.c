@@ -258,8 +258,10 @@ static void test_the_table_holds_the_applications_entries_and_then_the_five(void
 
     CHECK(crux_framework_network_table(application, 2u, &table, &count) && count == 7u);
     CHECK(strcmp(table[0].read_permission, "x") == 0 && strcmp(table[1].read_permission, "y") == 0);
+    // NOLINTNEXTLINE(bugprone-suspicious-memory-comparison): the entries are copied byte by byte
     CHECK(memcmp(&table[2], service_entries, sizeof service_entries) == 0);
     CHECK(crux_framework_network_table(NULL, 0u, &table, &count) && count == 5u);
+    // NOLINTNEXTLINE(bugprone-suspicious-memory-comparison): the entries are copied byte by byte
     CHECK(memcmp(table, service_entries, sizeof service_entries) == 0);
 
     CHECK(NETWORK_SETTINGS_TABLE_ROOM == 27u);
