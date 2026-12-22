@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
 #include "root_clear.h"
+#include "storage_port.h"
 
 #include <crux/file.h>
 
@@ -37,5 +38,18 @@ root_clear_result_t crux_framework_root_clear(crux_file_root_t root)
         if (removed == ROOT_CLEAR_FILES_MAX || crux_file_remove_at(root, name) != CRUX_FILE_OK) {
             return ROOT_CLEAR_FAILED;
         }
+    }
+}
+
+bool crux_framework_root_reset(crux_file_root_t root)
+{
+    switch (crux_framework_storage_port_reset_bind((int)root)) {
+    case STORAGE_PORT_ERR_ABSENT:
+        return true;
+    case STORAGE_PORT_OK:
+    case STORAGE_PORT_ERR_ALREADY_BOUND:
+        return crux_framework_root_clear(root) == ROOT_CLEAR_EMPTY;
+    default:
+        return false;
     }
 }

@@ -1,9 +1,10 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
 /* The removal of every file of a Crux File root at a factory reset (framework/src/root_clear.c),
- * against a fake Crux File that holds one flat root in memory. */
+ * against a fake Crux File that holds one flat root in memory and a fake storage port. */
 
 #include "root_clear.h"
+#include "storage_port.h"
 
 #include <crux/file.h>
 
@@ -24,10 +25,15 @@ static int failures;
     } while (0)
 
 #define FAKE_FILES_MAX 1100u
-#define FAKE_ROOT 4u
+#define FAKE_ROOT STORAGE_PORT_FILES_ROOT
 
-/* The fake root: a count of files named f0, f1, ...; the next listing starts at the first left. */
+/* The fake root: a count of files named f0, f1, ...; the next listing starts at the first left.
+ * directory: the root's directory is on the volume; bind_result: what a bind of an existing
+ * directory answers when not STORAGE_PORT_OK (an entry that is not a directory, a refused path). */
 static struct {
+    bool directory;
+    storage_port_status_t bind_result;
+    size_t binds;
     bool bound;
     size_t files;
     size_t removed;
@@ -50,9 +56,32 @@ static struct crux_file_dir listing;
 static void fake_reset(size_t files)
 {
     memset(&fake, 0, sizeof fake);
+    fake.directory = true;
+    fake.bind_result = STORAGE_PORT_OK;
     fake.bound = true;
     fake.files = files;
     fake.remove_fails_after = FAKE_FILES_MAX * 2u;
+}
+
+/* The storage port's bind of an existing directory, as storage_mount.c does it: it creates nothing,
+ * and a root that is already bound answers STORAGE_PORT_ERR_ALREADY_BOUND. */
+storage_port_status_t crux_framework_storage_port_reset_bind(int root)
+{
+    fake.binds++;
+    if (root != (int)FAKE_ROOT) {
+        return STORAGE_PORT_ERR_BIND;
+    }
+    if (!fake.directory) {
+        return STORAGE_PORT_ERR_ABSENT;
+    }
+    if (fake.bound) {
+        return STORAGE_PORT_ERR_ALREADY_BOUND;
+    }
+    if (fake.bind_result != STORAGE_PORT_OK) {
+        return fake.bind_result;
+    }
+    fake.bound = true;
+    return STORAGE_PORT_OK;
 }
 
 crux_file_result_t crux_file_dir_open(crux_file_root_t root, crux_file_dir_t **out)
@@ -185,6 +214,51 @@ static void a_listing_or_removal_error_fails(void)
     CHECK(fake.files == 2u);
 }
 
+/* A factory reset in an image that bound the root at start: the files go. */
+static void a_reset_empties_a_root_that_the_image_bound(void)
+{
+    fake_reset(3u);
+    CHECK(crux_framework_root_reset(FAKE_ROOT));
+    CHECK(fake.files == 0u);
+}
+
+/* An image that never bound the root (an image without SFTP, or without an application) on a volume
+ * where an earlier image left files: the reset binds the existing directory and removes them. */
+static void a_reset_removes_files_that_an_earlier_image_left(void)
+{
+    fake_reset(3u);
+    fake.bound = false;
+    CHECK(crux_framework_root_reset(FAKE_ROOT));
+    CHECK(fake.bound && fake.files == 0u && fake.removed == 3u);
+}
+
+/* No directory on the volume: nothing to remove, and nothing is created. */
+static void a_reset_without_the_directory_has_nothing_to_remove(void)
+{
+    fake_reset(0u);
+    fake.bound = false;
+    fake.directory = false;
+    CHECK(crux_framework_root_reset(FAKE_ROOT));
+    CHECK(!fake.bound && !fake.directory && fake.binds == 1u);
+}
+
+/* A directory that cannot be bound (an entry "sftp" that is a file) or read fails the reset. */
+static void a_reset_fails_when_the_root_cannot_be_bound_or_emptied(void)
+{
+    fake_reset(3u);
+    fake.bound = false;
+    fake.bind_result = STORAGE_PORT_ERR_BIND;
+    CHECK(!crux_framework_root_reset(FAKE_ROOT));
+    CHECK(fake.files == 3u);
+
+    fake_reset(3u);
+    fake.read_result = CRUX_FILE_ERR_IO;
+    CHECK(!crux_framework_root_reset(FAKE_ROOT));
+
+    fake_reset(ROOT_CLEAR_FILES_MAX + 1u);
+    CHECK(!crux_framework_root_reset(FAKE_ROOT));
+}
+
 int main(void)
 {
     an_empty_root_is_empty();
@@ -194,6 +268,10 @@ int main(void)
     a_file_that_keeps_coming_back_fails_at_the_bound();
     an_unbound_root_is_reported_as_unbound();
     a_listing_or_removal_error_fails();
+    a_reset_empties_a_root_that_the_image_bound();
+    a_reset_removes_files_that_an_earlier_image_left();
+    a_reset_without_the_directory_has_nothing_to_remove();
+    a_reset_fails_when_the_root_cannot_be_bound_or_emptied();
 
     printf("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

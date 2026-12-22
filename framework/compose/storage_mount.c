@@ -240,7 +240,8 @@ storage_port_status_t crux_framework_storage_port_root_full(_Bool *full)
 }
 
 /* The directory of the SFTP area. Not "files", which crux_framework_storage_port_bind() uses. It is
- * built with Access, as its one caller is: the Access start binds it only in an image with SFTP. */
+ * built with Access: the Access start binds it in an image with SFTP, and a factory reset in any
+ * image with Access clears it when it is on the volume (crux_framework_storage_port_reset_bind()). */
 #define SFTP_DIRECTORY "sftp"
 
 storage_port_status_t crux_framework_storage_port_files_bind(void)
@@ -254,6 +255,36 @@ storage_port_status_t crux_framework_storage_port_files_bind(void)
         return STORAGE_PORT_ERR_LAYOUT;
     }
     switch (crux_file_zephyr_bind_root(STORAGE_PORT_FILES_ROOT, path)) {
+    case CRUX_FILE_OK:
+        return STORAGE_PORT_OK;
+    case CRUX_FILE_ERR_INVALID_STATE:
+        return STORAGE_PORT_ERR_ALREADY_BOUND;
+    default:
+        return STORAGE_PORT_ERR_BIND;
+    }
+}
+
+storage_port_status_t crux_framework_storage_port_reset_bind(int root)
+{
+    const char *name = root == STORAGE_PORT_APP_ROOT     ? APP_DIRECTORY
+                       : root == STORAGE_PORT_FILES_ROOT ? SFTP_DIRECTORY
+                                                         : NULL;
+    char path[PATH_CAPACITY];
+    struct fs_dirent entry;
+
+    if (name == NULL || directory_path(path, sizeof path, name) != 0) {
+        return STORAGE_PORT_ERR_BIND;
+    }
+    /* Only an entry that is there: a reset never creates the directory it clears. */
+    const int found = fs_stat(path, &entry);
+
+    if (found == -ENOENT) {
+        return STORAGE_PORT_ERR_ABSENT;
+    }
+    if (found != 0) {
+        return STORAGE_PORT_ERR_BIND;
+    }
+    switch (crux_file_zephyr_bind_root((crux_file_root_t)root, path)) {
     case CRUX_FILE_OK:
         return STORAGE_PORT_OK;
     case CRUX_FILE_ERR_INVALID_STATE:

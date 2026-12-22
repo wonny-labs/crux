@@ -100,9 +100,10 @@ No `minimal` image has run on a board. No release exists, so no released image h
 Everything below is a Crux management feature or something around one. The licence facts and the SSH and SFTP
 reasons were read against an earlier Crux revision, `a72032b2`. The composition state is from the current code.
 
-The boundary check (`scripts/framework/check_boundary.py`) lets the composition zones include five named Crux composition
+The boundary check (`scripts/framework/check_boundary.py`) lets the composition zones include seven named Crux composition
 interfaces: `<crux/file_zephyr.h>`, `<crux/web_zephyr.h>`, `<crux/cli_zephyr.h>`,
-`<crux/service_priority_zephyr.h>` and `<crux/credential_store_zephyr.h>`. Every other Crux private, port or
+`<crux/service_priority_zephyr.h>`, `<crux/credential_store_zephyr.h>`, `<crux/configuration_zephyr.h>` and
+`<crux/ssh_zephyr.h>`. Every other Crux private, port or
 composition header stays blocked, and each new entry is a separate reviewed change
 ([composition zone](composition-zone.md)). A feature that needs any other private header waits until Crux offers a
 public way.
@@ -112,7 +113,7 @@ public way.
 | HTTPS | Composed in `base` by `framework/compose/management_start.c`, through `<crux/web_zephyr.h>` and the public TLS certificate start. Built in CI and run on `native_sim`: a login over HTTPS succeeds in the `native_sim` scenarios `base` and `application`, and `interactive` answers an HTTPS connection and logs in on the console (`tests/framework`); none of this has run on a board. Licensing: Mbed TLS and TF-PSA-Crypto are stated as Apache-2.0 OR GPL-2.0-or-later, which fits this Apache-2.0 repository under the Apache option, but Crux puts them in one optional group with the wolf projects (GPL or commercial), and this repository's import blocks those three by name. The Wolf profile also needs a Zephyr patch whose terms are unconfirmed, so it cannot be used here. | A board run; device preparation of the key and certificate (specification section 5.5); what management load does to the control cycle. |
 | Web page | The packaged page of `framework/management/`, served with HTTPS. | The same as HTTPS. |
 | Serial command line | Composed in `base` by `framework/compose/cli_start.c`, through `<crux/cli_zephyr.h>`, on the UART of the alias `crux-serial0`, with an Access login on every command except the login and first-account setup. Licence is clear (Crux code under Apache-2.0). | A board run; its use in production is a product decision (D16). |
-| SSH command line | Composed by `framework/compose/ssh_start.c` through `<crux/ssh_zephyr.h>` (Experimental), under `CONFIG_CRUX_FRAMEWORK_SSH`, in images on the Wolf profile only. It needs wolfSSH, wolfSSL and wolfPSA, which are GPL-3.0-or-later or commercial, and they stay off in default CI and in releases. The `native_sim` scenario `tests/framework/ssh` is run by hand on Linux; no CI job runs it. | The licence question, which is not decided; a CI job for the scenario; a board run. |
+| SSH command line | Composed by `framework/compose/ssh_start.c` through `<crux/ssh_zephyr.h>` (Experimental), under `CONFIG_CRUX_FRAMEWORK_SSH`, in images on the Wolf profile only. It needs wolfSSH, wolfSSL and wolfPSA, which are GPL-3.0-or-later or commercial, and they stay off in default CI and in releases. The `native_sim` scenario `tests/framework/ssh` is meant to be run by hand on Linux; no run is recorded, and no CI job runs it. | The licence question, which is not decided; a CI job for the scenario; a board run. |
 | SFTP | Composed with the SSH command line: the Crux File service with one area, `files`, on its own root. | The same as the SSH command line. |
 | Access control | Composed in `base` through `<crux/access.h>`. In `base`, the first account is set up over the serial command line; a second setup is refused. | A board run; no route or command creates a further account (gap C21). |
 | Credential store | Composed in `base` through `<crux/credential_store.h>`; the factory reset erases the accounts through `<crux/credential_store_zephyr.h>`. Its licence is Apache-2.0. | Storage on the product medium; on the board images it is on FatFs (gap C4). |

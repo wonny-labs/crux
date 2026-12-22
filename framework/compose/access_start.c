@@ -73,8 +73,6 @@ static bool core_done;
 static bool services_started;
 /* True when the image serves SFTP (management_port.h, sftp_area); set by the core part. */
 static bool sftp_area;
-/* True once the SFTP area's root is bound; a factory reset binds it if the core part could not. */
-static bool sftp_bound;
 /* True once the configuration service has started, which a withdrawal needs, also when a later step
  * of the services part refused. Written on the start thread before any release can be seen; read on
  * the start, application and supervisor threads. */
@@ -136,9 +134,10 @@ static bool management_role_count_fits(const management_policy_t *policy)
 static const char *sftp_role_permissions[ROLES_MAX][SFTP_ROLE_PERMISSIONS_MAX];
 
 /* The file permissions of the SFTP area (ssh_port.h), by what a role may already do: a role that
- * manages accounts reads and writes, a role that reads the status reads, and any other role gets
- * none, as in Crux's reference composition (docs/native-management-services.md: the viewer reads,
- * the guest does not see the area). */
+ * manages accounts reads and writes, a role that reads the status reads, as in Crux's reference
+ * composition (docs/native-management-services.md: the viewer reads, the guest does not see the
+ * area). The framework adds them to these two kinds of role only. A role of the product's policy
+ * that names file.read or file.write itself keeps them: the product grants them on purpose. */
 static const char *const file_read_write[] = {SSH_PORT_PERMISSION_FILE_READ,
                                               SSH_PORT_PERMISSION_FILE_WRITE};
 
@@ -203,23 +202,6 @@ static management_port_status_t failed_storage(const char *step)
     return MANAGEMENT_PORT_ERR_STORAGE;
 }
 
-/* The application data root: a root that this image never bound counts as empty, as before. At most
- * ROOT_CLEAR_FILES_MAX files go from each root (root_clear.h). */
-static bool app_files_removed(void)
-{
-    return crux_framework_root_clear(STORAGE_PORT_APP_ROOT) != ROOT_CLEAR_FAILED;
-}
-
-/* The SFTP area's root. An unbound root can still hold files from an earlier boot, so it is bound
- * now when the core part could not bind it, and stays a failure when that fails too. */
-static bool sftp_files_removed(void)
-{
-    if (!sftp_bound) {
-        sftp_bound = crux_framework_storage_port_files_bind() == STORAGE_PORT_OK;
-    }
-    return sftp_bound && crux_framework_root_clear(STORAGE_PORT_FILES_ROOT) == ROOT_CLEAR_EMPTY;
-}
-
 #ifdef CONFIG_SETTINGS_FILE
 /* A settings file that is gone afterwards: removed, or never there. */
 static bool unlinked(const char *path)
@@ -236,13 +218,17 @@ management_port_status_t crux_framework_mgmt_port_factory_reset(void)
         return MANAGEMENT_PORT_ERR_NOT_READY;
     }
     /* In an image with SSH the framework has stopped the server before this call, so no SFTP
-     * session holds or writes a file here (framework.c, factory_reset()). */
-    if (!app_files_removed()) {
+     * session holds or writes a file here (framework.c, factory_reset()). Both roots are cleared in
+     * every image with Access, also when this image did not bind them (no application, no SFTP):
+     * an earlier image on the same volume can have left files there. A directory that is not on
+     * the volume is not created; one that cannot be bound or emptied fails the reset before the
+     * accounts are erased. At most ROOT_CLEAR_FILES_MAX files go from each root (root_clear.h). */
+    if (!crux_framework_root_reset(STORAGE_PORT_APP_ROOT)) {
         note(CRUX_LOG_ERROR, "factory reset: the application data could not be removed");
         return MANAGEMENT_PORT_ERR_STORAGE;
     }
     /* The files that operators transferred by SFTP go with the application data. */
-    if (sftp_area && !sftp_files_removed()) {
+    if (!crux_framework_root_reset(STORAGE_PORT_FILES_ROOT)) {
         note(CRUX_LOG_ERROR, "factory reset: the SFTP files could not be removed");
         return MANAGEMENT_PORT_ERR_STORAGE;
     }
@@ -357,8 +343,7 @@ management_port_status_t crux_framework_mgmt_port_core_start(const management_po
     /* The root of the SFTP area, which the SSH step gives to the File service. A failure here turns
      * only SFTP off: the File service then marks the area not ready, and SSH starts without it. */
     sftp_area = config->sftp_area;
-    sftp_bound = sftp_area && crux_framework_storage_port_files_bind() == STORAGE_PORT_OK;
-    if (sftp_area && !sftp_bound) {
+    if (sftp_area && crux_framework_storage_port_files_bind() != STORAGE_PORT_OK) {
         note(CRUX_LOG_ERROR, "sftp root not bound: sftp is not available");
     }
 #ifdef CONFIG_CRUX_CONFIGURATION_SETTINGS_PROVIDER

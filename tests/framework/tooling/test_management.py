@@ -590,7 +590,7 @@ class ManagementBuildFiles(unittest.TestCase):
     # Approved behaviour change (delivery stage 2, specification section 5.1): the framework starts Crux
     # Reboot with its own callback policy. The assertion that no build file names reboot becomes: only
     # the composition zone names it, by linking crux::reboot under the framework's reboot symbol, and no
-    # build file names the network settings or the file service.
+    # build file names the network settings. The file service is named only in the SFTP block below.
     def test_no_build_file_names_a_reboot_network_or_file_service_symbol_or_route(self):
         reboot_block = ("    if(CONFIG_CRUX_FRAMEWORK_REBOOT)\n"
                         "        target_link_libraries(crux_framework_compose PRIVATE crux::reboot)\n"

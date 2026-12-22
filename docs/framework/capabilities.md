@@ -126,7 +126,7 @@ exists. After login, `framework/compose/supervision_start.c` adds these commands
 | `application stop`, `application start` | Stop the application, or start a stopped or held one | `system.reboot` |
 | `reboot` | Restarts the device | the permission of Crux Reboot |
 | `recovery clear`, `recovery exit` | Set the boot counter to zero; leave safe mode and restart | the permission of Crux Reboot |
-| `factory reset` | Removes the application data and settings, erases the accounts and restarts | `access.manage` |
+| `factory reset` | Removes the application data, the SFTP files (after it stops SSH) and the settings, erases the accounts and restarts | `access.manage` |
 
 ## Limits of the image
 

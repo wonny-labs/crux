@@ -36,6 +36,7 @@ typedef enum {
     STORAGE_PORT_ERR_BIND = -4,   /* File refused the directory (absent, not a directory) */
     STORAGE_PORT_ERR_ALREADY_MOUNTED = -5, /* the volume is already mounted */
     STORAGE_PORT_ERR_ALREADY_BOUND = -6,   /* File is already bound; there is no rebind */
+    STORAGE_PORT_ERR_ABSENT = -7, /* the volume has no entry of that name (reset_bind() only) */
 } storage_port_status_t;
 
 typedef enum {
@@ -108,5 +109,15 @@ storage_port_status_t crux_framework_storage_port_root_full(_Bool *full);
  * limits. Same results and rules as crux_framework_storage_port_store_bind().
  */
 storage_port_status_t crux_framework_storage_port_files_bind(void);
+
+/*
+ * For a factory reset: bind STORAGE_PORT_APP_ROOT ("app") or STORAGE_PORT_FILES_ROOT ("sftp") to its
+ * directory only when the mounted volume already has that entry, so that the reset can remove the
+ * files that an earlier image left, also in an image that never binds the root itself. It creates
+ * nothing and sets no byte limit. STORAGE_PORT_ERR_ABSENT when the volume has no such entry;
+ * STORAGE_PORT_ERR_ALREADY_BOUND when the root is bound; STORAGE_PORT_ERR_BIND for another root, an
+ * entry that File refuses (one that is not a directory) or a volume that cannot be read.
+ */
+storage_port_status_t crux_framework_storage_port_reset_bind(int root);
 
 #endif
