@@ -1457,7 +1457,9 @@ void crux_framework_control_restart_ended(void)
 /* The factory reset on the reboot thread. An application that is still running fails it before
  * anything is removed: its stop returned an error, which the supervisor handles as a hang
  * (run_stop()), or the reset could not be planned, so nothing stopped it, and one of its threads
- * could write a file back after its root was emptied. With SSH the server stops next, which ends
+ * could write a file back after its root was emptied. An application whose stop always fails never
+ * gets past this in normal operation; in safe mode it does not run, so the reset passes there
+ * (specification section 5.3). With SSH the server stops next, which ends
  * every SSH and SFTP session, so that no session writes a file or a setting while the reset removes
  * it; a server that does not stop fails the reset before anything is removed. */
 static management_port_status_t factory_reset(void)
@@ -1465,7 +1467,8 @@ static management_port_status_t factory_reset(void)
     if (application_present() &&
         !crux_framework_requests_quiet_for_reset(
             &fw.requests, crux_framework_contract_state(&fw.app) == APP_RUNNING)) {
-        say(CRUX_LOG_ERROR, "factory reset: the application did not stop, nothing was removed");
+        say(CRUX_LOG_ERROR,
+            "factory reset: application not stopped, nothing removed; see safe mode");
         return MANAGEMENT_PORT_ERR_STEP_FAILED;
     }
 #ifdef CONFIG_CRUX_FRAMEWORK_SSH
