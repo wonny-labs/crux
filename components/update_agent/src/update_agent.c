@@ -25,7 +25,7 @@
  * reports CRUX_UPDATE_ERR_BUSY. Cancel changes one atomic word from "running" to "cancel requested"
  * in a single compare-and-exchange, and the writer polls that word between two sector operations.
  * The check and the request are therefore one step: a cancel reaches the attempt that runs at that
- * instant or is refused, and it never reaches an attempt that begins later.
+ * instant or is refused, and it never reaches an attempt that begins after the call returns.
  */
 #include "update_agent_image.h"
 #include "update_agent_port.h"
