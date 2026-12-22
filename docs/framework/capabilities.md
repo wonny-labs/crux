@@ -16,7 +16,7 @@ CI builds two [build configurations](../glossary.md#framework-and-build-configur
 
 | Capability | Build configuration | Code to read |
 |---|---|---|
-| The framework: its start function composes web management over HTTPS (Crux Access, the web server on the Mbed TLS profile, the status and configuration services and a packaged page), the serial command line with its first-account setup and time synchronisation over SNTP (Simple Network Time Protocol) under health supervision (watchdog, boot counter, safe mode), with the operator commands for the application, reboot, recovery and factory reset behind a login; the base image passes no application | `base` | `framework/src/framework.c`, `framework/src/startup.c`, `framework/src/boot_record.c`, `framework/src/time_sync.c`, `framework/ports/zephyr/supervisor_zephyr.c`, `framework/compose/management_start.c`, `framework/compose/supervision_start.c`, `framework/management/`, `zephyr/`, `framework/include/crux/framework.h`, `framework/include/crux/app.h` |
+| The framework: its start function composes web management over HTTPS (Crux Access, the web server on the Mbed TLS profile, the status and configuration services and a packaged page), the serial command line with its first-account setup and time synchronisation over SNTP (Simple Network Time Protocol) under health supervision (watchdog, boot counter, safe mode), with the operator commands for the application, reboot, recovery and factory reset behind a login; the base image passes no application | `base` | `framework/src/framework.c`, `framework/src/startup.c`, `framework/src/boot_record.c`, `framework/src/time_sync.c`, `framework/ports/zephyr/supervisor_zephyr.c`, `framework/compose/access_start.c`, `framework/compose/management_start.c`, `framework/compose/supervision_start.c`, `framework/management/`, `zephyr/`, `framework/include/crux/framework.h`, `framework/include/crux/app.h` |
 | The clock of Crux Time | `minimal` | `tests/framework/fixture/image/src/composition.c` |
 
 [Architecture](architecture.md#how-crux-is-consumed) lists each Crux target and header and the file that uses it, and [Adding a capability](adding-a-capability.md) shows how a service is added to the framework.
@@ -96,13 +96,16 @@ Crux Access, the status service, the configuration service and one packaged page
 (`tests/framework/fixture/image/conf/base.conf`). The certificate is self-signed and made on the device at its first start. The medium is a RAM
 disk, so nothing persists across a reset.
 
-- The start sequence is one file in the composition zone, `framework/compose/management_start.c`, which implements
-  `framework/src/management_port.h`. It refuses to start when the framework's copy of a permission name differs from the
-  Crux macro, and it checks both `tls_credential_add()` results before the listener starts. The key material is neither
-  copied nor logged.
+- The start sequence is two files in the composition zone that implement `framework/src/management_port.h`:
+  `framework/compose/access_start.c` starts the storage, the security events, the credential store, Access and the
+  configuration and status services (`CRUX_FRAMEWORK_ACCESS`, on without web management too), and
+  `framework/compose/management_start.c` starts the TLS certificate and web management. The start refuses to go on
+  when the framework's copy of a permission name differs from the Crux macro, and it checks both
+  `tls_credential_add()` results before the listener starts. The key material is neither copied nor logged.
 - The route sources, the packaged page and the entropy rules are in `framework/management/`. The page is three files with
   no framework, no external URL and no inline script or style.
-- The first account is made on the serial command line. Configuration is not saved (gaps C4 and C22). There is no
+- The first account is made on the serial command line. Configuration is not saved, because the FatFs RAM disk has no
+  save provider (gap C4); an image with a Settings File selection saves it (gap C22). There is no
   reboot, network or file route on the web, and no SSH.
 - The resolved configuration offers TLS 1.2 and TLS 1.3 with ECDHE and authenticated encryption only; the
   `base-tls-policy` check of CI checks it (criterion 39).

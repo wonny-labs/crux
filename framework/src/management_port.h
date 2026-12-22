@@ -3,15 +3,16 @@
 #define MANAGEMENT_PORT_H
 
 /*
- * The product-owned port of HTTPS management. framework/src declares it, and the composition zone
- * (framework/compose) is the place where an implementation would call the Crux services and the
- * Zephyr web server, so this header names no Crux, Zephyr or composition header. It includes only
- * ISO C and the policy header of this repository, so that it needs nothing from Crux to be read or
- * tested. The implementation copies the policy into the Crux type and sets no password rule, so
- * that Crux uses its reference rule.
+ * The product-owned port of the Access services and, when built, HTTPS management. framework/src
+ * declares it, and the composition zone (framework/compose) is the place where an implementation
+ * would call the Crux services and the Zephyr web server, so this header names no Crux, Zephyr or
+ * composition header. It includes only ISO C and the policy header of this repository, so that it
+ * needs nothing from Crux to be read or tested. The implementation copies the policy into the Crux
+ * type and sets no password rule, so that Crux uses its reference rule.
  *
- * The composition zone implements this port in framework/compose/management_start.c. The
- * framework start (framework/src/framework.c) calls it in the base image, and
+ * The composition zone implements the port in framework/compose/access_start.c and the web part in
+ * framework/compose/management_start.c. The framework start (framework/src/framework.c) calls it
+ * in the base image, and
  * tests/framework/fixture/image/src/composition.c calls it in the management configuration. The
  * order below is a reading of three Crux sources at the pinned revision, and it has not run on a
  * board: the "Boot order" section of docs/framework/management-in-a-product.md, the header
@@ -103,21 +104,29 @@ typedef struct {
      * borrowed for the program's life, or NULL with a count of zero. */
     const void *parameters;
     size_t parameter_count;
+    /* With web management: start the TLS certificate with Crux's require_existing_identity, so a
+     * missing key or certificate is refused and nothing is written (specification section 5.5).
+     * False makes a missing identity, as Crux does by default. */
+    bool require_existing_identity;
 } management_port_config_t;
 
-/* Start HTTPS management, or refuse and leave it off. Returns once, never serves a half start. It
- * runs the core part and then the services part, with the same configuration, and returns the
- * result of the part that refused. */
+/* Start the Access services and, when built, HTTPS management, or refuse and leave it off. Returns
+ * once, never serves a half start. It runs the core part and then the services part, with the same
+ * configuration, and returns the result of the part that refused. */
 management_port_status_t crux_framework_mgmt_port_start(const management_port_config_t *config);
 
 /*
  * The two parts of the sequence, for the start function, whose application init (startup step 5)
  * runs between them:
  *   core      steps 1 to 3 above (the medium, the store roots and, with bind_app_root, the data
- *             root, the credential store, Access and the TLS certificate): startup steps 3 and 4;
+ *             root, the credential store, Access and, with web management, the TLS certificate):
+ *             startup steps 3 and 4;
  *   services  steps 4 to 7 (configuration with the parameter table, status with the items, the
- *             event thread and the hook, the TLS material, sessions, management and the
- *             listener): startup steps 6, 7 and 10.
+ *             event thread and the hook, and with web management the TLS material, sessions,
+ *             management and the listener): startup steps 6, 7 and 10.
+ * Without web management (CONFIG_CRUX_FRAMEWORK_MANAGEMENT off) the parts start no TLS certificate,
+ * web server or listener, and the services part answers MANAGEMENT_PORT_OK once the event thread
+ * and the hook have started.
  * The core part checks the configuration and runs once; the services part runs once, after a
  * successful core part (MANAGEMENT_PORT_ERR_NOT_READY otherwise), and reads the status items and
  * the parameters of its own configuration, so they can be known only after init. A refused TLS
@@ -132,9 +141,14 @@ crux_framework_mgmt_port_services_start(const management_port_config_t *config);
 
 /* What happened to the TLS certificate in the core part, as the status service shows it: "not
  * started", "stored", "made at boot" (Crux made the key and a self-signed certificate in this boot,
- * specification section 5.5) or "refused". It copies a value, does not block and touches no
+ * specification section 5.5), "refused", or "identity missing" (require_existing_identity was set
+ * and the key or the certificate is not stored). It copies a value, does not block and touches no
  * storage, as a status item source must. */
 void crux_framework_mgmt_port_certificate(char *text, size_t size);
+
+/* True when the core part's TLS certificate start refused a missing device identity, which happens
+ * only with require_existing_identity; the caller then enters safe mode for this boot. */
+bool crux_framework_mgmt_port_identity_absent(void);
 
 /*
  * The data part of a factory reset (specification section 5.3), after a successful core part, on
@@ -149,5 +163,19 @@ void crux_framework_mgmt_port_certificate(char *text, size_t size);
  * the core part.
  */
 management_port_status_t crux_framework_mgmt_port_factory_reset(void);
+
+/*
+ * Withdraw the parameters of a table that the services part gave to the configuration service, once
+ * the framework has released the application's registrations (gap C20): each entry is disabled with
+ * crux_config_service_disable(), which is one-way. The service still points at the table, so it
+ * stays borrowed for the program's life. It polls the service's lock and never waits, so any thread
+ * may call it, one at a time. Returns MANAGEMENT_PORT_OK when every entry is withdrawn (an entry
+ * withdrawn before, or one the service does not know, counts), MANAGEMENT_PORT_ERR_NOT_READY when
+ * an entry waits for the lock or the services part has not started the configuration service (call
+ * it again later), MANAGEMENT_PORT_ERR_INVALID_ARGUMENT for a missing table, or
+ * MANAGEMENT_PORT_ERR_STEP_FAILED when the service refused an entry for another reason.
+ */
+management_port_status_t crux_framework_mgmt_port_withdraw(const void *parameters,
+                                                           size_t parameter_count);
 
 #endif

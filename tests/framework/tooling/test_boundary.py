@@ -424,7 +424,8 @@ class CompositionZone(unittest.TestCase):
     def test_the_composition_allow_list_is_the_reviewed_set(self):
         self.assertEqual(
             {"crux/file_zephyr.h", "crux/web_zephyr.h", "crux/cli_zephyr.h",
-             "crux/service_priority_zephyr.h", "crux/credential_store_zephyr.h"},
+             "crux/service_priority_zephyr.h", "crux/credential_store_zephyr.h",
+             "crux/configuration_zephyr.h"},
             set(check_boundary.COMPOSITION_CRUX_HEADERS),
         )
 
@@ -529,6 +530,45 @@ class CompositionZone(unittest.TestCase):
                                             "service_priority_zephyr.h"))
         files = {"framework/compose/reset.c": f"#include <{self.ERASE_ZEPHYR}>\n"}
         self.assertEqual([self.ERASE_ZEPHYR], reasons(run(files, crux_root=root)))
+
+    # Configuration saving (gap C22): <crux/configuration_zephyr.h>, which makes the Settings File
+    # provider of Crux Configuration ready. Crux publishes it under components/configuration/ports/
+    # zephyr.
+
+    SAVING_ZEPHYR = "crux/configuration_zephyr.h"
+
+    def saving_root(self, composition=("file_zephyr.h", "web_zephyr.h", "cli_zephyr.h",
+                                       "service_priority_zephyr.h", "credential_store_zephyr.h",
+                                       "configuration_zephyr.h")):
+        return self.crux_root(composition=composition,
+                              public=("file.h", "time.h", "configuration.h"))
+
+    def test_the_zones_may_include_the_saving_composition_interface(self):
+        files = {"framework/compose/saving.c": f"#include <{self.SAVING_ZEPHYR}>\n"}
+        for root in (None, self.saving_root()):
+            self.assertEqual([], run(files, crux_root=root), root)
+
+    def test_the_saving_interface_fails_outside_the_composition_zones(self):
+        for root in (None, self.saving_root()):
+            for tree in ("tests/framework/fixture/image/src", "framework/include", "framework/src",
+                         "framework/ports/zephyr"):
+                files = {f"{tree}/x.c": f"#include <{self.SAVING_ZEPHYR}>\n"}
+                self.assertEqual([self.SAVING_ZEPHYR], reasons(run(files, crux_root=root)),
+                                 (tree, root))
+
+    def test_the_zone_may_not_include_the_saving_interface_crux_does_not_publish(self):
+        root = self.saving_root(composition=("file_zephyr.h", "web_zephyr.h", "cli_zephyr.h",
+                                             "service_priority_zephyr.h",
+                                             "credential_store_zephyr.h"))
+        files = {"framework/compose/saving.c": f"#include <{self.SAVING_ZEPHYR}>\n"}
+        self.assertEqual([self.SAVING_ZEPHYR], reasons(run(files, crux_root=root)))
+
+    def test_the_ssh_composition_interface_stays_off_the_zone(self):
+        # The SSH composition interface belongs to a later work package; it is not on the list.
+        self.assertNotIn("crux/ssh_zephyr.h", check_boundary.COMPOSITION_CRUX_HEADERS)
+        root = self.saving_root(composition=("file_zephyr.h", "ssh_zephyr.h"))
+        files = {"framework/compose/ssh.c": "#include <crux/ssh_zephyr.h>\n"}
+        self.assertEqual(["crux/ssh_zephyr.h"], reasons(run(files, crux_root=root)))
 
     # The HTTPS management composition: <crux/web_zephyr.h> and <zephyr/net/tls_credentials.h>.
 
@@ -935,7 +975,8 @@ class OsAdapterZone(unittest.TestCase):
         self.assertNotIn("zephyr/kernel.h", check_boundary.COMPOSITION_ZEPHYR_HEADERS)
         self.assertEqual(
             frozenset({"crux/file_zephyr.h", "crux/web_zephyr.h", "crux/cli_zephyr.h",
-                       "crux/service_priority_zephyr.h", "crux/credential_store_zephyr.h"}),
+                       "crux/service_priority_zephyr.h", "crux/credential_store_zephyr.h",
+                       "crux/configuration_zephyr.h"}),
             compose.composition_crux,
         )
         self.assertEqual(

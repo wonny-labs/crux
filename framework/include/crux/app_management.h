@@ -7,13 +7,16 @@
  * section 3.2): status items, which the framework adds to the Crux status service, and one
  * parameter table, which it adds to the Crux configuration service. They take the Crux types as
  * they are; the framework wraps neither service. Both are made inside init, which runs before the
- * two services start (startup steps 5 to 7), and only in a build with web management
- * (CONFIG_CRUX_FRAMEWORK_MANAGEMENT).
+ * two services start (startup steps 5 to 7), and only in a build with the framework's Access service
+ * (CONFIG_CRUX_FRAMEWORK_ACCESS), with or without web management.
  *
- * After a fault the registrations are released: each status item then answers CRUX_ERR_NOT_READY.
- * A parameter stays in the configuration service, because the framework does not call
- * crux_config_service_disable() yet (gap C20); after a failed init no parameter reaches the
- * service.
+ * After a fault or a failed start the registrations are released: each status item then answers
+ * CRUX_ERR_NOT_READY, and the framework withdraws each parameter with crux_config_service_disable(),
+ * so that a read answers it as missing (CRUX_CONFIG_SERVICE_ERR_NOT_FOUND). The withdrawal follows
+ * the release on the application thread. While the configuration service is busy, for example with
+ * a save, the supervisor retries it once per period until it succeeds. It cannot
+ * be undone in that boot. The table stays borrowed for the program's life, because the service
+ * keeps pointing at it. After a failed init no parameter reaches the service.
  */
 
 #include <stddef.h>

@@ -17,28 +17,55 @@ menuconfig CRUX_FRAMEWORK
 
 if CRUX_FRAMEWORK
 
+config CRUX_FRAMEWORK_ACCESS
+	bool "Access, credential store, security events, configuration and status"
+	default y
+	depends on CRUX_ACCESS && CRUX_CONFIG_SERVICE && CRUX_MGMT_STATUS && CRUX_SYSTEM
+	depends on FILE_SYSTEM
+	help
+	  Mount the volume that the devicetree entry crux_framework_storage describes, bind the
+	  roots of the credential store and the application data root, and start the security
+	  events, the Crux credential store and Access with the framework's roles, then the
+	  configuration service and the status service (framework/compose/access_start.c). The
+	  serial command line and web management log in against this Access, and each needs this
+	  symbol; it needs neither of them, nor TLS. The volume is formatted when it does not
+	  mount, which suits only the RAM disk form.
+
 config CRUX_FRAMEWORK_MANAGEMENT
 	bool "Web management over HTTPS"
 	default y
-	depends on CRUX_ACCESS && CRUX_CONFIG_SERVICE && CRUX_MGMT_STATUS && CRUX_TLS_CERTIFICATE
-	depends on CRUX_WEB_SESSION && CRUX_WEB_MANAGEMENT && CRUX_SYSTEM
-	depends on FILE_SYSTEM && TLS_CREDENTIALS
+	depends on CRUX_FRAMEWORK_ACCESS && CRUX_TLS_CERTIFICATE
+	depends on CRUX_WEB_SESSION && CRUX_WEB_MANAGEMENT
+	depends on TLS_CREDENTIALS
 	help
-	  Mount the volume that the devicetree entry crux_framework_storage describes, start the Crux
-	  credential store, Access, the configuration service, the status service and the TLS
-	  certificate, then sessions, web management and the HTTPS listener on
-	  CONFIG_CRUX_WEB_BIND_ADDRESS (framework/compose/management_start.c). The image calls
-	  crux_framework_image() from its CMakeLists.txt, which adds the route table and
-	  the packaged page to its target app. The volume is formatted when it does not mount, which
-	  suits only the RAM disk form, and the key and certificate are made at the first start.
+	  On top of CRUX_FRAMEWORK_ACCESS: start the TLS certificate right after Access, then
+	  sessions, web management and the HTTPS listener on CONFIG_CRUX_WEB_BIND_ADDRESS
+	  (framework/compose/management_start.c). The image calls crux_framework_image() from
+	  its CMakeLists.txt, which adds the route table and the packaged page to its target app.
+	  The key and certificate are made at the first start unless
+	  CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY is set.
+
+config CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY
+	bool "Refuse a boot without the device identity"
+	depends on CRUX_FRAMEWORK_MANAGEMENT && CRUX_FRAMEWORK_SUPERVISION
+	help
+	  Start the TLS certificate with Crux's require_existing_identity, for a product whose
+	  device identity (the TLS key and certificate) is made while the device is prepared
+	  (specification section 5.5). A volume without the identity is refused: Crux writes
+	  nothing to the credential store, web management stays off, the status item
+	  device.certificate reads "identity missing", and the boot enters safe mode, with the log
+	  line "device identity missing: safe mode for this boot". The recovery is device
+	  preparation again. Off, Crux makes a missing key and a self-signed certificate at the
+	  first start, as in a development image.
 
 config CRUX_FRAMEWORK_CLI_SERIAL
 	bool "Serial command line"
 	default y
-	depends on CRUX_FRAMEWORK_MANAGEMENT && CRUX_CLI_CONSOLE
+	depends on CRUX_FRAMEWORK_ACCESS && CRUX_CLI_CONSOLE
 	help
 	  Start the Crux serial console on the UART that the devicetree alias crux-serial0
-	  names, after web management has started Access (framework/compose/cli_start.c). The
+	  names, after the framework has started Access (framework/compose/cli_start.c), with or
+	  without web management. The
 	  console prints a login prompt and nothing before it. With no account, the word !setup
 	  at the prompt creates the first account, with the administrator role of the management
 	  policy; once an account exists, setup is refused and every command needs a login. The
@@ -88,7 +115,7 @@ config CRUX_FRAMEWORK_SUPERVISION
 config CRUX_FRAMEWORK_REBOOT
 	bool "Restart through Crux Reboot, with the operator reset marker"
 	default y
-	depends on CRUX_FRAMEWORK_SUPERVISION && CRUX_FRAMEWORK_MANAGEMENT
+	depends on CRUX_FRAMEWORK_SUPERVISION && CRUX_FRAMEWORK_ACCESS
 	depends on CRUX_REBOOT
 	help
 	  Start Crux Reboot with the framework's callback policy and no Crux reboot
@@ -136,9 +163,11 @@ config CRUX_FRAMEWORK_DEADLINE_MANAGEMENT_MS
 	range 1000 600000
 	help
 	  The deadline of the step "storage access" (startup steps 3 and 4: the volume,
-	  the credential store and Access) and of the step "web management" (steps 6, 7
-	  and 10: configuration, status, the TLS key and certificate, which it makes
-	  when none is stored, sessions and the listener), each counted from its start.
+	  the credential store, Access and, with web management, the TLS key and
+	  certificate, which it makes when none is stored) and of the step "web
+	  management" (steps 6, 7 and 10: configuration, status, sessions and the
+	  listener), named "device services" without web management (steps 6 and 7),
+	  each counted from its start.
 	  Key generation can take long on a board. A starting value, not measured on a
 	  board.
 
@@ -266,7 +295,7 @@ config CRUX_FRAMEWORK_APP_ROOT_MAX_BYTES
 	int "Size limit of the application data root, in bytes"
 	default 1048576
 	range 4096 2147483647
-	depends on CRUX_FRAMEWORK_MANAGEMENT
+	depends on CRUX_FRAMEWORK_ACCESS
 	help
 	  The application's files share one volume with the credential store and
 	  the settings file, so Crux File refuses a write or a create that would take
@@ -280,10 +309,10 @@ config CRUX_FRAMEWORK_SERVICE_RELOAD_MS
 	int "Reload period of the channel of each Crux service thread, in milliseconds"
 	default 20000
 	range 2000 600000
-	depends on CRUX_FRAMEWORK_MANAGEMENT
+	depends on CRUX_FRAMEWORK_ACCESS
 	help
 	  Each Crux service thread that the framework starts (the security event drain,
-	  the web session and web management workers and the console) has its own task
+	  the web session and web management workers with web management, and the console) has its own task
 	  watchdog channel, fed from Crux's progress function (gap C8), in an image with
 	  CRUX_THREAD; when Crux refuses the function, no channel is added. A thread
 	  reports at least about once a second when idle, and at the end of each piece
