@@ -571,6 +571,29 @@ def case_trickled_body_closed_by_deadline():
     results["trickled_body_closed_s"] = round(closed_at, 2)
 
 
+def case_slow_head_then_slow_body_to_a_route_is_served():
+    """A head and a body that each end in time, and together last longer than the header deadline. That deadline ends
+    with the head of a request that a route takes, and the request deadline starts there."""
+    data = encode("POST", "/probe/echo", {"Content-Length": "4"}, b"abcd")
+    head, body = data[:-4], data[-4:]
+    client = Client()
+    started = time.monotonic()
+    try:
+        client.send(head[:30])
+        time.sleep(0.65 * HEADER_DEADLINE_S)
+        client.send(head[30:])
+        for index in range(len(body)):
+            time.sleep(0.65 * DEADLINE_S / len(body))
+            client.send(body[index:index + 1])
+        lasted = time.monotonic() - started
+        response = client.read_response()
+    finally:
+        client.close()
+    check(response.status == 200, f"status {response.status}")
+    check(lasted > HEADER_DEADLINE_S, f"{lasted:.2f} s does not pass the header deadline, so this shows nothing")
+    results["slow_head_then_slow_body_s"] = round(lasted, 2)
+
+
 def case_deadline_then_silent_closes_before_inactivity():
     """The check runs on a chunk, and its error must close, which -EAGAIN would not."""
     holder = Client()
@@ -1333,6 +1356,61 @@ def case_stalled_reader_byte_alone():
     client.send(b"\r\n")
     expect_closed_with_only_own_bytes(client)
     wait_for_settled()
+
+
+def closed_after_trickling_a_body(client):
+    """Send a request that the server answers itself, trickle its body, and return when the server closed."""
+    client.buffer = b""
+    started = time.monotonic()
+    client.send(encode("POST", "/y", {"Content-Length": "100000"}, b"x"))
+    while time.monotonic() - started < 4 * INACTIVITY_S:
+        try:
+            if client.is_closed_within(HEADER_DEADLINE_S / 8.0):
+                return time.monotonic() - started
+            client.send(b"x")
+        except ConnectionError:
+            return time.monotonic() - started
+    return None
+
+
+def expect_closed_at_the_header_deadline(closed_after):
+    check(closed_after is not None, f"still open after {4 * INACTIVITY_S} s")
+    check(HEADER_DEADLINE_S - 0.3 <= closed_after <= HEADER_DEADLINE_S + SLACK_S, f"closed after {closed_after:.2f} s")
+
+
+def case_stalled_reader_trickled_body_closed_by_deadline():
+    """The client still holds the route of its stopped response. The server answers its next request itself, so
+    no callback runs for that body, and the hold must not end the header deadline."""
+    client = stalled_response()
+    closed_after = closed_after_trickling_a_body(client)
+    data = client.buffer
+    client.close()
+    wait_for_settled()
+    check(PLAIN_405 in data, f"the server must have answered this request itself: {data[-80:]!r}")
+    expect_closed_at_the_header_deadline(closed_after)
+    results["stalled_reader_trickled_body_closed_s"] = round(closed_after, 2)
+
+
+def case_stalled_reader_trickled_body_with_no_answer_sent_closed_by_deadline():
+    """As above, but no send to this client succeeds: neither the headers of the route's response, nor any of the
+    server's own answers. So nothing marks a request as answered, and the client still holds the route."""
+    before = stats()["send_eagain"]
+    client = Client()
+    try:
+        client.send(encode("GET", "/probe/fail-sends/1000"))
+        time.sleep(0.2)
+        closed_after = closed_after_trickling_a_body(client)
+        data = client.buffer
+    finally:
+        client.close()
+        # The route is free only after the server has seen the close.
+        wait_for_settled()
+        # Its handler runs before its answer is sent, so this request ends the failures and is answered.
+        check(one("GET", "/probe/fail-sends/0").status == 200, "the failures must end")
+    check(data == b"", f"no send may have succeeded: {data[:80]!r}")
+    check(stats()["send_eagain"] >= before + 3, "the server must have tried the route's answer and its own")
+    expect_closed_at_the_header_deadline(closed_after)
+    results["stalled_reader_no_answer_sent_closed_s"] = round(closed_after, 2)
 
 
 def case_stalled_reader_silent_is_closed_by_timer():

@@ -192,6 +192,21 @@ static crux_web_result_t on_other(crux_web_request_t *request, crux_access_sessi
     return crux_web_respond(request, 200, "text/plain", body, sizeof(body));
 }
 
+/* The answer to this request is the first send that fails, before any byte of it has gone out. */
+static crux_web_result_t on_fail_sends(crux_web_request_t *request, crux_access_session_t session,
+                                       void *context)
+{
+    char text[12];
+
+    (void)session;
+    (void)context;
+    if (crux_web_path_param(request, 0u, text, sizeof(text)) != CRUX_WEB_OK) {
+        return crux_web_respond_error(request, 404, "not_found");
+    }
+    web_probe_fail_sends((unsigned)atoi(text));
+    return crux_web_respond(request, 200, NULL, "{}", 2u);
+}
+
 static crux_web_result_t on_send_buffer(crux_web_request_t *request, crux_access_session_t session,
                                         void *context)
 {
@@ -283,6 +298,8 @@ CRUX_WEB_ROUTE(static_body, "/probe/static/{size}", CRUX_WEB_GET, CRUX_WEB_PUBLI
 CRUX_WEB_ROUTE(page, "/probe/page", CRUX_WEB_GET, CRUX_WEB_PUBLIC, on_page, NULL);
 CRUX_WEB_ROUTE(page_script, "/probe/page.js", CRUX_WEB_GET, CRUX_WEB_PUBLIC, on_page_script, NULL);
 CRUX_WEB_ROUTE(fail, "/probe/fail/{skip}", CRUX_WEB_GET, CRUX_WEB_PUBLIC, on_fail, NULL);
+CRUX_WEB_ROUTE(fail_sends, "/probe/fail-sends/{count}", CRUX_WEB_GET, CRUX_WEB_PUBLIC,
+               on_fail_sends, NULL);
 CRUX_WEB_ROUTE(other, "/probe/other", CRUX_WEB_GET, CRUX_WEB_PUBLIC, on_other, NULL);
 CRUX_WEB_ROUTE(send_buffer, "/probe/send-buffer/{bytes}", CRUX_WEB_GET, CRUX_WEB_PUBLIC,
                on_send_buffer, NULL);

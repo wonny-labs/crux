@@ -1,6 +1,6 @@
 --- a/subsys/net/lib/http/http_server_core.c
 +++ b/subsys/net/lib/http/http_server_core.c
-@@ -68,6 +68,115 @@ static const char *const alpn_list[] = {"h2", "http/1.1"};
+@@ -68,6 +68,114 @@ static const char *const alpn_list[] = {"h2", "http/1.1"};
  
  static void close_client_connection(struct http_client_ctx *client);
  
@@ -9,7 +9,7 @@
 + * byte of a request until its headers are complete, the timer is set to the earlier of the
 + * inactivity timeout and the end of CONFIG_CRUX_WEB_HEADER_DEADLINE_MS, and a read past that
 + * end closes the client. The same deadline goes on through the rest of a request that no route
-+ * holds, because the server answers it itself and no callback runs for it.
++ * has, because the server answers it itself and no callback runs for it.
 + */
 +#if !defined(CONFIG_CRUX_WEB_HEADER_DEADLINE_MS)
 +#error "the header-phase deadline needs CONFIG_CRUX_WEB_HEADER_DEADLINE_MS"
@@ -22,21 +22,20 @@
 +	int64_t started_ms;
 +} header_phase[HTTP_SERVER_MAX_CLIENTS];
 +
-+static bool client_holds_resource(const struct http_client_ctx *client)
++/* Whether a route runs the client's current request. This is the server's own lookup: the resource of
++ * the URL, its methods and its holder. That the client holds some resource is not enough. It still
++ * holds the one of an earlier request whose answer timed out, and the server then answers a request
++ * with another method itself.
++ */
++static bool route_has_request(const struct http_client_ctx *client)
 +{
-+	HTTP_SERVICE_FOREACH(service) {
-+		HTTP_SERVICE_FOREACH_RESOURCE(service, resource) {
-+			const struct http_resource_detail *detail = resource->detail;
++	int path_len;
++	const struct http_resource_detail *detail =
++		get_resource_detail(client->service, client->url_buffer, &path_len, false);
 +
-+			if (detail->type == HTTP_RESOURCE_TYPE_DYNAMIC &&
-+			    ((const struct http_resource_detail_dynamic *)detail)->holder ==
-+				    client) {
-+				return true;
-+			}
-+		}
-+	}
-+
-+	return false;
++	return detail != NULL && detail->type == HTTP_RESOURCE_TYPE_DYNAMIC &&
++	       (detail->bitmask_of_supported_http_methods & BIT(client->method)) != 0U &&
++	       ((const struct http_resource_detail_dynamic *)detail)->holder == client;
 +}
 +
 +static bool client_in_header_phase(const struct http_client_ctx *client)
@@ -52,12 +51,12 @@
 +			return true;
 +		}
 +		/* The headers are complete, and the server leaves this state when it has answered the
-+		 * whole request. If no route holds the request, the server answers it itself (its
++		 * whole request. If no route has the request, the server answers it itself (its
 +		 * plain 404 or 405), so no callback runs and the adapter's request deadline does not
 +		 * apply. That holds for a body that is not complete, and for an answer whose send
 +		 * timed out: the server then stays here, with http1_headers_sent still false.
 +		 */
-+		return !client_holds_resource(client);
++		return !route_has_request(client);
 +	default:
 +		return false;
 +	}
@@ -116,7 +115,7 @@
  HTTP_SERVER_CONTENT_TYPE(html, "text/html")
  HTTP_SERVER_CONTENT_TYPE(css, "text/css")
  HTTP_SERVER_CONTENT_TYPE(js, "text/javascript")
-@@ -280,6 +389,14 @@ static int accept_new_client(int server_fd)
+@@ -280,6 +388,14 @@ static int accept_new_client(int server_fd)
  		return new_socket;
  	}
  
@@ -131,7 +130,7 @@
  	const char * const addrstr =
  		net_sprint_addr(sa.ss_family, &net_sin((struct net_sockaddr *)&sa)->sin_addr);
  	LOG_DBG("New client from %s:%d", addrstr != NULL ? addrstr : "<unknown>",
-@@ -439,6 +556,7 @@ static void init_client_ctx(struct http_client_ctx *client, const struct http_se
+@@ -439,6 +555,7 @@ static void init_client_ctx(struct http_client_ctx *client, const struct http_se
  
  	memset(client->buffer, 0, sizeof(client->buffer));
  	memset(client->url_buffer, 0, sizeof(client->url_buffer));
@@ -139,7 +138,7 @@
  	k_work_init_delayable(&client->inactivity_timer, client_timeout);
  	http_client_timer_restart(client);
  
-@@ -735,6 +853,8 @@ static int http_server_run(struct http_server_ctx *ctx)
+@@ -735,6 +852,8 @@ static int http_server_run(struct http_server_ctx *ctx)
  				 */
  				LOG_ERR("RX buffer too small to handle request");
  				close_client_connection(client);

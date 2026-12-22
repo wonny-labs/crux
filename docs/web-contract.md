@@ -256,6 +256,7 @@ No callback runs, so the request deadline cannot bound that body.
 The header-phase deadline therefore goes on through it ([Issue #529](https://github.com/wonny-labs/crux/issues/529)): the client is closed, silently, at the deadline from the request's first byte.
 A client that finishes the body in time keeps its connection, and the next request starts a new deadline.
 The deadline also goes on when that answer's send times out, because the client does not read, whether the request is complete or not.
+It goes on as well for a client whose earlier answer from a route timed out. That client still holds the route, but the hold belongs to the earlier request: the server answers the next one itself, and other clients get the plain `409` on that route until the close.
 The close can then come later than the deadline from the first byte, by up to two [plain answers' bounds](#a-client-that-never-reads-the-servers-own-answer), plus any time that other clients hold the server thread.
 One is before the deadline starts, because the server starts it after it has handled the request's first read, the timed-out answer included. The other is at the end, because each piece the client sends makes the server try its answer again.
 Rejected: closing straight after the plain answer, because closing with unread request bytes can make TCP reset the connection and lose the answer (RFC 9112, section 9.6).

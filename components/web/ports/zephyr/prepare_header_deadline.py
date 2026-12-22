@@ -23,11 +23,11 @@ SOURCES = {
     # Zephyr v4.5.0, the pin of west.yml.
     "db56e2d173caed14e3b5e463b2a3e98bf40944ad6aab1a95f789b9ed04dabb9b": (
         PATCHES / "http-header-deadline.patch",
-        "8680e9c52e9a561894626045653cfc2c82af64b48a17537f9074189e217c3773"),
+        "21b2305f6f6c1f158f6ffa1ae161198a384177f033f5f4ed477443970caa0077"),
     # Zephyr v4.4.2, the line of the wolfSSL TLS socket patch.
     "f0d0ce9123bb2b07fd512c04a8f94d8b0142e80c54894adddd83b61e0e1e5150": (
         PATCHES / "http-header-deadline-v4.4.2.patch",
-        "bad55acbc24c60abbe753d6d43016f88e3b2273c6b62a5453cae478e87ac22f5"),
+        "27c17280de0d8a2a00a3cfcdaf58792a51a2eaa1cf3689c50768ef39f1b00d34"),
 }
 RELATIVE_SOURCE = Path("subsys/net/lib/http/http_server_core.c")
 
@@ -68,7 +68,7 @@ def prepare(zephyr, output):
         "upstream_sha256": digest(original),
         "patch_sha256": digest(patch),
         "generated_sha256": digest(corrected),
-        "scope": ("an HTTP/1 request head, and a request that no route holds until the server has "
+        "scope": ("an HTTP/1 request head, and a request that no route has until the server has "
                   "answered all of it, are under CONFIG_CRUX_WEB_HEADER_DEADLINE_MS, also when the "
                   "send of that answer times out, and every accepted socket sends under "
                   "CONFIG_CRUX_WEB_SEND_TIMEOUT_MS"),
