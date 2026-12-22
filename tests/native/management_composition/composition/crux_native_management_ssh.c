@@ -1,9 +1,10 @@
 #include "crux_native_management_ssh.h"
 #include "ssh_test_host_key_guard.h"
 
-#include "crux_ssh_access.h"
-#include "crux_ssh_callbacks.h"
-#include "crux_ssh_cli.h"
+/* The start goes through the public composition interface only. The private provider header is
+ * here for the stack probe of the test image (crux_ssh_wolf_test_stack_used), not for the start. */
+#include <crux/ssh_zephyr.h>
+
 #include "crux_ssh_wolf_provider.h"
 
 #include "cmdline.h"
@@ -14,11 +15,6 @@
 #include <zephyr/sys/sys_heap.h>
 
 #define KEY_BLOB_MAX 192u
-
-/* The key the provider borrows until stop(). TEST FORM: held in a static buffer for the life of the
- * process and never wiped, because no product handling of the host key is defined. The guard header
- * refuses this file in any build that is not a declared native_sim test image. */
-static crux_ssh_host_key_t held_host_key;
 
 /* In Zephyr's malloc.c, with no header of its own at this revision. */
 int malloc_runtime_stats_get(struct sys_memory_stats *stats);
@@ -93,38 +89,25 @@ bool crux_native_management_ssh_add_keys(crux_access_session_t administrator,
 
 crux_native_management_ssh_start_t crux_native_management_ssh_start(void)
 {
-    static crux_ssh_config_t config;
-    char fingerprint[CRUX_SSH_WOLF_FINGERPRINT_SIZE];
+    char fingerprint[CRUX_SSH_FINGERPRINT_SIZE];
+    crux_status_t status = crux_ssh_start();
 
-    /* The store generates the key at the first boot, and the same key loads at every later boot. */
-    if (crux_ssh_host_key_load(CRUX_SSH_KEY_ED25519, &held_host_key) != CRUX_OK) {
+    /* The store generates the key at the first boot, and the same key loads at every later boot.
+     * The start wipes its copy once the provider holds its own. */
+    if (status == CRUX_ERR_NO_DATA || status == CRUX_ERR_NOT_READY) {
         printk("SSH-HOST-KEY unavailable\n");
         return CRUX_NATIVE_MANAGEMENT_SSH_FAILED_HOST_KEY;
     }
-    if (crux_ssh_wolf_host_key_fingerprint(held_host_key.type, held_host_key.key,
-                                           held_host_key.length, fingerprint,
-                                           sizeof(fingerprint)) != CRUX_OK) {
+    if (status != CRUX_OK) {
+        return CRUX_NATIVE_MANAGEMENT_SSH_FAILED_PROVIDER;
+    }
+    if (crux_ssh_host_key_fingerprint(fingerprint, sizeof(fingerprint)) != CRUX_OK) {
         printk("SSH-HOST-KEY unavailable\n");
+        (void)crux_ssh_stop();
         return CRUX_NATIVE_MANAGEMENT_SSH_FAILED_HOST_KEY;
     }
     /* The fingerprint is public. The key itself is never printed. */
     printk("SSH-HOST-KEY %s\n", fingerprint);
-    if (crux_ssh_cli_set_provider(crux_ssh_wolf_provider()) != CRUX_OK) {
-        return CRUX_NATIVE_MANAGEMENT_SSH_FAILED_CLI;
-    }
-    config = (crux_ssh_config_t){
-        .port = CONFIG_CRUX_SSH_PORT,
-        .max_connections = CONFIG_CRUX_SSH_MAX_CONNECTIONS,
-        .max_auth_attempts = CONFIG_CRUX_SSH_MAX_AUTH_ATTEMPTS,
-        .auth_timeout_ms = CONFIG_CRUX_SSH_AUTH_TIMEOUT_MS,
-        .io_timeout_ms = CONFIG_CRUX_SSH_IO_TIMEOUT_MS,
-        .host_key_type = held_host_key.type,
-        .host_key = held_host_key.key,
-        .host_key_length = held_host_key.length,
-    };
-    if (crux_ssh_wolf_provider()->start(&config, crux_ssh_callback_table()) != CRUX_OK) {
-        return CRUX_NATIVE_MANAGEMENT_SSH_FAILED_PROVIDER;
-    }
     return CRUX_NATIVE_MANAGEMENT_SSH_STARTED;
 }
 
