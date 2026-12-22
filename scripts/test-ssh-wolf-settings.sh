@@ -39,12 +39,17 @@ jobs="${CRUX_SSH_WOLF_JOBS:-3}"
 probe="$repo/tests/zephyr/ssh_wolf_probe"
 # shellcheck source=lib/board.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/board.sh"
+# shellcheck source=lib/zephyr-tree-modules.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/zephyr-tree-modules.sh"
 board="$(crux_board_target 'mimxrt1060_evk@B//qspi')"
 if [[ "$run_target" == true || "$run_controls" == true ]]; then
     crux_board_require "$board" 'mimxrt1060_evk@B//qspi'
 fi
 native_board='native_sim/native/64'
 zephyr_revision=dccb09599635bdff17633fa7e9dab014b91dce90
+# v4.4.1, whose files the patch was made against: git apply --3way needs them.
+zephyr_patch_base=1f6485eca25431b5ff27ce9a754218c9e559bbbb
+zephyr_url=https://github.com/zephyrproject-rtos/zephyr
 
 # The wolfSSL Zephyr socket patch is fetched by revision and checked: it is not stored here. See
 # patches/zephyr/README.md. merged_tree is the Git tree that a 3-way merge of it onto Zephyr v4.4.2 gives.
@@ -54,6 +59,8 @@ merged_tree=1d00f38c0d029156fb1d34a109fe41a6a7006312
 
 modules="$workspace/modules"
 module_list="$modules/hal/cmsis;$modules/hal/cmsis_6;$modules/hal/nxp;$modules/crypto/wolfssl;$modules/crypto/wolfssh"
+# Set by prepare_patched_zephyr: the HAL modules that the patched v4.4.2 tree's own west.yml pins.
+patched_module_list=
 
 fail() {
     printf '%s\n' "$*" >&2
@@ -95,15 +102,18 @@ check_modules_clean
 mkdir -p "$output"
 
 # A separate copy of Zephyr with the socket patch, so the workspace checkout is never edited. How a real
-# composition applies the patch stays with Issue #185.
+# composition applies the patch stays with Issue #185. A depth-1 workspace lacks v4.4.2 and v4.4.1, so
+# the copy fetches them into its own objects. The copy builds with the HAL modules of its own west.yml.
 prepare_patched_zephyr() {
-    local tree="${CRUX_SSH_ZEPHYR_WOLF:-$output/zephyr-wolf}" patch="$output/zephyr-tls-4.4.1.patch"
+    local tree="${CRUX_SSH_ZEPHYR_WOLF:-$output/zephyr-wolf}" patch="$output/zephyr-tls-4.4.1.patch" hal
     if [[ ! -d "$tree/.git" ]]; then
         if [[ ! -f "$patch" ]]; then
             curl -fsSL -o "$patch" "$patch_url"
         fi
         printf '%s  %s\n' "$patch_sha256" "$patch" | sha256sum --check --quiet
         git clone -q --shared --no-checkout "$workspace/zephyr" "$tree"
+        crux_git_fetch_missing "$tree" "$zephyr_url" "$zephyr_revision" || fail "Zephyr v4.4.2 is not available"
+        crux_git_fetch_missing "$tree" "$zephyr_url" "$zephyr_patch_base" || fail "Zephyr v4.4.1 is not available"
         git -C "$tree" config core.sparseCheckout true
         git -C "$tree" config core.sparseCheckoutCone false
         printf '/*\n!/doc/\n!/tests/\n!/samples/\n' > "$tree/.git/info/sparse-checkout"
@@ -112,14 +122,20 @@ prepare_patched_zephyr() {
     fi
     [[ "$(git -C "$tree" rev-parse HEAD)" == "$zephyr_revision" ]] || fail "$tree is not on the pinned Zephyr"
     [[ "$(git -C "$tree" write-tree)" == "$merged_tree" ]] || fail "$tree does not hold the expected merge"
+    hal="$(crux_tree_hal_modules "$workspace" "$tree" "$output/zephyr-wolf-modules")" ||
+        fail "The HAL modules of $tree/west.yml are not available"
     patched_zephyr="$tree"
+    patched_module_list="$hal;$modules/crypto/wolfssl;$modules/crypto/wolfssh"
 }
 
 configure() { # build directory, Zephyr tree, board, extra arguments
-    local directory="$1" tree="$2" selected="$3"
+    local directory="$1" tree="$2" selected="$3" list="$module_list"
     shift 3
+    if [[ "$tree" == "${patched_zephyr:-}" ]]; then
+        list="$patched_module_list"
+    fi
     ZEPHYR_BASE="$tree" cmake -S "$probe" -B "$directory" -G Ninja -DBOARD="$selected" \
-        "-DZEPHYR_MODULES=$module_list" "-DPython3_EXECUTABLE=$(command -v python3)" "$@"
+        "-DZEPHYR_MODULES=$list" "-DPython3_EXECUTABLE=$(command -v python3)" "$@"
 }
 
 symbols() { # nm, ELF
