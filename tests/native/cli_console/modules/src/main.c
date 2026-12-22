@@ -125,7 +125,7 @@ static void *start_with_the_modules_of_the_image(void)
 
 ZTEST_SUITE(cli_modules, NULL, start_with_the_modules_of_the_image, NULL, NULL, NULL);
 
-ZTEST(cli_modules, test_01_the_records_of_the_image_come_sorted_by_id)
+ZTEST(cli_modules, test_01_the_image_has_the_records_of_its_modules)
 {
     size_t count = 0;
     const crux_cli_module_t *modules = crux_cli_zephyr_modules(&count);

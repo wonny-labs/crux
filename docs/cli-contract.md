@@ -319,7 +319,9 @@ The composition reads the records with `crux_cli_zephyr_modules()` and passes th
 
 ### The command list
 
-Each build of an image with the console prints its commands and stores them in `build/zephyr/crux_cli_commands.tsv`. The file has a header line and one line for each command, with tabs between the columns, in ASCII with LF line ends. The built-in commands come first, then Crux's modules, then the others, each group sorted by id.
+The build of an image with the console prints its commands and stores them in `build/zephyr/crux_cli_commands.tsv`. The check that does this is part of the final link on a board, and it runs again when a library, an argument of the check or its script changes. A build that changes none of them does not print the list again, and the file stays. On `native_sim` the check runs in every build.
+
+The file has a header line and one line for each command, with tabs between the columns, in ASCII with LF line ends. The built-in commands come first, then Crux's modules, then the others, each group sorted by id.
 
 | Column | Content |
 | --- | --- |
@@ -333,7 +335,7 @@ Each build of an image with the console prints its commands and stores them in `
 
 ### What the build refuses
 
-`scripts/check-cli-commands.py` reads the linked image, and a refused image leaves no list. The message names the module and the command.
+`scripts/check-cli-commands.py` reads the linked image. A refused image fails the build, also when it is repeated, and leaves no list. Its ELF file stays in the build folder, so do not take it from there after a failed build. The message names the module and the command.
 
 - Everything that `crux_cli_check()` refuses, in the built-in commands too. `tests/cli/command_vectors.txt` keeps the two rule sets equal.
 - A permission that is not printable ASCII, because the list could not show it. This rule is the build's own: `crux_cli_check()` takes any byte in a permission.

@@ -14,6 +14,8 @@ import lzma
 import os
 from pathlib import Path
 import re
+import shutil
+import subprocess
 import sys
 import tempfile
 import types
@@ -624,6 +626,65 @@ class BuildWiring(unittest.TestCase):
         self.assertRegex(code, r"add_dependencies\(crux_cli_commands native_runner_executable\)")
         self.assertIn("ZEPHYR_LIBS", code)
         self.assertIn("crux_cli_commands.tsv", code)
+
+    @unittest.skipUnless(REQUIRED or (shutil.which("cmake") and shutil.which("ninja")), "needs CMake and Ninja")
+    def test_a_built_tree_checks_again_when_a_late_library_or_an_argument_changes(self):
+        """A small project in place of Zephyr. Its Python only notes that the check ran."""
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp).resolve()
+            build, log, late = folder / "build", folder / "log", folder / "late.c"
+            (folder / "python").write_text(f'#!/bin/sh\necho run >> "{log}"\ncp "${{2#@}}" "{folder}/arguments"\n')
+            (folder / "python").chmod(0o755)
+            (folder / "main.c").write_text("int main(void) { return 0; }\n")
+            late.write_text("int late;\n")
+            (folder / "zephyr").mkdir()
+            (folder / "zephyr/CMakeLists.txt").write_text(f"""
+set(ZEPHYR_BINARY_DIR "${{CMAKE_BINARY_DIR}}")
+set(PYTHON_EXECUTABLE "{folder}/python")
+set(KERNEL_ELF_NAME zephyr.elf)
+set(KERNEL_MAP_NAME zephyr.map)
+set(CONFIG_CRUX_CLI_TOKENS_MAX 10)
+include("{COMMANDS_CMAKE}")
+add_executable(final "{folder}/main.c")
+get_property(commands GLOBAL PROPERTY extra_post_build_commands)
+get_property(byproducts GLOBAL PROPERTY extra_post_build_byproducts)
+add_custom_command(TARGET final POST_BUILD ${{commands}} COMMAND ${{CMAKE_COMMAND}} -E touch ${{byproducts}}
+    BYPRODUCTS ${{byproducts}})
+set(logical_target_for_zephyr_elf final PARENT_SCOPE)
+""")
+            (folder / "CMakeLists.txt").write_text("""
+cmake_minimum_required(VERSION 3.20)
+project(probe C)
+add_subdirectory(zephyr)
+if(LATE)
+    add_library(late STATIC late.c)
+    set_property(GLOBAL APPEND PROPERTY ZEPHYR_LIBS late)
+endif()
+if(MODULES_MAX)
+    set_property(GLOBAL APPEND PROPERTY CRUX_CLI_COMMANDS_ARGUMENTS --modules-max ${MODULES_MAX})
+endif()
+""")
+
+            def runs(*options):
+                for command in (["cmake", "-GNinja", "-S", str(folder), "-B", str(build), *options],
+                                ["cmake", "--build", str(build)]):
+                    result = subprocess.run(command, capture_output=True, text=True, check=False)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                return len(log.read_text().splitlines())
+
+            self.assertEqual(runs(), 1)
+            self.assertEqual(runs(), 1, "nothing changed")
+            self.assertEqual(runs("-DLATE=ON"), 2, "a late library is new")
+            self.assertIn("liblate.a", (folder / "arguments").read_text())
+            self.assertEqual(runs(), 2, "nothing changed")
+            late.write_text("int late;\nint record;\n")
+            self.assertEqual(runs(), 3, "a late library has another object")
+            self.assertEqual(runs("-DMODULES_MAX=3"), 4, "an argument changed")
+            self.assertIn("--modules-max\n3\n", (folder / "arguments").read_text())
+            self.assertEqual(runs(), 4, "nothing changed")
+            query = subprocess.run(["ninja", "-C", str(build), "-t", "query", "zephyr/final"], capture_output=True, text=True,
+                                   check=True).stdout
+            self.assertIn("scripts/check-cli-commands.py", query, "a changed script does not run again")
 
     def test_the_root_comes_from_the_place_of_the_file_and_not_from_a_name(self):
         self.assertRegex(self.text, r'get_filename_component\(\w+ "\$\{CMAKE_CURRENT_LIST_DIR\}/\.\./\.\./\.\./\.\."')
