@@ -495,6 +495,10 @@ config CRUX_UPDATE_AGENT_MANAGEMENT
 	  in a File service area, and the provider of its security events. The application puts
 	  crux_update_agent_cli_commands() in crux_cli_init(). No command resets the device.
 
+	  Limit: this option needs CRUX_CLI_CONSOLE, so CRUX_ACCESS and its Mbed profile of PSA
+	  Crypto, and CRUX_SSH is refused with Mbed TLS. An image with this option therefore has the
+	  commands on the serial console only, and no SFTP upload or SSH command line.
+
 config CRUX_FILE_SIMULATOR
 	bool "Crux File VFS simulator candidate"
 	depends on CRUX_MODULE && BOARD_NATIVE_SIM && FLASH_SIMULATOR && FILE_SYSTEM
