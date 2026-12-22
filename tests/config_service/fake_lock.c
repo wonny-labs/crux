@@ -89,6 +89,7 @@ crux_status_t crux_mutex_destroy(crux_mutex_t *mutex)
     return CRUX_OK;
 }
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the public API fixes this signature
 crux_status_t crux_semaphore_create(uint32_t initial, uint32_t maximum, crux_semaphore_t *out)
 {
     (void)initial;
