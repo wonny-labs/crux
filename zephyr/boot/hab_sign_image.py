@@ -20,8 +20,8 @@ export`, and writes the prefix followed by the HAB container. It refuses an imag
 CSF, or whose header area holds bytes other than the IVT, boot data, DCD and fill, which signing would
 drop. --srk-index (default 0) selects the SRK of the table that Install SRK names; the CSF and IMG keys
 are the ones that SRK issued (CSF<N>_0 and IMG<N>_0). The SRK table, and so the SRK hash, is the same
-for every index. It copies the key set into its private temporary work folder under fixed names, checks and signs
-with those copies, and removes the folder on every exit. Before signing, `nxpcrypto key verify` must
+for every index. It copies the key set into its private temporary work folder under fixed names,
+checks and signs with those copies, and removes the folder on every exit. Before signing, `nxpcrypto key verify` must
 confirm that the CSF key and the IMG key each match their certificate, because `nxpimage hab export`
 signs with a mismatched pair without an error; a key that SPSDK cannot load is refused too. It then
 checks the result in the order of the repository's HAB records: `nxpimage hab parse` for both media,
@@ -30,9 +30,9 @@ payload, DCD, entry and prefix against the input (a byte comparison, not a signa
 must be outside every Git work tree, because the signed image holds certificates. An existing key
 folder must have mode 700, and the CSF and IMG key files must hold a PEM private key.
 
-inspect reads the CSF of a signed image: the SRK that Install SRK selects, the RSA size of each SRK in the SRK table, of the CSFK and IMG
-certificates, the length of each CMS signature, and the address ranges of the image signature. It
-fails when a size differs from --key-size.
+inspect reads the CSF of a signed image: the SRK that Install SRK selects, the RSA size of each SRK in
+the SRK table, of the CSFK and IMG certificates, the length of each CMS signature, and the address
+ranges of the image signature. It fails when a size differs from --key-size.
 
 None of this verifies a signature or says what a boot ROM accepts. Records say "structure verified
 offline", never "authenticated" or "secure".
