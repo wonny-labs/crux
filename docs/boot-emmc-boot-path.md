@@ -3,7 +3,7 @@
 This page is for developers who compose MCUboot for an i.MX RT1062 board that boots from eMMC. It explains how Crux builds the first-stage boot image and the bootloader that runs from RAM, and what it leaves out. **Decision:** Zephyr builds MCUboot without execute-in-place (XIP), linked into on-chip RAM, with its own boot header moved to the eMMC offset `0x400`. A Crux post-build tool then turns that binary into the device image, and the HAB structure checker checks it. MCUboot reads its slots through the eMMC flash-API driver.
 
 > **Status:** Design, build only. Owner: the project owner. It adds no eMMC support claim and no exit criterion to the boot or update work ([plan, section 2](plans/secure-boot-development-plan.md)).
-> **Verified:** The post-build tool, the layout rules, the test-key refusal and the confirmed slot image by tests on synthetic images (`tests/build/test_emmc_boot_image.py`). The statements about Zephyr were read in the pinned Zephyr v4.5.0 source (`41d10b597304`).
+> **Verified:** The post-build tool, the layout rules, the test-key refusal, the confirmed slot image and the secondary copy by tests on synthetic images (`tests/build/test_emmc_boot_image.py`, `tests/build/test_boot_partition_image.py`; signed copies in `tests/build/boot_partition_image_spsdk/test_hab_signing.py`, which needs SPSDK). The statements about Zephyr were read in the pinned Zephyr v4.5.0 source (`41d10b597304`).
 > **Verified by build:** the `boot-composition-emmc` CI check cross-builds this composition, makes the eMMC image, and runs the structure checker and `imgtool verify`.
 > **Not verified:** Anything on a board: that the boot ROM accepts the image, runs the DCD before the copy, or leaves the RAM region free, and that MCUboot reads slots on an eMMC.
 > **Read this first / then:** the [eMMC investigation](boot-emmc-investigation.md) (sections 1, 2 and 4), the [boot composition](boot-composition.md), then this page, then the [backend prototype](boot-emmc-backend-prototype.md).
@@ -20,7 +20,7 @@ The device image is written so that its byte 0 is the first byte the boot ROM re
 
 | Offset | Content | Source of the rule |
 | --- | --- | --- |
-| `0x000` to `0x3FF` | Zero | The IVT offset is the only fixed layout rule (R4). Zephyr writes a FlexSPI NOR configuration block here; the tool clears it, because it describes a NOR part and means nothing on eMMC. |
+| `0x000` to `0x3FF` | Zero, except the optional secondary image table at `0x200` (see [Secondary copy](#secondary-copy)) | The IVT offset is the only fixed layout rule (R4). Zephyr writes a FlexSPI NOR configuration block here; the tool clears it, because it describes a NOR part and means nothing on eMMC. |
 | `0x400` | IVT, 32 bytes: entry = vector table, `dcd`, `boot_data`, `self` = `start + 0x400`, `csf` = 0 | R4 (offset `0x400` for SD and eMMC). Field values: Zephyr `soc/nxp/imxrt/imxrt10xx/soc.c`, Verified on pinned source. |
 | `0x420` | Boot data: `start` = MCUboot's RAM base, `length` = the padded image size, `plugin` = 0 | R3, V3. The length is set by the tool (see below). |
 | `0x430` | DCD of the board, at most 1,768 bytes, ending below `0x1000` | R3 (in the first 4 KB), R10 (size). Zephyr places it after the boot data; `elftosb` uses `0x440` (V7). Either meets R4. |
@@ -133,6 +133,46 @@ The tool refuses an image without the RAM-load flag, because the swap modes use 
 **Label:** standard for the erase (MCUboot's design document, above). Project-specific workaround for the confirmed slot image: the standard way is `imgtool sign --pad --confirm` (`docs/imgtool.md` at the pin), but the pinned `imgtool` accepts `--align` and `--max-align` of 32 at most (`scripts/imgtool/main.py`), and the eMMC needs 512. That a larger alignment limit in `imgtool` upstream would make the tool unnecessary is Inference: `--align` is capped at 32 too. Not verified on a board.
 
 **CRA:** Annex I Part I (2)(h), availability of essential functions: MCUboot does not destroy a good image at its first boot. Part I (2)(c), security updates: the update path works with a 512-byte write block.
+
+## Secondary copy
+
+A boot partition can hold two signed copies of MCUboot: the primary copy at sector 0 and a secondary copy further on. The boot ROM's redundant boot for expansion devices reads a secondary image table at `0x200` of the boot media when `PERSIST_SECONDARY_BOOT` is set, and boots the copy that starts at the table's first sector (R9). Three steps build it:
+
+1. `make_emmc_boot_image.py make ... --secondary-sector <N>` writes the table at `0x200` instead of zeros. `N` is the first 512-byte sector of the secondary copy. Without the option the output is unchanged.
+2. Each copy is signed on its own with `hab_sign_image.py` ([HAB signing](boot-hab-signing.md)). HAB does not sign the bytes before the IVT, and the signer keeps them unchanged, so the table survives signing. The signer sets the boot data length to the file length, so one signed file holds one copy.
+3. `zephyr/boot/make_boot_partition_image.py make <primary> <secondary> --partition-size <bytes> -o <image> [--bench]` writes the primary copy at byte 0, zeros, then the secondary copy at sector `N`.
+
+| Offset in the table | Field | Value written |
+| --- | --- | --- |
+| `0x200` | chipNum (reserved) | 0 |
+| `0x204` | driveType (reserved) | 0 |
+| `0x208` | tag | `0x00112233` |
+| `0x20C` | firstSectorNumber | `N` |
+| `0x210` | sectorCount (reserved) | 0 |
+
+`make_boot_partition_image.py make` refuses:
+
+- a copy without an IVT at `0x400`, or without a CSF pointer;
+- a copy whose IVT boot data pointer is not its self pointer + 32, because the tool reads the boot data length right after the IVT;
+- a copy whose boot data length is not its own length, or not a whole number of sectors;
+- a primary copy without the table, or with `N` below ceil(primary boot data length / 512). The ROM copies the whole boot data length, fill after the CSF included, so the secondary copy must start after it. `make` also refuses an `N` inside the unsigned image, which is a necessary but not a sufficient check, because signing makes the image longer;
+- a secondary copy that ends beyond `--partition-size`, the boot partition size of the product's eMMC part;
+- with `--bench`, two byte-identical copies.
+
+On the bench the two copies differ only in a signed build marker, so that a result can name the copy that ran. `PERSIST_SECONDARY_BOOT` alone cannot name it, because what the ROM does with the bit after a secondary boot is Not verified. In production both copies are the same release image, and `--bench` is not set.
+
+`make_boot_partition_image.py extract <image> --primary <file> --secondary <file>` takes the two copies out again. It applies the same checks to each copy and also refuses a first sector inside the primary copy and one path for both copies. Check each with `tests/target/check_hab_structure.py check <copy> --medium emmc --csf present` and `hab_verify_image.py <copy> --medium emmc --srk-hash <hash>` before a release. Writing the image to a boot partition is provisioning, not the build (see [What stays out](#what-stays-out)).
+
+**Labels:**
+
+- The table at `0x200`, the tag `0x00112233`, firstSectorNumber as a 512-byte sector number, and that the primary copy must reserve the table: standard, Verified by public vendor document (the reference manual copy that the [eMMC evidence](evidence/boot-emmc/vendor-documents.md) records in R9).
+- The five field names, their order, which fields are reserved, and that there are five: standard, Verified by public vendor document (i.MX RT1060 reference manual Rev. 3, section 9.6.7.4, Table 9-34, page 253, read on 22 December 2026 in a third-party copy whose SHA-256 matches the copy that the eMMC evidence records). The manual gives no field width or byte order. Five 32-bit little-endian words are an Inference.
+- Two copies in one boot partition, assembled after signing: project-specific workaround. No vendor tool for this family that builds the image was read; the SPSDK text on secondary images is for another family (evidence C-42).
+- The bench build marker: project-specific workaround; no source prescribes it.
+
+**Not verified:** whether `0x200` and `N` count from the start of the enabled boot partition; whether the secondary copy needs its IVT at `0x400` from sector `N`, as this layout assumes; what an open-configuration ROM does with a damaged primary copy; whether the ROM clears `PERSIST_SECONDARY_BOOT` after a secondary boot. Each needs a board.
+
+**CRA:** Annex I Part I (2)(h), availability of essential functions: a second copy of the first-stage bootloader, for the case that the ROM rejects the primary copy. That the ROM switches copies is Not verified on a board.
 
 ## What stays out
 
