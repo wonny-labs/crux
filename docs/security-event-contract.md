@@ -252,7 +252,7 @@ first line fails, is counted, and the next one tries again.
 | Default size | 4 files of 16 KiB, at most 64 KiB | At least 255 lines of the longest kind (256 bytes and a line feed), and about 640 of 100 bytes; small next to a volume of megabytes. Not measured against a product's event rate. |
 | Files | `events-NNNNNNNNNN.log`, 10 decimal digits, from 1. The highest number is the current file. Any other name in the root is left alone. | Numbered files and no rename, as Zephyr's file-system log backend (`subsys/logging/backends/Kconfig.fs`, v4.5.0) |
 | Rotation | A line that would take the current file past the size starts the next number. The store first removes the file that falls out of the window of `FILES`, then creates the new one. | So a cut between the two leaves one file fewer, never one more |
-| Bound | At most `FILES` files of at most `FILE_BYTES` each. A file that holds one line only can be smaller. | `FILES` × `FILE_BYTES` in all |
+| Bound | At most `FILES` files of at most `FILE_BYTES` each. A file that holds one line only can be smaller. When an image lowers `FILES`, each open removes up to 32 store files outside the window, and keeps a line only when none is left; a line that finds more fails as for a File error. | `FILES` × `FILE_BYTES` in all. 32 covers any lowering, since `FILES` is at most 32, and bounds the time of one open. |
 | Write | One write of the line and its line feed, then a sync, for each line. The file is open only during a drain pass, and closed at its end and when the drain stops. | A line is on the volume when the next one is formed. A reader of the root waits only for the pass. |
 | Context | The drain thread only. An emitter never waits on, or fails because of, the store. | The ring is the only thing between them |
 | Failure | Root not bound, volume full, a full File handle or listing pool, or any File error: the line is lost from the files, `sink_errors` rises, the log line is still written, and the store closes its handle. The next line opens again. A reader that holds a store file open causes the same failure for every line until it closes: see [Readers](#readers-of-the-files). | No retry queue: the ring already bounds memory. Why the store does not step past a reader: see [Readers](#readers-of-the-files). |
@@ -262,7 +262,9 @@ first line fails, is counted, and the next one tries again.
 
 **Framing rule.** A line is an event only if it ends with a line feed and does not start with `#`. When the store opens
 the current file and its last byte is not a line feed, it writes `#` over the first byte of that last line, syncs, and
-then ends it with a line feed. The partial line is then a comment, and the next event starts on a line of its own.
+then ends it with a line feed. The partial line is then a comment, and the next event starts on a line of its own. If
+the file has no room for the line feed, the store writes only the `#`, and the next event starts the next file, so the
+file stays within `FILE_BYTES`.
 
 Every line that the store writes starts with `evt=`, so a reader that also requires that prefix takes the same lines.
 
@@ -506,7 +508,7 @@ They were taken without the owner, and apply until the owner changes them. Their
 | 23 | An image with no event core | Links `crux_ssh_access_events_none.c`, which drops the SSH reports |
 | 24 | The fields of `ssh.host_key_missing` | Channel 3, and no source, user or subject |
 | 25 | When the sink sees a line, and the counts | After `crux_log_write`, whatever it returned, and before `delivered` or `log_errors` counts it, so the reboot service's wait also covers the store. A sink failure counts in `sink_errors` only. |
-| 26 | `sink_errors` in the stats | Appended as the last field, so existing field names and their order stay |
+| 26 | `sink_errors` in the stats | Appended as the last field, so existing field names, their order and every initialiser in source stay valid. The size of `crux_security_event_stats_t` grows by 4 bytes. Crux supports source consumers without a stable binary ABI ([coding guidelines](coding-guidelines.md#public-api-design), "Compatibility"), so code built against the earlier header is rebuilt with this one. A separate getter was not added: it would be a compatibility wrapper with no binary consumer to serve. |
 | 27 | Store file names after 4294967295 | The number wraps to 0 and on; the newest is found by serial comparison |
 | 28 | No production stop path for the store | The drain's end closes it. A composition that resets keeps what was synced. |
 
@@ -585,7 +587,7 @@ The store's own suites run as `SecurityEventStore.*` under `scripts/check-host.s
 | Suite | Composition | Covers |
 | --- | --- | --- |
 | `sink` | Core, controlled time and log | Sink refusals, order of log and sink, counts, release after each pass and at the drain's end |
-| `file`, `file_default` | Store over the File fake, 1 KiB × 3 and the default sizes | Append order, restart, rotation bounds, the framing rule, each File error and its recovery, a full volume, foreign files, the number wrap, and a cut after every File step with the bounds and framing checked after it |
+| `file`, `file_default` | Store over the File fake, 1 KiB × 3 and the default sizes | Append order, restart, rotation bounds, the framing rule, each File error and its recovery, a full volume, foreign files, a lowered file count, a torn line in a full file, the number wrap, and a cut after every File step with the bounds and framing checked after it |
 | `path` | Core, store and File fake, with real threads | An event of each field kind as one line in the file and in the log, a wall time, an IPv6 source and an `event.lost` line stored as logged, an unbound root, a full volume, a file error, a reader that holds the current or the oldest file, the drain stop, and six emitters across rotations with every admitted line in the files |
 | `secrets` | Real Access, provider, core, store and File fake | Access's `tests/access/secrets.c` through the store, and every file scanned for known secrets. Written, not yet run. |
 | `native_sim` `security_event_store` | Core, store, Zephyr Thread, Sync, Time and File over LittleFS on a RAM disk | Lines found after an unmount and mount, and the next ones after them; a torn last line closed before the next. Written, not yet run. |

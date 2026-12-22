@@ -34,8 +34,10 @@ _Static_assert(CRUX_SECURITY_EVENT_STORE_FILES >= 2 && CRUX_SECURITY_EVENT_STORE
 #define NAME_LENGTH (PREFIX_LENGTH + DIGITS + sizeof(SUFFIX) - 1u)
 /* File's listing needs 64 bytes for a name. */
 #define LISTED_SIZE 64u
-/* Stale files removed in one open. More wait for the next open. */
-#define STALE_PER_OPEN 16u
+/* Stale files removed in one open, which bounds the open's time. It is more than a lowered
+ * CRUX_SECURITY_EVENT_STORE_FILES (at most 32) leaves. If more remain, the open fails and the next
+ * one goes on, so a line is never kept while a stale file is left. */
+#define STALE_PER_OPEN 32u
 
 typedef struct {
     crux_file_root_t root;
@@ -126,28 +128,45 @@ static crux_file_result_t find_newest(bool *found)
     return result;
 }
 
-/* Removes one store file outside the window, from a listing that is closed first, because a
- * listing is not a snapshot. */
-static crux_file_result_t remove_one_stale(bool *removed)
+/* Finds one store file outside the window and leaves its name in listed. The listing is closed
+ * before the caller removes it, because a listing is not a snapshot. */
+static crux_file_result_t find_stale(bool *found)
 {
     crux_file_dir_t *dir = NULL;
     crux_file_info_t info;
     bool end = false;
-    *removed = false;
+    *found = false;
     crux_file_result_t result = crux_file_dir_open(store.root, &dir);
-    while (result == CRUX_FILE_OK && !*removed) {
+    while (result == CRUX_FILE_OK && !*found) {
         result = crux_file_dir_read(dir, listed, sizeof(listed), &info, &end);
         uint32_t number = 0;
         if (result != CRUX_FILE_OK || end) {
             break;
         }
-        *removed = number_of(listed, &number) && !in_window(number);
+        *found = number_of(listed, &number) && !in_window(number);
     }
     if (dir != NULL) {
         crux_file_result_t closed = crux_file_dir_close(&dir);
         result = result == CRUX_FILE_OK ? closed : result;
     }
-    if (result == CRUX_FILE_OK && *removed) {
+    return result;
+}
+
+/* Removes the store files outside the window, up to STALE_PER_OPEN. Succeeds only when none is
+ * left, so that a line is kept only within the bound. */
+static crux_file_result_t remove_stale(void)
+{
+    crux_file_result_t result = CRUX_FILE_OK;
+    for (unsigned removed = 0; result == CRUX_FILE_OK; ++removed) {
+        bool found = false;
+        result = find_stale(&found);
+        if (result != CRUX_FILE_OK || !found) {
+            break;
+        }
+        if (removed == STALE_PER_OPEN) {
+            result = CRUX_FILE_ERR_INVALID_STATE;
+            break;
+        }
         result = crux_file_remove_at(store.root, listed);
     }
     return result;
@@ -190,7 +209,9 @@ static crux_file_result_t last_line_start(uint64_t *start)
 /* The framing rule (docs/security-event-contract.md, "File store"): a line is an event only if it
  * ends with a line feed and does not start with '#'. A last line with no line feed was cut, so its
  * first byte becomes '#' and a line feed ends it. The two writes are synced in this order, so a cut
- * between them leaves a line that still has no line feed, which the next open closes again. */
+ * between them leaves a line that still has no line feed, which the next open closes again. A file
+ * with no room for the line feed keeps the '#' line without one, which a reader skips either way;
+ * the next line then starts a new file, so nothing is appended to it. */
 static crux_file_result_t close_torn_line(void)
 {
     if (store.size == 0u) {
@@ -215,9 +236,10 @@ static crux_file_result_t close_torn_line(void)
     if (result == CRUX_FILE_OK) {
         result = write_all("#", 1u);
     }
-    if (result == CRUX_FILE_OK) {
-        result = crux_file_seek(store.file, store.size);
+    if (result != CRUX_FILE_OK || store.size >= FILE_BYTES) {
+        return result;
     }
+    result = crux_file_seek(store.file, store.size);
     if (result == CRUX_FILE_OK) {
         result = write_all("\n", 1u);
     }
@@ -232,12 +254,8 @@ static crux_file_result_t open_newest(void)
 {
     bool found = false;
     crux_file_result_t result = find_newest(&found);
-    for (unsigned index = 0; result == CRUX_FILE_OK && found && index < STALE_PER_OPEN; ++index) {
-        bool removed = false;
-        result = remove_one_stale(&removed);
-        if (!removed) {
-            break;
-        }
+    if (result == CRUX_FILE_OK && found) {
+        result = remove_stale();
     }
     if (result != CRUX_FILE_OK) {
         return result;

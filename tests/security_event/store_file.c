@@ -439,6 +439,88 @@ static void foreign_files_stay_and_stale_numbers_go(void)
     CHECK(strcmp(content, "evt=a seq=1 res=ok\nevt=b seq=2 res=ok\n") == 0);
 }
 
+/* After an image lowers the number of files, the root holds more store files than the window. No
+ * line is stored while more than FILES store files are left, and the store gets there within a few
+ * lines. */
+static void a_lowered_file_count_is_met_before_a_line_is_kept(uint32_t stale)
+{
+    start();
+    for (uint32_t number = 1; number <= FILES + stale; ++number) {
+        make_file(number, "evt=a seq=1 res=ok\n");
+    }
+    bool kept = false;
+    for (unsigned tries = 0; !kept && tries < 3u; ++tries) {
+        kept = put("evt=b seq=2 res=ok");
+        CHECK(!kept || list_root().count <= FILES);
+    }
+    CHECK(kept);
+    CHECK(list_root().count == FILES);
+    CHECK(read_number(FILES + stale, content, sizeof(content)));
+    CHECK(strcmp(content, "evt=a seq=1 res=ok\nevt=b seq=2 res=ok\n") == 0);
+}
+
+/* The current file of FILE_BYTES whose last line was torn: closing that line must not take the file
+ * past FILE_BYTES. */
+static char full_file[FILE_BYTES + 1u];
+static const char full_first[] = "evt=a seq=1 res=ok\n";
+
+static void make_full_torn_file(void)
+{
+    const size_t first = sizeof(full_first) - 1u;
+    memcpy(full_file, full_first, first);
+    memcpy(&full_file[first], "evt=b seq=2 up=", 15u);
+    memset(&full_file[first + 15u], 'f', FILE_BYTES - first - 15u);
+    full_file[FILE_BYTES] = '\0';
+    make_file(1, full_file);
+}
+
+static void a_torn_line_in_a_full_file_is_closed_within_the_size(void)
+{
+    const size_t first = sizeof(full_first) - 1u;
+    start();
+    make_full_torn_file();
+    CHECK(put("evt=c seq=3 res=ok"));
+    CHECK(list_root().largest <= FILE_BYTES);
+    CHECK(read_number(1, content, sizeof(content)));
+    CHECK(strlen(content) <= FILE_BYTES);
+    CHECK(strncmp(content, full_first, first) == 0 && content[first] == '#');
+    CHECK(strstr(content, "\nevt=b") == NULL);
+    CHECK(events_in(content, events, 256u) == 1u && strcmp(events[0], "evt=a seq=1 res=ok") == 0);
+    CHECK(read_number(2, content, sizeof(content)));
+    CHECK(strcmp(content, "evt=c seq=3 res=ok\n") == 0);
+}
+
+static void a_cut_while_closing_a_torn_line_in_a_full_file(bool through)
+{
+    uint32_t walked = 0;
+    for (uint32_t cut = 0; cut < 2u * CRUX_SECURITY_EVENT_LINE_MAX; ++cut) {
+        start();
+        make_full_torn_file();
+        if (through) {
+            crux_file_fake_write_through(1);
+        }
+        crux_file_fake_cut_after(cut, NULL);
+        bool kept = put("evt=c seq=3 res=ok");
+        power_cycle();
+        CHECK(put("evt=d seq=4 res=ok"));
+        CHECK(list_root().largest <= FILE_BYTES);
+        CHECK(read_number(1, content, sizeof(content)));
+        CHECK(strstr(content, "\nevt=b") == NULL);
+        CHECK(events_in(content, events, 256u) == 1u);
+        CHECK(read_number(2, content, sizeof(content)));
+        unsigned count = events_in(content, events, 256u);
+        CHECK(count >= 1u && count <= 2u);
+        CHECK(count >= 1u && strcmp(events[count - 1u], "evt=d seq=4 res=ok") == 0);
+        CHECK(!kept || (count == 2u && strcmp(events[0], "evt=c seq=3 res=ok") == 0));
+        if (kept) {
+            walked = cut;
+            break;
+        }
+    }
+    /* Mark, create and the line: at least three. */
+    CHECK(walked >= 3u);
+}
+
 static void numbers_wrap_after_the_largest(void)
 {
     char filler[FILE_BYTES + 1u];
@@ -618,6 +700,11 @@ int main(void)
     each_file_error_fails_one_line();
     a_full_limited_root_fails_until_space_returns();
     foreign_files_stay_and_stale_numbers_go();
+    a_lowered_file_count_is_met_before_a_line_is_kept(20u);
+    a_lowered_file_count_is_met_before_a_line_is_kept(40u);
+    a_torn_line_in_a_full_file_is_closed_within_the_size();
+    a_cut_while_closing_a_torn_line_in_a_full_file(false);
+    a_cut_while_closing_a_torn_line_in_a_full_file(true);
     numbers_wrap_after_the_largest();
     close_releases_the_file();
     a_cut_at_any_step_leaves_only_whole_lines(false, false);
