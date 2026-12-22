@@ -361,8 +361,9 @@ SLICE3_VISIBLE = {
 }
 # symbol -> component, the Host sources the module leaves out, and the sources it adds from a port directory
 SLICE3_DIRECTORIES = {
-    "CRUX_NETWORK_SETTINGS": ("network_settings", {"src/network_settings_cli.c"},
-                              {"ports/zephyr/network_settings_apply_zephyr.c"}),
+    "CRUX_NETWORK_SETTINGS": ("network_settings", set(),
+                              {"ports/zephyr/network_settings_apply_zephyr.c",
+                               "ports/zephyr/network_settings_cli_record.c"}),
     "CRUX_TLS_CERTIFICATE": ("tls_certificate", set(), {"ports/psa/tls_certificate_psa.c"}),
     "CRUX_FILE_SERVICE": ("file_service", set(), set()),
     "CRUX_REBOOT": ("reboot", set(), set()),
@@ -432,6 +433,37 @@ class Slice3CMakeTest(unittest.TestCase):
         self.assertNotIn("network_settings_apply_zephyr.c", head)
         self.assertIn("network_settings_apply_zephyr.c", guarded)
         self.assertNotIn("network_settings_apply_zephyr.c", after)
+
+    def test_the_commands_and_their_record_are_built_only_under_their_symbol(self):
+        text = (REPO / "components/network_settings/ports/zephyr/CMakeLists.txt").read_text()
+        text = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+        head, _, tail = text.partition("if(CONFIG_CRUX_NETWORK_SETTINGS_CLI)")
+        self.assertTrue(tail, "no if(CONFIG_CRUX_NETWORK_SETTINGS_CLI) block")
+        guarded, _, after = tail.partition("\nendif()")
+        for source in ("network_settings_cli.c", "network_settings_cli_record.c"):
+            self.assertNotIn(source, head)
+            self.assertIn(source, guarded)
+            self.assertNotIn(source, after)
+        self.assertRegex(guarded, r"target_link_libraries\(crux_network_settings_zephyr PRIVATE crux::cli_zephyr\)")
+        # Zephyr links the libraries of this function whole, so the record is not dropped.
+        self.assertIn("zephyr_append_cmake_library(crux_network_settings_zephyr)", text)
+
+    def test_the_commands_are_on_by_default_where_the_console_and_the_service_are(self):
+        block = kconfig_blocks()["CRUX_NETWORK_SETTINGS_CLI"]
+        self.assertRegex(block, r"(?m)^\s+default y$")
+        self.assertRegex(block, r"(?m)^\s+depends on CRUX_NETWORK_SETTINGS && CRUX_CLI_CONSOLE$")
+
+    def test_the_record_and_the_function_give_one_table(self):
+        component = REPO / "components/network_settings"
+        record = (component / "ports/zephyr/network_settings_cli_record.c").read_text()
+        self.assertIn("CRUX_CLI_MODULE(crux_network_settings, crux_network_settings_commands);", record)
+        header = (component / "src/network_settings_commands.h").read_text()
+        self.assertRegex(header, r"extern const crux_cli_command_t\s+"
+                                 r"crux_network_settings_commands\[NETWORK_SETTINGS_COMMAND_COUNT\];")
+        table = (component / "src/network_settings_cli.c").read_text()
+        self.assertIn("return crux_network_settings_commands;", table)
+        self.assertEqual(3, table.count("CRUX_CLI_COMMAND("))
+        self.assertIn('#define NETWORK_SETTINGS_COMMAND_COUNT 3u', header)
 
     def test_the_zephyr_apply_port_excludes_the_no_op_port_and_needs_native_ipv4(self):
         block = kconfig_blocks()["CRUX_NETWORK_SETTINGS_APPLY_ZEPHYR"]

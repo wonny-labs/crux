@@ -1038,9 +1038,9 @@ config CRUX_NETWORK_SETTINGS
 	  interface implements crux_network_settings_port_apply() and crux_network_settings_port_running()
 	  declared in <crux/network_settings_apply_port.h> (Experimental), and an image without them does
 	  not link, unless CONFIG_CRUX_NETWORK_SETTINGS_NO_APPLY or
-	  CONFIG_CRUX_NETWORK_SETTINGS_APPLY_ZEPHYR is set. It starts nothing and builds no
-	  serial command. The module defines the portable target crux::network_settings for
-	  <crux/network_settings.h> (Experimental).
+	  CONFIG_CRUX_NETWORK_SETTINGS_APPLY_ZEPHYR is set. It starts nothing. Its commands
+	  are CONFIG_CRUX_NETWORK_SETTINGS_CLI. The module defines the portable target
+	  crux::network_settings for <crux/network_settings.h> (Experimental).
 
 config CRUX_NETWORK_SETTINGS_NO_APPLY
 	bool "Network settings apply port that applies nothing [EXPERIMENTAL]"
@@ -1065,6 +1065,19 @@ config CRUX_NETWORK_SETTINGS_APPLY_ZEPHYR
 	  the settings, so the two cannot be set together. Set at most one of this symbol,
 	  CONFIG_CRUX_NETWORK_SETTINGS_NO_APPLY and an application's own port: two definitions of one
 	  symbol do not link. See docs/network-settings-service.md.
+
+config CRUX_NETWORK_SETTINGS_CLI
+	bool "The network commands on the command line [EXPERIMENTAL]"
+	default y
+	depends on CRUX_NETWORK_SETTINGS && CRUX_CLI_CONSOLE
+	help
+	  Experimental. Puts network show, network set and network recover in the image, as the module
+	  record crux_network_settings (CRUX_CLI_MODULE() of <crux/cli_zephyr.h>). A composition that
+	  passes the records of its image to crux_cli_init() gets them with no further call. show and
+	  set are on serial and SSH, recover on serial only. A composition that passes
+	  crux_network_settings_cli_commands() to crux_cli_init() itself sets n, because the registry
+	  refuses a command that is there twice. Without the commands, a device whose saved address
+	  makes it unreachable needs another way to recover.
 
 config CRUX_TLS_CERTIFICATE
 	bool "Crux TLS certificate module [EXPERIMENTAL]"
