@@ -293,6 +293,11 @@ Values are stable. A later change adds values and never reuses one. Projects use
 | 0x0901 | `system.reboot_refused` | R | Reboot service: the policy refused, at the request or at the check before the reset |
 | 0x0902 | `system.reboot_failed` | C | Reboot service: the restart did not happen, because the reset returned, because a save stayed in flight for the whole wait, or because the sleep port could not sleep |
 | 0x0A00 | `update.counter_corrupt` | C | Update agent, with its security counter check built in: the stored minimum failed its integrity check. Result `FAILED`, subject `recovered` (fell back to the verified running image's counter) or `refused` (no verified running counter, so the update was refused). [Below](#from-the-update-agent-port) |
+| 0x0A01 | `update.requested` | C | An image passed every check, was staged, and its test boot was requested. [Below](#from-the-update-commands) |
+| 0x0A02 | `update.refused` | R | An update was refused before anything was written, a file that could not be opened included; or a confirm, acknowledge or cancel was refused |
+| 0x0A03 | `update.failed` | C | An update failed after its checks, a confirmation could not be written, or an acknowledge could not clear the attempt record |
+| 0x0A04 | `update.cancelled` | C | A cancel of a running update was accepted |
+| 0x0A05 | `update.confirmed` | C | The running image was confirmed |
 | 0x0F00 | `event.unknown` | R | This component |
 | 0x0F01 | `event.lost` | R | This component, a line only |
 
@@ -390,6 +395,24 @@ Added on the owner's decision of 2026-12-09 ("추천대로"), with the update ag
 | `recovered = false` | `update.counter_corrupt` | `FAILED` | None | None | `refused` | No verified running counter exists, and the update was refused |
 
 The agent acts for no session, so the record names nobody. The counter value is not recorded.
+
+### From the update commands
+
+Experimental, with the [update commands](update-agent-contract.md#update-commands). The provider is `components/update_agent/management/src/update_agent_management_events.c`, a thin translation as for the ports above, over the private port `crux_update_management_port_event()`. The commands call it; a product's own code may call it too, for example to report its own confirmation after a self-test. Each command copies the account, channel and source from its session right after its permission check, before it opens a file or calls the agent, and every record of that command names them, so a session that ends while an apply runs still leaves a named record. The copy is optional: a call without one names nobody.
+
+| Report | Identifier | Result | `subject` | When |
+| --- | --- | --- | --- | --- |
+| `REQUESTED` | `update.requested` | `OK` | Where the image came from: for `update apply`, the File service area | Every check passed, the image is staged, and the test boot is requested |
+| `REFUSED` | `update.refused` | `INVALID` for the image (`format`, `load_address`, `length`, `too_large`, `not_newer`, `hash`, `signature`, `counter`); `BUSY` for the agent's state (`busy`, `not_confirmed`, `state`); `FAILED` for what could not be read or opened (`source`, `counter_io`, `not_ready`) | The reason word | Refused before any write: the staging slot and the attempt record are unchanged. Also a refused `update confirm`, `update acknowledge` or `update cancel` (`state`, `busy`, `not_ready`) |
+| `FAILED` | `update.failed` | `FAILED` | `record`, `erase`, `write`, `verify`, `request`, `cancelled`, `source`, `counter_io`, or `confirm` | Failed after the checks, so the staging slot may have changed; or a confirmation could not be written (`confirm`); or `update acknowledge` could not clear the attempt record (`record`) |
+| `CANCELLED` | `update.cancelled` | `OK` | None | A cancel was accepted while an update ran. How that update ended is its own record. |
+| `CONFIRMED` | `update.confirmed` | `OK` | None | The running image was confirmed |
+
+No record carries a file name, a path, an image byte, a key, a digest or a version.
+
+A missing command permission (`update.install` or `update.read`) is recorded by Access as `access.permission_denied` and adds no `update.*` record. Every `update apply`, `update confirm` and `update cancel` that passes its permission check leaves one `update.*` record, and so does every `update acknowledge` that is refused or fails; a successful `update acknowledge` leaves none. The subject is the reason, not the command, so a refusal with `state`, `busy` or `not_ready` may come from any of these commands. A file that cannot be opened gives `update.refused` with `source`: a missing file, an undeclared area, a rejected name, an area the session may not read, or a storage failure. Three of these leave a second record from the File service: an area the session may not read also gives `access.permission_denied` (through Access), a rejected name `file.name_rejected`, and a storage failure `file.storage_failed`.
+
+**`update.counter_corrupt` and `update.refused` together.** With the counter check built in, a damaged counter store can make an update refuse with `counter` or `counter_io`. The agent then records `update.counter_corrupt` once per boot: a fact about the store, with no session. Each refused command records `update.refused`: a fact about that command, with its account. Both are kept, because the first tells an auditor the store needs service, and the second tells who tried to update and when; a second attempt in the same boot gives only `update.refused`.
 
 ## Decisions for review
 

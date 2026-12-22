@@ -38,7 +38,9 @@ The states, events and transitions are the table in section U1 of the proposal. 
 
 ### Security counter check (G8)
 
-The comparison value is the higher of the stored minimum and the counter of the running image. The agent uses the running image's counter only after it has verified that image in full, as G6 and G7 verify a candidate. `crux_update_start()` reads nothing for G8; `crux_update_begin()` reads the store and the running image before G1.
+In a default build rollback protection is not enabled and the update agent reads no security counter.
+
+The comparison value is the higher of the stored minimum and the counter of the running image. The agent uses the running image's counter only after it has verified that image in full, as G6 and G7 verify a candidate. `crux_update_start()` reads nothing for G8; with the counter option, `crux_update_begin()` reads the store and the running image before G1.
 
 The store keeps the stored minimum in two independent copies. The agent combines them as the first column of the table says, and uses the higher valid copy.
 
@@ -120,7 +122,7 @@ Three cases leave the floor lower than the highest confirmed counter. The suite 
 
 - **A set back inside the window between confirm and the raise** (`cut_between_confirm_and_raise: a set-back inside the window admits v6`). If the raise after `crux_update_confirm()` fails or is cut, the stored minimum stays at its earlier value until the next staging. A device that is set back to the earlier image in that window admits releases above that image again, including releases below the confirmed image's counter.
 - **A wiped store after a set back** (`wiped_store_after_set_back_admits_releases`). With the store erased, the comparison value is the running image's counter, so the device admits every signed release above that image. The requirement on a counter store provider above exists to prevent the erase. With the provisioned-product option, a wiped store refuses every update instead, and provisioning refuses to rebuild it unless the image is a manufacturing build (`UpdateAgent.counter_provisioned`).
-- **A factory image that was never provisioned** (`factory_confirmed_image_leaves_store_empty`). This describes the default build. An empty store stays empty until a confirm, a staging or the provisioning step writes it. Until then, a device set back to an older image admits releases above that older image. With the provisioned-product option, such a unit refuses every update instead, until a manufacturing image provisions it or the counter recovery writes it.
+- **A factory image that was never provisioned** (`factory_confirmed_image_leaves_store_empty`). This applies with the counter option; in a default build rollback protection is not enabled and the update agent reads no security counter. An empty store stays empty until a confirm, a staging or the provisioning step writes it. Until then, a device set back to an older image admits releases above that older image. With the provisioned-product option, such a unit refuses every update instead, until a manufacturing image provisions it or the counter recovery writes it.
 
 ### Staging order
 
@@ -257,6 +259,49 @@ Experimental, `CONFIG_CRUX_UPDATE_AGENT_RECORD_FLASH`. Zephyr NVS refuses a devi
 **A cut in the very first store**, while no slot holds a valid record, leaves one of three results: every slot still erased (no record), copy 0 valid (the new record), or a damaged slot of copy 0 beside erased slots. In the last case the load fails, and the agent starts with `record_lost` and treats it as no record (TR5), as the port allows for a detected torn store. This is safe. The first store is either the TR8 record, written before the first change to the slot, so the staging slot is still as it was and the running image is unchanged; or a clear after a failure before TR8, which also means no record. The suite `UpdateAgent.attempt_store` cuts a store and a clear from an empty area at every write and erase, and torn after every byte.
 
 **Limit.** The CRCs detect damage, not tampering. The attempt record carries no security decision.
+
+## Update commands
+
+Experimental, like the agent. An authenticated operator installs an image in two steps: upload the signed image by SFTP into a File service area, then run `update apply`. The command table allows the serial console and SSH. No command resets the device; the operator restarts it by the product's own means, such as the reboot service.
+
+**Limit of a Zephyr image today.** `CONFIG_CRUX_UPDATE_AGENT_MANAGEMENT` needs `CONFIG_CRUX_CLI_CONSOLE`, which needs `CONFIG_CRUX_ACCESS`, which needs the Mbed profile of PSA Crypto. `CONFIG_CRUX_SSH` needs the Wolf profile and is refused with Mbed TLS (`zephyr/Kconfig`). So an image built with this option has the commands on the serial console only, and has no SFTP upload and no SSH command line. No Zephyr build today gives both; the two-step flow above runs on the Host only.
+
+Owner: `components/update_agent/management`. Public header `<crux/update_agent_cli.h>`, usage target `crux::update_agent_management`. The header sits in `components/update_agent/management/include/crux/`, not in the component's own `include/crux/`. This is a deliberate exception to the header placement rule in `CONTRIBUTING.md`: it keeps the commands, which a product may leave out, apart from the agent's header and build. Host: built when the update agent, the command line and the File service are built. Zephyr: `CONFIG_CRUX_UPDATE_AGENT_MANAGEMENT`, which needs `CONFIG_CRUX_UPDATE_AGENT`, `CONFIG_CRUX_CLI_CONSOLE` and `CONFIG_CRUX_FILE_SERVICE`; off by default. A build without them contains none of this. The application adds `crux_update_agent_cli_commands()` to `crux_cli_init()`, after `crux_file_service_start()` and `crux_update_start()`.
+
+| Command | Permission | Agent call | What the operator sees on success |
+| --- | --- | --- | --- |
+| `update apply <area> <file>` | `update.install` | `crux_update_begin()` over the file | The image was checked and staged, and a restart boots it on trial |
+| `update status` | `update.read` | `crux_update_status_get()` | State, last result, outcome, the attempt's version and progress |
+| `update confirm` | `update.install` | `crux_update_confirm()` | The running image is confirmed |
+| `update acknowledge` | `update.install` | `crux_update_acknowledge()` | The outcome is cleared |
+| `update cancel` | `update.install` | `crux_update_cancel()` | `cancel requested: check 'update status' for the result` |
+
+**Who checks what.** The agent checks no permission. Each command checks its permission with `crux_access_check()` before it does anything else, so `update apply` without `update.install` reads no file; Access records the denial. `update apply` then opens the file through the File service with the same session, so the File service checks that the session may read the area. Its refusal and a missing file give one answer, `refused: no such file, or the area may not be read`, so the answer does not tell what exists. The file is closed on every path.
+
+**The image source.** `update apply` builds a `crux_update_source_t` over the File service's `read` with the caller's session, and the agent reads the file twice: once to check it, once to write it. A file whose bytes change between the two ends as a verify failure (`failed: the staged copy does not match the checked image`), never as a request. A file that becomes shorter, or a session that ends, between the two ends as a read failure (`failed: the file could not be read while staging`). A file larger than `SIZE_MAX` is refused. The file stays open as one File service transfer until the attempt ends, so a writer of that file is refused meanwhile.
+
+**Threads.** `update apply` runs in the caller's session thread and holds it until the attempt ends. `update status` and `update cancel` answer from another session while it runs; `update confirm`, `update acknowledge` and a second `update apply` answer `busy`. The commands do not pause the session's own limits; whether an SSH time-out can end a long apply is not verified. The stack use of the console thread during an apply is not measured.
+
+**Refused or failed.** A refusal leaves the staging slot and the attempt record unchanged and leaves the state as it was. A failure comes after the checks. For a read error and for the agent's store error, which can be either, `update apply` decides by what happened in its own call: the source records whether the agent's check pass had read the whole file, and whether a later read failed. It never reads the agent's state afterwards, which may have been `failed` before the call or may have been changed by another session since.
+
+**Answers.** Each refusal of the agent's checks prints its own words, such as `refused: the signature is missing or not from a trusted key` or `refused: the image is not newer than the running one`. A failure after the checks prints `failed:` and the reason, and `update status` then shows state `failed` until `update acknowledge`. Before `crux_update_start()`, `update apply`, `update confirm` and `update acknowledge` answer `update agent not ready`, `update cancel` answers `refused: no attempt is running`, and `update status` shows state `not started`. Three cases differ from this pattern:
+
+- A cancel that the agent sees before it records the attempt ends with state `idle`, not `failed`; the answer is still `cancelled: the attempt stopped before the test boot`.
+- A staging slot whose geometry the agent rejects answers `failed: the staging slot could not be written` and records `update.failed` with `write`, although nothing was read or written. It is a fault of the build, not of the image.
+- A cancel that arrives after the agent's last cancel point, which follows the read-back, has no effect: the test boot is requested. `update cancel` still answers `cancel requested`, so the operator reads the result with `update status`.
+
+**Events.** `update.requested`, `update.refused`, `update.failed`, `update.cancelled` and `update.confirmed`, in [the security event contract](security-event-contract.md#from-the-update-commands). Every `update apply` that passes its permission check leaves one `update.*` record, a refused open of the file included. So does every `update confirm` and `update cancel`, refused ones included, and every `update acknowledge` that is refused or fails; a successful `update acknowledge` leaves none. Three refused opens leave a second record from the File service: an area the session may not read (`access.permission_denied`, through Access), a rejected file name (`file.name_rejected`) and a storage failure (`file.storage_failed`). No event or log line carries a file name, an image byte or a key.
+
+**Operator flow.** Upload by SFTP; `update apply`; restart; `update status` shows outcome `testing`; check the product; `update confirm`. If the new image does not run, or the device restarts again before `update confirm`, the bootloader reverts it, and `update status` shows outcome `reverted` or `not booted` until `update acknowledge`.
+
+| Choice | Label | Source |
+| --- | --- | --- |
+| Test boot first, confirm by an explicit command, revert by the bootloader | Standard | MCUboot design (docs.mcuboot.com/design.html, read 2026-12-22), "RAM loading" and "Revert mechanism in direct-xip and ram-load mode": ram-load mode selects the newest image by the version in its header and copies it to RAM; with `MCUBOOT_RAM_LOAD_REVERT`, an image that did not mark itself OK is erased at the next boot and the previous image is selected. MCUmgr's image group has the same test and confirm requests. |
+| The whole image is checked before the first write | Project-specific (stricter than the common practice) | Zephyr SMP group 1 (smp_group_1.html, read 2026-12-22): an upload writes each chunk as it arrives, and an optional whole-image hash match comes at the end. Here every check of the agent runs first. |
+| Refused or failed decided by the reads of the call, not by the state after it | Project-specific | The agent's state is shared and another session may change it once the call returns. The source sees each read of this call. Rejected alternative: the state after the call, which is wrong from `failed` and after a concurrent `update acknowledge`. |
+| Commands on the Crux command line, not MCUmgr image upload | Project-specific | Zephyr MCUmgr (mcumgr.html, read 2026-12-22) lists UART, raw UART, shell, Bluetooth, UDP, LoRaWAN and SPI transports, with no SSH, and the page describes no access control. The file arrives over SFTP, already behind Access. |
+| The apply blocks the caller's session thread; no worker thread | Project-specific | The commands own no thread, stack or state; status and cancel still work from another session, because the agent allows both from any thread. Rejected alternative: a worker thread, which needs its own stack and a lifetime beyond the session. |
+| One permission for every state change, a separate one to read | Project-specific | Follows the reboot and network settings commands, which check one permission with `crux_access_check()`. A monitoring role can read the state without being able to install. |
 
 ## Design choices and their sources
 
