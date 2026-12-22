@@ -251,8 +251,10 @@ Build sizes of these alternatives are in the [record](ssh-validation.md).
 
 `scripts/test-ssh-wolf-settings.sh` builds all of this, and never flashes or runs an image. It needs a workspace with the
 optional stacks: `west config manifest.group-filter -- +crux-secure-management`, then `west update`. It fetches the wolfSSL
-socket patch by revision, checks its SHA-256, merges it into a separate sparse copy of Zephyr, and checks the merged tree
-against a recorded Git tree ID. No default workflow runs it. How a composition applies the patch is part of [HTTPS composition](https-composition.md).
+socket patch by revision, checks its SHA-256, merges it into a separate sparse copy of Zephyr v4.4.2, and checks the merged tree
+against a recorded Git tree ID. Builds on that copy use the HAL modules that its own `west.yml` pins, as
+[the patch notes](../patches/zephyr/README.md#wolfssl-tls-socket-backend) describe; the native image on the workspace Zephyr
+uses the workspace's. No default workflow runs it. How a composition applies the patch is part of [HTTPS composition](https-composition.md).
 
 The script fails unless the image holds the wolfSSH SFTP path and the required algorithms, holds none of wolfSSL's file
 functions, wolfSSH's Zephyr file code or a Zephyr file system, the shared headers agree, and the two modules are unedited at their pins. Two controls

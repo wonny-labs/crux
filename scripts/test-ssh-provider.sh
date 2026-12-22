@@ -126,11 +126,17 @@ if [[ "$run_controls" == true ]]; then
     # option is unknown, and the build would stop for that reason instead.
     [[ -e "$workspace/modules/crypto/mbedtls/.git" ]] ||
         fail 'The control needs the mbedtls module of the secure management group. Run: west update mbedtls tf-psa-crypto'
-    printf '%s\n' 'CONFIG_MBEDTLS=y' > "$output/mbed.conf"
+    # A fresh folder, so that the .config read below is this run's.
+    rm -rf "$output/control-mbed"
     if build "$output/control-mbed" "$native_board" \
-        "-DEXTRA_CONF_FILE=native_sim.conf;$output/mbed.conf" >"$output/control-mbed.log" 2>&1; then
+        "-DEXTRA_CONF_FILE=native_sim.conf;mbed-control.conf" >"$output/control-mbed.log" 2>&1; then
         fail 'Control: a build on the Mbed profile configured.'
     fi
+    # Kconfig ran before the refusal: the profile must really be on, not dropped by a dependency.
+    for setting in CONFIG_MBEDTLS=y CONFIG_PSA_CRYPTO_PROVIDER_MBEDTLS=y; do
+        grep -qx "$setting" "$output/control-mbed/zephyr/.config" ||
+            fail "Control: the Mbed profile was not selected ($setting is missing). See the log."
+    done
     grep -q 'CLI and SFTP need the Wolf profile' "$output/control-mbed.log" ||
         fail 'Control: the Mbed build failed for another reason. See the log.'
     printf '%s\n' 'Control: a build on the Mbed profile fails at configuration, as it should.'

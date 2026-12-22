@@ -97,5 +97,33 @@ class BootCheck(unittest.TestCase):
             self.assertIn(field, HEADER)
 
 
+class WeakEntropyOptIn(unittest.TestCase):
+    """From 5.9.6 wolfCrypt does not compile on Zephyr without a chosen entropy device, unless the build defines
+    WOLFSSL_ACCEPT_WEAK_ENTROPY. Only the two controls of tests/psa_entropy/wolf may define it."""
+
+    MACRO = "WOLFSSL_ACCEPT_WEAK_ENTROPY"
+    CONTROL = ROOT / "tests/psa_entropy/wolf/CMakeLists.txt"
+
+    def test_only_the_two_controls_without_an_entropy_device_accept_weak_entropy(self):
+        code = re.sub(r"#[^\n]*", "", self.CONTROL.read_text(encoding="utf-8"))
+        blocks = re.findall(r"if\(CRUX_WOLF_ENTROPY_VARIANT STREQUAL fallback OR CRUX_WOLF_ENTROPY_VARIANT STREQUAL guard\)"
+                            r"\s*target_compile_definitions\(wolfSSL INTERFACE " + self.MACRO + r"\)\s*endif\(\)", code)
+        self.assertEqual(1, len(blocks), "the fallback and guard controls need the opt-in, on the wolfSSL target")
+        self.assertEqual(1, code.count(self.MACRO), "no other variant may accept weak entropy")
+
+    def test_no_other_build_accepts_weak_entropy(self):
+        suffixes = {".c", ".h", ".cmake", ".conf", ".txt", ".yaml", ".yml", ".json", ".sh"}
+        found = []
+        for top in ("cmake", "components", "framework", "samples", "scripts", "templates", "tests", "zephyr"):
+            for path in sorted((ROOT / top).rglob("*")):
+                if path.is_file() and path.suffix in suffixes and path != self.CONTROL:
+                    text = path.read_text(encoding="utf-8", errors="replace")
+                    # A comment may name the macro. The code may not.
+                    text = strip_comments(text) if path.suffix in {".c", ".h"} else re.sub(r"#[^\n]*", "", text)
+                    if self.MACRO in text:
+                        found.append(str(path.relative_to(ROOT)))
+        self.assertEqual([], found)
+
+
 if __name__ == "__main__":
     unittest.main()

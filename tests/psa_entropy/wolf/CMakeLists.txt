@@ -61,3 +61,9 @@ endif()
 target_compile_definitions(wolfSSL INTERFACE
     WOLFSSL_WOLFSSH WOLFSSL_AES_COUNTER WOLFSSL_KEY_GEN WOLFSSL_ED25519_STREAMING_VERIFY
     ${CRUX_PSA_WOLFCRYPT_DEFINITIONS})
+# wolfCrypt refuses to compile on Zephyr without a chosen entropy device unless a build accepts weak entropy. The
+# two controls accept it: fallback has to run that way, and guard has to be refused by the Crux boot check itself.
+# No other build may define this: see tests/build/test_wolf_entropy_boot.py.
+if(CRUX_WOLF_ENTROPY_VARIANT STREQUAL fallback OR CRUX_WOLF_ENTROPY_VARIANT STREQUAL guard)
+    target_compile_definitions(wolfSSL INTERFACE WOLFSSL_ACCEPT_WEAK_ENTROPY)
+endif()
