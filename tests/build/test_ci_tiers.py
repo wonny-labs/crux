@@ -111,6 +111,16 @@ scripts/ci/check-patch-range.sh
 """),
             ("storage-simulators", "scripts/test-storage-simulators.sh"),
             ("flash-poc-fault-paths", 'ZEPHYR_BASE="$CRUX_WORKSPACE/zephyr" python3 tests/native/flash_safety/test_driver.py'),
+            ("entropy-mcux-trng-model", """\
+source scripts/lib/zephyr-tree-modules.sh
+revision=dccb09599635bdff17633fa7e9dab014b91dce90
+tree="$(mktemp -d)"
+trap 'rm -rf "$tree"' EXIT
+git clone -q --shared --no-checkout "$CRUX_WORKSPACE/zephyr" "$tree"
+crux_git_fetch_missing "$tree" https://github.com/zephyrproject-rtos/zephyr "$revision"
+git -C "$tree" checkout -q "$revision" -- drivers/entropy/entropy_mcux_trng.c
+ZEPHYR_BASE="$CRUX_WORKSPACE/zephyr" CRUX_ZEPHYR_V4_4_2="$tree" python3 tests/native/entropy_mcux_trng/test_driver.py -v
+"""),
             ("emmc-flash-disk-native-sim", "scripts/test-emmc-flash-disk.sh"),
             ("zephyr-time-evkb", 'scripts/test-zephyr-time.sh "$CRUX_BOARD_TARGET"'),
             ("boot-composition-emmc", "scripts/test-boot-composition-emmc.sh"),

@@ -104,6 +104,7 @@ TARGETS = (
     ("docs/psa-crypto-qualification.md", "anchor", "decisions", "cmake/CruxPsaCrypto.cmake"),
     ("tests/README.md", "anchor", "board-input", "scripts/ci/checks.toml, scripts/lib/board.sh, .github/workflows/zephyr.yml"),
     ("patches/zephyr/README.md", "anchor", "tcp-initial-sequence-number-that-fails-closed", "scripts/prepare-tcp-isn.py"),
+    ("patches/zephyr/README.md", "anchor", "imx-rt-trng-driver-lock", "zephyr/prepare_entropy_mcux_trng.py"),
     ("docs/framework/repository-readme.md", "anchor", "supported-boards",
      "tests/framework/tooling/test_tutorial_and_board.py, tests/framework/tooling/test_board_support.py"),
     ("docs/rt1060-bench-freeze-and-capture-design.md", "prefix", "Part 1",

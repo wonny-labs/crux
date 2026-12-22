@@ -25,7 +25,7 @@ The shards were balanced by the measured time of each check. Times are whole job
 | Shard | Checks | Minutes |
 | --- | --- | --- |
 | `emmc` | eMMC stack, power-cut replay and Reliance Edge on `native_sim` | 10.2, 9.7 |
-| `storage` | Patch style, storage simulators, Flash PoC fault paths, Time and EVKB build | 10.0, 8.8 |
+| `storage` | Patch style, storage simulators, Flash PoC fault paths, TRNG driver model (added after these runs), Time and EVKB build | 10.0, 8.8 |
 | `file` | File RT1060 compile, File eMMC link check | 9.5, 8.1 |
 | `smoke` | Smoke builds, execution candidates, early periodic scenario, RT1170 cross-build, integrated smoke, product template, networking, networking physical fixture | 13.8, 12.0 |
 | `integration` | Integration probe, reboot sanitizers, Time busy-wait | 12.8, 10.3 |
