@@ -17,6 +17,9 @@ It fails on:
 - one module id from two objects of the image
 - a command of an application module that breaks the rules which the composition passes
 
+An image without a record is valid. Its records are compared with the objects that the build linked or declared,
+so a lost record is refused there too.
+
 A module of the image is found by its record, so commands that a composition passes to crux_cli_init() itself
 are not listed. The layout of the structures comes from the debug information of the image; without it the
 check fails.
@@ -55,6 +58,8 @@ RECORD_SECTION = re.compile(rb"\._crux_cli_module\.static\.([A-Za-z0-9_]+)_\0")
 # A wrong id counts too: the check must see the record to refuse it.
 RECORD_SYMBOL = re.compile(rb"(?<![A-Za-z0-9_])crux_cli_module_(?!t(?![A-Za-z0-9_]))[A-Za-z0-9_]+")
 LLVM_BITCODE = b"BC\xc0\xde"
+# Bitcode has its strings side by side, so no pattern finds the end of a symbol there. Only a record names this.
+BITCODE_RECORD = b"._crux_cli_module.static."
 # R_*_RELATIVE: the only dynamic relocation that a pointer in a record or a table can need.
 RELATIVE = {"EM_X86_64": 8, "EM_386": 8, "EM_ARM": 23, "EM_AARCH64": 1027, "EM_RISCV": 3}
 
@@ -364,23 +369,28 @@ MEMBERS = {
 }
 
 
-def _layouts(elf):
+def _layouts(elf, names):
+    """The layouts of these typedefs. A unit is in the image only if some of its code or data is. The two files
+    named below nearly always are, so the others are read only when a layout is still missing."""
     found = {}
     if elf.get_section_by_name(".debug_info") or elf.get_section_by_name(".zdebug_info"):
-        for unit in elf.get_dwarf_info().iter_CUs():
-            top = unit.get_top_DIE()
+        units = [unit.get_top_DIE() for unit in elf.get_dwarf_info().iter_CUs()]
+
+        def later(top):
             name = top.attributes.get("DW_AT_name")
-            # Every image with the console has this unit. The others need not be read.
-            if name is None or not name.value.endswith(b"cli_modules.c"):
-                continue
+            return name is None or not name.value.endswith((b"cli_modules.c", b"cli_commands.c"))
+
+        for top in sorted(units, key=later):
+            if found.keys() >= names:
+                return found
             for die in top.iter_children():
                 name = die.attributes.get("DW_AT_name")
-                if die.tag == "DW_TAG_typedef" and name is not None and name.value in MEMBERS:
+                if die.tag == "DW_TAG_typedef" and name is not None and name.value in names - found.keys():
                     found[name.value] = _Layout(die, *MEMBERS[name.value])
-    if len(found) != len(MEMBERS):
-        raise CheckError("the image has no debug information about the command tables, which the check reads the "
-                         "layout from: build it with debug information (-g)")
-    return found[b"crux_cli_command_t"], found[b"crux_cli_module_t"]
+        if found.keys() >= names:
+            return found
+    raise CheckError("the image has no debug information about the command tables, which the check reads the "
+                     "layout from: build it with debug information (-g)")
 
 
 def read_image(path):
@@ -400,16 +410,29 @@ def _read_elf(elf):
     if elf["e_type"] not in ("ET_EXEC", "ET_DYN"):
         raise CheckError("is a relocatable file or of another kind, not a linked image")
     table = elf.get_section_by_name(".symtab")
+    if table is None:
+        raise CheckError("the image has no symbols: it is stripped")
     symbols = {}
-    for symbol in table.iter_symbols() if table is not None else ():
+    for symbol in table.iter_symbols():
         if symbol.name in (BUILTINS_SYMBOL, LIST_START, LIST_END) and symbol["st_shndx"] != "SHN_UNDEF":
             symbols[symbol.name] = symbol
-    for name in (LIST_START, LIST_END):
-        if name not in symbols:
-            raise CheckError(f"the image has no symbol {name}: the section of the module records is missing")
+    # The final link of native_sim drops the section with both symbols when it is empty, or when nothing reads it
+    # (scripts/native_simulator/Makefile of Zephyr makes the symbols local). object_problems() finds a record that
+    # was lost that way.
+    if LIST_START not in symbols and LIST_END not in symbols:
+        start = end = None
+    else:
+        for name in (LIST_START, LIST_END):
+            if name not in symbols:
+                raise CheckError(f"the image has no symbol {name}: the section of the module records is damaged")
+        start, end = symbols[LIST_START]["st_value"], symbols[LIST_END]["st_value"]
 
     memory = _Memory(elf)
-    command_layout, module_layout = _layouts(elf)
+    names = {b"crux_cli_command_t"} if BUILTINS_SYMBOL in symbols else set()
+    if start != end:
+        names |= MEMBERS.keys()
+    layouts = _layouts(elf, names)
+    command_layout, module_layout = (layouts.get(name) for name in MEMBERS)
 
     def command_at(base):
         return Command(
@@ -427,20 +450,20 @@ def _read_elf(elf):
             memory.read(base, count * command_layout.size)  # the whole table, before any of it is used
         return [command_at(base + index * command_layout.size) for index in range(count)]
 
-    start, end = symbols[LIST_START]["st_value"], symbols[LIST_END]["st_value"]
-    if end < start or (end - start) % module_layout.size:
-        raise CheckError(f"the section of the module records has {end - start} bytes, which is no whole number of "
-                         "records")
     modules = []
-    if end > start:
+    if start != end:
+        if end < start or (end - start) % module_layout.size:
+            raise CheckError(f"the section of the module records has {end - start} bytes, which is no whole number "
+                             "of records")
         memory.read(start, end - start)
-    for base in range(start, end, module_layout.size):
-        module_id = memory.text(module_layout.address(base, "id"))
-        try:
-            modules.append(Module(module_id or "", commands_at(memory.pointer(module_layout.address(base, "table")),
-                                                               module_layout.integer(memory, base, "count"))))
-        except CheckError as error:
-            raise CheckError(f"module {escaped(module_id or '')}: {error}") from error
+        for base in range(start, end, module_layout.size):
+            module_id = memory.text(module_layout.address(base, "id"))
+            try:
+                commands = commands_at(memory.pointer(module_layout.address(base, "table")),
+                                       module_layout.integer(memory, base, "count"))
+            except CheckError as error:
+                raise CheckError(f"module {escaped(module_id or '')}: {error}") from error
+            modules.append(Module(module_id or "", commands))
 
     builtins = []
     if BUILTINS_SYMBOL in symbols:
@@ -495,9 +518,11 @@ def _archive_members(data, path):
 
 def _record_ids(data):
     """The ids of the records in an object. None if link-time optimisation hides them."""
+    if data.startswith(LLVM_BITCODE):
+        return None if BITCODE_RECORD in data else set()
     if not RECORD_SYMBOL.search(data):
         return set()
-    if data.startswith(LLVM_BITCODE) or b".gnu.lto_" in data:
+    if b".gnu.lto_" in data:
         return None
     return {match.group(1).decode() for match in RECORD_SECTION.finditer(data)}
 
@@ -570,7 +595,7 @@ def _read_build(arguments):
             continue
         seen.add(os.path.realpath(path))
         data = _read(path)
-        if not RECORD_SYMBOL.search(data) and not data.startswith(b"!<thin>\n"):
+        if b"crux_cli_module" not in data and not data.startswith(b"!<thin>\n"):
             continue
         is_archive = data.startswith((b"!<arch>\n", b"!<thin>\n"))
         for member, contents in _archive_members(data, path) if is_archive else [(path.name, data)]:
@@ -598,8 +623,9 @@ def object_problems(modules, build):
                             "module its own id")
         if module_id not in present:
             problems.append(f"module {module_id} ({', '.join(sorted(objects))}) is compiled and not in the image, "
-                            "because its library is not linked whole. Add the file of the record to the application "
-                            "with target_sources(app PRIVATE ...), or to a library of a Zephyr module")
+                            "because its library is not linked whole, or because nothing in a native_sim image "
+                            "calls crux_cli_zephyr_modules(). Add the file of the record to the application with "
+                            "target_sources(app PRIVATE ...), or to a library of a Zephyr module")
     return problems
 
 

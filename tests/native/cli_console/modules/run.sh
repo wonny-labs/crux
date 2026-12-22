@@ -83,7 +83,8 @@ refuse() { # value of CRUX_TEST_CLI_MODULES, expected text
 
 rm -rf "$out"
 mkdir -p "$out"
-# This environment has Zephyr's Python requirements and a compiler that links ELF files, so nothing may skip.
+# This environment has Zephyr's Python requirements and a compiler that links ELF files, so no missing tool may
+# skip a test. Only the one that links LLVM bitcode skips with clang, and another covers its record.
 CRUX_REQUIRE_CLI_IMAGES=1 python3 -m unittest discover -s "$repo/tests/build" -p test_cli_commands.py ||
     fail 'the tests of the command check'
 fan='fan\tfan show\tpermission\tapp.read\tserial\t-\t0\t0\n'

@@ -371,15 +371,17 @@ The file has a header line and one line for each command, with tabs between the 
 
 ### What the build refuses
 
-`scripts/check-cli-commands.py` reads the linked image. A refused image fails the build, also when it is repeated, and leaves no list. Its ELF file stays in the build folder, so do not take it from there after a failed build. The message names the module and the command.
+`scripts/check-cli-commands.py` reads the linked image. A refused image fails the build, also when it is repeated, and leaves no list. Its ELF, `.hex` and `.bin` files stay in the build folder and must not be used. The message names the module and the command.
+
+An image without a module record is valid, and its list holds the built-in commands. The check still compares it with the libraries that the build linked or declared, so a lost record is refused there too.
 
 - Everything that `crux_cli_check()` refuses, in the built-in commands too. `tests/cli/command_vectors.txt` keeps the two rule sets equal.
 - A permission that is not printable ASCII, because the list could not show it. This rule is the build's own: `crux_cli_check()` takes any byte in a permission.
 - A malformed id, and an id that breaks the `crux_` rule.
-- One id from two objects of the image. The message names both source files. The linker stops such a pair only when it links both objects.
-- A lost record: one in a library that the link reads or that the build declares as a Zephyr library, and that the image lacks. A record that is compiled into any other library is accepted and not listed, because such a library is no part of the image.
+- One id from two objects of the image. The message names both source files. The linker stops such a pair only when it links both objects. The check does not run then, so the list of an earlier build stays.
+- A lost record: one in a library that the link reads or that the build declares as a Zephyr library, and that the image lacks. On `native_sim` this includes the records of an image that never calls `crux_cli_zephyr_modules()`, because the final link drops them. A record that is compiled into any other library is accepted and not listed, because such a library is no part of the image.
 - A record in a file that is compiled with link-time optimisation, which hides it from the check.
-- An image without debug information, which the check reads the table layout from.
+- An image without symbols or without debug information, which the check reads the table layout from.
 
 A composition adds rules for the modules whose id does not start with `crux_`, through a global CMake property. It must be set before the `CMakeLists.txt` of the application ends:
 
@@ -398,7 +400,7 @@ set_property(GLOBAL APPEND PROPERTY CRUX_CLI_COMMANDS_ARGUMENTS
 
 ### Limits of the list and the check
 
-- **They cover the built-in commands and the records only.** A table that a composition passes to `crux_cli_init()` itself is not listed or checked at build time. A record that the composition does not pass on is listed and does not run.
+- **They cover the built-in commands and the records only.** A table that a composition passes to `crux_cli_init()` itself is not listed or checked at build time. A record that the composition does not pass on is listed and does not run. If nothing calls `crux_cli_zephyr_modules()`, `native_sim` refuses the record instead.
 - They need `pyelftools`, which Zephyr's Python requirements install.
 - The records are in flash and read-only on Arm. On `native_sim` their section is writable, as Zephyr's own iterable sections are there.
 - Code that is loaded at run time cannot add a command. Its commands come from a module that is built into the image.

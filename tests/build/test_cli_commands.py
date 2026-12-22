@@ -431,6 +431,12 @@ class LinkedImages(unittest.TestCase):
         self.assertIn(text.decode("ascii"), out)
         return [line.split("\t")[:2] for line in text.decode("ascii").splitlines()[1:]]
 
+    def symbols(self, project):
+        from elftools.elf.elffile import ELFFile
+
+        with open(project.build / "zephyr.elf", "rb") as stream:
+            return {symbol.name for symbol in ELFFile(stream).get_section_by_name(".symtab").iter_symbols()}
+
     def test_a_good_image_is_listed_in_the_log_and_in_the_file(self):
         project = self.project()
         self.pump(project, support.command("pump show", READ, 1, 1), support.command("pump start", WRITE))
@@ -444,6 +450,67 @@ class LinkedImages(unittest.TestCase):
         project = self.project()
         project.image()
         self.assertEqual(self.accepted(project), [["-", name] for name in BUILTINS])
+
+    def test_an_image_that_never_reads_the_records_lists_the_built_in_commands(self):
+        # No code of cli_modules.c is left. On Arm its debug information goes with it.
+        project = self.project(main=support.MAIN_WITHOUT_RECORDS)
+        project.image()
+        self.assertNotIn("crux_cli_zephyr_modules", self.symbols(project))
+        self.assertEqual(self.accepted(project), [["-", name] for name in BUILTINS])
+
+    def test_a_record_that_no_code_reads_is_listed(self):
+        project = self.project(main=support.MAIN_WITHOUT_RECORDS)
+        self.pump(project)
+        project.image(whole=["pump"])
+        self.assertIn(["pump", "pump show"], self.accepted(project))
+
+    def test_a_native_image_without_a_record_lists_the_built_in_commands(self):
+        # The final link drops the empty section with its two symbols, which are local by then.
+        project = self.project(main=support.MAIN_WITHOUT_RECORDS)
+        project.image(native=True)
+        self.assertFalse({check.LIST_START, check.LIST_END} & self.symbols(project))
+        self.assertEqual(self.accepted(project), [["-", name] for name in BUILTINS])
+
+    def test_a_native_image_lists_its_records(self):
+        project = self.project()
+        self.pump(project)
+        project.module("fan", project.product, "fan", support.command("fan show"))
+        project.image(whole=["pump", "fan"], native=True)
+        self.assertEqual(self.accepted(project), [["-", name] for name in BUILTINS] +
+                         [["fan", "fan show"], ["pump", "pump show"]])
+
+    def test_a_lost_record_is_refused_in_an_image_that_has_no_other_record(self):
+        for native in (False, True):
+            for name, options, extra in (("late", {"unlinked": ["pump"]}, ("--library", "libpump.a")),
+                                         ("by reference", {"plain": ["pump"]}, ())):
+                with self.subTest(name, native=native):
+                    project = self.project(main=support.MAIN_WITHOUT_RECORDS)
+                    self.pump(project)
+                    project.image(native=native, **options)
+                    self.refused(project, "module pump .*pump_record.c.*not in the image", *extra)
+
+    def test_a_record_that_the_final_native_link_drops_is_refused(self):
+        project = self.project(main=support.MAIN_WITHOUT_RECORDS)
+        self.pump(project)
+        project.image(whole=["pump"], native=True)
+        self.refused(project, r"module pump .*not in the image.*crux_cli_zephyr_modules\(\)")
+
+    def test_a_record_outside_the_section_of_records_is_refused(self):
+        project = self.project(main=support.MAIN_WITHOUT_RECORDS)
+        self.pump(project)
+        (project.root / "section.ld").write_text("SECTIONS { other : { KEEP(*(._crux_cli_module.static.*)) } } "
+                                                 "INSERT AFTER .data;\n")
+        project.image(whole=["pump"])
+        self.refused(project, "module pump .*not in the image")
+
+    def test_a_stripped_image_is_refused(self):
+        for main in (support.MAIN_WITHOUT_RECORDS, "int main(void) { return 0; }\n"):
+            for option, pattern in (("-s", "no symbols"), ("-g", "debug information")):
+                with self.subTest(option, main=main):
+                    project = self.project(main=main)
+                    project.image()
+                    project.strip(option)
+                    self.refused(project, pattern)
 
     def test_an_argument_file_gives_the_same_result(self):
         project = self.project()
@@ -536,7 +603,7 @@ class LinkedImages(unittest.TestCase):
             '{"big", big_commands, 0x7fffffff};'))
         project.compile("big", source)
         project.image(whole=["big"])
-        self.refused(project, r"module big: the image has no \d{11} bytes at 0x")
+        self.refused(project, r"module big: the image has no \d{11,} bytes at 0x")
 
     def test_a_permission_that_the_list_cannot_show_is_refused_in_an_image(self):
         project = self.project()
@@ -596,6 +663,24 @@ class LinkedImages(unittest.TestCase):
     def test_a_record_hidden_by_link_time_optimisation_is_refused(self):
         project = self.project()
         self.pump(project, flags=["-flto"])
+        project.image(unlinked=["pump"])
+        self.refused(project, "pump_record.c.*link-time optimi[sz]ation", "--library", "libpump.a")
+        self.pump(project, flags=["-flto"], library="other", listed=False)
+        project.entries.pop()
+        project.image(unlinked=["other"])
+        self.refused(project, r"libother.a\(pump_record.c.obj\).*link-time optimi[sz]ation", "--library", "libother.a")
+
+    def test_link_time_optimisation_of_a_user_of_the_records_is_accepted(self):
+        project = self.project()
+        project.compile("user", support.CLI / "ports/zephyr/cli_modules.c", flags=["-flto"])
+        project.image(unlinked=["user"])
+        self.accepted(project, "--library", "libuser.a")
+
+    def test_a_record_hidden_by_link_time_optimisation_is_refused_in_the_link(self):
+        project = self.project()
+        output = self.pump(project, flags=["-flto"])
+        if output.read_bytes().startswith(check.LLVM_BITCODE):
+            self.skipTest("the compiler makes LLVM bitcode, which GNU ld does not link")
         project.image(whole=["pump"])
         self.refused(project, "pump_record.c.*link-time optimi[sz]ation")
 
