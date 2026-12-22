@@ -147,6 +147,26 @@ The framework gives through `ctx` what it owns:
 The application calls Crux's public APIs directly for logging, time, sockets, file access under its data root and configuration reads, and Zephyr directly for threads and synchronisation.
 The framework does not wrap them, following the repository rule against pass-through wrappers.
 
+An application adds commands to the command line at build time and not through `ctx`.
+A module of the application states its command table with one record, `CRUX_CLI_MODULE()` of `<crux/cli_zephyr.h>`, the linker collects the records, and step 9 of the startup (section 4.1) passes the tables to Crux.
+No call adds or removes a command at run time.
+The records are an established mechanism (Zephyr iterable sections and the Crux command line contract); the rules below are project-specific workarounds with no external source.
+
+| Rule | Detail |
+|---|---|
+| Module id | An id that starts with `crux_` belongs to a platform module, of Crux or of the framework; every other id is an application module |
+| Place of the record | A source of the target `app` or of a library of a Zephyr module; Zephyr does not link a library that the application makes itself whole, so a record there is lost |
+| Permission | Each command needs `app.read` when it only shows something and `app.write` when it changes something (`<crux/app_management.h>`); the framework gives `app.read` to both of its roles and `app.write` to the administrator, only in an image with a record of an application module |
+| When `app.read` runs | `init` succeeded in this boot, the registrations are not released, the boot is not in safe mode and no fault is latched |
+| When `app.write` runs | As `app.read`, and the application is running and no stop has begun |
+| Otherwise | The command answers "service unavailable", and `help` still lists it |
+| Handler | It runs on the thread of its session, so it stores a request for an application thread and never drives an output itself; `stop` ends that thread, and `start` clears waiting requests before the thread runs |
+| SSH | A command has the SSH channel only with `CONFIG_CRUX_FRAMEWORK_APP_COMMANDS_SSH`, in an image with the command line over SSH |
+| Forced password change | No command runs during one |
+| Refused module | Platform modules join first, so an application module never displaces a platform command; a module that Crux would refuse or that breaks a rule above is left out alone, the log names it, and the command line is degraded |
+
+Code that is loaded at run time, such as a program of a programmable logic controller (PLC), cannot add a command; the module that runs it can.
+
 ### 3.3 Call order and concurrency
 
 | Rule | Detail |
@@ -197,7 +217,7 @@ The product's `main()`, or the base image's, calls the start function once; the 
 | 6 | Start the configuration service with the framework and application parameter tables. | Configuration failed. |
 | 7 | Start the status service with the copy from step 1 and the framework and application items. | Status failed. |
 | 8 | Start time synchronisation, outside safe mode. | Time stays unsynchronised. |
-| 9 | Register the framework's command tables with `crux_cli_init()` and start the configured command line transports; `crux_cli_serial_start()` refuses a registry that is not ready (`components/cli/ports/zephyr/include/crux/cli_zephyr.h:36-40`). | Command line failed. |
+| 9 | Collect the command modules of the image (section 3.2), pass their tables to `crux_cli_init()` with the guard of the application commands, and start the configured command line transports; `crux_cli_serial_start()` refuses a registry that is not ready (`components/cli/ports/zephyr/include/crux/cli_zephyr.h:36-40`). | Command line failed. A module that is refused is left out alone, and the command line is degraded. |
 | 10 | Register the TLS key and certificate written by device preparation, from the TLS certificate module, then start sessions, web management and the listener. | Web management failed; without a device identity, web management stays off (step 4). |
 | 11 | Check the start prerequisites (section 4.7). | A start prerequisite is not healthy: the application is held, and the device is degraded. |
 | 12 | Unless in safe mode, with an application fault, with a start prerequisite that is not healthy, without an armed watchdog in a build that refuses it, or with no application: activate the application's registered channels and call the application's `start` (section 4.4). | Application fault, with the clean-up of a partial start (section 3.3). |
@@ -519,6 +539,7 @@ The [Access controls at the pin](framework-platform-gaps.md#access-controls-at-t
 | Serial command line and debug port in production | The product chooses whether the console is composed in production, for provisioning only, or always, and records the lockdown of the debug port in its security documentation (H2); a product with no console in production records its trusted first-account path (device preparation or a physical-presence input) under RDY5; physical access to the ports is part of the trust model | Product choice | Product decision (D16) |
 | Factory reset authority | Section 5.3 | Mandatory | D15 |
 | Application control commands | The serial commands `application stop` and `application start` need the permission `system.reboot`; Product Ready needs a permission of their own for them | Mandatory | Project-specific workaround (no external source) |
+| Commands of the application | They need `app.read` or `app.write` and run only in the states of section 3.2 | Mandatory when the product adds commands | Project-specific workaround (no external source) |
 | HTTPS file transfer | Confined to the application data root, with limits on file size, total size, concurrent transfers and file names; it needs Crux's web adapter for the File service | Mandatory when the product offers file transfer | D10 |
 
 ### 6.3 Vulnerability handling and release evidence
@@ -652,6 +673,9 @@ The last column names the decision or constraint that defines the option.
 | Image trial deadline | seconds | open, decided at implementation | Section 6.1 | D7 |
 | TLS identity at boot | off, on | off | On only in development and reference builds; a product build refuses it (section 5.5) | D11 |
 | Leave out a device management service | per service | all built | Least functionality | IEC 62443-4-2 CR 7.7 (not read), as direction |
+| Leave out the framework's commands | on, off | on | `CONFIG_CRUX_FRAMEWORK_SUPERVISION_CLI`; off leaves out `status`, the application, restart, recovery and factory reset commands, and the services behind them still run | IEC 62443-4-2 CR 7.7 (not read), as direction |
+| Application commands over SSH | allowed, refused | refused | `CONFIG_CRUX_FRAMEWORK_APP_COMMANDS_SSH`, only with the command line over SSH (section 3.2) | [C23](framework-platform-gaps.md#c23-module-commands-on-the-command-line) |
+| Most command modules | 1 to 64 | 16 | `CONFIG_CRUX_FRAMEWORK_CLI_MODULES_MAX`; the framework's own module counts | C23 |
 | Security event persistence | on, off | on | Off keeps the events in the RAM ring and the log (section 6.2) | L1, D16 |
 | Network limits | connections, backlog, sessions, request body, request deadline, request rate | Crux and Zephyr defaults | Overload degrades device management only; the rate limit needs [C18](framework-platform-gaps.md#c18-request-rate-limit) | A1 |
 

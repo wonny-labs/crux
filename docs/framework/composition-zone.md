@@ -139,10 +139,16 @@ with its login and its first-account setup, to the UART that the devicetree alia
 platform composition of a product calls it. That is the same reason as for `<crux/file_zephyr.h>` and
 `<crux/web_zephyr.h>`, and the same rule follows: the include is allowed in `framework/compose` and fails in every other tree, with or without `--crux-root`.
 
-The command tables go to `crux_cli_init()` of `<crux/cli.h>`, an ordinary public header. The zone needs no Zephyr
-header for the console: the UART is chosen by the alias in the devicetree, and Crux opens it. The Zephyr allow-list
-and the frozen headers do not change. `framework/compose/CMakeLists.txt` links `crux::cli_zephyr` to the zone's
-library only, as it links `crux::file_zephyr` and `crux::web_zephyr`.
+The same header gives the command records of the image, `crux_cli_zephyr_modules()`: each module, the framework's own
+included, states its command table with `CRUX_CLI_MODULE()`. The zone collects the records and gives them to the portable
+choice (`framework/src/cli_modules.c`); the tables that join go to `crux_cli_init()` of `<crux/cli.h>`, an ordinary
+public header, with a guard that asks the framework before each command of an application module.
+
+The zone names no Zephyr header for the console: the UART is chosen by the alias in the devicetree, and Crux opens it.
+The Zephyr allow-list and the frozen headers do not change. `framework/compose/CMakeLists.txt` is the only build file
+that links `crux::cli_zephyr`: to the zone's library, and to the Zephyr library `crux_framework` for
+`supervision_record.c`, the record of the framework's commands. That file is compiled there because Zephyr links its own
+libraries whole, while the zone's library would lose an object that nothing refers to.
 
 ## The SSH start
 

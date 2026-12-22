@@ -118,7 +118,8 @@ disk, so nothing persists across a reset.
 
 The serial command line (`CRUX_FRAMEWORK_CLI_SERIAL`) runs on the UART of the alias `crux-serial0` and asks
 for an Access login first. With no account, `!setup` creates the first account, and it is refused once an account
-exists. After login, `framework/compose/supervision_start.c` adds these commands:
+exists. After login, the framework adds these commands (`framework/compose/supervision_start.c`), which
+`CRUX_FRAMEWORK_SUPERVISION_CLI` leaves out when it is off:
 
 | Command | What it does | Permission |
 |---|---|---|
@@ -127,6 +128,9 @@ exists. After login, `framework/compose/supervision_start.c` adds these commands
 | `reboot` | Restarts the device | the permission of Crux Reboot |
 | `recovery clear`, `recovery exit` | Set the boot counter to zero; leave safe mode and restart | the permission of Crux Reboot |
 | `factory reset` | Removes the application data and settings, erases the accounts and restarts | `access.manage` |
+
+A module of a product adds its own commands with one record at build time
+([specification section 3.2](design/framework-spec.md#32-context)). The base image has no application and so no such command.
 
 ## Limits of the image
 
