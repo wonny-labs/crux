@@ -32,9 +32,34 @@ static struct {
     unsigned closed;
     crux_status_t stop_in_callback;
     bool stop_from_callback;
+    /* A start, a stop and a fingerprint read made while another call runs, and their results. */
+    const crux_ssh_server_t *overlap_server;
+    bool overlap_in_start;
+    bool overlap_in_close;
+    unsigned overlaps;
+    crux_status_t overlap_results[3];
 } doubles;
 
 static char attachment_storage;
+
+/* Calls start, stop and the fingerprint read from inside a provider call, while the outer call
+ * holds the server. Each must return CRUX_ERR_BUSY and change nothing. */
+static void overlap(void)
+{
+    char text[CRUX_SSH_SERVER_FINGERPRINT_SIZE];
+
+    ++doubles.overlaps;
+    doubles.overlap_results[0] = crux_ssh_server_start(doubles.overlap_server);
+    doubles.overlap_results[1] = crux_ssh_server_stop();
+    doubles.overlap_results[2] = crux_ssh_server_fingerprint(text, sizeof(text));
+}
+
+static bool every_overlap_was_busy(void)
+{
+    return doubles.overlaps == 1u && doubles.overlap_results[0] == CRUX_ERR_BUSY &&
+           doubles.overlap_results[1] == CRUX_ERR_BUSY &&
+           doubles.overlap_results[2] == CRUX_ERR_BUSY;
+}
 
 static bool access_ready(void)
 {
@@ -88,6 +113,9 @@ static crux_status_t recording_start(const crux_ssh_config_t *config,
         config->host_key_length <= sizeof(doubles.key_seen)) {
         memcpy(doubles.key_seen, config->host_key, config->host_key_length);
         doubles.key_seen_length = config->host_key_length;
+    }
+    if (doubles.overlap_in_start) {
+        overlap();
     }
     if (doubles.start_result != CRUX_OK) {
         return doubles.start_result;
@@ -200,6 +228,9 @@ static void connection_closed(void *context, crux_ssh_attachment_t *attachment)
     (void)context;
     (void)attachment;
     ++doubles.closed;
+    if (doubles.overlap_in_close && doubles.closed == 1u) {
+        overlap();
+    }
 }
 
 static const crux_ssh_callbacks_t callbacks = {
@@ -240,6 +271,8 @@ static crux_ssh_server_t description(void)
 /* Stops a server that a case left running, and resets every double. */
 static void reset(void)
 {
+    doubles.overlap_in_start = false;
+    doubles.overlap_in_close = false;
     (void)crux_ssh_server_stop();
     crux_ssh_fake_reset();
     memset(&doubles, 0, sizeof(doubles));
@@ -461,6 +494,67 @@ static void test_no_command_line_is_allowed(void)
     SSH_CHECK(doubles.cli_providers == 0u);
 }
 
+static void test_calls_during_a_start_are_busy_and_change_nothing(void)
+{
+    const crux_ssh_server_t server = description();
+    char text[CRUX_SSH_SERVER_FINGERPRINT_SIZE];
+    int connection = -1;
+
+    reset();
+    doubles.overlap_server = &server;
+    doubles.overlap_in_start = true;
+    SSH_CHECK(crux_ssh_server_start(&server) == CRUX_OK);
+    SSH_CHECK(every_overlap_was_busy());
+    /* The overlapping start loaded no key and started no provider. */
+    SSH_CHECK(doubles.loads == 1u && doubles.starts == 1u && doubles.cli_providers == 1u);
+    SSH_CHECK(held_key_is_wiped());
+    SSH_CHECK(client_logs_in(&connection));
+    SSH_CHECK(crux_ssh_server_fingerprint(text, sizeof(text)) == CRUX_OK);
+    SSH_CHECK(strcmp(text, fingerprint_text) == 0);
+    SSH_CHECK(crux_ssh_server_stop() == CRUX_OK);
+}
+
+static void test_calls_during_a_failed_start_are_busy_and_leave_it_stopped(void)
+{
+    const crux_ssh_server_t server = description();
+    char text[CRUX_SSH_SERVER_FINGERPRINT_SIZE];
+
+    reset();
+    doubles.overlap_server = &server;
+    doubles.overlap_in_start = true;
+    doubles.start_result = CRUX_ERR_IO;
+    SSH_CHECK(crux_ssh_server_start(&server) == CRUX_ERR_IO);
+    SSH_CHECK(every_overlap_was_busy());
+    SSH_CHECK(doubles.loads == 1u && doubles.starts == 1u);
+    SSH_CHECK(held_key_is_wiped());
+    SSH_CHECK(crux_ssh_server_fingerprint(text, sizeof(text)) == CRUX_ERR_INVALID_STATE);
+    SSH_CHECK(crux_ssh_server_stop() == CRUX_ERR_INVALID_STATE);
+}
+
+static void test_calls_during_a_stop_are_busy_and_the_stop_completes(void)
+{
+    const crux_ssh_server_t server = description();
+    char text[CRUX_SSH_SERVER_FINGERPRINT_SIZE];
+    int first = -1;
+    int second = -1;
+
+    reset();
+    doubles.overlap_server = &server;
+    SSH_CHECK(crux_ssh_server_start(&server) == CRUX_OK);
+    SSH_CHECK(client_logs_in(&first));
+    SSH_CHECK(client_logs_in(&second));
+    doubles.overlap_in_close = true;
+    SSH_CHECK(crux_ssh_server_stop() == CRUX_OK);
+    SSH_CHECK(every_overlap_was_busy());
+    /* The overlapping start neither loaded a key nor started the provider again. */
+    SSH_CHECK(doubles.loads == 1u && doubles.starts == 1u);
+    SSH_CHECK(doubles.closed == 2u);
+    SSH_CHECK(!crux_ssh_fake_client()->is_connected(first));
+    SSH_CHECK(!crux_ssh_fake_client()->is_connected(second));
+    SSH_CHECK(crux_ssh_server_fingerprint(text, sizeof(text)) == CRUX_ERR_INVALID_STATE);
+    SSH_CHECK(crux_ssh_server_stop() == CRUX_ERR_INVALID_STATE);
+}
+
 static void test_fingerprint_arguments(void)
 {
     const crux_ssh_server_t server = description();
@@ -486,6 +580,9 @@ int main(void)
     test_every_failure_after_the_load_wipes_the_key();
     test_a_missing_dependency_is_refused_before_anything_runs();
     test_no_command_line_is_allowed();
+    test_calls_during_a_start_are_busy_and_change_nothing();
+    test_calls_during_a_failed_start_are_busy_and_leave_it_stopped();
+    test_calls_during_a_stop_are_busy_and_the_stop_completes();
     test_fingerprint_arguments();
     reset();
     printf("%u failures\n", ssh_check_failures);
