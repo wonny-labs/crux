@@ -271,21 +271,27 @@ class Flood:
 class Reconnecting:
     """Six clients that never log in, shared among the addresses. Each connects again as soon as the
     server ends or refuses its connection. Six keep four slots taken, and leave room in the
-    listener's TCP backlog of four: a full backlog drops a user before the provider sees one."""
+    listener's TCP backlog of four: a full backlog drops a user before the provider sees one.
 
-    def __init__(self, sources):
+    A socket error only makes a client try again, so the case fails unless every client connects
+    at the start and the clients connect at least `minimum` more times while it runs."""
+
+    def __init__(self, sources, minimum):
         self.running = True
         self.connections = 0
+        self.minimum = minimum
+        self.connected = set()
         self.lock = threading.Lock()
-        self.threads = [threading.Thread(target=self._run, args=(sources[i % len(sources)],),
+        self.threads = [threading.Thread(target=self._run, args=(i, sources[i % len(sources)]),
                                          daemon=True) for i in range(6)]
 
-    def _run(self, source):
+    def _run(self, index, source):
         while self.running:
             try:
                 with raw_connect(source) as connection:
                     with self.lock:
                         self.connections += 1
+                        self.connected.add(index)
                     while self.running and not closed_within(connection, 0.2):
                         pass
             except OSError:
@@ -295,12 +301,29 @@ class Reconnecting:
         for thread in self.threads:
             thread.start()
         time.sleep(1.0)
+        end = time.monotonic() + 10.0
+        while len(self.connected) < len(self.threads) and time.monotonic() < end:
+            time.sleep(0.1)
+        with self.lock:
+            connected = len(self.connected)
+            self.at_start = self.connections
+        if connected < len(self.threads):
+            self._stop()
+            raise AssertionError(f"only {connected} of {len(self.threads)} competing clients "
+                                 "connected")
         return self
 
-    def __exit__(self, *_):
+    def _stop(self):
         self.running = False
         for thread in self.threads:
             thread.join(15.0)
+
+    def __exit__(self, kind, *_):
+        self._stop()
+        during = self.connections - self.at_start
+        if kind is None and during < self.minimum:
+            raise AssertionError(f"the competing clients connected {during} times while the case "
+                                 f"ran, fewer than {self.minimum}")
 
 
 def sftp_packet(kind, body):
@@ -574,7 +597,9 @@ class Cases:
         # Four slots and no session, so clients at three addresses are as many as the rule covers.
         for sources in ["127.0.0.2"], ["127.0.0.2", "127.0.0.3", "127.0.0.4"]:
             with self.image("connections=4", "auth-ms=20000") as image:
-                with Reconnecting(sources) as others:
+                # A low bound: the 15 logins take over 9 s, and a refused client connects again
+                # within about 0.7 s.
+                with Reconnecting(sources, minimum=15) as others:
                     slowest = max(self.timed_login(image, 3.0) for _ in range(15))
                 print(f"    {others.connections} connections from {len(sources)} addresses: the "
                       f"slowest of 15 logins took {slowest:.2f} s")
@@ -591,7 +616,7 @@ class Cases:
             session = self.client.popen("sleep 9000", key)
             image.wait_for(r"^ACCESS event type=LOGIN_SUCCESS ", start=mark)
             time.sleep(0.5)
-            with Reconnecting(["127.0.0.2", "127.0.0.3"]):
+            with Reconnecting(["127.0.0.2", "127.0.0.3"], minimum=1):
                 login = self.client.run("whoami", self.client.password_options())
                 check(login.returncode == 0, f"a slow login was ended: {login.stderr}")
                 check(session.poll() is None, "the session ended early")
@@ -610,7 +635,7 @@ class Cases:
                 return int(re.search(r"heap_allocated=(\d+)", line).group(1))
 
             first = allocated()
-            with Reconnecting(["127.0.0.2", "127.0.0.3", "127.0.0.4"]) as others:
+            with Reconnecting(["127.0.0.2", "127.0.0.3", "127.0.0.4"], minimum=15) as others:
                 for _ in range(15):
                     self.timed_login(image, 3.0)
             time.sleep(1.0)
@@ -638,6 +663,48 @@ class Cases:
             # It is a limit on logging in, so a session may outlast it.
             result = self.client.run("sleep 2500", self.client.key_options("ed25519"))
             check(result.returncode == 0, result.stderr)
+            image.process.poll()
+
+    def case_login_limit_counts_from_accept(self):
+        # The listener waits for a slow password check before it admits a client, and the client's
+        # login time runs from accept, so that wait is part of it.
+        limit = 1.6
+        with self.image("connections=1", "auth-ms=1600") as image:
+            mark = image.mark()
+            check(self.client.run("derive-delay 1900", self.client.key_options("ed25519"))
+                  .returncode == 0, "derive-delay")
+            self.wait_for_free_slot(image, mark)
+            mark = image.mark()
+            started = time.monotonic()
+            slow = self.client.popen("whoami", self.client.password_options(), answers=(WRONG,))
+            image.wait_for(r"^ACCESS derive ", 20.0, mark)
+            seen = time.monotonic()
+            # Over half the limit old, so a client from another address may end it once its check
+            # ends, which is 0.9 s to 1.6 s after that client connects.
+            time.sleep(max(0.0, max(started + 1.0, seen + 0.3) - time.monotonic()))
+            connection = raw_connect("127.0.0.2")
+            accepted = time.monotonic()
+            read_version(connection)
+            waited = time.monotonic() - accepted
+            received = b""
+            connection.settimeout(5.0)
+            try:
+                while chunk := connection.recv(4096):
+                    received += chunk
+            except socket.timeout:
+                check(False, "a silent client stayed connected")
+            except ConnectionError:
+                pass
+            elapsed = time.monotonic() - accepted
+            connection.close()
+            slow.communicate(timeout=30)
+            check(b"too many connections" not in received, f"refused after {waited:.2f} s")
+            check(waited > 0.7, f"admitted after {waited:.2f} s, too soon to show the wait")
+            # Halfway between the limit from accept and the limit from admission.
+            check(elapsed < limit + waited / 2, f"closed {elapsed:.2f} s after accept, for a limit "
+                  f"of {limit:.2f} s, after a wait of {waited:.2f} s")
+            print(f"    admitted after {waited:.2f} s, and closed {elapsed:.2f} s after accept, for "
+                  f"a limit of {limit:.2f} s")
             image.process.poll()
 
     def case_flood_before_keys_meets_the_login_limit(self):
