@@ -880,7 +880,7 @@ static void account_access_refusals(void)
 static void account_removing_own(void)
 {
     /* With another administrator left, Access removes the caller's own account and ends its
-     * session, so the session stops at its next line. */
+     * session, so the session stops at its next key. */
     begin_with_admin();
     crux_access_session_t admin = access_test_session(ADMIN, PASSWORD, &access_test_web);
     CHECK(crux_access_account_create(admin, "second", "administrator", PASSWORD,

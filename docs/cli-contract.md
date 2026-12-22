@@ -99,7 +99,17 @@ Bytes arrive one at a time, through one state machine shared by lines and secret
 
 `crux_cli_exec` has no line editing, so a control byte in its line is `invalid line`, not dropped.
 
-The session is checked at each read timeout and every 256 bytes, so a stream with no line end and no timeout cannot outlive the idle and absolute limits. Only a complete line refreshes the idle timer. Finishing a secret prompt does too.
+The session is checked after each read, whether it brought a byte or timed out, and before the byte acts. A line end is not checked here, because `crux_access_touch` follows a complete line. After a secret that is too long, the next read or write checks. Ctrl-U takes the echo of a long line back eight bytes at a time, with a check between the writes. So a session ends at its limits whatever the client types and however slowly it takes the echo. Only a complete line refreshes the idle timer. Finishing a secret prompt does too.
+
+## Output and the session
+
+- **A write goes on for as long as its session lasts.** However little the transport takes at a time, the CLI sends the rest, so a slow client still gets the whole output.
+- **The session is checked between attempts**: after an attempt that timed out, after one that took only a part, and at the start of each `crux_cli_write`. An ended session therefore stops a command's output after at most two more attempts. The second is a terminal's line end, which is an attempt of its own.
+- **The time this takes is a number of transport waits**, each at most the write or read timeout. After the session ends, only these can still follow, in this order: the write in progress with its line end, which a terminal gets as two writes, CR and LF; a fixed answer of the CLI, such as a usage line; the prompt; one read; and the echo of a line end that this read brings. That is at most 13 waits on a terminal. A command that writes again stops sooner, after at most 3. `session ended` then takes at most three more.
+- **Once a write has found the session ended, further writes of the command return at once**, and its exit status is a failure, even if the handler ignores the result. They do not ask Access again, so it does not record an event for each write.
+- **The answer of a module's command is not guaranteed.** A command that made its change while its session ended shows `session ended` and status 1. The change stands. Check the state in a new session, for example with `update status`.
+- **Output is no user activity.** Neither the check nor the bytes that a client takes refresh the idle timer.
+- **A fixed answer of the CLI is always started**, because a command such as `account remove` can end its own session, and the answer still belongs to it.
 
 ## Dispatch
 
@@ -464,7 +474,7 @@ Every image, with or without management, may set `CONFIG_USE_SEGGER_RTT` or any 
 | `tests/cli/vectors.c`, `tests/build/test_cli_commands.py` | The same cases, `tests/cli/command_vectors.txt`, against the registry and against the build check. The second also runs the check on a saved image and on small linked images, which need `pyelftools` and a compiler that links ELF files |
 | `tests/native/cli_console/modules` | Records found, sorted and run on `native_sim`, the leave-out option, the list, and each kind of image that the build refuses |
 | `tests/cli/rejection.c` | L3 on both channels and in both forms: unknown, hidden, wrong channel, with wrong counts, interactive under `exec`, a hidden two-word name beside a visible first word, `help` on each, the limits, and the Zephyr shell's built-in names |
-| `tests/cli/permissions.c` | Each class with no session, expired, unpermitted and permitted, a forced change for every class, `help` leaving no event, each handler result, prompts, the output path, a stuck write ended by expiry, `passwd`, `account list`, and for each account command its hiding, each answer's line, its prompts or key lines, and passwords absent from output, events and the context, and key lines absent from the output of a session with echo off and from events (a public key is not treated as a secret: [declared limits](#declared-limits)) |
+| `tests/cli/permissions.c` | Each class with no session, expired, unpermitted and permitted, a forced change for every class, `help` leaving no event, each handler result, prompts, the output path, a stuck write, a slow write and a series of writes each ended by expiry, a slow client that gets everything, input without a pause and a slow echo each ended by expiry, `passwd`, `account list`, and for each account command its hiding, each answer's line, its prompts or key lines, and passwords absent from output, events and the context, and key lines absent from the output of a session with echo off and from events (a public key is not treated as a secret: [declared limits](#declared-limits)) |
 | `tests/cli/login.c` | Every row of both tables on a scripted access control, prompts, and each buffer cleared on each path |
 | `tests/cli/login_real.c` | Every row again on the real `crux_access` with a fake store, login delay, forced change, permission denial with Access's event, expiry, a lost lock at each point, and known secrets absent from output, events and memory. Each account command on both channels: the change in the next `account list`, one Access event per change, refusal without `access.manage`, and Access's own refusals |
 | `tests/cli/console.c` | A scripted Serial: open and close, CR LF across short writes, waits, the `IO` latch, a quarantined binding, a refused close, the run loop |
@@ -488,7 +498,8 @@ These apply. Their reasons are in the [record](cli-validation.md).
 | Built-in commands | `help`, `logout`, `passwd`, `account list` and the [account commands](#account-commands) are always registered by `crux_cli_init`, `account key` only with 6 or more tokens. A project table cannot reuse their names. |
 | Added result | `CRUX_CLI_ERR_CANCELLED`, for Ctrl-C at a prompt |
 | Session over, from `crux_cli_run` and `crux_cli_exec` | `CRUX_CLI_ERR_DENIED`, with `session ended` |
-| Output of a stuck write ended by expiry | `CRUX_CLI_ERR_OUTPUT` |
+| Output of a stuck or slow write ended by expiry | `CRUX_CLI_ERR_OUTPUT` |
+| Output ended by expiry between two writes | `CRUX_CLI_ERR_DENIED`, with `session ended` |
 | Words the proposal did not give | `line too long`, `invalid line`, `not available for exec`, `command failed`, `permission denied`, `service unavailable`, `session ended`, `input too long`, `password change required, use passwd`, `password changed`, `password not changed`, and the prompts `login: `, `password: `, `new user: `, `repeat: `, `current password: `, `new password: `, `> ` |
 | "Prompt" for `passwords differ` in the setup table | The setup prompt |
 | The rule's text after `password not accepted` | `crux_cli_set_password_rule`, one setting for setup and `passwd` |
@@ -497,7 +508,7 @@ These apply. Their reasons are in the [record](cli-validation.md).
 | A password over 128 bytes at the login prompt | `crux_access_login_password` with length 129 and a zeroed buffer |
 | An abandoned password prompt | Gives up after 60 read timeouts, and clears |
 | One byte per read | Always. A paste can outrun the receive ring sooner. |
-| Session check while reading a stream | Every 256 bytes |
+| Session check while reading | After each read |
 | Writes with no session | Three timed-out attempts, then a transport failure |
 | Retry pause | 5 s, after every cycle, with an event per attempt |
 | A serial close that returns `BUSY` | Keeps the handle and closes it first in the next cycle |

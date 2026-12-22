@@ -46,7 +46,7 @@ The provider owns every thread and all of the wolfSSH state. No other code calls
 | Password verification and sessions | Access adapter calling `crux_access` | Runs on the worker of its connection, so it stalls no other connection. |
 | Line handling, command execution, exit status | Command line | Runs inside the `shell` or `exec` callback, on the worker. It creates no thread. `shell` says whether a terminal exists, which sets the CLI's echo. |
 | File operations | SFTP port | Run on the worker, called by wolfSSH with the session's file handle. |
-| Ending an idle SFTP session | Provider polls, access adapter answers | SFTP has no session callback of its own, so the worker calls `session_alive` each time it has waited `io_timeout_ms` with no request, and ends the connection on false. |
+| Ending an SFTP session that is over | Provider polls, access adapter answers | SFTP has no session callback of its own, so the worker calls `session_alive` every `io_timeout_ms`, whatever the client sends or does not read, and ends the connection on false. |
 
 Every Crux callback runs on the thread of its connection, with no provider lock held, and can block that thread only. So a
 slow client or a slow verification holds one connection and no other. A callback must not call `stop`, and a channel must
@@ -116,7 +116,7 @@ flowchart TB
     handle --> open
     loop -->|"fs argument of each port macro"| port["myFilesystem.h port"]
     port -->|"session from fs, no thread-local state"| files["File service"]
-    loop -->|"session_alive at each read timeout"| access
+    loop -->|"session_alive every io_timeout_ms"| access
     worker -->|"when SFTP ends: sftp_close"| sftp
     worker -->|"last, once: connection_closed"| access
 ```
@@ -299,6 +299,7 @@ The SSH server does not look up names. It is Zephyr's source, so it stays, and a
 | `Ssh.AttachmentDouble` | `crux_ssh_attachment_session()` on the Host double. A test links the double or the table, not both, because each brings a definition of it. |
 | `Ssh.CallbackTable` | Every member of the shared table is the named entry point, and a provider accepts it |
 | `Ssh.server` | The start and stop behind `<crux/ssh_zephyr.h>` (`src/crux_ssh_server.c`) on the fake provider: each result of the start, the stop and the fingerprint read, and the host key buffer wiped on every path once the provider holds its own copy |
+| `Ssh.wait` | The rule that ends each wait of the provider on the clock, against clients that send nothing, never stop sending, or do both |
 | `Ssh.cli_stub`, `Ssh.sftp_stub` | The refusing entry points of an image with no command line or no SFTP fail closed |
 | `Ssh.access_adapter`, `Ssh.host_key` | The access mapping on the real `crux_access` core, and the host key's way from the credential store, with fake ports. Both also read the reports that the adapter makes to its event port. |
 | `Ssh.security_events` | The real provider of the event port on the recording fake of the event contract |

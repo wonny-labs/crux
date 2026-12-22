@@ -48,7 +48,7 @@ sequenceDiagram
         loop each byte, each line, each command
             R->>W: read or write, waiting up to io_timeout_ms
             W-->>R: bytes, a timeout or an end
-            R->>X: touch on a line, session check on a timeout
+            R->>X: touch on a line, session check after any other read and between writes
         end
         R-->>A: result or exit status
         A->>W: close: EOF to the client
@@ -97,9 +97,10 @@ This is the table in [the command line contract](cli-contract.md#what-the-ssh-ad
 | --- | --- | --- | --- |
 | Client sends nothing | Its worker, in `read` | The idle limit, seen at a read timeout | `Ssh.cli_real_access`, `an_idle_shell_ends_at_the_idle_limit` |
 | Client stops reading, window full | Its worker, in `write` | Its catching up, or the idle limit, seen at each write timeout | `Ssh.cli_session`, `Ssh.cli_real_access`, `a_stuck_client_ends_at_the_idle_limit` |
+| Client reads slowly, a few bytes at a time | Its worker, in `write` | The end of the output, or a session limit, seen before the next attempt | `Ssh.cli_real_access`, `Cli.permissions` |
 | Another client during either | Nothing of the first | It runs to its end | `Ssh.cli_concurrency`, `a_slow_client_holds_only_itself` |
 
-A `write` timeout does not refresh the idle timer, so a stuck client cannot keep a session alive. The session is checked at each timeout, and not while bytes are moving, so a slow reader that keeps taking bytes is not stopped at the limits during one command: see [limits](#declared-limits). Output needs no buffer of its own here, because each `crux_cli_write` passes through to the channel and waits on that connection alone. `native_sim` also shows the slot being freed after the provider has drained, for a next client.
+The session is checked before each further `write` attempt, whether the last one took bytes or timed out: see [output and the session](cli-contract.md#output-and-the-session). Each `read` and `write` of the channel waits at most `io_timeout_ms`. A terminal's line end is two writes, CR and LF, so that attempt waits at most twice as long. The contract page counts the waits that can follow the end of a session. Output needs no buffer of its own here, because each `crux_cli_write` passes through to the channel and waits on that connection alone. `native_sim` also shows the slot being freed after the provider has drained, for a next client.
 
 ## Why the Zephyr shell is not reachable
 
@@ -138,7 +139,7 @@ Their reasons and alternatives are in the [record](ssh-validation.md).
 
 - **`ssh -t host command`.** The exec callback does not say whether a terminal was requested, so the output has LF only, and a raw terminal shows a staircase for a command of several lines. Passing the flag to `exec` changes the shared callback table: [Issue #269](https://github.com/wonny-labs/crux/issues/269).
 - **`ssh -T` from a real terminal shows `passwd` entries on the user's own screen.** With no `pty-req` the client leaves its terminal's local echo on, and the server cannot turn that off. The server does not echo it. Use `ssh` with a terminal for `passwd`.
-- **A slow reader that keeps moving can outlast the limits during one command.** The session is checked at a write timeout, and not after a write that was accepted, so a command with much output runs on while bytes keep moving. The limits apply again at the next prompt, read timeout or stall. A handler's output is bounded by that handler.
+- **A command whose output outlasts the idle limit ends with the session.** Neither the output nor its reading is user activity, so a slow reader has the idle limit, 15 minutes in the reference policy, from its last line to take the whole output.
 - **A longer line needs a larger worker stack**, as decision 15 says. The context is about 470 B plus the line on a 64-bit image, and each token of the limit adds a pointer.
 - **Ctrl-D does nothing in a terminal shell**, because the CLI drops C0 controls, as on serial. Use `logout`.
 - **A byte above 0x7F is echoed raw**, including 0x9B, as on serial. It goes back only to the client that sent it.

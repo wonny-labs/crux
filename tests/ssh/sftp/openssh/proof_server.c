@@ -129,8 +129,16 @@ static bool session_alive(crux_access_session_t session)
     return crux_access_session_user(session, user, sizeof(user)) == CRUX_ACCESS_OK;
 }
 
+static int64_t uptime_ms(void)
+{
+    struct timespec now;
+    (void)clock_gettime(CLOCK_MONOTONIC, &now);
+    return (int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000;
+}
+
 static void serve_sftp(WOLFSSH *ssh, crux_access_session_t session)
 {
+    int64_t asked_at = uptime_ms();
     int fd = wolfSSH_get_fd(ssh);
     int error = 0;
     int result = WS_SUCCESS;
@@ -138,6 +146,15 @@ static void serve_sftp(WOLFSSH *ssh, crux_access_session_t session)
     for (;;) {
         byte peek[1];
 
+        /* As the contract has the provider do, on the clock and whatever the client does. */
+        if (uptime_ms() - asked_at >= POLL_MS) {
+            asked_at = uptime_ms();
+            if (!session_alive(session)) {
+                printf("session_alive false\n");
+                fflush(stdout);
+                return;
+            }
+        }
         if (wolfSSH_SFTP_PendingSend(ssh) || wolfSSH_stream_peek(ssh, peek, sizeof(peek)) > 0) {
             result = wolfSSH_SFTP_read(ssh);
             error = wolfSSH_get_error(ssh);
@@ -164,12 +181,6 @@ static void serve_sftp(WOLFSSH *ssh, crux_access_session_t session)
             return;
         }
         if (ready == 0) {
-            /* As the contract has the provider do at each read timeout. */
-            if (!session_alive(session)) {
-                printf("session_alive false\n");
-                fflush(stdout);
-                return;
-            }
             continue;
         }
         result = wolfSSH_worker(ssh, NULL);

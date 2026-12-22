@@ -178,8 +178,9 @@ crux_access_session_t crux_cli_session(const crux_cli_call_t *call);
  * Write output for the user. Converts nothing, so end a line with a single LF.
  *
  * Retries a short write until the transport accepts everything or fails. Each attempt has a bound,
- * and between attempts the session is checked, so the idle and absolute limits end a stuck write. A
- * slow client blocks only its own session.
+ * and the session is checked before the first attempt and between attempts, so the idle and
+ * absolute limits end a stuck write and a slow one. Output does not refresh the idle time. A slow
+ * client blocks only its own session.
  *
  * @retval CRUX_CLI_OK Accepted by the transport, which does not mean delivered.
  * @retval CRUX_CLI_ERR_INVALID_ARGUMENT The call is NULL, or data is NULL with a nonzero length.
