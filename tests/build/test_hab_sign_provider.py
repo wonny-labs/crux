@@ -73,6 +73,7 @@ class StandInProviderSigning(unittest.TestCase):
         self.output = self.work / "signed.bin"
         self.calls, self.checked = [], []
         self.verdict = None  # None: the check passes; else the Refused or ToolMissing it raises
+        self.crypto_missing = False  # True: the `cryptography` package cannot be imported
 
     def fake_verifier(self):
         def verify(data, medium, srk_hash):
@@ -81,8 +82,13 @@ class StandInProviderSigning(unittest.TestCase):
                 raise self.verdict
             return "stand-in pass"
 
+        def crypto():
+            if self.crypto_missing:
+                raise verifier.ToolMissing("the Python package `cryptography` is not installed")
+            return ()
+
         return types.SimpleNamespace(verify=verify, srk_table_hash=verifier.srk_table_hash, Refused=verifier.Refused,
-                                     ToolMissing=verifier.ToolMissing)
+                                     ToolMissing=verifier.ToolMissing, _crypto=crypto)
 
     def stand_in(self, argv, cwd=None):
         """Each SPSDK command succeeds; export writes a container, parse reads it."""
@@ -116,12 +122,13 @@ class StandInProviderSigning(unittest.TestCase):
         data, medium, srk_hash = self.checked[0]
         self.assertEqual(self.output.read_bytes(), data)
         self.assertEqual(("nor", expected), (medium, srk_hash))
-        self.assertIn("the signatures verify", out)
+        self.assertIn(f"the signatures verify against the SRK hash of the key set {expected.hex()} ", out)
 
     def test_the_expected_srk_hash_is_passed_to_the_check(self):
-        code, _, err = self.sign("--srk-hash", EXPECTED)
+        code, out, err = self.sign("--srk-hash", EXPECTED)
         self.assertEqual(0, code, err)
         self.assertEqual(bytes.fromhex(EXPECTED), self.checked[0][2])
+        self.assertIn(f"the signatures verify against the given SRK hash {EXPECTED} ", out)
 
     def test_a_refusal_of_the_check_writes_nothing(self):
         self.verdict = verifier.Refused("the CSF signature does not verify with its key")
@@ -177,6 +184,48 @@ class StandInProviderSigning(unittest.TestCase):
                 self.assertEqual(2, code, err)
                 self.assertEqual([], self.calls)
                 self.assertFalse(self.output.exists())
+
+    def test_signer_strings_with_single_quotes_c1_controls_or_a_repeated_name_are_refused(self):
+        for signer in ("type=test_remote;key_id='x'", "type=test_remote;key_id=x\x85", "type=test_remote;key_id=\x9fx",
+                       "type=test_remote;key_id=a;key_id=b", "type=test_remote;type=file"):
+            with self.subTest(signer=signer):
+                self.calls = []
+                code, _, err = self.sign("--csf-signer", signer, "--srk-hash", EXPECTED)
+                self.assertEqual(2, code, err)
+                self.assertEqual([], self.calls)
+                self.assertFalse(self.output.exists())
+
+    def test_a_signer_string_with_other_non_ascii_text_is_accepted(self):
+        code, _, err = self.sign("--csf-signer", "type=test_remote;key_id=\xe9", "--srk-hash", EXPECTED)
+        self.assertEqual(0, code, err)
+
+    def test_a_missing_cryptography_package_stops_before_a_provider_signs(self):
+        self.crypto_missing = True
+        code, _, err = self.sign("--csf-signer", CSF_SIGNER, "--img-signer", IMG_SIGNER, "--srk-hash", EXPECTED)
+        self.assertEqual(2, code)
+        self.assertEqual([], [argv for argv in self.calls if "export" in argv])
+        self.assertEqual([], self.checked)
+        self.assertFalse(self.output.exists())
+        self.assertIn("cryptography", err)
+
+
+class VerifierLoad(unittest.TestCase):
+    def test_loading_the_verifier_writes_no_bytecode_beside_it(self):
+        # tests/build/test_boot_composition.py reads every file under zephyr/boot as UTF-8.
+        with tempfile.TemporaryDirectory(prefix="crux-hab-load-") as folder:
+            copy = Path(folder) / "hab_verify_image.py"
+            copy.write_bytes(tool.VERIFIER.read_bytes())
+            # As on a CI runner: bytecode writing on, and no cache prefix that would move it elsewhere.
+            previous, sys.dont_write_bytecode = sys.dont_write_bytecode, False
+            try:
+                with mock.patch.object(tool, "VERIFIER", copy), mock.patch.object(sys, "pycache_prefix", None):
+                    module = tool._load_verifier()
+                restored = sys.dont_write_bytecode
+            finally:
+                sys.dont_write_bytecode = previous
+            self.assertTrue(callable(module.verify))
+            self.assertFalse(restored)
+            self.assertEqual([], sorted(path.name for path in Path(folder).iterdir() if path != copy))
 
 
 if __name__ == "__main__":

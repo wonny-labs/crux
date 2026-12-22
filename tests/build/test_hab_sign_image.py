@@ -470,8 +470,10 @@ class StandInSigning(unittest.TestCase):
             return stand_in(argv, cwd)
 
         err = io.StringIO()
+        # The build-tests check has no `cryptography`; the check after signing is tested in
+        # test_hab_sign_provider.py.
         with mock.patch.object(tool, "_tool", lambda name: name), mock.patch.object(tool, "_run", record), \
-                contextlib.redirect_stderr(err):
+                mock.patch.object(tool, "require_cryptography", lambda: None), contextlib.redirect_stderr(err):
             code = tool.main(["sign", str(image), "--medium", medium, "--keys", str(keys or self.keys),
                               "--key-size", "3072", "-o", str(self.output)])
         return code, err.getvalue()

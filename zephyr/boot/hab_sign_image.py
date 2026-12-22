@@ -34,7 +34,9 @@ passes: the SRK table hash, the certificate chain and both CMS signatures. The e
 signer string (`type=<provider>;<name>=<value>...`) of a signature provider installed in the SPSDK
 environment in place of that role's key file; the key file is then neither needed nor checked before
 signing, and --srk-hash is required. A signer string of the `file` types is refused: key files come
-from --keys.
+from --keys. So is one with quotes, backslashes, control characters or a name given twice. A signer
+string shows in the process list, so it must hold no secret. Without the `cryptography` package, sign
+stops before `nxpimage hab export`, so nothing signs an image that cannot be checked.
 
 inspect reads the CSF of a signed image: the RSA size of each SRK in the SRK table, of the CSFK and IMG
 certificates, the length of each CMS signature, and the address ranges of the image signature. It
@@ -65,9 +67,10 @@ REQUIREMENTS = REPO / "tests/target/hab-requirements.txt"
 CHECKER = REPO / "tests/target/check_hab_structure.py"
 VERIFIER = Path(__file__).resolve().parent / "hab_verify_image.py"
 # An SPSDK signer string as spsdk/utils/service_provider.py (3.14.1) splits it: `;` between parameters,
-# the first `=` between name and value, no quoting. Quotes, backslashes and control characters are
-# refused so that the string stays one YAML scalar.
-SIGNER = re.compile(r'type=([A-Za-z0-9_.-]+)(?:;[A-Za-z_][A-Za-z0-9_]*=[^;"\\\x00-\x1f\x7f]*)*')
+# the first `=` between name and value, no quoting. Single and double quotes, backslashes and the C0 and
+# C1 control characters are refused so that the string stays one YAML scalar; signer_string also refuses
+# a name given twice, such as a second `type=`, so that no parameter has two values.
+SIGNER = re.compile(r"""type=([A-Za-z0-9_.-]+)(?:;[A-Za-z_][A-Za-z0-9_]*=[^;"'\\\x00-\x1f\x7f-\x9f]*)*""")
 # The SPSDK signature providers that sign with a key file (spsdk/crypto/signature_provider.py, 3.14.1).
 FILE_SIGNER_TYPES = ("file", "interactive_file")
 FAMILY = "mimxrt1060"
@@ -457,18 +460,25 @@ def make_config(parts, medium, has_dcd, signers=None):
     return "\n".join(lines) + "\n"
 
 
-def _load_checker():
-    spec = importlib.util.spec_from_file_location("check_hab_structure_for_signing", CHECKER)
+def _load(name, path):
+    """Import a file as a module without writing __pycache__ beside it: test_boot_composition.py reads
+    every file under zephyr/boot as UTF-8."""
+    spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    previous, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.dont_write_bytecode = previous
     return module
+
+
+def _load_checker():
+    return _load("check_hab_structure_for_signing", CHECKER)
 
 
 def _load_verifier():
-    spec = importlib.util.spec_from_file_location("hab_verify_image_for_signing", VERIFIER)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    return _load("hab_verify_image_for_signing", VERIFIER)
 
 
 def independent_check(device, medium, srk_hash):
@@ -484,12 +494,27 @@ def independent_check(device, medium, srk_hash):
     return None
 
 
+def require_cryptography():
+    """Raise FileNotFoundError, a missing tool, when the check after signing cannot import `cryptography`.
+    The sign command calls it before `nxpimage hab export`, so that no key or signing service signs an
+    image that could not be checked."""
+    verifier = _load_verifier()
+    try:
+        verifier._crypto()
+    except verifier.ToolMissing as error:
+        raise FileNotFoundError(str(error)) from error
+
+
 def signer_string(text):
     """An SPSDK signer string of a signature provider, for --csf-signer and --img-signer."""
     found = SIGNER.fullmatch(text)
     if not found:
         raise argparse.ArgumentTypeError("give an SPSDK signer string `type=<provider>;<name>=<value>...` without "
                                          "quotes, backslashes or control characters")
+    names = [part.split("=", 1)[0] for part in text.split(";")]
+    repeated = sorted({name for name in names if names.count(name) > 1})
+    if repeated:
+        raise argparse.ArgumentTypeError(f"the signer string names {', '.join(repeated)} more than once")
     if found.group(1) in FILE_SIGNER_TYPES:
         raise argparse.ArgumentTypeError(f"type={found.group(1)} signs with a key file; give key files with --keys")
     return text
@@ -640,6 +665,7 @@ def _sign_copies(work, image, args, shown):
                   "use an unencrypted key set written by the keys command (docs/boot-hab-signing.md)",
                   file=sys.stderr)
             return None
+    require_cryptography()
     nxpimage = _tool("nxpimage")
     (work / "payload.bin").write_bytes(parts["payload"])
     if parts["dcd"]:
@@ -687,7 +713,7 @@ def command_sign(args):
               f"{', '.join(missing)})", file=sys.stderr)
         return 1
     image = Path(args.image).read_bytes()
-    srk_hash, source = args.srk_hash, "the given SRK hash"
+    srk_hash, hash_source = args.srk_hash, "the given SRK hash"
     if srk_hash is None:
         table, verifier = (keys / "srk_table.bin").read_bytes(), _load_verifier()
         try:
@@ -696,7 +722,7 @@ def command_sign(args):
         except (SigningError, verifier.Refused) as error:
             print(f"refused: the SRK table of {keys} cannot be read: {error}", file=sys.stderr)
             return 1
-        source = "the SRK hash of the key set"
+        hash_source = "the SRK hash of the key set"
     # mkdtemp makes the folder with mode 700; the context removes it, and the key copies, on every exit.
     with tempfile.TemporaryDirectory(prefix="crux-hab-sign-") as folder:
         work = Path(folder)
@@ -723,7 +749,7 @@ def command_sign(args):
     output.write_bytes(device)
     print(f"{output}: {len(device)} bytes, sha256 {hashlib.sha256(device).hexdigest()}")
     print(f"HAB-signed for {args.medium} with an RSA-{args.key_size} set; the image has a well-formed CSF, the "
-          f"structure is verified offline, and the signatures verify against {source} "
+          f"structure is verified offline, and the signatures verify against {hash_source} "
           f"{srk_hash.hex()} (hab_verify_image.py).")
     return 0
 
