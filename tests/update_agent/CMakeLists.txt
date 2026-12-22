@@ -229,3 +229,6 @@ endif()
 
 # The fuzz targets of the image parser, their corpus replay and the corpus check.
 add_subdirectory(fuzz)
+
+# The update commands of components/update_agent/management.
+add_subdirectory(management)
