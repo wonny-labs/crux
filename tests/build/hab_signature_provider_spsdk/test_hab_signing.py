@@ -17,7 +17,6 @@ minimal installed-distribution record for it into that directory and put the dir
 Nothing here says what a boot ROM accepts.
 """
 import contextlib
-import hashlib
 import importlib.util
 import io
 import os
@@ -86,9 +85,6 @@ class ProviderSigning(unittest.TestCase):
         environment = mock.patch.dict(os.environ, {"PYTHONPATH": path})
         environment.start()
         cls.addClassCleanup(environment.stop)
-        sys.path.insert(0, str(site))
-        cls.addClassCleanup(sys.path.remove, str(site))
-        cls.plugin = importlib.import_module(PLUGIN.stem)
         cls.inputs = {}
         for medium in MEDIA:
             cls.inputs[medium] = shared.zephyr_image(medium)
@@ -171,28 +167,50 @@ class ProviderSigning(unittest.TestCase):
         self.assertFalse(output.exists())
         self.assertIn("refused by the test", err)
 
-    def test_the_plugin_signs_a_digest_with_rs256_only(self):
-        from spsdk.exceptions import SPSDKError
+    def run_plugin(self, code, *args):
+        """Run code with the plug-in imported as `plugin`, in a child Python, and return its stdout lines.
+        The plug-in imports SPSDK; a child keeps SPSDK out of this test process, where
+        hab_verify_image_spsdk checks that the verifier loads no SPSDK module."""
+        script = f"import sys\nimport {PLUGIN.stem} as plugin\n{code}"
+        result = subprocess.run([sys.executable, "-c", script, *map(str, args)], capture_output=True, text=True,
+                                timeout=120)
+        self.assertEqual(0, result.returncode, result.stderr[-1500:])
+        return result.stdout.split()
 
-        service = self.plugin.StubSigningService(self.key("IMG"))
-        digest = hashlib.sha256(b"data").digest()
-        with self.assertRaisesRegex(SPSDKError, "RS256 only"):
-            service.sign_digest("PS256", digest)
-        with self.assertRaisesRegex(SPSDKError, "32 bytes"):
-            service.sign_digest("RS256", digest[:20])
-        provider = self.plugin.TestRemoteSignatureProvider(key_file=str(self.key("IMG")))
-        self.assertEqual(384, provider.signature_length)
-        self.assertEqual(provider.sign(b"data"), service.sign_digest("RS256", digest))
+    def test_the_plugin_signs_a_digest_with_rs256_only(self):
+        code = "\n".join([
+            "import hashlib",
+            "service = plugin.StubSigningService(sys.argv[1])",
+            "digest = hashlib.sha256(b'data').digest()",
+            "for algorithm, value in (('PS256', digest), ('RS256', digest[:20])):",
+            "    try:",
+            "        service.sign_digest(algorithm, value)",
+            "        print('signed')",
+            "    except plugin.SPSDKError as error:",
+            "        print('refused:' + str(error).replace(' ', '_'))",
+            "provider = plugin.TestRemoteSignatureProvider(key_file=sys.argv[1])",
+            "print(provider.signature_length)",
+            "print(provider.sign(b'data') == service.sign_digest('RS256', digest))",
+        ])
+        refused_algorithm, refused_length, length, same = self.run_plugin(code, self.key("IMG"))
+        self.assertIn("RS256_only", refused_algorithm)
+        self.assertIn("32_bytes", refused_length)
+        self.assertEqual(("384", "True"), (length, same))
 
     def test_the_plugin_compares_its_key_with_a_public_key(self):
-        from cryptography import x509
-        from spsdk.crypto.keys import PublicKeyRsa
+        code = "\n".join([
+            "from cryptography import x509",
+            "from spsdk.crypto.keys import PublicKeyRsa",
+            "provider = plugin.TestRemoteSignatureProvider(key_file=sys.argv[1])",
+            "for path in sys.argv[2:]:",
+            "    certificate = x509.load_pem_x509_certificate(open(path, 'rb').read())",
+            "    print(provider.verify_public_key(PublicKeyRsa(certificate.public_key())))",
+        ])
+        found = self.run_plugin(code, self.key("IMG"), self.certificate("IMG"), self.certificate("CSF"))
+        self.assertEqual(["True", "False"], found)
 
-        provider = self.plugin.TestRemoteSignatureProvider(key_file=str(self.key("IMG")))
-        for role, expected in (("IMG", True), ("CSF", False)):
-            with self.subTest(role=role):
-                certificate = x509.load_pem_x509_certificate(self.certificate(role).read_bytes())
-                self.assertIs(expected, provider.verify_public_key(PublicKeyRsa(certificate.public_key())))
+    def test_this_test_process_loads_no_spsdk_module(self):
+        self.assertEqual([], [name for name in sys.modules if name.split(".")[0] == "spsdk"])
 
     def test_keys_stay_outside_the_repository(self):
         self.assertTrue(any((self.work / "release").rglob("*_key.pem")))
