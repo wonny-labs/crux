@@ -45,7 +45,6 @@
 #include <crux/configuration.h>
 #include <crux/credential_store.h>
 #include <crux/credential_store_zephyr.h>
-#include <crux/file.h>
 #include <crux/logging.h>
 #include <crux/management_status.h>
 #include <crux/security_event.h>
@@ -223,7 +222,10 @@ management_port_status_t crux_framework_mgmt_port_factory_reset(void)
      * not bind them (no application, no SFTP): an earlier image on the same volume can have left
      * entries there, of any type. A directory that is not on the volume is not created; one that
      * cannot be read or emptied fails the reset before the accounts are erased. At most
-     * ROOT_CLEAR_ENTRIES_MAX entries go from each directory (root_clear.h). */
+     * ROOT_CLEAR_ENTRIES_MAX entries go from each directory (root_clear.h). The storage worker may
+     * still list the data root meanwhile; it only reads, each LittleFS or FatFs call takes the file
+     * system's lock (Crux File requires CONFIG_FS_FATFS_REENTRANT), and the directory itself stays,
+     * so the worst is one wrong fullness reading before the device resets. */
     if (!crux_framework_root_reset(STORAGE_PORT_APP_ROOT)) {
         note(CRUX_LOG_ERROR, "factory reset: the application data could not be removed");
         return MANAGEMENT_PORT_ERR_STORAGE;

@@ -8,7 +8,7 @@ line and prints READY. This driver then checks, on native_sim only:
 - the start ran the ssh step after the command line, and the server printed its host key fingerprint;
 - ssh-keyscan and ssh-keygen show the same fingerprint;
 - an OpenSSH password login of the first account runs "help" over the command line;
-- OpenSSH sftp uploads a file to the area and downloads it unchanged.
+- OpenSSH sftp uploads a file to the area, lists the area and downloads the file unchanged.
 
 Usage: run_ssh.py BUILD_DIRECTORY (the directory of a west build of this scenario). It uses only the
 standard library and the OpenSSH tools, through the client of tests/zephyr/ssh_provider/openssh_test.py.
@@ -101,12 +101,19 @@ def run(binary):
         work.mkdir()
         payload = secrets.token_bytes(30000)
         (work / "up.bin").write_bytes(payload)
-        done = sftp(client, [f"put {work}/up.bin /{AREA}/up.bin",
+        done = sftp(client, [f"put {work}/up.bin /{AREA}/up.bin", f"ls -l /{AREA}",
                              f"get /{AREA}/up.bin {work}/down.bin"], directory)
         same = (work / "down.bin").exists() and (work / "down.bin").read_bytes() == payload
         check(done.returncode == 0 and same,
               f"sftp uploads 30,000 bytes to the area and downloads them unchanged "
               f"(exit {done.returncode}: {done.stderr.strip()[-200:]})")
+        # ls -l prints the long name that the server builds for each entry, with the local time of
+        # the file (wolfSSH WLOCALTIME, localtime_r).
+        # The batch echo lines start with "sftp>"; a long name of a file starts with "-".
+        listed = [line for line in done.stdout.splitlines()
+                  if line.startswith("-") and line.rstrip().endswith("up.bin")]
+        check(done.returncode == 0 and len(listed) == 1,
+              f"sftp lists the area with the file's long name ({listed[:1]})")
         if failures:
             print("\n".join(image.snapshot()[-40:]), flush=True)
 

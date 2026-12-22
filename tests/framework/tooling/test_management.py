@@ -813,14 +813,13 @@ class ManagementSources(unittest.TestCase):
         # The names of the SFTP file permissions that an image with SFTP adds to the roles: a port
         # header of framework/src, plain C with no include.
         '"../src/ssh_port.h"',
-        # The factory reset's removal of a root's files: portable code of framework/src over the
-        # public <crux/file.h>, tested on the host (test_root_clear.c).
+        # The factory reset's emptying of the two data directories: portable code of framework/src
+        # over the storage port, tested on the host (test_root_clear.c).
         '"../src/root_clear.h"',
         "<crux/config_service.h>", "<crux/credential_store.h>", "<crux/logging.h>",
-        # The factory reset (specification section 5.3): Crux File for the data root, the erase
-        # composition interface, and the Zephyr file system header of the zone's list for the
-        # settings file.
-        "<crux/credential_store_zephyr.h>", "<crux/file.h>", "<zephyr/fs/fs.h>", "<errno.h>",
+        # The factory reset (specification section 5.3): the erase composition interface, and the
+        # Zephyr file system header of the zone's list for the settings file.
+        "<crux/credential_store_zephyr.h>", "<zephyr/fs/fs.h>", "<errno.h>",
         # The framework's own security event identifiers, declared to Crux at the event start.
         '"../src/framework_events.h"',
         "<crux/management_status.h>", "<crux/security_event.h>", "<crux/status.h>",
