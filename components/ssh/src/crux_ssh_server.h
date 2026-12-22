@@ -69,7 +69,7 @@ crux_status_t crux_ssh_server_stop(void);
  * @retval CRUX_ERR_INVALID_ARGUMENT text is NULL or size is below
  * CRUX_SSH_SERVER_FINGERPRINT_SIZE.
  * @retval CRUX_ERR_INVALID_STATE Not started.
- * @retval CRUX_ERR_BUSY A start or stop is running.
+ * @retval CRUX_ERR_BUSY Another start, stop or fingerprint read is running.
  */
 crux_status_t crux_ssh_server_fingerprint(char *text, size_t size);
 

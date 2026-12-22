@@ -16,7 +16,7 @@ A decision record holds one platform-wide decision that stays in force: its cont
 | [0008](0008-versioning-and-release-rules.md) | Crux versioning and release rules | Accepted, 25 November 2026, as recommended (O2 to O8) |
 | [0009](0009-tiered-ci.md) | Tiered CI for Crux and its product repositories | Proposed |
 | [0032](0032-one-repository-for-crux-and-its-framework.md) | One repository for Crux and its optional framework | Accepted, 1 December 2026 |
-| [0033](0033-ssh-start-as-a-composition-interface.md) | The SSH start as a composition interface | Accepted, 22 December 2026, as recommended (H1). Amends ADR-0004 C8 |
+| [0033](0033-ssh-start-as-a-composition-interface.md) | The SSH start as a composition interface | Accepted, 22 December 2026, as recommended (H1 and H2). Amends ADR-0004 C8 |
 
 ## Convention
 

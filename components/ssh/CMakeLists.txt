@@ -1,4 +1,4 @@
-# Private to Crux: no public header and no crux:: target. A channel adapter links these targets PRIVATE,
+# These targets are private to Crux. A channel adapter links these targets PRIVATE,
 # so that their include directories never reach a consumer. scripts/check-ssh-boundaries.py checks that.
 add_library(crux_ssh_provider INTERFACE)
 target_include_directories(crux_ssh_provider INTERFACE src)

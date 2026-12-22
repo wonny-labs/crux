@@ -1087,7 +1087,7 @@ menuconfig CRUX_SSH
 	help
 	  Selects the wolfSSH provider behind the private provider interface, with the access adapter, and
 	  optionally the command line over SSH and SFTP. The module builds the server and defines the
-	  composition target crux::ssh_zephyr for <crux/ssh_zephyr.h> (Experimental, ADR-0004 C8): a
+	  composition target crux::ssh_zephyr for <crux/ssh_zephyr.h> (Experimental, ADR-0033): a
 	  product links it and calls crux_ssh_start() and crux_ssh_stop(). The product provides the Access
 	  core, the credential store, which holds the host key, and the CLI core and file service that the
 	  two options below name. Only the Wolf profile can carry it: wolfSSH

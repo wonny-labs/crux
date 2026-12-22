@@ -306,7 +306,7 @@ if(CONFIG_CRUX_WEB_MANAGEMENT)
         "${CMAKE_CURRENT_BINARY_DIR}/web_management")
 endif()
 
-# SSH (ADR-0004 C8, Experimental): the composition interface crux::ssh_zephyr, for <crux/ssh_zephyr.h>, and,
+# SSH (ADR-0033, Experimental): the composition interface crux::ssh_zephyr, for <crux/ssh_zephyr.h>, and,
 # at the end of the application's directory, the server, the provider and the entry points. The build waits
 # for that point because the wolfSSH module and the application add sources that the settings read. It reads
 # CONFIG_CRUX_SSH_CLI, CONFIG_CRUX_SSH_SFTP and the sizes of the provider from the Kconfig symbols. Without

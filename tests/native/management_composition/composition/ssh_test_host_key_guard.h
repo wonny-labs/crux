@@ -1,9 +1,9 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /*
- * The host key guard of the SSH composition. The composition holds the host key in
- * test form: the credential store generates it from test entropy, and the provider borrows it from
- * a static buffer that is never wiped, for the life of the process. No product handling of the host
- * key is defined, so this form must never reach a build that is not a declared native_sim test
- * image. ssh.cmake refuses the same at configuration, and check_ssh_guard.py compiles this header
+ * The host key guard of the SSH composition. The host key is in test form: the credential store
+ * generates it from test entropy, so it protects nothing, and it must never reach a build that is
+ * not a declared native_sim test image. crux_ssh_start() wipes its copy once the provider holds its
+ * own. ssh.cmake refuses the same at configuration, and check_ssh_guard.py compiles this header
  * with each setting. See docs/ssh-integrated-image.md.
  */
 #ifndef CRUX_NATIVE_MANAGEMENT_SSH_TEST_HOST_KEY_GUARD_H

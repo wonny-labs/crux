@@ -1,7 +1,8 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /*
  * RT1060-EVKB bench image of the integrated management composition (HTTPS web, the command line
  * over SSH and SFTP), under the bench declaration of bench_declaration.json. The test forms in it
- * (the SSH host key as a static buffer, no time source) are accepted only under that declaration.
+ * (an SSH host key generated on the bench, no time source) are accepted only under that declaration.
  * The static address is the M5 image's, and the listeners answer on it only. See
  * docs/rt1060-management-image-feasibility.md.
  *
