@@ -130,7 +130,7 @@ A board needs:
 - a real entropy source and a watchdog, as [a product build](#make-a-product-build) requires;
 - persistent storage. On a RAM disk, a reset loses the accounts and the SSH host key;
 - RAM for wolfSSH: `prj_wolf_ssh.conf` sets `CONFIG_COMMON_LIBC_MALLOC_ARENA_SIZE=262144`. No size, stack or timeout in it was measured on a board;
-- a main thread stack large enough for the SSH start and the host key: `prj_wolf_ssh.conf` does not set `CONFIG_MAIN_STACK_SIZE`, and only the `native_sim` file does.
+- a main thread stack large enough for the SSH start and the host key: `prj_wolf_ssh.conf` does not set `CONFIG_MAIN_STACK_SIZE`. The `native_sim` file for SSH sets 32768 and the RT1060-EVKB file sets 16384; neither was measured with SSH on a board.
 
 ### The first login on such a board
 
