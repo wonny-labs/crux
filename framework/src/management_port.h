@@ -114,7 +114,7 @@ typedef struct {
      * SSH_PORT_PERMISSION_FILE_WRITE, each other role that holds MANAGEMENT_PERMISSION_STATUS_READ
      * SSH_PORT_PERMISSION_FILE_READ, and adds them to no other role (a product may name them in
      * its own roles); a role whose list would grow past the Access start's limit keeps its own
-     * list, and the log says so. The factory reset clears the area in every image
+     * list, and the log says so. The factory reset empties the area's directory in every image
      * (crux_framework_mgmt_port_factory_reset()). */
     bool sftp_area;
 } management_port_config_t;
@@ -172,16 +172,17 @@ bool crux_framework_mgmt_port_presence_known(void);
 /*
  * The data part of a factory reset (specification section 5.3), after a successful core part, on
  * the framework's reboot thread just before the reset, once the application has stopped and, in an
- * image with SSH, after the framework has stopped SSH: remove the files of the application data root
- * and of the SFTP area, in every image with Access and also when this image did not bind those
- * roots (root_clear.h, crux_framework_root_reset()), then the settings file (its temporary first),
- * then erase the accounts of the credential store and keep the device identity
- * (crux_credential_erase_accounts()). A root directory that cannot be bound or read, such as a
- * file named "sftp", fails every reset before the erase. No security event is persisted (gap
- * C17), so none is removed. The erase comes last, because it
+ * image with SSH, after the framework has stopped SSH: remove every entry, of any type and any
+ * name, below the directories "app" (application data) and "sftp" (SFTP area), in every image with
+ * Access and also when this image did not bind those roots (root_clear.h,
+ * crux_framework_root_reset()), then the settings file (its temporary first), then erase the
+ * accounts of the credential store and keep the device identity (crux_credential_erase_accounts()).
+ * A directory that does not empty, such as one with an entry the file system refuses to remove, or
+ * one that cannot be read, such as a file named "sftp", fails the reset before the erase. No
+ * security event is persisted (gap C17), so none is removed. The erase comes last, because it
  * reopens first-account setup; a reset before it leaves the accounts in place, and the operator
  * repeats the factory reset until it succeeds. Returns MANAGEMENT_PORT_OK,
- * MANAGEMENT_PORT_ERR_STORAGE when a file could not be removed (nothing was erased),
+ * MANAGEMENT_PORT_ERR_STORAGE when an entry could not be removed (nothing was erased),
  * MANAGEMENT_PORT_ERR_STEP_FAILED when the erase failed, or MANAGEMENT_PORT_ERR_NOT_READY before
  * the core part.
  */

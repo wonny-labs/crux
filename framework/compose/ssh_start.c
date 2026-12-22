@@ -31,7 +31,8 @@
 #define LOG_TAG "ssh"
 
 #ifdef CONFIG_CRUX_SSH_SFTP
-_Static_assert(CONFIG_CRUX_FRAMEWORK_SFTP_FILE_MAX_BYTES <= CONFIG_CRUX_FRAMEWORK_SFTP_AREA_MAX_BYTES,
+_Static_assert(CONFIG_CRUX_FRAMEWORK_SFTP_FILE_MAX_BYTES <=
+                   CONFIG_CRUX_FRAMEWORK_SFTP_AREA_MAX_BYTES,
                "one file of the SFTP area fits in the area");
 
 /* One area, on its own root. SFTP writes directly, and a managed-only area refuses every SFTP

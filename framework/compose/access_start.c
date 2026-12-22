@@ -218,11 +218,12 @@ management_port_status_t crux_framework_mgmt_port_factory_reset(void)
         return MANAGEMENT_PORT_ERR_NOT_READY;
     }
     /* In an image with SSH the framework has stopped the server before this call, so no SFTP
-     * session holds or writes a file here (framework.c, factory_reset()). Both roots are cleared in
-     * every image with Access, also when this image did not bind them (no application, no SFTP):
-     * an earlier image on the same volume can have left files there. A directory that is not on
-     * the volume is not created; one that cannot be bound or emptied fails the reset before the
-     * accounts are erased. At most ROOT_CLEAR_FILES_MAX files go from each root (root_clear.h). */
+     * session holds or writes a file here (framework.c, factory_reset()). Both directories are
+     * emptied with the file system's own calls in every image with Access, also when this image did
+     * not bind them (no application, no SFTP): an earlier image on the same volume can have left
+     * entries there, of any type. A directory that is not on the volume is not created; one that
+     * cannot be read or emptied fails the reset before the accounts are erased. At most
+     * ROOT_CLEAR_ENTRIES_MAX entries go from each directory (root_clear.h). */
     if (!crux_framework_root_reset(STORAGE_PORT_APP_ROOT)) {
         note(CRUX_LOG_ERROR, "factory reset: the application data could not be removed");
         return MANAGEMENT_PORT_ERR_STORAGE;

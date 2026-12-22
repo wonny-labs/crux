@@ -1481,8 +1481,8 @@ void crux_framework_control_planned_reset(void)
     /* A factory reset runs here, with no application thread left to write its data root, and
      * before the marker: a power cut during it leaves no marker, and the operator repeats it. Its
      * time counts against the reboot thread's channel, whose reload covers a Crux Reboot call
-     * (REBOOT_CALL_MS, 30 s, in reboot_zephyr.c); the same 30 s now also cover the SSH stop and up
-     * to ROOT_CLEAR_FILES_MAX removals from each root. Not measured. A reset that runs longer
+     * (REBOOT_CALL_MS, 30 s, in reboot_zephyr.c); the same 30 s also cover the SSH stop and up
+     * to ROOT_CLEAR_ENTRIES_MAX removals from each root. Not measured. A reset that runs longer
      * expires the channel: the watchdog resets the device, the operator can repeat the factory
      * reset, and that fault reset counts towards safe mode. The reset follows whatever the result,
      * as Crux's guide asks: the erase leaves the store unusable until a reset. */

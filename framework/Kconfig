@@ -103,9 +103,10 @@ config CRUX_FRAMEWORK_SSH
 	  framework adds these permissions to two kinds of role only: a role with access.manage
 	  gets both, a role with status.read gets file.read. A product may grant them to any
 	  role itself, in its policy. A factory reset stops SSH, which ends every session, and
-	  then removes the area's files; an image with Access but without SFTP removes them too
-	  when an earlier image left the directory on the volume. A directory that can never be
-	  bound or read, such as a file named "sftp", makes every factory reset fail before the
+	  then removes every entry below the area's directory, subdirectories included; an
+	  image with Access but without SFTP does so too when an earlier image left the
+	  directory on the volume. An entry that cannot be removed, or a directory that cannot
+	  be read, such as a file named "sftp", makes the factory reset fail before the
 	  accounts are erased. A refused start leaves the device running without SSH. The SSH
 	  threads have no task watchdog channel. Licence: wolfSSL, wolfSSH and wolfPSA are
 	  GPL-3.0-or-later or commercial, so an image with SSH links them under one of those

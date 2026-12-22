@@ -19,6 +19,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 
 #include <zephyr/devicetree.h>
 #include <zephyr/fs/fs.h>
@@ -241,7 +242,7 @@ storage_port_status_t crux_framework_storage_port_root_full(_Bool *full)
 
 /* The directory of the SFTP area. Not "files", which crux_framework_storage_port_bind() uses. It is
  * built with Access: the Access start binds it in an image with SFTP, and a factory reset in any
- * image with Access clears it when it is on the volume (crux_framework_storage_port_reset_bind()). */
+ * image with Access empties it when it is on the volume (the reset calls below). */
 #define SFTP_DIRECTORY "sftp"
 
 storage_port_status_t crux_framework_storage_port_files_bind(void)
@@ -264,33 +265,97 @@ storage_port_status_t crux_framework_storage_port_files_bind(void)
     }
 }
 
-storage_port_status_t crux_framework_storage_port_reset_bind(int root)
+/*
+ * The factory reset's calls (storage_port.h). They use the file system's own listing and removal,
+ * which show every entry, and not Crux File, whose listing leaves out directories and names it
+ * cannot decode. No File root is bound here, so the rule of <crux/file_zephyr.h> that a bind comes
+ * before any concurrent File call does not apply.
+ *
+ * Their state is static, not on the stack: the caller is the reboot thread, whose stack is small,
+ * and one struct fs_dirent holds a name of up to MAX_FILE_NAME characters (255 with LittleFS). They
+ * are not reentrant; the factory reset is their only caller.
+ */
+#define RESET_PATH_CAPACITY (PATH_CAPACITY + 256u)
+
+static char reset_path[RESET_PATH_CAPACITY];
+static struct fs_dirent reset_entry;
+static struct fs_dir_t reset_listing;
+
+/* The path of relative below the root's directory, in reset_path. */
+static int reset_path_of(int root, const char *relative)
 {
     const char *name = root == STORAGE_PORT_APP_ROOT     ? APP_DIRECTORY
                        : root == STORAGE_PORT_FILES_ROOT ? SFTP_DIRECTORY
                                                          : NULL;
-    char path[PATH_CAPACITY];
-    struct fs_dirent entry;
+    int length = -1;
 
-    if (name == NULL || directory_path(path, sizeof path, name) != 0) {
-        return STORAGE_PORT_ERR_BIND;
+    if (name == NULL || relative == NULL) {
+        return -1;
     }
-    /* Only an entry that is there: a reset never creates the directory it clears. */
-    const int found = fs_stat(path, &entry);
+    if (relative[0] == '\0') {
+        length = snprintf(reset_path, sizeof reset_path, "%s/%s", volume()->mnt_point, name);
+    } else {
+        length = snprintf(reset_path, sizeof reset_path, "%s/%s/%s", volume()->mnt_point, name,
+                          relative);
+    }
+    return (length > 0 && (size_t)length < sizeof reset_path) ? 0 : -1;
+}
 
-    if (found == -ENOENT) {
-        return STORAGE_PORT_ERR_ABSENT;
+storage_port_status_t crux_framework_storage_port_first_entry(int root, const char *relative,
+                                                              char *name, unsigned long capacity,
+                                                              _Bool *directory, _Bool *end)
+{
+    if (reset_path_of(root, relative) != 0) {
+        return STORAGE_PORT_ERR_IO;
     }
-    if (found != 0) {
-        return STORAGE_PORT_ERR_BIND;
+    if (relative[0] == '\0') {
+        /* fs_stat() answers -ENOENT both for a missing entry and for a path under no mount point.
+         * fs_stat() of the mount point itself answers 0 only while it is mounted, so it comes
+         * first, and -ENOENT for the root's directory then means that the directory is not there.
+         */
+        if (fs_stat(volume()->mnt_point, &reset_entry) != 0) {
+            return STORAGE_PORT_ERR_IO;
+        }
+        const int found = fs_stat(reset_path, &reset_entry);
+
+        if (found == -ENOENT) {
+            return STORAGE_PORT_ERR_ABSENT;
+        }
+        if (found != 0 || reset_entry.type != FS_DIR_ENTRY_DIR) {
+            return STORAGE_PORT_ERR_IO;
+        }
     }
-    switch (crux_file_zephyr_bind_root((crux_file_root_t)root, path)) {
-    case CRUX_FILE_OK:
+    fs_dir_t_init(&reset_listing);
+    if (fs_opendir(&reset_listing, reset_path) != 0) {
+        return STORAGE_PORT_ERR_IO;
+    }
+    /* fs_readdir() leaves out "." and "..". */
+    const int read = fs_readdir(&reset_listing, &reset_entry);
+    const int closed = fs_closedir(&reset_listing);
+
+    if (read != 0 || closed != 0) {
+        return STORAGE_PORT_ERR_IO;
+    }
+    *end = reset_entry.name[0] == '\0';
+    if (*end) {
         return STORAGE_PORT_OK;
-    case CRUX_FILE_ERR_INVALID_STATE:
-        return STORAGE_PORT_ERR_ALREADY_BOUND;
-    default:
-        return STORAGE_PORT_ERR_BIND;
     }
+    const size_t length = strlen(reset_entry.name);
+
+    if (length >= capacity) {
+        return STORAGE_PORT_ERR_IO;
+    }
+    memcpy(name, reset_entry.name, length + 1u);
+    *directory = reset_entry.type == FS_DIR_ENTRY_DIR;
+    return STORAGE_PORT_OK;
+}
+
+storage_port_status_t crux_framework_storage_port_remove_entry(int root, const char *relative)
+{
+    if (relative == NULL || relative[0] == '\0' || reset_path_of(root, relative) != 0) {
+        return STORAGE_PORT_ERR_IO;
+    }
+    /* fs_unlink() removes a file or an empty directory, and refuses a directory that is not. */
+    return fs_unlink(reset_path) == 0 ? STORAGE_PORT_OK : STORAGE_PORT_ERR_IO;
 }
 #endif /* CONFIG_CRUX_FRAMEWORK_ACCESS */
