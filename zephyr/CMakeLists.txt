@@ -168,6 +168,13 @@ if(CONFIG_NET_NATIVE_TCP AND CONFIG_NET_TCP_ISN_RFC6528)
     include("${CMAKE_CURRENT_LIST_DIR}/tcp_isn_fail_closed.cmake")
 endif()
 
+# Every image with the i.MX RT TRNG driver gets the build-local driver whose entropy reads and
+# power-management re-initialisation hold one mutex, as the entropy API's thread-safety note requires.
+# There is no option: a driver it does not know stops the configuration.
+if(CONFIG_ENTROPY_MCUX_TRNG)
+    include("${CMAKE_CURRENT_LIST_DIR}/entropy_mcux_trng_lock.cmake")
+endif()
+
 if(CONFIG_CRUX_FS_RELIANCE_EDGE)
     add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/fs/reliance_edge"
         "${CMAKE_CURRENT_BINARY_DIR}/fs_reliance_edge")
