@@ -41,6 +41,7 @@ static void test_the_deadline_ends_the_wait_whatever_the_client_sent(void)
 
 /* Runs one wait as the provider does. A pass takes pass_ms, and the client sends in the passes that
  * the bits of pattern name. Returns how long the wait took, or -1 if it did not end. */
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): a bit pattern and a time, distinct roles
 static int64_t run_wait(uint32_t pattern, int32_t pass_ms)
 {
     int64_t now = 0;

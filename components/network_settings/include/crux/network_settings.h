@@ -13,9 +13,10 @@
  * (<crux/network_settings_apply_port.h>), before any management channel starts. crux_netif stays
  * read-only.
  *
- * A mixed set must never boot. A save writes the address, prefix length and gateway first, then a
- * check key over those three, then the `use_saved` flag, each in a save of its own, so that the
- * check key and the flag are always written after the values they cover. At boot the saved values
+ * A mixed set must never boot. A save first stores a check key of zero, which no set has, then the
+ * address, prefix length and gateway, then the check key over those three, then the `use_saved`
+ * flag, each in a save of its own, so that the new check key and the flag are always written after
+ * the values they cover. At boot the saved values
  * apply only if every record is present and valid, the flag is true, the values pass the checks
  * of crux_network_settings_validate() and the check key matches. Anything else uses the
  * composition's defaults. Saved values apply at any later reset, a power cut included.
@@ -125,8 +126,9 @@ typedef enum {
     CRUX_NETWORK_BOOT_NOT_SUPPORTED = 2, /**< No Configuration provider. */
     CRUX_NETWORK_BOOT_STORE_ERROR = 3,   /**< A record could not be read. */
     CRUX_NETWORK_BOOT_RECORD_INVALID = 4, /**< A record failed its own checks. */
-    CRUX_NETWORK_BOOT_DISABLED = 5,   /**< The `use_saved` flag is false: the recovery command. */
-    CRUX_NETWORK_BOOT_INCOMPLETE = 6, /**< Some records exist and others do not: a mixed set. */
+    /** The `use_saved` flag is false: the recovery command, or a save that failed at the flag. */
+    CRUX_NETWORK_BOOT_DISABLED = 5,
+    CRUX_NETWORK_BOOT_INCOMPLETE = 6,     /**< Some records exist and others do not: a mixed set. */
     CRUX_NETWORK_BOOT_VALUES_INVALID = 7, /**< The values fail crux_network_settings_validate(). */
     CRUX_NETWORK_BOOT_CHECK_MISMATCH = 8, /**< The check key is not that of the values. */
     CRUX_NETWORK_BOOT_APPLY_FAILED = 9 /**< The port refused the saved values, so defaults ran. */

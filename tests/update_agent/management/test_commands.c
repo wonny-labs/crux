@@ -321,6 +321,19 @@ static bool said(const char *text)
     return strstr(cli_test_output(), text) != NULL;
 }
 
+/* Runs one line as exec on SSH, whose session ends while the command runs. The command line then
+ * gives "session ended" and status 1, and nothing of the command's own answer. */
+static void run_while_the_session_ends(const char *line)
+{
+    int status = -1;
+    cli_test_output_clear();
+    CHECK(!session_ended);
+    CHECK(cli_test_exec(line, CRUX_ACCESS_CHANNEL_SSH, &status) == CRUX_CLI_ERR_DENIED);
+    CHECK(session_ended);
+    CHECK(status == 1);
+    CHECK(strcmp(cli_test_output(), "session ended\n") == 0);
+}
+
 static crux_update_status_t status_now(void)
 {
     crux_update_status_t status;
@@ -959,10 +972,8 @@ static void a_session_that_ends_during_the_write_is_still_named(void)
     put_image(1, 1, 0);
     end_in_phase = CRUX_UPDATE_STATE_BODY_WRITTEN;
     medium_set_progress_hook(end_the_session_in_phase);
-    CHECK(run("update apply images " IMAGE_FILE) == 1);
-    CHECK(session_ended);
+    run_while_the_session_ends("update apply images " IMAGE_FILE);
     /* The File service refuses the reads of an ended session, so the attempt fails. */
-    CHECK(said("failed: the file could not be read while staging"));
     CHECK(status_now().state == CRUX_UPDATE_STATE_FAILED);
     expect_named_record(CRUX_UPDATE_MANAGEMENT_EVENT_FAILED, CRUX_UPDATE_ERR_SOURCE);
     expect_all_transfers_closed();
@@ -975,8 +986,8 @@ static void a_session_that_ends_during_the_read_back_is_still_named(void)
     put_image(1, 1, 0);
     end_in_phase = CRUX_UPDATE_STATE_VERIFIED;
     medium_set_progress_hook(end_the_session_in_phase);
-    CHECK(run("update apply images " IMAGE_FILE) == 0);
-    CHECK(session_ended);
+    run_while_the_session_ends("update apply images " IMAGE_FILE);
+    /* No read is left to refuse, so the attempt ends as for a session that lasts. */
     CHECK(status_now().state == CRUX_UPDATE_STATE_WAITING_RESET);
     expect_named_record(CRUX_UPDATE_MANAGEMENT_EVENT_REQUESTED, CRUX_UPDATE_OK);
     CHECK(strcmp(recorded[0].source, "images") == 0);
