@@ -68,9 +68,10 @@ def prepare(zephyr, output):
         "upstream_sha256": digest(original),
         "patch_sha256": digest(patch),
         "generated_sha256": digest(corrected),
-        "scope": ("an HTTP/1 request head, and the body of a request the server answered itself, must "
-                  "be complete within CONFIG_CRUX_WEB_HEADER_DEADLINE_MS, and every accepted socket "
-                  "sends under CONFIG_CRUX_WEB_SEND_TIMEOUT_MS"),
+        "scope": ("an HTTP/1 request head, and a request that no route holds until the server has "
+                  "answered all of it, are under CONFIG_CRUX_WEB_HEADER_DEADLINE_MS, also when the "
+                  "send of that answer times out, and every accepted socket sends under "
+                  "CONFIG_CRUX_WEB_SEND_TIMEOUT_MS"),
     }
     output.with_suffix(".json").write_text(json.dumps(metadata, indent=2) + "\n")
     return metadata

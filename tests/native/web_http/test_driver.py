@@ -1134,7 +1134,11 @@ def closed_after_a_timed_out_plain_answer(head, piece):
         closed_after = None
         pieces = 0
         if head:
+            before = stats()["real_eagain"]
             reader.send(head)
+            while stats()["real_eagain"] == before and time.monotonic() - started < PLAIN_ANSWER_STALL_BOUND_S:
+                time.sleep(0.005)
+            check(stats()["real_eagain"] > before, "the answer to this request did not time out")
         while closed_after is None and time.monotonic() - started < 4 * INACTIVITY_S:
             time.sleep(interval)
             try:
