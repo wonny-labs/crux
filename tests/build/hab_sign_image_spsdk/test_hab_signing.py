@@ -9,7 +9,8 @@ finds it too and skips it there, because that job installs no SPSDK.
 
 The tests create throwaway RSA-3072 and RSA-2048 key sets in a temporary directory outside every Git
 work tree and delete them. The images and the fixtures come from tests/build/test_hab_sign_image.py.
-Nothing here verifies a signature or says what a boot ROM accepts.
+Each signing runs the independent signature check of zephyr/boot/hab_verify_image.py against the SRK
+hash of the key set before the image is written. Nothing here says what a boot ROM accepts.
 """
 import contextlib
 import importlib.util
