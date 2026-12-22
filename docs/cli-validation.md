@@ -30,7 +30,7 @@ Owner: `components/cli`.
 | Bounded parser and line editor, with no history (L6) | Built | Host, with random input under sanitizers |
 | Session entry points `crux_cli_run` and `crux_cli_exec` | Built | Host |
 | Transport `crux_cli_io_t`, with `crux_cli_write_terminal` for line ends | Built | Host, for serial and for a transport shaped like #205's |
-| Built-in commands `help`, `logout`, `passwd`, `account list` | Built | Host, on a scripted and on the real `crux_access` |
+| Built-in commands `help`, `logout`, `passwd`, `account list`, `account create`, `account remove`, `account role` and `account key` | Built | Host, on a scripted and on the real `crux_access` |
 | Serial login loop and first-account setup `!setup` (L4) | Built | Host, on both. `native_sim` in `tests/native/cli_console` and in the scenario `crux.framework.native_sim.interactive` |
 | Serial console over `crux_serial` (L1) | Built | Host: a scripted Serial and the real Linux provider on a pseudo-terminal |
 | Security events | Port and recording fake. #234 is on `main`, and the provider that connects them was not added here. **#242 added it**, `crux_cli_security_events`, mapped as [the event contract](security-event-contract.md#from-the-command-line-and-file-service-ports) states. | Host here. The provider: Host, and `native_sim` in the [services image](native-management-services.md). |
@@ -76,7 +76,7 @@ It needs a session and its permission, so it cannot run before login. It does no
 | Where the console's types live | `crux_cli_console.h` and target `crux_cli_console`, not the adapter header | The proposal put `crux_serial_config_t` in the adapter header, which would make the SSH adapter depend on Serial and defeat the narrow transport |
 | Field order of `crux_cli_command_t` | Pointers first, so a table entry has no padding worth the name. `CRUX_CLI_COMMAND`'s argument order is the proposal's. | The analyser refuses the proposal's order for 9 bytes of padding per entry, and every project goes through the macro |
 | Line ends on a terminal | Added `crux_cli_write_terminal` and `crux_cli_line_ends_t` to the adapter header | The proposal says that adapters map line ends, and serial and SSH with a terminal would each repeat the same mapping, including keeping its place across a short write |
-| Built-in commands | `help`, `logout`, `passwd` and `account list` are always registered by `crux_cli_init` | A forced change needs `passwd` and `logout` to exist, whatever a project's tables say. `account list` needs only `crux_access`, and gives an image one real permission command. |
+| Built-in commands | `help`, `logout`, `passwd`, `account list`, `account create`, `account remove` and `account role` are always registered by `crux_cli_init`, and `account key` with 6 or more tokens | A forced change needs `passwd` and `logout` to exist, whatever a project's tables say. The account commands need only `crux_access`, and give an image real permission commands: [contract](cli-contract.md#account-commands). |
 | Added result | `CRUX_CLI_ERR_CANCELLED`, for Ctrl-C at a prompt | Nothing in the proposal's list means this, and `FAILED` would print a line |
 | Session over, from `crux_cli_run` and `crux_cli_exec` | `CRUX_CLI_ERR_DENIED`, with `session ended` | The proposal's list has no such result. `OUTPUT` would make the console close and reopen a healthy port. |
 | Output of a stuck write ended by expiry | `CRUX_CLI_ERR_OUTPUT` | The contract's write has one failure result. The console reopens the port, which is harmless. |

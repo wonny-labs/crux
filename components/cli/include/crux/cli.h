@@ -97,7 +97,8 @@ typedef struct {
 /**
  * Validate every table once, and make the registry ready.
  *
- * The built-in commands help, logout, passwd and account list are always registered, ahead of the
+ * The built-in commands help, logout, passwd, account list, account create, account remove and
+ * account role are always registered, and account key with 6 or more tokens, ahead of the
  * tables, so a table cannot reuse their names. Refuses a bad name or summary, a duplicate across
  * tables, a one-word name that is also the first word of a two-word name, a bad class and
  * permission pair, argument bounds that the token limit cannot reach, flags with no channel or an

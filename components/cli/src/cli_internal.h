@@ -44,9 +44,9 @@
  * the command is not registered. */
 #define CRUX_CLI_KEY_TOKENS_MIN 6
 
-/* `account key add <31-byte user> ecdsa-sha2-nistp256 <140 base64 characters>`, the longest line of
- * a key type Access accepts, has to fit without a comment. */
-_Static_assert(CRUX_CLI_LINE_MAX >= 16u + (CRUX_ACCESS_NAME_SIZE - 1u) + 1u + 20u + 140u,
+/* `account key remove <31-byte user> ecdsa-sha2-nistp256 <140 base64 characters>`, the longest line
+ * of a key type Access accepts (`add` is three bytes shorter), has to fit without a comment. */
+_Static_assert(CRUX_CLI_LINE_MAX >= 19u + (CRUX_ACCESS_NAME_SIZE - 1u) + 1u + 20u + 140u,
                "CRUX_CLI_LINE_MAX cannot hold the longest account key line");
 
 /* `config set <name> "<value>"` with every value byte escaped has to fit. */
