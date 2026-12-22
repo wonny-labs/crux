@@ -145,8 +145,8 @@ class StandInProviderSigning(unittest.TestCase):
         self.assertIn("cryptography", err)
 
     def test_provider_signers_need_no_private_key_files_and_skip_the_file_key_check(self):
-        for name in ("CSF0_0_rsa3072_key.pem", "IMG0_0_rsa3072_key.pem"):
-            (self.keys / "keys" / name).unlink()
+        for role in ("CSF", "IMG"):
+            (self.keys / "keys" / f"{role}0_0_rsa3072_key.pem").unlink()
         code, _, err = self.sign("--csf-signer", CSF_SIGNER, "--img-signer", IMG_SIGNER, "--srk-hash", EXPECTED)
         self.assertEqual(0, code, err)
         self.assertFalse([argv for argv in self.calls if "verify" in argv], self.calls)
