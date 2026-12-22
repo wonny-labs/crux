@@ -122,7 +122,7 @@ With it the framework starts the Crux SSH server after the serial command line, 
 **The template's build cannot be logged in to.** On `native_sim` the console is an emulated UART that no terminal reaches, so nobody can make the first account, and the network is Zephyr's loopback, which no SSH client of the host reaches.
 Crux's scenario `tests/framework/ssh` runs SSH on `native_sim` with its own configuration and types the setup from its own source ([its page](https://github.com/wonny-labs/crux/blob/main/tests/framework/ssh/README.md)).
 
-For a login you need a board, and the template has no board file for SSH: only `native_sim` has a `_wolf_ssh` board file. A build for RT1060-EVKB compiled and linked on Linux at `919dc3af`, but no image with SSH from this template has run on a board.
+For a login you need a board, and the template has no board file for SSH: only `native_sim` has a `_wolf_ssh` board file. A build for RT1060-EVKB compiles and links, which is build evidence only.
 A board needs:
 
 - its own `app/boards/<board>_wolf_ssh.conf`: the values of its `boards/<board>.conf` without the web listen address, which exists only with web management;
