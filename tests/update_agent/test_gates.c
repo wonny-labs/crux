@@ -59,6 +59,12 @@ static void header_gates(void)
     build_image(image, 1, 1, 0);
     expect_refusal(16, CRUX_UPDATE_ERR_FORMAT);
 
+    CASE("G1: a header size that is not a whole number of write blocks is refused");
+    fresh();
+    medium_set_write_block(512); /* the configured header size is 256 */
+    size = build_image(image, 1, 1, 0);
+    expect_refusal(size, CRUX_UPDATE_ERR_FORMAT);
+
     CASE("G2: an image without the RAM-load flag is refused");
     fresh();
     spec = medium_image_default(1, 1, 0);
@@ -114,6 +120,19 @@ static void length_gates(void)
         CHECK_INT(CRUX_UPDATE_STATE_WAITING_RESET, state_now());
     }
 
+    CASE("G4: the image padded to the write block must end before the trailer");
+    fresh();
+    medium_set_write_block(256);
+    /* A trailer that is not whole write blocks: the unpadded image fits, the padded one does not. */
+    medium_set_reported_geometry(MEDIUM_SLOT_SIZE, MEDIUM_SECTOR_SIZE, 100);
+    spec = medium_image_default(1, 1, 0);
+    spec.body_size = 0;
+    size = build(&spec);
+    spec.body_size = (uint32_t)(MEDIUM_SLOT_SIZE - 100u - 50u - size);
+    size = build(&spec);
+    CHECK_INT(MEDIUM_SLOT_SIZE - 150u, size);
+    expect_refusal(size, CRUX_UPDATE_ERR_TOO_LARGE);
+
     CASE("G3: a protected-area size that disagrees with its information header is refused");
     fresh();
     size = build_image(image, 1, 1, 0);
@@ -167,6 +186,21 @@ static void version_gates(void)
         medium_source_t state;
         crux_update_source_t source = medium_source(&state, image, size);
         CHECK_INT(CRUX_UPDATE_OK, crux_update_begin(&source));
+    }
+
+    CASE("G5: the attempt keeps the full 32-bit build number of the image");
+    fresh();
+    {
+        medium_image_spec_t spec = medium_image_default(1, 0, 1);
+        spec.version.build = 0x12345678u;
+        size = build(&spec);
+        medium_source_t state;
+        crux_update_source_t source = medium_source(&state, image, size);
+        CHECK_INT(CRUX_UPDATE_OK, crux_update_begin(&source));
+        CHECK_INT(0x12345678u, status_now().attempt.version.build);
+        crux_image_attempt_t attempt;
+        CHECK(medium_record_get(&attempt));
+        CHECK_INT(0x12345678u, attempt.version.build);
     }
 
     CASE("G5: the version compares with the running image, not with a newer standby");
