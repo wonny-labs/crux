@@ -68,9 +68,10 @@ typedef struct {
 } crux_cli_module_t;
 
 /**
- * Put a module's command table in the image. At file scope, once per id, in a source that Zephyr's
- * link keeps whole: a Zephyr library or the application. The build check refuses a record that an
- * object defines and the image lacks.
+ * Put a module's command table in the image. At file scope, once per id, in a source of the target
+ * app or of a library that a Zephyr module declares, because Zephyr links only those whole. A
+ * library that the application declares comes too late, with zephyr_library_named() too. The build
+ * check refuses a record that is lost that way.
  *
  * It defines crux_cli_module_<id> with external linkage in both languages, so a second record with
  * the same id does not link. In C++, declare the table extern "C" if a C source defines it, and use

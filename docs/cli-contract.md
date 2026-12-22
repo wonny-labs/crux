@@ -6,6 +6,7 @@ Purpose: the reference for `components/cli`: registry, input rules, serial conso
 In short:
 
 - A project registers command tables with `<crux/cli.h>`. Each command has an access class, and an unknown, hidden or wrong-channel command looks the same.
+- On Zephyr, a module registers its table at build time with `CRUX_CLI_MODULE()`. The build lists every command of the image and refuses an invalid one: [below](#registering-module-commands-at-build-time).
 - A product starts the serial console with `crux_cli_serial_start()` of `<crux/cli_zephyr.h>` (target `crux::cli_zephyr`, ADR-0004 phase 1b, Experimental). It owns the console thread and the UART of the devicetree alias `crux-serial0`.
 - The console also runs over SSH: see [the CLI over SSH](cli-over-ssh.md).
 - Physical verification of the serial login is not done: [Component readiness](component-readiness.md) records the board state.
@@ -34,6 +35,7 @@ Owner: `components/cli`.
 | Zephyr shell rule (L5) | [Below](#zephyr-shell-rule) |
 | SSH shell and exec | Built in [the CLI over SSH](cli-over-ssh.md) |
 | Console compositions | `CONFIG_CRUX_CLI_CONSOLE` in `tests/native/cli_console`, the framework's `native_sim` images and `templates/product/app/prj.conf`. `crux_access` needs a composition that lists the PSA ports. |
+| Module commands registered at build time, the command list and its check | Built, Experimental. [Below](#registering-module-commands-at-build-time) |
 | LPUART3 wiring | Compile only (`tests/zephyr/cli_serial_compile`). **Never flashed, and not evidence of a console.** |
 | `status`, `config *`, `device fingerprint` | Not built. They register in a command table when added. |
 | Network recovery command | `crux_network_settings_cli_commands()`: [below](#registering-the-network-recovery-command) |
@@ -120,10 +122,14 @@ flowchart TD
     exec -- yes --> notexec["not available for exec, status 2"]
     exec -- no --> args{"argument count?"}
     args -- wrong --> usage["usage line, status 2"]
-    args -- right --> run["Handler"]
+    args -- right --> guard{"guard set, and it refuses?"}
+    guard -- yes --> refused["service unavailable, status 1"]
+    guard -- no --> run["Handler"]
 ```
 
 Rule L3 is the fan-in to `unknown command`: hidden, wrong channel, forced change and unknown give the same words and status 127. Every limit comes before the lookup, so it cannot tell them apart either. Only a command the session can run reaches `not available for exec` or a usage line. Output timing is not equalised, as the proposal says.
+
+The guard is one function that a composition sets with `crux_cli_set_guard()`, once and before `crux_cli_init()`. It runs on every call that passed all the checks above, and it can only refuse. It must be quick and take no lock, because sessions on several threads call it. `help` still lists a command that the guard refuses.
 
 | Handler result | Line | `exec` status |
 | --- | --- | --- |
@@ -285,6 +291,78 @@ The provider is `components/cli/src/cli_security_events.c`, the object target `c
 The emit needs no session and does not wait on storage. Nothing else in `components/cli` names a security event.
 `tests/management_providers` tests the provider, and it runs in the [services image](native-management-services.md).
 
+## Registering module commands at build time
+
+On Zephyr, a module puts its commands in the image itself. The command set is fixed at link time, in the image's constant data, and no function adds or removes a command at run time. This part is Experimental and needs `CONFIG_CRUX_CLI_CONSOLE`.
+
+```c
+/* pump_cli.h, private to the module */
+#define PUMP_COMMAND_COUNT 2
+extern const crux_cli_command_t pump_commands[PUMP_COMMAND_COUNT];
+
+/* pump_cli_record.c, the one file that includes a Zephyr-side header */
+#include <crux/cli_zephyr.h>
+#include "pump_cli.h"
+CRUX_CLI_MODULE(pump, pump_commands);
+```
+
+The table itself stays portable, so a Host test passes it to `crux_cli_init()`. The whole example is `tests/native/cli_console/modules`.
+
+| Rule | Reason |
+| --- | --- |
+| Add the record file to the target `app` with `target_sources(app PRIVATE ...)`, or to a library that a Zephyr module declares | Zephyr links only those whole. It chooses them before an application's `CMakeLists.txt` continues, so a library that the application declares comes too late, with `zephyr_library_named()` too, and the linker drops its record without a message |
+| An id has 1 to 24 characters of `[a-z0-9_]`, written as itself and not as a macro | The id names a symbol, so a second record with the same id does not link |
+| An id starts with `crux_` exactly when the source is under `components/` or `framework/` of Crux | The place of the source decides, because a naming rule alone cannot stop a product. A generated `crux_` record is refused, so Crux checks its record files in |
+| Give the record a Kconfig option, for example `CONFIG_PUMP_CLI`, with `default y` and `depends on CRUX_CLI_CONSOLE` | The option leaves the commands out and keeps the module |
+
+The composition reads the records with `crux_cli_zephyr_modules()` and passes their tables to `crux_cli_init()`. `crux_cli_check()` validates tables in the same way, changes nothing, and names the table at fault, so a composition can drop one module and keep the others.
+
+### The command list
+
+Each build of an image with the console prints its commands and stores them in `build/zephyr/crux_cli_commands.tsv`. The file has a header line and one line for each command, with tabs between the columns, in ASCII with LF line ends. The built-in commands come first, then Crux's modules, then the others, each group sorted by id.
+
+| Column | Content |
+| --- | --- |
+| `module` | The id, or `-` for a built-in command |
+| `command` | One or two words |
+| `access` | `session` or `permission` |
+| `permission` | The permission, or `-` |
+| `channels` | The channels that can reach the command in this image: `serial`, `ssh` or `serial,ssh`. `ssh` appears only with `CONFIG_CRUX_SSH_CLI`. `-` is an SSH-only command in an image without it |
+| `flags` | `interactive`, `forced-change-ok`, both with a comma, or `-` |
+| `min_args`, `max_args` | The argument count |
+
+### What the build refuses
+
+`scripts/check-cli-commands.py` reads the linked image, and a refused image leaves no list. The message names the module and the command.
+
+- Everything that `crux_cli_check()` refuses. `tests/cli/command_vectors.txt` keeps the two rule sets equal.
+- A malformed id, and an id that breaks the `crux_` rule.
+- A lost record: one in a library that the link reads or that the build declares as a Zephyr library, and that the image lacks. A record that is compiled into any other library is accepted and not listed, because such a library is no part of the image.
+- A record in a file that is compiled with link-time optimisation, which hides it from the check.
+- An image without debug information, which the check reads the table layout from.
+
+A composition adds rules for the modules whose id does not start with `crux_`, through a global CMake property. It must be set before the `CMakeLists.txt` of the application ends:
+
+```cmake
+set_property(GLOBAL APPEND PROPERTY CRUX_CLI_COMMANDS_ARGUMENTS
+    --modules-max 16
+    --application-permission app.read --application-permission app.write
+    --application-ssh-refused-by CONFIG_MY_COMMANDS_SSH)
+```
+
+| Argument | Refuses |
+| --- | --- |
+| `--modules-max` | More modules than the number, Crux's included |
+| `--application-permission`, once for each permission | An application command that is session-only, names another permission, or has `CRUX_CLI_FLAG_FORCED_CHANGE_OK` |
+| `--application-ssh-refused-by` | An application command on the SSH channel of an image with SSH. The message names the option. Pass it only while the option is `n` |
+
+### Limits of the list and the check
+
+- **They cover the built-in commands and the records only.** A table that a composition passes to `crux_cli_init()` itself is not listed or checked at build time. A record that the composition does not pass on is listed and does not run.
+- They need `pyelftools`, which Zephyr's Python requirements install.
+- The records are in flash and read-only on Arm. On `native_sim` their section is writable, as Zephyr's own iterable sections are there.
+- Code that is loaded at run time cannot add a command. Its commands come from a module that is built into the image.
+
 <a id="registering-the-recovery-command-of-213"></a>
 
 ## Registering the network recovery command
@@ -335,12 +413,16 @@ Every image, with or without management, may set `CONFIG_USE_SEGGER_RTT` or any 
 
 ## Tests
 
-`scripts/test-cli.sh` runs the suites under `host-debug` and `host-sanitize`, clang-tidy on the CLI sources, the boundary and session-only checks, and the shell rule's Host tests. The root build also runs them as `Cli.*` under `scripts/check-host.sh`. `scripts/test-cli.sh --zephyr` runs the rule on real builds and compiles the wiring.
+`scripts/test-cli.sh` runs the suites under `host-debug` and `host-sanitize`, clang-tidy on the CLI sources, the boundary and session-only checks, the tests of the command list, and the shell rule's Host tests. The root build also runs them as `Cli.*` under `scripts/check-host.sh`. `scripts/test-cli.sh --zephyr` runs the rule on real builds and compiles the wiring.
 
 | Suite | Covers |
 | --- | --- |
 | `tests/cli/parser.c` | Limits at and over the bound, quotes, escapes, line ends, backspace at the start, Ctrl-U, Ctrl-C, ANSI sequences split across reads, bytes above 0x7F, NUL, embedded controls, an overlong line followed by a good one, the longest `config set`, the line buffer cleared afterwards, the `exec` form |
 | `tests/cli/registry.c` | Each refused entry and table, a zero-initialised entry, built-in clashes, not ready, a retried and a repeated init, the recovery command's shape |
+| `tests/cli/module.c` | `crux_cli_check()`: the table at fault, clashes, and a registry left unchanged |
+| `tests/cli/guard.c` | The guard runs after every other check and can only refuse, and it is set once, before the registry |
+| `tests/cli/vectors.c`, `tests/build/test_cli_commands.py` | The same cases, `tests/cli/command_vectors.txt`, against the registry and against the build check. The second also runs the check on a saved image and on small linked images, which need `pyelftools` and a compiler that links ELF files |
+| `tests/native/cli_console/modules` | Records found, sorted and run on `native_sim`, the leave-out option, the list, and each kind of image that the build refuses |
 | `tests/cli/rejection.c` | L3 on both channels and in both forms: unknown, hidden, wrong channel, with wrong counts, interactive under `exec`, a hidden two-word name beside a visible first word, `help` on each, the limits, and the Zephyr shell's built-in names |
 | `tests/cli/permissions.c` | Each class with no session, expired, unpermitted and permitted, a forced change for every class, `help` leaving no event, each handler result, prompts, the output path, a stuck write ended by expiry, `passwd` and `account list` |
 | `tests/cli/login.c` | Every row of both tables on a scripted access control, prompts, and each buffer cleared on each path |
@@ -391,7 +473,7 @@ These apply. Their reasons are in the [record](cli-validation.md).
 - All of the proposal's limits stand: the serial wire is not encrypted, a session survives an unplugged cable until the idle limit, a paste beyond the receive ring can latch `IO` and end the session, a quarantined binding keeps the console down until a reset, a sensitive value cannot be set through `exec`, and a project handler's output is its own responsibility.
 - A handler that returns success after a failed write still ends the session when it returns, because the failure is remembered.
 - Two threads must not share a context. Nothing detects it.
-- `crux_cli_init` and `crux_cli_set_password_rule` must return before any session starts. They take no lock.
+- `crux_cli_init`, `crux_cli_set_guard` and `crux_cli_set_password_rule` must return before any session starts. They take no lock.
 - `tests/zephyr/cli_serial_compile` does not call the console, so it does not show that the console fits a stack or links with real providers.
 - A development image must say so in its identifier and in its evidence, as the proposal requires. Nothing checks that yet, because no image identifier carries the mark.
 - `scripts/check-cli-session-commands.py` reads Crux's components and samples, with no preprocessor. It fails on what it cannot read, but a raw table entry whose class is a bare number or a cast is not found.
