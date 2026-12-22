@@ -298,12 +298,10 @@ static crux_cli_result_t write_text(crux_cli_call_t *call, const char *text)
     return crux_cli_write(call, text, strlen(text));
 }
 
-/* Ask Crux Reboot for a restart in the session's name, and say what it answered. */
-static crux_cli_result_t request_restart(crux_cli_call_t *call)
+/* Say what Crux Reboot answered to a request for a restart. */
+static crux_cli_result_t restart_reply(crux_cli_call_t *call, crux_reboot_result_t result,
+                                       const char *reason)
 {
-    char reason[CRUX_REBOOT_REASON_SIZE];
-    const crux_reboot_result_t result = crux_reboot_request(crux_cli_session(call), reason);
-
     if (result == CRUX_REBOOT_OK) {
         return write_text(call, "restart requested\n");
     }
@@ -318,6 +316,15 @@ static crux_cli_result_t request_restart(crux_cli_call_t *call)
     return CRUX_CLI_ERR_FAILED;
 }
 
+/* Ask Crux Reboot for a restart in the session's name. */
+static crux_cli_result_t request_restart(crux_cli_call_t *call)
+{
+    char reason[CRUX_REBOOT_REASON_SIZE] = "";
+    const crux_reboot_result_t result = crux_reboot_request(crux_cli_session(call), reason);
+
+    return restart_reply(call, result, reason);
+}
+
 static crux_cli_result_t reboot_command(crux_cli_call_t *call, size_t argc, const char *const *argv,
                                         void *context)
 {
@@ -328,8 +335,10 @@ static crux_cli_result_t reboot_command(crux_cli_call_t *call, size_t argc, cons
 }
 
 /* factory reset: mark the next planned reset as a factory reset, then ask Crux Reboot for it in the
- * session's name (specification section 5.3). The command needs access.manage, so a session
- * without it never sees it, and no serial command without a login erases anything. */
+ * session's name (specification section 5.3). The mark stays when Crux Reboot took the request,
+ * also when the answer does not reach the console, because the restart then happens. The command
+ * needs access.manage, so a session without it never sees it, and no serial command without a login
+ * erases anything. */
 static crux_cli_result_t factory_reset_command(crux_cli_call_t *call, size_t argc,
                                                const char *const *argv, void *context)
 {
@@ -344,12 +353,13 @@ static crux_cli_result_t factory_reset_command(crux_cli_call_t *call, size_t arg
         .channel = 1u, /* serial */
     };
     crux_security_event_emit(&event);
-    const crux_cli_result_t result = request_restart(call);
+    char reason[CRUX_REBOOT_REASON_SIZE] = "";
+    const crux_reboot_result_t result = crux_reboot_request(crux_cli_session(call), reason);
 
-    if (result != CRUX_CLI_OK) {
+    if (result != CRUX_REBOOT_OK) {
         crux_framework_control_factory_reset(false);
     }
-    return result;
+    return restart_reply(call, result, reason);
 }
 
 static crux_cli_result_t recovery_clear_command(crux_cli_call_t *call, size_t argc,

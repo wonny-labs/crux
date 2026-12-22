@@ -158,6 +158,22 @@ target_include_directories(crux_framework_network_settings_start_test PRIVATE ..
 target_compile_options(crux_framework_network_settings_start_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
 add_test(NAME network_settings_start COMMAND crux_framework_network_settings_start_test)
 
+# The framework's commands that ask for a restart, against fakes of Crux Reboot and the command line.
+add_executable(crux_framework_supervision_commands_test test_supervision_commands.c
+    ../../../framework/compose/supervision_start.c)
+target_include_directories(crux_framework_supervision_commands_test PRIVATE ../../../framework/src
+    ../../../framework/compose ../../../components/access/include ../../../components/base/include
+    ../../../components/cli/include ../../../components/config_service/include
+    ../../../components/configuration/include ../../../components/logging/include
+    ../../../components/mgmt_status/include ../../../components/network_settings/include
+    ../../../components/reboot/include ../../../components/security_event/include
+    ../../../components/system/include)
+target_compile_definitions(crux_framework_supervision_commands_test PRIVATE
+    CONFIG_CRUX_FRAMEWORK_REBOOT=1 CONFIG_CRUX_FRAMEWORK_SUPERVISION_CLI=1
+    CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS=1 CONFIG_CRUX_FRAMEWORK_APP_STATUS_ITEMS=8)
+target_compile_options(crux_framework_supervision_commands_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_test(NAME supervision_commands COMMAND crux_framework_supervision_commands_test)
+
 # The health verdict and the trial deadline of a test image (criterion 25, delivery stage 4), against
 # a fake image state port in the test. ISO C only; no image builds image_trial.c yet, because the
 # framework does not use Crux's Zephyr image state provider (gap C10).
