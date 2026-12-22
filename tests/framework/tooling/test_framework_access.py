@@ -410,12 +410,12 @@ class ConfigurationSaving(unittest.TestCase):
         self.assertIn("crux::configuration_zephyr", block.group(1))
         self.assertEqual(1, compose.count("crux::configuration_zephyr"))
 
-    def test_the_boundary_allows_the_header_and_nothing_of_ssh(self):
+    def test_the_boundary_allows_the_header(self):
+        # The SSH composition interface joined the list later; test_framework_ssh.py checks it.
         text = read("scripts/framework/check_boundary.py")
         allowed = text[text.index("COMPOSITION_CRUX_HEADERS = frozenset("):]
         allowed = allowed[:allowed.index(")\n")]
         self.assertIn('"crux/configuration_zephyr.h"', allowed)
-        self.assertNotIn("ssh_zephyr.h", allowed)
 
     def test_the_storage_scenario_saves_a_parameter_and_reads_it_after_a_restart(self):
         values = conf_values(f"{STORAGE_SCENARIO}/prj.conf")

@@ -48,7 +48,7 @@ The pin has Zephyr v4.5.0 and therefore no Wolf profile until a patch for Zephyr
 |---|---|---|---|---|
 | Web management | Crux Access, web server on the selected TLS profile (`<crux/web_zephyr.h>`), configuration and status services, a packaged page, the reboot routes (`CONFIG_CRUX_REBOOT`) | HTTPS web UI: status, parameters, reboot | Mbed TLS profile only; no further account ([C21](#c21-creating-a-further-account)) | Also the Wolf profile ([C7](#c7-ssh-and-tls-profiles)) |
 | Serial command line | Crux console, `crux_cli_serial_start()` in `<crux/cli_zephyr.h>` | Command line with first-account setup (`!setup`); Access closes provisioning after the first save | On a second UART ([C6](#c6-console-and-logging-uart)) | Separate or shared UART as a build option |
-| SSH command line and SFTP | Crux SSH and Crux File service | Command line and file transfer over SSH | None (C7) | A build option with the Wolf profile and a Crux SSH composition interface |
+| SSH command line and SFTP | Crux SSH and Crux File service | Command line and file transfer over SSH | `CONFIG_CRUX_FRAMEWORK_SSH` on the Wolf profile, without web management (C7) | Web management in the same image |
 | Health supervision | Crux System (reset cause, one hardware watchdog activation, `crux_system_reset()`), Zephyr task watchdog | [Specification section 4](framework-spec.md#4-operating-model) | Each started Crux service thread supervised by progress; Zephyr's threads indirectly ([C8](#c8-crux-service-threads-and-supervision)) | Unchanged |
 | Time | Crux Time (monotonic clock, time authority), Zephyr SNTP | Wall time for logs, records and status; every timing decision uses the monotonic clock | Available | Unchanged |
 | Logging | Crux Logging (UART logger) | Framework log modules; the application uses Crux Logging directly | Available | Unchanged |
@@ -216,7 +216,7 @@ Crux refuses every form of it:
 - Crux change: Crux Access on the Wolf profile, needed for the Wolf HTTPS profile and for SSH. State: Crux `main`. Priority 2.
 - Crux change: an SSH composition interface. State: Crux `main`: `crux::ssh_zephyr` with `<crux/ssh_zephyr.h>`, Experimental ([ADR-0033](../../decisions/0033-ssh-start-as-a-composition-interface.md)). Priority 3.
 - Crux change: two TLS stacks in one image. State: deferred by Crux.
-- Interim state: no SSH and no Wolf profile. Replacement criterion: none.
+- Interim state: an image on the Wolf profile has SSH and SFTP (`CONFIG_CRUX_FRAMEWORK_SSH`) and no web management; an image with web management has no SSH. Replacement criterion: Crux supports HTTPS on the Wolf profile or two TLS stacks in one image.
 
 ## Update
 

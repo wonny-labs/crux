@@ -425,7 +425,7 @@ class CompositionZone(unittest.TestCase):
         self.assertEqual(
             {"crux/file_zephyr.h", "crux/web_zephyr.h", "crux/cli_zephyr.h",
              "crux/service_priority_zephyr.h", "crux/credential_store_zephyr.h",
-             "crux/configuration_zephyr.h"},
+             "crux/configuration_zephyr.h", "crux/ssh_zephyr.h"},
             set(check_boundary.COMPOSITION_CRUX_HEADERS),
         )
 
@@ -563,12 +563,31 @@ class CompositionZone(unittest.TestCase):
         files = {"framework/compose/saving.c": f"#include <{self.SAVING_ZEPHYR}>\n"}
         self.assertEqual([self.SAVING_ZEPHYR], reasons(run(files, crux_root=root)))
 
-    def test_the_ssh_composition_interface_stays_off_the_zone(self):
-        # The SSH composition interface belongs to a later work package; it is not on the list.
-        self.assertNotIn("crux/ssh_zephyr.h", check_boundary.COMPOSITION_CRUX_HEADERS)
-        root = self.saving_root(composition=("file_zephyr.h", "ssh_zephyr.h"))
-        files = {"framework/compose/ssh.c": "#include <crux/ssh_zephyr.h>\n"}
-        self.assertEqual(["crux/ssh_zephyr.h"], reasons(run(files, crux_root=root)))
+    # SSH: <crux/ssh_zephyr.h>, which starts the Crux SSH server with the command line over SSH and
+    # SFTP. Crux publishes it under components/ssh/ports/zephyr.
+
+    SSH_ZEPHYR = "crux/ssh_zephyr.h"
+
+    def ssh_root(self, composition=("file_zephyr.h", "ssh_zephyr.h")):
+        return self.crux_root(composition=composition, public=("file.h", "file_service.h"))
+
+    def test_the_zone_may_include_the_ssh_composition_interface(self):
+        files = {"framework/compose/ssh_start.c": f"#include <{self.SSH_ZEPHYR}>\n"}
+        for root in (None, self.ssh_root()):
+            self.assertEqual([], run(files, crux_root=root), root)
+
+    def test_the_ssh_interface_fails_outside_the_composition_zones(self):
+        for root in (None, self.ssh_root()):
+            for tree in ("tests/framework/fixture/image/src", "framework/include", "framework/src",
+                         "framework/ports/zephyr"):
+                files = {f"{tree}/x.c": f"#include <{self.SSH_ZEPHYR}>\n"}
+                self.assertEqual([self.SSH_ZEPHYR], reasons(run(files, crux_root=root)),
+                                 (tree, root))
+
+    def test_the_zone_may_not_include_the_ssh_interface_crux_does_not_publish(self):
+        root = self.ssh_root(composition=("file_zephyr.h",))
+        files = {"framework/compose/ssh_start.c": f"#include <{self.SSH_ZEPHYR}>\n"}
+        self.assertEqual([self.SSH_ZEPHYR], reasons(run(files, crux_root=root)))
 
     # The HTTPS management composition: <crux/web_zephyr.h> and <zephyr/net/tls_credentials.h>.
 
@@ -976,7 +995,7 @@ class OsAdapterZone(unittest.TestCase):
         self.assertEqual(
             frozenset({"crux/file_zephyr.h", "crux/web_zephyr.h", "crux/cli_zephyr.h",
                        "crux/service_priority_zephyr.h", "crux/credential_store_zephyr.h",
-                       "crux/configuration_zephyr.h"}),
+                       "crux/configuration_zephyr.h", "crux/ssh_zephyr.h"}),
             compose.composition_crux,
         )
         self.assertEqual(

@@ -68,7 +68,10 @@ if(CONFIG_CRUX_FRAMEWORK)
     if(CONFIG_CRUX_FRAMEWORK_ACCESS)
         zephyr_library_sources(
             "${crux_framework_root}/framework/src/management_policy.c"
+            "${crux_framework_root}/framework/src/root_clear.c"
             "${crux_framework_root}/framework/src/service_progress.c")
+        # root_clear.c, the factory reset's removal of a root's files, includes <crux/file.h>.
+        zephyr_library_link_libraries(crux::file)
         zephyr_library_compile_definitions(
             CRUX_FRAMEWORK_PLATFORM_VERSION="zephyr-${KERNEL_VERSION_STRING}"
             CRUX_FRAMEWORK_PROJECT_VERSION="crux-framework")

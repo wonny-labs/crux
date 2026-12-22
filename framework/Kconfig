@@ -62,7 +62,10 @@ config CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY
 	  not established: safe mode for this boot". A stored identity that Crux refuses (an
 	  invalid or malformed record, a certificate of another key) turns only web management
 	  off. Off, Crux makes a missing key and a self-signed certificate at the
-	  first start, as in a development image.
+	  first start, as in a development image. With SSH (CRUX_FRAMEWORK_SSH), a boot that
+	  enters safe mode for the identity also leaves SSH off, with the step result -102,
+	  because the first SSH start saves a new host key in the credential store. On a boot
+	  with the identity, SSH starts and makes its host key if the store has none.
 
 config CRUX_FRAMEWORK_CLI_SERIAL
 	bool "Serial command line"
@@ -77,7 +80,58 @@ config CRUX_FRAMEWORK_CLI_SERIAL
 	  policy; once an account exists, setup is refused and every command needs a login. The
 	  command line has the built-in commands of Crux (help, logout, passwd and account list)
 	  and no command table of the framework yet. The console owns its UART: no Zephyr
-	  console, log backend or shell may use it. SSH is not offered.
+	  console, log backend or shell may use it. SSH is CRUX_FRAMEWORK_SSH.
+
+config CRUX_FRAMEWORK_SSH
+	bool "SSH command line and SFTP"
+	default y
+	depends on CRUX_FRAMEWORK_ACCESS && CRUX_SSH
+	depends on CRUX_FRAMEWORK_CLI_SERIAL || !CRUX_SSH_CLI
+	depends on CRUX_FILE_SERVICE || !CRUX_SSH_SFTP
+	help
+	  Start the Crux SSH server after the serial command line, through Crux's composition
+	  interface <crux/ssh_zephyr.h> (framework/compose/ssh_start.c). Crux's CONFIG_CRUX_SSH
+	  needs wolfSSH, so only the Wolf profile can carry it; the server's own settings (port,
+	  listen address, limits) are the CONFIG_CRUX_SSH_* symbols. The host key is the
+	  device's, from the credential store, made at the first start; the log shows its
+	  public fingerprint. With CONFIG_CRUX_SSH_CLI an SSH session has the command line of
+	  the serial console, so that console must be on. With CONFIG_CRUX_SSH_SFTP the step
+	  first starts the Crux File service with one area, "files", on its own directory of
+	  the framework's volume, readable with file.read and writable with file.write. A role
+	  with access.manage gets both, a role with status.read gets file.read, and any other
+	  role gets neither. A factory reset stops SSH, which ends every session, and then
+	  removes the area's files. A refused start leaves the device running without SSH. The
+	  SSH threads have no task watchdog channel. Licence: wolfSSL, wolfSSH and wolfPSA are
+	  GPL-3.0-or-later or commercial, so an image with SSH links them under one of those
+	  licences.
+
+config CRUX_FRAMEWORK_SFTP_AREA_MAX_BYTES
+	int "Size limit of the SFTP area, in bytes"
+	default 4194304
+	range 4096 2147483647
+	depends on CRUX_FRAMEWORK_SSH && CRUX_SSH_SFTP
+	help
+	  The sum of the file sizes in the area "files", partial uploads included. It shares
+	  the volume with the credential store and the application data root. A starting
+	  value, not measured.
+
+config CRUX_FRAMEWORK_SFTP_FILE_MAX_BYTES
+	int "Size limit of one file in the SFTP area, in bytes"
+	default 2097152
+	range 1024 2147483647
+	depends on CRUX_FRAMEWORK_SSH && CRUX_SSH_SFTP
+	help
+	  Room for one update image. It must not exceed the area's limit. A starting value,
+	  not measured.
+
+config CRUX_FRAMEWORK_SFTP_MAX_ENTRIES
+	int "Most files in the SFTP area"
+	default 16
+	range 1 1024
+	depends on CRUX_FRAMEWORK_SSH && CRUX_SSH_SFTP
+	help
+	  The most files in the area "files", partial uploads included. A factory reset removes
+	  up to 1024 files from the area, the top of this range. A starting value, not measured.
 
 config CRUX_FRAMEWORK_TIME_SYNC
 	bool "Time synchronisation over SNTP"
@@ -183,6 +237,15 @@ config CRUX_FRAMEWORK_DEADLINE_CLI_MS
 	range 100 600000
 	help
 	  A starting value, not measured on a board.
+
+config CRUX_FRAMEWORK_DEADLINE_SSH_MS
+	int "Deadline of the SSH step in milliseconds"
+	default 60000
+	range 1000 600000
+	depends on CRUX_FRAMEWORK_SSH
+	help
+	  The first start generates the host key and saves the credential store, as the
+	  management step may. A starting value, not measured on a board.
 
 config CRUX_FRAMEWORK_DEADLINE_TIME_SYNC_MS
 	int "Deadline of the time synchronisation step in milliseconds"

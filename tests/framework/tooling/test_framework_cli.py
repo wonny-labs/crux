@@ -122,8 +122,11 @@ class PortAndZone(unittest.TestCase):
         # (step 12) at the end; the command line stays after web management. Changed with the
         # application interface (specification section 4.1): the management step is split around the
         # application's init (step 5), and the start prerequisites (step 11) come before step 12.
+        # SSH, in an image on the Wolf profile, comes right after the command line, whose registry
+        # it needs (test_framework_ssh.py).
         self.assertEqual(["clock", "supervisor", "storage access", "app init", "web management",
-                          "command line", "time synchronisation", "start prerequisites", "application"],
+                          "command line", "ssh", "time synchronisation", "start prerequisites",
+                          "application"],
                          names)
 
     def test_the_first_account_gets_the_role_that_manages_accounts(self):

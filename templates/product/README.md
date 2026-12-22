@@ -27,6 +27,7 @@ Crux has two starting points for a product: this application template, and the [
 | `app/src/main.c` | `main()`, which passes the product's descriptor to the start function of `<crux/framework.h>` |
 | `app/src/app.c`, `app/src/app.h` | The product's descriptor with its four entries (`init`, `start`, `stop`, `safe_state`): the place for the product's own work |
 | `app/prj.conf` | The configuration on every board: the framework's Kconfig symbol and the services |
+| `app/prj_wolf_ssh.conf`, `app/boards/native_sim_native_64_wolf_ssh.conf` | The configuration on the Wolf profile, in place of `prj.conf` and the `native_sim` board file: SSH with the command line and SFTP, and no web management. See [Serve SSH and SFTP](#serve-ssh-and-sftp) |
 | `app/boards/native_sim_native_64.conf`, `.overlay` | The values of `native_sim`, for development and CI only |
 | `app/boards/mimxrt1060_evk_mimxrt1062_qspi.conf`, `.overlay` | The values of the reference board, the RT1060-EVKB (`mimxrt1060_evk@B/mimxrt1062/qspi`) |
 | `app/sysbuild.conf`, `app/sysbuild/mcuboot.conf`, `.overlay` | The [signed build](#build-a-signed-image) with MCUboot on the reference board, read only by `west build --sysbuild` |
@@ -105,6 +106,19 @@ Put what one board needs in `app/boards/<board>.conf` and `app/boards/<board>.ov
 A new board needs the devicetree roles that the framework looks up: the aliases `crux-serial0` (console) and `crux-watchdog0` (watchdog), the `chosen` node `zephyr,log-uart` (logging) and the fstab node label `crux_framework_storage` (storage).
 Kconfig in this repository depends on generic or `DT_HAS_<compatible>_ENABLED` symbols, as `drivers/sensor/example_temp/Kconfig` does, never on a board or SoC symbol.
 The [porting guide](https://github.com/wonny-labs/crux/blob/main/docs/porting-to-a-new-board.md#board-neutral-conventions) (`docs/porting-to-a-new-board.md` in `crux`) lists the conventions with their Zephyr references.
+
+## Serve SSH and SFTP
+
+SSH runs only on Crux's Wolf profile, so it replaces web management: `app/prj_wolf_ssh.conf` is the whole configuration, in place of `prj.conf`.
+With it the framework starts the Crux SSH server after the serial command line, with the same commands over SSH and an SFTP area named `files` (`CONFIG_CRUX_FRAMEWORK_SSH`).
+A role with `access.manage`, such as the administrator, reads and writes the area; a role with `status.read`, such as the read-only role, reads it; any other role has no access to it.
+A factory reset stops SSH, which ends every session, and then removes the area's files.
+
+- **Licence.** wolfSSL, wolfPSA and wolfSSH are GPL-3.0-or-later or commercial. An image that links them is under GPL-3.0-or-later unless the product holds a commercial licence for all three. Decide this before you ship.
+- **Manifest.** Remove `wolfssl`, `wolfssh` and `wolfpsa` from `name-blocklist` in `west.yml`, then run `west update`.
+- **Build.** `west build -b native_sim/native/64 -d product-x/build/ssh product-x/app -- -DFILE_SUFFIX=wolf_ssh`. Zephyr then takes `prj_wolf_ssh.conf` and `boards/native_sim_native_64_wolf_ssh.conf` in place of `prj.conf` and `boards/native_sim_native_64.conf`, and keeps the board overlay. Do not use `-DCONF_FILE`: Zephyr then reads no board file.
+- **Other boards.** Only `native_sim` has a `_wolf_ssh` board file. The reference board's file sets the web listen address, so a board build needs its own `boards/<board>_wolf_ssh.conf` without it first. No board image with SSH has been built from this template.
+- **First login.** On the device's serial console, make the first account with `!setup`, then compare the host key fingerprint in the log line `ssh started on port 22 host key SHA256:...` with what the SSH client shows. On `native_sim` the console is an emulated UART that no terminal reaches, so the template's `native_sim` build cannot make the first account; Crux's scenario `tests/framework/ssh` types the setup from its own source.
 
 ## Make a product build
 

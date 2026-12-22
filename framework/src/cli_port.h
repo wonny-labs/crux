@@ -39,4 +39,9 @@ typedef struct {
 /* Start the serial command line, or refuse and leave it off. */
 cli_port_status_t crux_framework_cli_port_start(const cli_port_config_t *config);
 
+/* True once the start passed the command tables to the Crux registry, even when the console
+ * itself then failed: the command line over SSH needs the registry and not the console. Read on
+ * the starting thread only, after the start returned. */
+bool crux_framework_cli_port_registry_ready(void);
+
 #endif

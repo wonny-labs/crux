@@ -577,7 +577,11 @@ class ManagementBuildFiles(unittest.TestCase):
                     # The factory reset: Crux File for the data root and the erase.
                     "crux::file", "crux::credential_store_zephyr",
                     # Configuration saving (gap C22), with a Settings File selection only.
-                    "crux::configuration_zephyr"}
+                    "crux::configuration_zephyr",
+                    # Approved behaviour change (SSH and SFTP work package): the SSH start, under
+                    # the framework's SSH symbol, with the File service of SFTP
+                    # (test_framework_ssh.py).
+                    "crux::ssh_zephyr", "crux::file_service"}
         self.assertEqual(expected, names)
 
     def test_the_zone_keeps_the_application_warnings_on_the_management_source(self):
@@ -591,11 +595,19 @@ class ManagementBuildFiles(unittest.TestCase):
         reboot_block = ("    if(CONFIG_CRUX_FRAMEWORK_REBOOT)\n"
                         "        target_link_libraries(crux_framework_compose PRIVATE crux::reboot)\n"
                         "    endif()")
+        # Approved behaviour change (SSH and SFTP work package): the SSH start links the File
+        # service of SFTP, under Crux's SFTP symbol inside the framework's SSH block, and only there.
+        sftp_block = ("    if(CONFIG_CRUX_SSH_SFTP)\n"
+                      "        target_link_libraries(crux_framework_compose PRIVATE crux::file_service"
+                      " crux::file)\n"
+                      "    endif()")
         for path in (self.APP_CMAKE, self.MANAGEMENT_CMAKE, self.COMPOSE_CMAKE):
             text = "\n".join(code_lines(path))
             if path == self.COMPOSE_CMAKE:
                 self.assertEqual(1, text.count(reboot_block), path.name)
                 text = text.replace(reboot_block, "")
+                self.assertEqual(1, text.count(sftp_block), path.name)
+                text = text.replace(sftp_block, "")
             for word in ("reboot", "REBOOT", "network_settings", "NETWORK_SETTINGS", "file_service",
                          "FILE_SERVICE", "crux::reboot", "crux::network_settings"):
                 self.assertNotIn(word, text, f"{path.name}: {word}")
@@ -798,6 +810,12 @@ class ManagementSources(unittest.TestCase):
         # that makes the provider ready.
         "<crux/configuration_zephyr.h>",
         '"../src/management_port.h"', '"../src/storage_port.h"', "<crux/access.h>",
+        # The names of the SFTP file permissions that an image with SFTP adds to the roles: a port
+        # header of framework/src, plain C with no include.
+        '"../src/ssh_port.h"',
+        # The factory reset's removal of a root's files: portable code of framework/src over the
+        # public <crux/file.h>, tested on the host (test_root_clear.c).
+        '"../src/root_clear.h"',
         "<crux/config_service.h>", "<crux/credential_store.h>", "<crux/logging.h>",
         # The factory reset (specification section 5.3): Crux File for the data root, the erase
         # composition interface, and the Zephyr file system header of the zone's list for the
@@ -1027,12 +1045,12 @@ class ManagementSources(unittest.TestCase):
         # base image, in its own reviewed boundary change, and by crux/service_priority_zephyr.h, for
         # the supervision of the Crux service threads, and crux/credential_store_zephyr.h, for the
         # factory reset, in the boundary change of delivery stage 4, and by
-        # crux/configuration_zephyr.h, for configuration saving (gap C22), in its own reviewed
-        # boundary change. This pin follows them.
+        # crux/configuration_zephyr.h, for configuration saving (gap C22), and crux/ssh_zephyr.h, for
+        # the SSH start (gap C7), each in its own reviewed boundary change. This pin follows them.
         self.assertEqual(frozenset({"crux/file_zephyr.h", "crux/web_zephyr.h", "crux/cli_zephyr.h",
                                     "crux/service_priority_zephyr.h",
                                     "crux/credential_store_zephyr.h",
-                                    "crux/configuration_zephyr.h"}),
+                                    "crux/configuration_zephyr.h", "crux/ssh_zephyr.h"}),
                          check_boundary.COMPOSITION_CRUX_HEADERS)
         self.assertEqual(
             frozenset({"zephyr/fs/fs.h", "zephyr/devicetree.h", "zephyr/net/tls_credentials.h"}),

@@ -127,6 +127,19 @@ const management_policy_t *crux_framework_mgmt_policy_get(void);
  */
 bool crux_framework_mgmt_policy_valid(const management_policy_t *policy);
 
+/* True when the role's list names the permission exactly. A null role or permission is false. */
+bool crux_framework_mgmt_role_holds(const management_role_t *role, const char *permission);
+
+/*
+ * Write into list the role's permissions, followed by each of the added permissions that the role
+ * does not hold and that does not come earlier in added. The strings are borrowed, not copied.
+ * Sets count and returns true, or returns false and leaves count alone when the result has more
+ * than capacity entries or an argument is null.
+ */
+bool crux_framework_mgmt_role_with(const management_role_t *role, const char *const *added,
+                                   size_t added_count, const char **list, size_t capacity,
+                                   size_t *count);
+
 /*
  * True when text is one to MANAGEMENT_VERSION_LENGTH_MAX bytes of printable ASCII (0x20 to 0x7E).
  * That is a subset of what the status service accepts, which also allows other well-formed UTF-8
