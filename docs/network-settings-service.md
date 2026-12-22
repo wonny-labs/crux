@@ -609,7 +609,7 @@ Local runs in container `crux-213`, image `crux-pilot-devcontainer:local` under 
 ## What is not verified
 
 - A composition on `native_sim` that runs `network set`, restarts and applies the saved set through the Zephyr port: the
-  Host suites show the commands and the boot's decision, and the `native_sim` suite is written to show the port, each on
+  Host suites show the commands and the boot's decision, and the `native_sim` suite shows the port, each on
   its own.
 - Conflict detection and DHCPv4 with the Zephyr port, and an address held by a connection at the moment of a boot.
 - Two failure paths of the Zephyr port: no default interface, and a clean-up removal that itself fails after a netmask

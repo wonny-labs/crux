@@ -153,16 +153,21 @@ its blocks; the erase method is a product decision ([specification section 5.3](
 | Case | What happens | What to do |
 |---|---|---|
 | The session has no `access.manage` | The command is hidden and unknown | Log in as an administrator |
-| The restart is refused (`restart refused: ...`, for example while application startup has not ended), or fails | Nothing is removed; the log says `factory reset withdrawn` when the restart was accepted and then did not happen | Repeat it |
+| The restart is refused (`restart refused: ...`, for example while application startup has not ended), or fails before the reset call | Nothing is removed; the log says `factory reset withdrawn` when the restart was accepted and then did not happen | Repeat it |
+| The reset call itself returns (not expected on a target) | The factory reset has already run, so the data is gone (the log says `factory reset done` or `factory reset failed`), and the device does not restart | Reset the device; repeat the factory reset if the log says that it failed |
 | The application's stop returned an error, or nothing stopped it | Nothing is removed; the log says `application not stopped, nothing removed; see safe mode`; the device restarts | Repeat it; if it is refused again, use safe mode (below) |
 | SSH does not stop, or is still starting | Nothing is removed (`ssh did not stop`) | Repeat it |
-| An entry or the settings file cannot be removed, a directory cannot be read (for example a file named `sftp`), a directory holds more than 1024 entries, or a path is 256 bytes or longer | The reset fails before the accounts are erased; some data may already be gone | Repeat it; if it fails again, the volume needs repair or preparation |
+| An entry or the settings file cannot be removed, a directory cannot be read (for example a file named `sftp`), or a path is 256 bytes or longer | The reset fails before the accounts are erased; some data may already be gone | Repeat it; if it fails again, the volume needs repair or preparation |
+| A root holds more than 1024 entries, files and directories together | The reset removes 1024 and fails before the accounts are erased | Repeat it; each repeat removes the next 1024 |
 | The account erase fails, or power is lost during it | Accounts can come back | Repeat it until it ends with `result=0` |
 | The reset takes longer than the reboot thread's watchdog allows (many files on FatFs can; not measured) | The watchdog resets the device, and that reset counts towards safe mode | Repeat it |
 
 **Way out through safe mode.** Safe mode does not run the application, so its stop cannot fail there.
 The device enters safe mode after `CONFIG_CRUX_FRAMEWORK_SAFE_MODE_THRESHOLD` (default 3) consecutive fault resets,
 and a failed stop is one.
+The boot counter is kept in the retained region (devicetree node label `crux_framework_retained`), so this way out
+needs that region, and no power cycle between the attempts: without the region the counter lasts one boot, and a power
+cycle clears it.
 
 1. Log in and type `application stop`. Do it before the device has run for `CONFIG_CRUX_FRAMEWORK_STABLE_PERIOD_S`
    (default 300 s), which clears the boot counter. A stop that fails restarts the device; if a stop

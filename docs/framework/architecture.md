@@ -122,7 +122,7 @@ name and result of each:
    step 5 started them, with or without web management.
 7. ssh, only with `CONFIG_CRUX_FRAMEWORK_SSH`: with SFTP the Crux File service with its one area, then the Crux SSH
    server (`framework/src/ssh_port.h`). It needs the services of step 5 and, with the command line over SSH, the
-   command registry of step 6. It also runs in safe mode, except when a required device identity is missing.
+   command registry of step 6. It also runs in safe mode, except when a required device identity is missing or not established.
 8. time synchronisation: the SNTP thread of `framework/src/time_sync.c`; left out in safe mode.
 9. start prerequisites: the health of the services that the build selects as start prerequisites; left out with no
    application.

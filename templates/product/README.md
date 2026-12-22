@@ -163,7 +163,7 @@ extern const crux_cli_command_t pump_commands[PUMP_COMMAND_COUNT];
 #endif
 ```
 
-Create `app/src/pump.c`. It holds the table and the handlers and includes no Zephyr header:
+Create `app/src/pump.c`. It holds the table and the handlers and includes no Zephyr header. The application thread that acts on the request is not part of the example:
 
 ```c
 /* SPDX-License-Identifier: Apache-2.0 */
@@ -242,11 +242,11 @@ target_sources_ifdef(CONFIG_PUMP_CLI app PRIVATE src/pump_record.c)
 target_link_libraries(app PRIVATE crux::cli crux::cli_zephyr)
 ```
 
-Build as usual. The build prints the command list, which now holds the two commands, and fails on a module that breaks a rule. On the console, log in and type `help`, then `pump show`.
+Build as usual. The build prints the command list, which now holds the two commands, and fails on a module that breaks a rule. On `native_sim` only that printed list shows the result: the console there is an emulated UART that no terminal reaches, so a login needs a board ([why](#where-the-template-stops)). On a board, log in on the console and type `help`, then `pump show`.
 
 - **Permissions.** A product command needs `app.read` when it only shows something and `app.write` when it changes something. The administrator has both, the read-only role has `app.read`.
 - **When a command answers "service unavailable".** `pump show` needs a successful `init`, no safe mode and no fault. `pump start` also needs the application running.
-- **SSH.** To offer a command over SSH, set `CONFIG_CRUX_FRAMEWORK_APP_COMMANDS_SSH=y` and add `| CRUX_CLI_CHANNEL_SSH` to its channels. Without the option the build fails on such a command.
+- **SSH.** To offer a command over SSH, in the `wolf_ssh` build (the option `CONFIG_CRUX_FRAMEWORK_APP_COMMANDS_SSH` exists only there) set it to `y` and add `| CRUX_CLI_CHANNEL_SSH` to its channels. Without the option the build fails on such a command.
 - **Id.** `pump` is the module id: 1 to 24 characters of `[a-z0-9_]`, not starting with `crux_`, once in the image.
 
 This example follows the module of Crux's commands scenario (`tests/framework/application/src/pump.c`). The template has no such module, and this exact code was not built.
