@@ -231,6 +231,9 @@ if(CONFIG_CRUX_ACCESS)
     # unit that includes wolfCrypt's AES header sees the same structure.
     if(crux_access_profile STREQUAL "wolf")
         zephyr_compile_definitions(WOLFSSL_AESGCM_STREAM)
+        # A SINGLE_THREADED that no Kconfig value shows is refused when the two wolf libraries compile.
+        include("${CMAKE_CURRENT_LIST_DIR}/access_psa_lock.cmake")
+        crux_access_psa_lock_check()
     endif()
     if(crux_access_profile STREQUAL "mbed" AND NOT CONFIG_TF_PSA_CRYPTO_USER_CONFIG)
         message(FATAL_ERROR "CONFIG_CRUX_ACCESS needs the locks that the Mbed profile's core calls "

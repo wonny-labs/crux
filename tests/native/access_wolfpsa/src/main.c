@@ -1,10 +1,11 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /*
  * Access, the credential store and the security events from the Zephyr module under
  * CONFIG_CRUX_ACCESS, on wolfPSA, a real FatFs on a file-backed disk and the Crux Logging provider.
  * run_access_wolfpsa.py runs this image twice on one disk, and the store's state at start selects
- * the suite: on a blank disk, the first account, logins and concurrent callers; on the second run,
- * what the first one stored. Test only: the entropy is test-only and the first account is a
- * declared input.
+ * the suite: on a blank disk, the first account, logins, their security events and concurrent
+ * callers; on the second run, what the first one stored. Test only: the entropy is test-only and
+ * the first account is a declared input.
  */
 #include <crux/access.h>
 #include <crux/credential_store.h>
@@ -132,11 +133,57 @@ ZTEST(first_boot, test_01_first_account_and_logins)
     zassert_equal(crux_access_check(admin, "nothing.names.this"), CRUX_ACCESS_ERR_DENIED);
 }
 
+/* Finds the first retained record of this identifier and user. */
+static bool find_event(crux_access_session_t session, crux_security_event_id_t id, const char *user,
+                       crux_security_event_record_t *record)
+{
+    uint32_t cursor = 0;
+    while (crux_security_event_read(session, &cursor, record) == CRUX_SECURITY_READ_OK) {
+        if (record->id == id && strcmp(record->user, user) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* What test_01 did is in the event ring, and the drain thread hands every record to Logging. It
+ * runs before the concurrent callers, whose events may push these out of the ring. */
+ZTEST(first_boot, test_02_security_events)
+{
+    crux_security_event_record_t record;
+    crux_security_event_stats_t stats = {0};
+
+    zassert_true(find_event(admin, CRUX_SECURITY_EVENT_ID_ACCESS_PROVISIONED, ADMIN, &record));
+    zassert_equal(record.result, CRUX_SECURITY_EVENT_OK);
+    zassert_true(find_event(admin, CRUX_SECURITY_EVENT_ID_ACCESS_LOGIN_FAILED, "", &record),
+                 "the login before the first account names no account");
+    zassert_equal(record.result, CRUX_SECURITY_EVENT_DENIED);
+    zassert_true(find_event(admin, CRUX_SECURITY_EVENT_ID_ACCESS_LOGIN_FAILED, ADMIN, &record));
+    zassert_equal(record.result, CRUX_SECURITY_EVENT_DENIED);
+    zassert_equal(record.channel, CRUX_ACCESS_CHANNEL_WEB);
+    zassert_true(find_event(admin, CRUX_SECURITY_EVENT_ID_ACCESS_LOGIN_OK, ADMIN, &record));
+    zassert_equal(record.result, CRUX_SECURITY_EVENT_OK);
+
+    for (int wait = 0; wait < 50; ++wait) {
+        zassert_equal(crux_security_event_get_stats(&stats), CRUX_OK);
+        if (stats.delivered >= stats.emitted) {
+            break;
+        }
+        k_msleep(100);
+    }
+    zassert_true(stats.emitted >= 4u, "emitted %u", stats.emitted);
+    zassert_true(stats.delivered >= stats.emitted, "delivered %u of %u", stats.delivered,
+                 stats.emitted);
+    zassert_equal(stats.dropped, 0u);
+    zassert_equal(stats.log_errors, 0u);
+}
+
 /* Threads that call Access at once: logins with the right and the wrong password from four sources,
  * beside an administrator who creates accounts, which seals the store with a fresh nonce each time.
  * Each derives, keys a hash, draws random bytes and seals through wolfPSA. A native_sim thread runs
- * until it blocks, so this interleaves the callers at their waits and shows no absence of a race.
- */
+ * until it blocks, so the callers change over only at their waits. The case shows that each caller
+ * gets its own result. It does not show that two PSA calls ever overlapped, that wolfPSA's lock was
+ * ever contended, or that there is no race. */
 struct job {
     const char *user;
     const char *password;
@@ -174,7 +221,7 @@ static void create_worker(void *unused0, void *unused1, void *unused2)
     }
 }
 
-ZTEST(first_boot, test_02_concurrent_callers)
+ZTEST(first_boot, test_03_concurrent_callers)
 {
     zassert_equal(crux_access_check(admin, PERMISSION_READ), CRUX_ACCESS_OK, "test_01 logged in");
     for (size_t index = 0; index < WORKERS; ++index) {
@@ -210,14 +257,7 @@ ZTEST(first_boot, test_02_concurrent_callers)
     printk("ACCESS WOLF first boot complete\n");
 }
 
-/* The drain of the security events runs at a low priority; let it write before the next case. */
-static void let_the_drain_run(void *fixture)
-{
-    ARG_UNUSED(fixture);
-    k_sleep(K_MSEC(600));
-}
-
-ZTEST_SUITE(first_boot, first_boot, NULL, NULL, let_the_drain_run, NULL);
+ZTEST_SUITE(first_boot, first_boot, NULL, NULL, NULL, NULL);
 
 /* What the first run stored comes back through wolfPSA, from a file on the host. */
 ZTEST(later_boot, test_01_stored_accounts_open)
@@ -235,10 +275,20 @@ ZTEST(later_boot, test_01_stored_accounts_open)
         zassert_equal(login(created_names[index], VIEWER_PASSWORD, 32, &viewer), CRUX_ACCESS_OK,
                       "account %zu", index);
     }
-    /* A save on this run, with this run's nonce, reads back. */
+    /* A change on this run: the store is saved, the old password stops working and the new one
+     * logs in. The login uses the accounts in memory, so this does not show that the save of this
+     * run can be read back from the disk. */
     zassert_equal(crux_access_account_reset_password(session, created_names[1], ADMIN_PASSWORD,
                                                      strlen(ADMIN_PASSWORD)),
                   CRUX_ACCESS_OK);
+    crux_access_session_t reset = {0};
+    bool must_change = false;
+    zassert_equal(login(created_names[1], VIEWER_PASSWORD, 33, &reset), CRUX_ACCESS_ERR_DENIED,
+                  "the old password");
+    zassert_equal(login(created_names[1], ADMIN_PASSWORD, 33, &reset), CRUX_ACCESS_OK,
+                  "the new password");
+    zassert_equal(crux_access_session_must_change_password(reset, &must_change), CRUX_ACCESS_OK);
+    zassert_true(must_change, "a reset password must be changed");
     printk("ACCESS WOLF later boot complete\n");
 }
 

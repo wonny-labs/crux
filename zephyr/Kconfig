@@ -913,12 +913,14 @@ config CRUX_ACCESS
 
 	  The image needs a PSA Crypto provider of one of the two profiles, with locks for concurrent
 	  callers and the algorithms of profile-psa.conf: on the Mbed profile,
-	  CONFIG_PSA_CRYPTO_PROVIDER_MBEDTLS with the locks of CONFIG_CRUX_PSA_THREADING; on the other
-	  profile, the provider and lock that docs/management-in-a-product.md names. It also needs a
-	  Crux File provider for the store's two roots, Crux Logging for the events, and CONFIG_HWINFO
-	  for the device ID. The configuration refuses another provider, missing locks, File provider,
-	  Logging or HWINFO by name; a missing algorithm is not checked and fails at run time. No SSH
-	  provider is part of this symbol.
+	  CONFIG_PSA_CRYPTO_PROVIDER_MBEDTLS with the locks of CONFIG_CRUX_PSA_THREADING, or with
+	  locks of the product's own through CONFIG_TF_PSA_CRYPTO_USER_CONFIG_FILE; on the other
+	  profile, the provider and lock that docs/management-in-a-product.md names, on that library's
+	  own Kconfig settings: a settings file of the product, an external build of the library and a
+	  single-threaded build are refused. It also needs a Crux File provider for the store's two
+	  roots, Crux Logging for the events, and CONFIG_HWINFO for the device ID. The configuration
+	  refuses another provider, missing locks, File provider, Logging or HWINFO by name; a missing
+	  algorithm is not checked and fails at run time. No SSH provider is part of this symbol.
 
 config CRUX_CREDENTIAL
 	bool
