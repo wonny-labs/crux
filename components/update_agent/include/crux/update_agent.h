@@ -203,7 +203,8 @@ CRUX_UPDATE_NODISCARD crux_update_result_t crux_update_begin(const crux_update_s
 
 /**
  * Asks a running crux_update_begin() to stop at the next point between two sector operations,
- * before the request. A request that was made is never withdrawn.
+ * before the request. A request that was made is never withdrawn. The cancel applies to the attempt
+ * that runs at the time of the call, and never to one that begins later.
  *
  * @return CRUX_UPDATE_OK when an attempt runs, CRUX_UPDATE_ERR_STATE otherwise.
  */

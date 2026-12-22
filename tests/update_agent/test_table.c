@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /*
  * The transition table of row U1 (TR1 to TR19): every resting state against every event (START,
  * BEGIN, CANCEL, CONFIRM, ACK), the refused pairs included, and the states inside an attempt
@@ -217,6 +218,13 @@ static void cancel_hook(crux_update_state_t phase, uint32_t done, uint32_t total
     }
 }
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the progress port fixes this signature
+static void cancel_twice_hook(crux_update_state_t phase, uint32_t done, uint32_t total)
+{
+    cancel_hook(phase, done, total);
+    cancel_hook(phase, done, total);
+}
+
 static void cancel_cases(void)
 {
     CASE("TR19: a cancel during the erase ends FAILED(cancelled), header blank, nothing to undo");
@@ -233,6 +241,17 @@ static void cancel_cases(void)
     CHECK_INT(CRUX_UPDATE_ERR_CANCELLED, status_now().last_result);
     CHECK_INT(CRUX_IMAGE_SLOT_EMPTY, medium_slot_state(1));
     CHECK_INT(0, medium_op_find(MEDIUM_OP_CONTRACT_WRITE, UINT32_MAX));
+
+    CASE("TR19: a second cancel of the same attempt is accepted as the first was");
+    setup(SETUP_IDLE);
+    cancel_phase = CRUX_UPDATE_STATE_ERASED;
+    medium_set_progress_hook(cancel_twice_hook);
+    CHECK_INT(CRUX_UPDATE_ERR_CANCELLED, crux_update_begin(&source));
+
+    CASE("CANCEL: a refused cancel leaves nothing behind that stops the next attempt");
+    setup(SETUP_IDLE);
+    CHECK_INT(CRUX_UPDATE_ERR_STATE, crux_update_cancel());
+    CHECK_INT(CRUX_UPDATE_OK, crux_update_begin(&source));
 
     CASE("TR19: a cancel during the body write ends FAILED, no header written");
     setup(SETUP_IDLE);
