@@ -55,6 +55,10 @@ static const char *reason_word(crux_update_result_t reason)
         return "cancelled";
     case CRUX_UPDATE_ERR_IO:
         return "confirm"; /* The only call that returns it is the confirm. */
+    case CRUX_UPDATE_ERR_COUNTER:
+        return "counter";
+    case CRUX_UPDATE_ERR_COUNTER_IO:
+        return "counter_io";
     default:
         return NULL; /* A reason that the contract gives no word has no subject. */
     }

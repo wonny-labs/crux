@@ -10,8 +10,8 @@
  * agent's two reads. Access's check is wrapped too, so that a case can refuse the commands' own
  * check after the registry's check has passed.
  *
- * Built twice: over the default core, and over the core built with CRUX_UPDATE_AGENT_COUNTER
- * (UPDATE_COMMANDS_COUNTER), which adds the cases of that build.
+ * Built twice: over the default core, and over the core with the security counter check
+ * (UPDATE_COMMANDS_COUNTER), which adds the counter cases.
  */
 #include "../../support/child_exit/child_exit.h"
 #include "cli_session_test.h"
@@ -467,16 +467,20 @@ static void an_area_the_session_may_only_write_is_refused_the_same_way(void)
     expect_open_refusal_recorded();
 }
 
-/* Row 0: no such file; row 1: no such area; row 2: a name the File service refuses, which the
- * File service also records itself. */
+/* Row 0: no such file; row 1: no such area; row 2: a name the File service refuses; row 3: a
+ * storage failure at the open. The File service records rows 2 and 3 itself as well. */
 static const struct {
     const char *line;
     const char *answer;
     unsigned file_records;
+    bool storage_fails;
 } open_refusals[] = {
-    {"update apply images missing.img", "refused: no such file, or the area may not be read", 0u},
-    {"update apply nowhere " IMAGE_FILE, "refused: no such file, or the area may not be read", 0u},
-    {"update apply images ../" IMAGE_FILE, "refused: not a valid area or file name", 1u},
+    {"update apply images missing.img", "refused: no such file, or the area may not be read", 0u,
+     false},
+    {"update apply nowhere " IMAGE_FILE, "refused: no such file, or the area may not be read", 0u,
+     false},
+    {"update apply images ../" IMAGE_FILE, "refused: not a valid area or file name", 1u, false},
+    {"update apply images " IMAGE_FILE, "refused: the file could not be opened", 1u, true},
 };
 static size_t open_refusal_row;
 
@@ -485,6 +489,9 @@ static void a_file_that_cannot_be_opened_is_refused_and_recorded(void)
     start_everything(true);
     grant_operator();
     put_image(1, 1, 0);
+    if (open_refusals[open_refusal_row].storage_fails) {
+        crux_file_fake_fail(CRUX_FILE_FAKE_OPEN, 0u, CRUX_FILE_ERR_IO);
+    }
     unsigned denials = cli_fake_access.check_denials;
     unsigned file_records = file_events;
     CHECK(run(open_refusals[open_refusal_row].line) == 1);
@@ -519,9 +526,10 @@ typedef struct {
     const char *message;
 } refusal_t;
 
-/* The words of every refusal that has no words of its own. */
-#define TEXT_OTHER_REFUSAL "refused: the update agent refused the image"
-#define TEXT_OTHER_FAILURE "failed: the update agent stopped the attempt"
+#define TEXT_COUNTER "refused: the image's security counter is missing or too low"
+#define TEXT_COUNTER_STORE_REFUSAL "refused: the stored security counter minimum could not be used"
+#define TEXT_COUNTER_STORE_FAILURE                                                                 \
+    "failed: the stored security counter minimum could not be written"
 
 /* Applies the file as it is and checks a refusal: its own words, nothing written, one event. */
 static void expect_refusal(const refusal_t *row)
@@ -551,21 +559,19 @@ static const refusal_t refusals[] = {
     {"hash", CRUX_UPDATE_ERR_HASH, "refused: the image hash does not match"},
     {"signature", CRUX_UPDATE_ERR_SIGNATURE,
      "refused: the signature is missing or not from a trusted key"},
-    {"optional check", CRUX_UPDATE_ERR_COUNTER, TEXT_OTHER_REFUSAL},
-    {"optional check store", CRUX_UPDATE_ERR_COUNTER_IO, TEXT_OTHER_REFUSAL},
+    {"counter", CRUX_UPDATE_ERR_COUNTER, TEXT_COUNTER},
+    {"counter store", CRUX_UPDATE_ERR_COUNTER_IO, TEXT_COUNTER_STORE_REFUSAL},
     {"on trial", CRUX_UPDATE_ERR_NOT_CONFIRMED,
      "refused: the running image is on trial, confirm it first"},
     {"busy", CRUX_UPDATE_ERR_BUSY,
      "busy: an update command is running, or a test boot is already requested"},
 };
 
-/* Each refusal that has words of its own has different words; the others share one text. */
 static void each_refusal_has_its_own_words(void)
 {
     for (size_t i = 0; i < sizeof(refusals) / sizeof(refusals[0]); ++i) {
         for (size_t j = i + 1u; j < sizeof(refusals) / sizeof(refusals[0]); ++j) {
-            CHECK(strcmp(refusals[i].message, refusals[j].message) != 0 ||
-                  strcmp(refusals[i].message, TEXT_OTHER_REFUSAL) == 0);
+            CHECK(strcmp(refusals[i].message, refusals[j].message) != 0);
         }
     }
 }
@@ -617,7 +623,7 @@ static void refused_by_its_check(void)
     case 7:
         medium_counter_set(MEDIUM_COUNTER_OK, 5u);
         CHECK(crux_update_start(&medium_config) == CRUX_UPDATE_OK);
-        put_image(1, 1, 0);
+        put_image(1, 1, 0); /* Its counter is 1. */
         break;
     default:
         medium_counter_set(MEDIUM_COUNTER_IO, 0u);
@@ -823,7 +829,7 @@ static void a_store_refusal_after_a_failed_attempt_is_a_refusal(void)
     to_failed();
     medium_counter_set(MEDIUM_COUNTER_IO, 0u);
     CHECK(run("update apply images " IMAGE_FILE) == 1);
-    CHECK(said(TEXT_OTHER_REFUSAL));
+    CHECK(said(TEXT_COUNTER_STORE_REFUSAL));
     CHECK(!said("failed:"));
     CHECK(status_now().state == CRUX_UPDATE_STATE_FAILED);
     CHECK(recorded_count == 1u);
@@ -844,14 +850,46 @@ static void a_store_failure_stays_a_failure_when_another_session_acknowledges_it
     CHECK(run("update apply images " IMAGE_FILE) == 1);
     CHECK(!acknowledge_at_close);
     CHECK(status_now().state == CRUX_UPDATE_STATE_IDLE);
-    CHECK(said(TEXT_OTHER_FAILURE));
+    CHECK(said(TEXT_COUNTER_STORE_FAILURE));
     expect_slot_and_record_untouched();
+    CHECK(status_now().stored_minimum_behind);
     CHECK(run("update status") == 0);
-    CHECK(!said("counter") && !said("minimum"));
+    CHECK(said("note: the stored security counter minimum is not yet written"));
     CHECK(recorded_count == 1u);
     CHECK(recorded[0].event == CRUX_UPDATE_MANAGEMENT_EVENT_FAILED);
     CHECK(recorded[0].reason == CRUX_UPDATE_ERR_COUNTER_IO);
     expect_all_transfers_closed();
+}
+
+/* An image with no counter entry gets the same words as one whose counter is too low. */
+static void an_image_without_a_counter_is_refused_with_the_counter_words(void)
+{
+    start_everything(false);
+    grant_operator();
+    medium_counter_set(MEDIUM_COUNTER_OK, 1u);
+    CHECK(crux_update_start(&medium_config) == CRUX_UPDATE_OK);
+    medium_image_spec_t spec = medium_image_default(1, 1, 0);
+    spec.counter_entry = MEDIUM_COUNTER_ENTRY_NONE;
+    put_file(IMAGE_FILE, image, build(&spec));
+    CHECK(run("update apply images " IMAGE_FILE) == 1);
+    CHECK(said(TEXT_COUNTER));
+    CHECK(recorded_count == 1u);
+    CHECK(recorded[0].event == CRUX_UPDATE_MANAGEMENT_EVENT_REFUSED);
+    CHECK(recorded[0].reason == CRUX_UPDATE_ERR_COUNTER);
+    expect_slot_and_record_untouched();
+}
+
+static void status_notes_a_stored_minimum_that_was_not_valid(void)
+{
+    start_everything(false);
+    grant_operator();
+    medium_counter_set(MEDIUM_COUNTER_CORRUPT, 1u);
+    CHECK(crux_update_start(&medium_config) == CRUX_UPDATE_OK);
+    put_image(1, 1, 0);
+    (void)run("update apply images " IMAGE_FILE);
+    CHECK(status_now().stored_minimum_reset);
+    CHECK(run("update status") == 0);
+    CHECK(said("note: the stored security counter minimum was not valid at this boot"));
 }
 #endif
 
@@ -1153,7 +1191,8 @@ int main(void)
              an_area_the_session_may_not_see_is_refused_by_the_file_service);
     run_case("an area the session may only write is refused the same way",
              an_area_the_session_may_only_write_is_refused_the_same_way);
-    for (open_refusal_row = 0; open_refusal_row < 3u; ++open_refusal_row) {
+    for (open_refusal_row = 0; open_refusal_row < sizeof(open_refusals) / sizeof(open_refusals[0]);
+         ++open_refusal_row) {
         char name[96];
         (void)snprintf(name, sizeof(name),
                        "a file that cannot be opened is refused and recorded: %s",
@@ -1196,6 +1235,10 @@ int main(void)
              a_store_refusal_after_a_failed_attempt_is_a_refusal);
     run_case("a store failure stays a failure when another session acknowledges it",
              a_store_failure_stays_a_failure_when_another_session_acknowledges_it);
+    run_case("an image without a counter is refused with the counter words",
+             an_image_without_a_counter_is_refused_with_the_counter_words);
+    run_case("status notes a stored minimum that was not valid",
+             status_notes_a_stored_minimum_that_was_not_valid);
 #endif
     run_case("a session that ends during the write is still named",
              a_session_that_ends_during_the_write_is_still_named);

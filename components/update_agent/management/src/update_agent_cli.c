@@ -85,6 +85,11 @@ static const char *begin_text(crux_update_result_t result, bool failed)
         return "refused: the image hash does not match\n";
     case CRUX_UPDATE_ERR_SIGNATURE:
         return "refused: the signature is missing or not from a trusted key\n";
+    case CRUX_UPDATE_ERR_COUNTER:
+        return "refused: the image's security counter is missing or too low\n";
+    case CRUX_UPDATE_ERR_COUNTER_IO:
+        return failed ? "failed: the stored security counter minimum could not be written\n"
+                      : "refused: the stored security counter minimum could not be used\n";
     case CRUX_UPDATE_ERR_RECORD:
         return "failed: the attempt record could not be stored\n";
     case CRUX_UPDATE_ERR_ERASE:
@@ -182,8 +187,8 @@ static crux_cli_result_t apply(crux_cli_call_t *call, size_t argc, const char *c
     crux_file_service_result_t opened =
         update_file_source_open(&state, crux_cli_session(call), argv[0], argv[1], &source);
     if (opened != CRUX_FILE_SERVICE_OK) {
-        /* Every refused open is recorded here. The File service records only a denied
-         * permission, through Access, so that refusal leaves two records. */
+        /* Every refused open is recorded here. The File service also records three of them
+         * itself: a denied permission (through Access), a rejected name and a storage failure. */
         crux_update_management_port_event(CRUX_UPDATE_MANAGEMENT_EVENT_REFUSED, &actor,
                                           CRUX_UPDATE_ERR_SOURCE, NULL);
         const char *text = open_text(opened);
@@ -217,10 +222,10 @@ static const char *state_name(crux_update_state_t state)
 static const char *result_name(crux_update_result_t result)
 {
     static const char *const names[] = {
-        "ok",      "invalid argument", "not ready",    "busy",   "not confirmed", "state",
-        "source",  "format",           "load address", "length", "too large",     "not newer",
-        "hash",    "signature",        "record",       "erase",  "write",         "verify",
-        "request", "cancelled",        "io",
+        "ok",      "invalid argument", "not ready",    "busy",    "not confirmed", "state",
+        "source",  "format",           "load address", "length",  "too large",     "not newer",
+        "hash",    "signature",        "record",       "erase",   "write",         "verify",
+        "request", "cancelled",        "io",           "counter", "counter io",
     };
     size_t index = (size_t)(-(int)result);
     return result <= 0 && index < sizeof(names) / sizeof(names[0]) ? names[index] : "other";
@@ -283,6 +288,13 @@ static crux_cli_result_t status(crux_cli_call_t *call, size_t argc, const char *
     if (result == CRUX_CLI_OK && s.slot_staged) {
         result =
             say(call, "note: a staged image remains; the bootloader erases it at the restart\n");
+    }
+    if (result == CRUX_CLI_OK && s.stored_minimum_reset) {
+        result =
+            say(call, "note: the stored security counter minimum was not valid at this boot\n");
+    }
+    if (result == CRUX_CLI_OK && s.stored_minimum_behind) {
+        result = say(call, "note: the stored security counter minimum is not yet written\n");
     }
     return result;
 }

@@ -3,7 +3,8 @@
  * The event provider of the update commands (update_agent_management_events.c) against the
  * recording fake of the security event contract and a real Access session: each port event becomes
  * one update.* record with its result and subject, naming the user and origin that the commands
- * copied from the session. A record without that copy names nobody.
+ * copied from the session. A record without that copy names nobody, so a caller other than the
+ * commands can use the same identifiers.
  */
 #include "update_agent_management_port.h"
 
@@ -58,13 +59,12 @@ static const row_t rows[] = {
      CRUX_SECURITY_EVENT_ID_UPDATE_REFUSED, CRUX_SECURITY_EVENT_INVALID, "hash"},
     {CRUX_UPDATE_MANAGEMENT_EVENT_REFUSED, CRUX_UPDATE_ERR_SIGNATURE, NULL,
      CRUX_SECURITY_EVENT_ID_UPDATE_REFUSED, CRUX_SECURITY_EVENT_INVALID, "signature"},
-    /* A reason that the contract gives no word has no subject. */
     {CRUX_UPDATE_MANAGEMENT_EVENT_REFUSED, CRUX_UPDATE_ERR_COUNTER, NULL,
-     CRUX_SECURITY_EVENT_ID_UPDATE_REFUSED, CRUX_SECURITY_EVENT_INVALID, ""},
+     CRUX_SECURITY_EVENT_ID_UPDATE_REFUSED, CRUX_SECURITY_EVENT_INVALID, "counter"},
     {CRUX_UPDATE_MANAGEMENT_EVENT_REFUSED, CRUX_UPDATE_ERR_COUNTER_IO, NULL,
-     CRUX_SECURITY_EVENT_ID_UPDATE_REFUSED, CRUX_SECURITY_EVENT_FAILED, ""},
+     CRUX_SECURITY_EVENT_ID_UPDATE_REFUSED, CRUX_SECURITY_EVENT_FAILED, "counter_io"},
     {CRUX_UPDATE_MANAGEMENT_EVENT_FAILED, CRUX_UPDATE_ERR_COUNTER_IO, NULL,
-     CRUX_SECURITY_EVENT_ID_UPDATE_FAILED, CRUX_SECURITY_EVENT_FAILED, ""},
+     CRUX_SECURITY_EVENT_ID_UPDATE_FAILED, CRUX_SECURITY_EVENT_FAILED, "counter_io"},
     {CRUX_UPDATE_MANAGEMENT_EVENT_REFUSED, CRUX_UPDATE_ERR_SOURCE, NULL,
      CRUX_SECURITY_EVENT_ID_UPDATE_REFUSED, CRUX_SECURITY_EVENT_FAILED, "source"},
     {CRUX_UPDATE_MANAGEMENT_EVENT_REFUSED, CRUX_UPDATE_ERR_NOT_READY, NULL,
@@ -154,7 +154,7 @@ static void an_ended_session_still_names_its_actor(void)
     }
 }
 
-/* With no actor, the record names nobody. */
+/* With no actor, as for a product's own confirm after its self-test, the record names nobody. */
 static void an_event_without_an_actor_names_nobody(void)
 {
     (void)ssh_session();

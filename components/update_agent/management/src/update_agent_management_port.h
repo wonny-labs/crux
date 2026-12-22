@@ -45,12 +45,12 @@ typedef struct {
 /**
  * Records one event.
  *
- * @param actor Who ran the command. NULL names nobody.
+ * @param actor Who ran the command. NULL names nobody, as for a caller other than the commands.
  * @param reason The agent's result: CRUX_UPDATE_OK for REQUESTED, CANCELLED and CONFIRMED, the
  *        refusal or failure otherwise. CRUX_UPDATE_ERR_SOURCE also stands for a file that the File
  *        service would not open.
- * @param area Where the image came from (the File service area), for REQUESTED; NULL otherwise.
- *        Never client text that a rule refused, never a file name.
+ * @param area The image's source, for REQUESTED: for `update apply`, the File service area; NULL
+ *        otherwise. Never client text that a rule refused, never a file name.
  */
 void crux_update_management_port_event(crux_update_management_event_t event,
                                        const crux_update_management_actor_t *actor,
