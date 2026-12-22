@@ -17,7 +17,7 @@ newer tag.
 - **The Linux builds and runs of section 5 have to pass before the merge.** All of them ran once with the new pin, at
   `0e1d68db`, and six commands failed, as section 5 shows. The PSA `host`, `zephyr` and `target` runs passed at
   `d1ac9d7b`, with the UBSan pin at 0. Results at later heads are in
-  [PR #812](https://github.com/wonny-labs/crux/pull/812).
+  [PR #812](https://github.com/wonny-labs/crux/pull/812). One exception to this condition is recorded in section 5.
 
 **Labels.** **Verified** means read on 21 or 22 December 2026 in the cited file: wolfSSL paths are in the 5.9.4 or 5.9.6
 source at the pins of section 1, the others in this repository. **Inference** is the author's reading. **Not verified**
@@ -121,6 +121,13 @@ heads are recorded there too.
 | `scripts/test-ssh-sftp-openssh.sh` | none | Pass |
 | `scripts/test-ssh-wolf-settings.sh`, then `scripts/test-ssh-sftp-compile.sh` | v4.4.2 with the socket patch | Both fail: the target build stops in devicetree |
 | `scripts/test-web.sh https wolfssl`, then `target wolfssl` | v4.4.2 with the socket patch | Both fail: the HTTPS image does not configure, and the target build stops in devicetree |
+
+**One exception.** The repository owner decided in chat on 22 December 2026 (01:58 UTC) that the PR may merge without a
+passing `scripts/test-web.sh https wolfssl`, if the review, the full CI and all other Linux tests pass. Only that one
+command is excepted. Crux pins Zephyr v4.5.0, while wolfSSL's TLS socket patch exists for Zephyr 4.4 only
+([wolfSSL/osp#370](https://github.com/wolfSSL/osp/pull/370) is the open 4.5 work), so this test builds a patched v4.4.2
+tree, where it fails for reasons that do not depend on the wolfSSL version. Remaining risk: wolfSSL HTTPS has not run
+with 5.9.6. [Issue #815](https://github.com/wonny-labs/crux/issues/815) tracks running it on v4.5.0 once a patch exists.
 
 Only the `host` failure comes from this pin move. The causes of the other failures also occur on `main` with 5.9.4 and do
 not depend on the wolfSSL version. On `main`, `scripts/test-ssh-provider.sh` fails earlier, because 5.9.4 does not link
