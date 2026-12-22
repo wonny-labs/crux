@@ -31,7 +31,9 @@ class BuildGuardTest(unittest.TestCase):
             command.append(f'-DEXTRA_DTC_OVERLAY_FILE={overlay}')
         result = subprocess.run(command + list(extra), capture_output=True, text=True, env=env)
         if build and result.returncode == 0:
-            result = subprocess.run(['ninja', '-C', out], capture_output=True, text=True, env=env)
+            target = [build] if isinstance(build, str) else []
+            result = subprocess.run(['ninja', '-C', out] + target, capture_output=True, text=True,
+                                    env=env)
         # CMake wraps its messages, so compare the words and not the line breaks.
         return result.returncode, ' '.join((result.stdout + result.stderr).split())
 
@@ -47,6 +49,37 @@ class BuildGuardTest(unittest.TestCase):
     def test_a_read_only_driver_does_not_need_it(self):
         returncode, output = self.configure('-DCONFIG_CRUX_MMC_CACHE_FLUSH=n',
                                             '-DCONFIG_CRUX_FLASH_DISK_READ_ONLY=y')
+        self.assertEqual(returncode, 0, output[-1500:])
+
+    REFUSE_ERASE = ('-DCONFIG_IS_BOOTLOADER=y', '-DCONFIG_CRUX_FLASH_DISK_REFUSE_ERASE=y')
+
+    def test_a_driver_that_refuses_erase_is_for_a_bootloader_without_the_update_agent(self):
+        cases = {
+            'not a bootloader': ('-DCONFIG_CRUX_FLASH_DISK_REFUSE_ERASE=y',),
+            'with the update agent': self.REFUSE_ERASE + ('-DCONFIG_CRUX_UPDATE_AGENT=y',),
+            'read only': self.REFUSE_ERASE + ('-DCONFIG_CRUX_FLASH_DISK_READ_ONLY=y',),
+            'MCUboot overwrites instead of erasing':
+                self.REFUSE_ERASE + ('-DCONFIG_MCUBOOT_STORAGE_WITHOUT_ERASE=y',),
+        }
+        for name, extra in cases.items():
+            with self.subTest(name):
+                returncode, output = self.configure(*extra)
+                self.assertNotEqual(returncode, 0)
+                self.assertRegex(output, r'CRUX_FLASH_DISK_REFUSE_ERASE \(defined at [^)]*\) '
+                                         r'was assigned the value')
+
+    def test_a_driver_that_refuses_erase_needs_the_cache_flush_correction(self):
+        returncode, output = self.configure(*self.REFUSE_ERASE, '-DCONFIG_CRUX_MMC_CACHE_FLUSH=n')
+        self.assertNotEqual(returncode, 0)
+        self.assertIn('requires CONFIG_CRUX_MMC_CACHE_FLUSH=y', output)
+
+    def test_ram_load_with_revert_and_a_refused_erase_needs_asserts_off(self):
+        revert = self.REFUSE_ERASE + ('-DCONFIG_BOOT_RAM_LOAD_REVERT=y',)
+        returncode, output = self.configure(*revert, build='crux_flash_disk')
+        self.assertNotEqual(returncode, 0)
+        self.assertIn('CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE needs NDEBUG', output)
+        returncode, output = self.configure(*revert, '-DEXTRA_CFLAGS=-DNDEBUG',
+                                            build='crux_flash_disk')
         self.assertEqual(returncode, 0, output[-1500:])
 
     def overlay(self, text):
