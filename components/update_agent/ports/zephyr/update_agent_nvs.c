@@ -14,6 +14,7 @@
  * returns a record that does not decode (row U2 rule 4); the agent then starts with record_lost
  * and uses no data. Only an id that NVS does not hold is reported as no record.
  */
+#include "update_agent_layout.h"
 #include "update_agent_port.h"
 #include "update_agent_record_codec.h"
 #include "update_agent_zephyr.h"
@@ -23,6 +24,10 @@
 #include <zephyr/drivers/flash.h>
 #include <zephyr/kvss/nvs.h>
 #include <zephyr/storage/flash_map.h>
+#include <zephyr/toolchain.h>
+
+/* No other partition covers the partition. */
+CRUX_UPDATE_LAYOUT_CHECK_PARTITION(crux_update_record_partition)
 
 #define RECORD_ID 1u
 

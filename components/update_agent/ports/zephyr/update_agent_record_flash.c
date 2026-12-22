@@ -18,6 +18,7 @@
  * Not reentrant; the update agent's lock serialises every port call.
  */
 #include "update_agent_attempt_store.h"
+#include "update_agent_layout.h"
 #include "update_agent_port.h"
 #include "update_agent_zephyr.h"
 
@@ -35,6 +36,10 @@ BUILD_ASSERT(PARTITION_OFFSET(crux_update_record_partition) % NATIVE_UNIT == 0,
              "crux_update_record_partition must start on a native unit");
 BUILD_ASSERT(PARTITION_SIZE(crux_update_record_partition) >= 4 * NATIVE_UNIT,
              "crux_update_record_partition needs at least four native units");
+
+/* Refuses another partition of the same node and, with CONFIG_CRUX_UPDATE_AGENT_DISK_VOLUME_CHECK,
+ * a Reliance Edge volume or LittleFS on a block device over the partition. FatFs is not checked. */
+CRUX_UPDATE_LAYOUT_CHECK_PARTITION(crux_update_record_partition)
 
 void crux_update_zephyr_record_reset(void)
 {

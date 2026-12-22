@@ -12,6 +12,7 @@ static counter_store_state_t state[CRUX_UPDATE_PORT_COUNTER_COPIES];
 static uint32_t value[CRUX_UPDATE_PORT_COUNTER_COPIES];
 static size_t store_calls;
 static size_t corrupt_calls;
+static bool corrupt_recovered;
 
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters): declared in suite.h
 void counter_store_set(counter_store_state_t new_state, uint32_t new_value)
@@ -22,6 +23,7 @@ void counter_store_set(counter_store_state_t new_state, uint32_t new_value)
     }
     store_calls = 0;
     corrupt_calls = 0;
+    corrupt_recovered = false;
 }
 
 counter_store_state_t counter_store_get(uint32_t *out)
@@ -43,6 +45,11 @@ size_t counter_store_calls(void)
 size_t counter_store_corrupt_calls(void)
 {
     return corrupt_calls;
+}
+
+bool counter_store_corrupt_recovered(void)
+{
+    return corrupt_recovered;
 }
 
 crux_update_port_counter_result_t crux_update_port_counter_load(uint32_t copy, uint32_t *out)
@@ -75,7 +82,7 @@ bool crux_update_port_counter_store(uint32_t copy, uint32_t new_value)
 
 void crux_update_port_counter_corrupt(bool recovered, uint32_t fallback)
 {
-    (void)recovered;
     (void)fallback;
     corrupt_calls++;
+    corrupt_recovered = recovered;
 }

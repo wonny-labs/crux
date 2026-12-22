@@ -13,7 +13,8 @@
 # crux,flash-disk driver (emmc.overlay, emmc.conf); the binding and the model come from
 # tests/support/emmc_sim, as in tests/native/emmc_flash_disk. The emmc_counter_store configuration
 # adds the counter store, the attempt record and a data partition on the same model
-# (emmc_counter_store.overlay, emmc_counter_store.conf).
+# (emmc_counter_store.overlay, emmc_counter_store.conf). The all_options configuration adds the
+# provisioned-product option and an image that imgtool signs at build time (all_options.conf).
 cmake_minimum_required(VERSION 3.20.0)
 set(repo "${CMAKE_CURRENT_LIST_DIR}/../../..")
 include(${repo}/tests/support/emmc_sim/emmc_sim.cmake)
@@ -31,6 +32,35 @@ elseif(CONFIG_CRUX_UPDATE_AGENT_COUNTER)
 endif()
 if(CONFIG_CRUX_EMMC_SIM)
   crux_emmc_sim_add(app)
+endif()
+# The all_options configuration: an image that MCUboot's imgtool signs while the suite builds, with
+# a security counter and a throwaway key from `imgtool keygen` that never leaves a temporary folder
+# (imgtool_image.py). Zephyr's FindHostTools sets IMGTOOL, preferring the MCUboot project's
+# scripts/imgtool.py. The header size, load address and slot size are those of the suite's own
+# images (src/suite.h) and of the eMMC slots (emmc.overlay).
+if(CONFIG_UPDATE_AGENT_NATIVE_IMGTOOL_IMAGE)
+  if(NOT IMGTOOL)
+    message(FATAL_ERROR "CONFIG_UPDATE_AGENT_NATIVE_IMGTOOL_IMAGE needs imgtool: enable the "
+                        "crux-boot west group, which holds MCUboot")
+  endif()
+  set(imgtool_counter 3)
+  set(imgtool_out ${CMAKE_CURRENT_BINARY_DIR}/imgtool)
+  add_custom_command(
+    OUTPUT ${imgtool_out}/imgtool_image.inc ${imgtool_out}/imgtool_public_key.inc
+    COMMAND ${PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/imgtool_image.py
+            --imgtool ${IMGTOOL} --header-size 0x200 --load-addr 0x80000000
+            --slot-size 0x10000 --version 1.2.0 --security-counter ${imgtool_counter}
+            --body-size 4096 --image-out ${imgtool_out}/imgtool_image.inc
+            --key-out ${imgtool_out}/imgtool_public_key.inc
+    DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/imgtool_image.py
+    COMMENT "Signing the test image with imgtool and a throwaway key"
+    VERBATIM)
+  add_custom_target(update_agent_native_imgtool_image
+    DEPENDS ${imgtool_out}/imgtool_image.inc ${imgtool_out}/imgtool_public_key.inc)
+  add_dependencies(app update_agent_native_imgtool_image)
+  target_sources(app PRIVATE src/imgtool_image.c)
+  target_include_directories(app PRIVATE ${imgtool_out})
+  target_compile_definitions(app PRIVATE IMGTOOL_IMAGE_COUNTER=${imgtool_counter}u)
 endif()
 # The private ports and the providers' composition header, as the Host suites name them, and the
 # version vectors of case V1 (tests/image_state/version_vectors.h) for case V2.

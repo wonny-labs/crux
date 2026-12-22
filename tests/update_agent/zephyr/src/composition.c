@@ -58,6 +58,12 @@ bool crux_update_zephyr_standby_public_key(const uint8_t **key, size_t *length)
         *length = sizeof(not_a_point);
         return true;
     }
+#if defined(CONFIG_UPDATE_AGENT_NATIVE_IMGTOOL_IMAGE)
+    if (standby_mode == COMPOSITION_STANDBY_IMGTOOL) {
+        imgtool_public_key(key, length);
+        return true;
+    }
+#endif
     image_standby_public_key(key, length);
     if (standby_mode == COMPOSITION_STANDBY_BROKEN) {
         *length -= 1u;
