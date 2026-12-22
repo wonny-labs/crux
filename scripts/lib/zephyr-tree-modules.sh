@@ -46,14 +46,22 @@ crux_git_fetch_missing() { # repository, URL, revision
     }
 }
 
+# Succeed only if checkout $1 is at revision $2 and git status runs and reports no change. A git
+# status that fails, for example on a corrupt index, does not count as clean.
+crux_clean_at() { # checkout, revision
+    local head status
+    head="$(git -C "$1" rev-parse HEAD 2>/dev/null)" || return 1
+    [[ "$head" == "$2" ]] || return 1
+    status="$(git -C "$1" status --porcelain 2>/dev/null)" || return 1
+    [[ -z "$status" ]]
+}
+
 # Print the path of a clean checkout of repository $3 at revision $4: the workspace checkout $1 when
 # it is one, otherwise $2, which this makes once (sharing the workspace's objects when it has the
 # commit) and checks on every later call.
 crux_pinned_checkout() { # workspace checkout, own checkout, repository URL, revision
     local workspace_checkout="$1" own="$2" repository="$3" revision="$4"
-    if [[ -e "$workspace_checkout/.git" ]] &&
-        [[ "$(git -C "$workspace_checkout" rev-parse HEAD 2>/dev/null)" == "$revision" ]] &&
-        [[ -z "$(git -C "$workspace_checkout" status --porcelain 2>/dev/null)" ]]; then
+    if [[ -e "$workspace_checkout/.git" ]] && crux_clean_at "$workspace_checkout" "$revision"; then
         printf '%s\n' "$workspace_checkout"
         return 0
     fi
@@ -68,8 +76,7 @@ crux_pinned_checkout() { # workspace checkout, own checkout, repository URL, rev
         crux_git_fetch_missing "$own" "$repository" "$revision" || return 1
         git -C "$own" checkout -q --detach "$revision" >&2 || return 1
     fi
-    if [[ "$(git -C "$own" rev-parse HEAD 2>/dev/null)" != "$revision" ]] ||
-        [[ -n "$(git -C "$own" status --porcelain 2>/dev/null)" ]]; then
+    if ! crux_clean_at "$own" "$revision"; then
         printf '%s must be a clean checkout of %s at %s. Delete it to fetch it again.\n' \
             "$own" "$repository" "$revision" >&2
         return 1

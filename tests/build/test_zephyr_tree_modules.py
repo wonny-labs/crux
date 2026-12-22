@@ -161,6 +161,27 @@ class PinnedCheckoutTest(unittest.TestCase):
         self.assertEqual(str(own), result.stdout.strip())
         self.assertEqual("hal second\n", (own / "file.txt").read_text())
 
+    def test_a_workspace_checkout_whose_status_fails_is_not_used(self):
+        """A failing git status is not a clean one. A corrupt index makes it fail while HEAD reads."""
+        workspace = shallow_workspace_checkout(self.upstream, self.root / "workspace/hal")
+        (workspace / ".git/index").write_bytes(b"not an index")
+        own = self.root / "out/hal"
+        result = library("crux_pinned_checkout", workspace, own, self.upstream.as_uri(), self.new)
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(str(own), result.stdout.strip())
+        self.assertEqual("hal second\n", (own / "file.txt").read_text())
+
+    def test_an_earlier_checkout_whose_status_fails_is_refused(self):
+        workspace = shallow_workspace_checkout(self.upstream, self.root / "workspace/hal")
+        own = self.root / "out/hal"
+        self.assertEqual(0, library("crux_pinned_checkout", workspace, own, self.upstream.as_uri(),
+                                    self.old).returncode)
+        (own / ".git/index").write_bytes(b"not an index")
+        result = library("crux_pinned_checkout", workspace, own, self.upstream.as_uri(), self.old)
+        self.assertNotEqual(0, result.returncode)
+        self.assertEqual("", result.stdout)
+        self.assertIn("Delete it", result.stderr)
+
     def test_an_earlier_checkout_is_reused(self):
         workspace = shallow_workspace_checkout(self.upstream, self.root / "workspace/hal")
         own = self.root / "out/hal"
