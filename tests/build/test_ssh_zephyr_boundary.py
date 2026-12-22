@@ -269,6 +269,107 @@ class Target(unittest.TestCase):
             self.assertGreater(index, opening, needle)
 
 
+MODULE_CMAKE = ROOT / "zephyr/CMakeLists.txt"
+_MODULE_BLOCK = re.search(r"^if\(CONFIG_CRUX_SSH\)\n.*?^endif\(\)\n", MODULE_CMAKE.read_text(), re.M | re.S)
+
+# A stand-in for a Zephyr build: the app target, the interface and generated-header targets and the Kconfig
+# values come first, then the module's SSH block, which is the real one, then the wolfSSH module, which adds
+# its sources to the application after the Crux module, and last the application's own CMake code.
+MODULE_PROJECT = """cmake_minimum_required(VERSION 3.28)
+project(module_probe LANGUAGES C)
+file(WRITE "${CMAKE_BINARY_DIR}/main.c" "int main(void) { return 0; }\\n")
+add_executable(app "${CMAKE_BINARY_DIR}/main.c")
+add_library(zephyr_interface INTERFACE)
+add_custom_target(zephyr_generated_headers)
+add_library(crux_base INTERFACE)
+add_library(crux::base ALIAS crux_base)
+@SETTINGS@
+add_subdirectory(module)
+add_library(wolfSSL INTERFACE)
+file(WRITE "${CMAKE_BINARY_DIR}/wolfssh/src/ssh.c" "int stand_in;\\n")
+target_sources(app PRIVATE "${CMAKE_BINARY_DIR}/wolfssh/src/ssh.c")
+@APPLICATION@
+function(probe_report)
+  get_target_property(links app LINK_LIBRARIES)
+  foreach(name crux_ssh_zephyr_composition crux_ssh_start crux_ssh_entries)
+    if(TARGET ${name})
+      message(STATUS "PROBE target ${name}")
+    endif()
+  endforeach()
+  if(TARGET crux_ssh_start)
+    get_target_property(sources crux_ssh_start SOURCES)
+    message(STATUS "PROBE start ${sources}")
+  endif()
+  message(STATUS "PROBE links ${links}")
+endfunction()
+cmake_language(DEFER CALL probe_report)
+"""
+SSH_SETTINGS = """set(CONFIG_CRUX_SSH y)
+set(CONFIG_CRUX_SSH_CLI y)
+set(CONFIG_CRUX_SSH_SFTP y)
+set(CONFIG_WOLFSSL y)
+set(CONFIG_WOLFSSH y)
+set(CONFIG_WOLFSSH_SETTINGS_FILE crux_wolfssh_settings.h)
+set(CONFIG_CRUX_SSH_WORKER_STACK_BYTES 8192)
+set(CONFIG_CRUX_SSH_LISTENER_STACK_BYTES 4096)
+set(CONFIG_CRUX_SSH_WINDOW_BYTES 4096)
+set(CONFIG_CRUX_SSH_LISTENER_PRIORITY -1)
+set(CONFIG_CRUX_SSH_WORKER_PRIORITY -1)
+"""
+# What tests/native/management_composition/composition/ssh.cmake does: it composes SSH itself, in a function,
+# and adds the host key sources to the application.
+SELF_COMPOSING_APPLICATION = f"""function(compose_like_the_test_images)
+  include("{PORT / 'wolf_ssh_settings.cmake'}")
+  crux_ssh_wolf_settings()
+  message(STATUS "PROBE application host key sources [${{CRUX_SSH_HOST_KEY_SOURCES}}]")
+endfunction()
+compose_like_the_test_images()
+"""
+
+
+@unittest.skipUnless(CMAKE and _MODULE_BLOCK, "CMake and the module's SSH block are required")
+class ModuleWiring(unittest.TestCase):
+    def configure(self, settings, application=""):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "module").mkdir()
+            block = _MODULE_BLOCK.group(0).replace("${CMAKE_CURRENT_LIST_DIR}/..", str(ROOT))
+            (root / "module/CMakeLists.txt").write_text(block)
+            (root / "CMakeLists.txt").write_text(
+                MODULE_PROJECT.replace("@SETTINGS@", settings).replace("@APPLICATION@", application))
+            result = subprocess.run([CMAKE, "-S", str(root), "-B", str(root / "build")],
+                                    capture_output=True, text=True)
+        return result, result.stdout + result.stderr
+
+    def test_without_ssh_the_module_builds_nothing_for_it(self):
+        result, output = self.configure("")
+        self.assertEqual(result.returncode, 0, output)
+        self.assertNotIn("PROBE target", output)
+        self.assertNotIn("ssh", re.search(r"PROBE links ([^\n]*)", output).group(1).lower())
+
+    def test_an_image_that_selects_ssh_gets_the_start_once_after_every_source(self):
+        result, output = self.configure(SSH_SETTINGS)
+        self.assertEqual(result.returncode, 0, output)
+        for name in ("crux_ssh_zephyr_composition", "crux_ssh_start", "crux_ssh_entries"):
+            self.assertIn(f"PROBE target {name}", output)
+        start = re.search(r"PROBE start ([^\n]*)", output).group(1)
+        for source in ("crux_ssh_server.c", "crux_ssh_zephyr.c", "crux_ssh_host_key.c"):
+            self.assertEqual(start.count(source), 1, source)
+        self.assertIn("crux::ssh_zephyr", re.search(r"PROBE links ([^\n]*)", output).group(1))
+
+    def test_an_image_that_composes_ssh_itself_is_not_composed_twice(self):
+        result, output = self.configure(SSH_SETTINGS, SELF_COMPOSING_APPLICATION)
+        self.assertEqual(result.returncode, 0, output)
+        # The host key source is built once, in the start, and not again in the application.
+        self.assertIn("PROBE application host key sources []", output)
+        self.assertEqual(re.search(r"PROBE start ([^\n]*)", output).group(1).count("crux_ssh_host_key.c"), 1)
+
+    def test_the_block_refuses_the_mbed_profile_as_before(self):
+        result, output = self.configure(SSH_SETTINGS + "set(CONFIG_MBEDTLS y)\n")
+        self.assertNotEqual(result.returncode, 0, output)
+        self.assertIn("needs the Wolf profile", " ".join(output.split()))
+
+
 class Images(unittest.TestCase):
     """The two images that start SSH reach it through the public interface only."""
 

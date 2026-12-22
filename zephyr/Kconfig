@@ -1086,9 +1086,11 @@ menuconfig CRUX_SSH
 	depends on WOLFSSH
 	help
 	  Selects the wolfSSH provider behind the private provider interface, with the access adapter, and
-	  optionally the command line over SSH and SFTP. SSH has no public header and no crux:: target: a
-	  composition starts the provider itself, and provides the Access core, a host key, and the CLI
-	  core and file service that the two options below name. Only the Wolf profile can carry it: wolfSSH
+	  optionally the command line over SSH and SFTP. The module builds the server and defines the
+	  composition target crux::ssh_zephyr for <crux/ssh_zephyr.h> (Experimental, ADR-0004 C8): a
+	  product links it and calls crux_ssh_start() and crux_ssh_stop(). The product provides the Access
+	  core, the credential store, which holds the host key, and the CLI core and file service that the
+	  two options below name. Only the Wolf profile can carry it: wolfSSH
 	  needs wolfSSL, and a build with CONFIG_MBEDTLS is refused at configuration. Without the
 	  crux-secure-management west group there is no wolfSSH, and the symbol cannot be set. The access
 	  adapter reports its two security events through the event core, so an image with this symbol must
@@ -1102,8 +1104,8 @@ config CRUX_SSH_CLI
 	default y
 	help
 	  Links the real CLI entry points. The composition then also links the CLI core and a provider of
-	  its event port, and calls crux_ssh_cli_set_provider(). Without this every shell and exec
-	  request is refused with exit status 255.
+	  its event port, and crux_ssh_start() hands the provider to them. Without this every shell and
+	  exec request is refused with exit status 255.
 
 config CRUX_SSH_SFTP
 	bool "SFTP, on the file service"
@@ -1117,16 +1119,16 @@ config CRUX_SSH_PORT
 	default 22
 	range 0 65535
 	help
-	  Like the four symbols below it, this is read by the composition's own start code, which fills
-	  crux_ssh_config_t. The module's CMake does not apply it.
+	  Like the four symbols below it, this is read by crux_ssh_start(), which passes it to the
+	  provider. The module's CMake does not apply it.
 
 config CRUX_SSH_BIND_ADDRESS
 	string "The one IPv4 address the SSH service listens on, or empty for every address"
 	default ""
 	help
 	  Dotted IPv4 text of a local address, which must already be on an interface when the service
-	  starts. Empty means every IPv4 address. Read by the composition's own start code, which
-	  passes it as crux_ssh_config_t.bind_address, NULL for an empty setting: the provider itself
+	  starts. Empty means every IPv4 address. Read by crux_ssh_start(), which passes it to the
+	  provider, NULL for an empty setting: the provider itself
 	  refuses an empty text, and any other text that is not an IPv4 address, so that a mistyped
 	  address never widens the listener. The RT1060-EVKB bench image sets the bench address (D10 of
 	  docs/rt1060-management-image-feasibility.md).

@@ -305,10 +305,11 @@ if(CONFIG_CRUX_WEB_MANAGEMENT)
         "${CMAKE_CURRENT_BINARY_DIR}/web_management")
 endif()
 
-# SSH has no crux:: target and no public header, so the module builds nothing for it. It refuses what no
-# composition could make work, at configuration, and a composition then calls crux_ssh_wolf_settings() from
-# components/ssh/ports/zephyr/wolf_ssh_settings.cmake, which reads CONFIG_CRUX_SSH_CLI, CONFIG_CRUX_SSH_SFTP
-# and the sizes of the provider from the Kconfig symbols.
+# SSH (ADR-0004 C8, Experimental): the composition interface crux::ssh_zephyr, for <crux/ssh_zephyr.h>, and,
+# at the end of the application's directory, the server, the provider and the entry points. The build waits
+# for that point because the wolfSSH module and the application add sources that the settings read. It reads
+# CONFIG_CRUX_SSH_CLI, CONFIG_CRUX_SSH_SFTP and the sizes of the provider from the Kconfig symbols. Without
+# CONFIG_CRUX_SSH the module builds nothing for SSH.
 if(CONFIG_CRUX_SSH)
     # The design gives the Mbed profile no SSH provider, and two TLS stacks are not a supported image.
     if(CONFIG_MBEDTLS OR CONFIG_PSA_CRYPTO_PROVIDER_MBEDTLS)
@@ -323,6 +324,10 @@ if(CONFIG_CRUX_SSH)
         message(FATAL_ERROR "CONFIG_CRUX_SSH needs CONFIG_WOLFSSH_SETTINGS_FILE=\"crux_wolfssh_settings.h\": "
                             "add components/ssh/ports/zephyr/wolf-ssh.conf to EXTRA_CONF_FILE")
     endif()
+    include("${CMAKE_CURRENT_LIST_DIR}/../components/ssh/ports/zephyr/composition.cmake")
+    crux_ssh_zephyr_composition()
+    # The directory is expanded now and the call runs later (cmake_language(DEFER), CMake 3.19).
+    cmake_language(EVAL CODE "cmake_language(DEFER DIRECTORY [[${CMAKE_SOURCE_DIR}]] CALL crux_ssh_zephyr_compose)")
 endif()
 
 # The optional framework (ADR-0032). Added in every build so that crux_framework_image() exists and

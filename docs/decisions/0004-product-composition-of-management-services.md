@@ -263,7 +263,7 @@ This means "I approve as you recommended". The main session had explained C2 and
 | C5 | Phase 1 includes the serial CLI first-account step before any board image |
 | C6 | Service Kconfig symbols `select` Thread and Sync, so a product's `prj.conf` names only service symbols |
 | C7 | The licence boundary uses a blocklist in the product manifest, with T5 |
-| C8 | **Deferred.** Phase 3 (SSH, the command line over SSH and SFTP) is not planned until the wolfSSL patch terms are confirmed |
+| C8 | **SSH is a public composition interface now**: `crux::ssh_zephyr` with `<crux/ssh_zephyr.h>` (Experimental), which starts and stops the server with the command line and SFTP ([the SSH start](../composition-interfaces.md#the-ssh-start)). The owner decided this on 22 December 2026 at 07:47 UTC in chat, "추천대로 진행" ("proceed as recommended"), relayed to the author. It replaces the deferral of 14 November 2026. The wolfSSL patch route and the licence stay open, so an image with SSH stays off the default jobs |
 | C9 | Protected-path changes are approved per follow-up change, not in one block |
 
 Accepting this record decides these questions. It changes no code, check, target, header or protected path, and it authorises no hardware operation. Each follow-up under [Follow-up changes](#follow-up-changes) is its own reviewed change and needs its own approval, including for every protected path that it touches ([the convention](README.md#convention)).
