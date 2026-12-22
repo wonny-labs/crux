@@ -1,6 +1,6 @@
 --- a/subsys/net/lib/http/http_server_core.c
 +++ b/subsys/net/lib/http/http_server_core.c
-@@ -68,6 +68,96 @@ static const char *const alpn_list[] = {"h2", "http/1.1"};
+@@ -68,6 +68,123 @@ static const char *const alpn_list[] = {"h2", "http/1.1"};
  
  static void close_client_connection(struct http_client_ctx *client);
  
@@ -8,8 +8,8 @@
 + * timer alone does not bound a client that trickles an incomplete request head. From the first
 + * byte of a request until its headers are complete, the timer is set to the earlier of the
 + * inactivity timeout and the end of CONFIG_CRUX_WEB_HEADER_DEADLINE_MS, and a read past that
-+ * end closes the client. The same deadline goes on through the body of a request that the
-+ * server has answered itself, because no callback runs for it.
++ * end closes the client. The same deadline goes on through the rest of a request that no route
++ * has, because the server answers it itself and no callback runs for it.
 + */
 +#if !defined(CONFIG_CRUX_WEB_HEADER_DEADLINE_MS)
 +#error "the header-phase deadline needs CONFIG_CRUX_WEB_HEADER_DEADLINE_MS"
@@ -19,8 +19,30 @@
 +
 +static struct {
 +	bool active;
++	/* A route callback ran for the client since its last check. */
++	bool route_ran;
 +	int64_t started_ms;
 +} header_phase[HTTP_SERVER_MAX_CLIENTS];
++
++/* Whether a route has the client's current request: its callback ran in this read, and the client
++ * still holds it. A hold alone does not show that. A client keeps the route of an earlier answer that
++ * timed out, and the server can then answer the next request itself, whatever its path and method. A
++ * callback alone does not show it either: that of a GET has completed while a body still comes in.
++ */
++static bool route_has_request(const struct http_client_ctx *client)
++{
++	const struct http_resource_detail *detail;
++	int path_len;
++
++	if (!header_phase[ARRAY_INDEX(server_ctx.clients, client)].route_ran) {
++		return false;
++	}
++
++	detail = get_resource_detail(client->service, client->url_buffer, &path_len, false);
++
++	return detail != NULL && detail->type == HTTP_RESOURCE_TYPE_DYNAMIC &&
++	       ((const struct http_resource_detail_dynamic *)detail)->holder == client;
++}
 +
 +static bool client_in_header_phase(const struct http_client_ctx *client)
 +{
@@ -34,11 +56,13 @@
 +		if (client->parser_state < HTTP1_RECEIVED_HEADER_STATE) {
 +			return true;
 +		}
-+		/* The server has answered this request itself (its plain 404 or 405) and the body is
-+		 * not complete. No callback runs, so the adapter's request deadline does not apply.
++		/* The headers are complete, and the server leaves this state when it has answered the
++		 * whole request. If no route has the request, the server answers it itself (its
++		 * plain 404, 405 or 426), so no callback runs and the adapter's request deadline does
++		 * not apply. That holds for a body that is not complete, and for an answer whose send
++		 * timed out: the server then stays here, with http1_headers_sent still false.
 +		 */
-+		return client->http1_headers_sent &&
-+		       client->parser_state != HTTP1_MESSAGE_COMPLETE_STATE;
++		return !route_has_request(client);
 +	default:
 +		return false;
 +	}
@@ -50,12 +74,15 @@
 +	size_t index = ARRAY_INDEX(server_ctx.clients, client);
 +	int64_t now = k_uptime_get();
 +	int64_t left;
++	bool in_phase;
 +
 +	if (client->fd == INVALID_SOCK) {
 +		/* The request handling already closed and released the client. */
 +		return false;
 +	}
-+	if (!client_in_header_phase(client)) {
++	in_phase = client_in_header_phase(client);
++	header_phase[index].route_ran = false;
++	if (!in_phase) {
 +		header_phase[index].active = false;
 +		return true;
 +	}
@@ -97,7 +124,7 @@
  HTTP_SERVER_CONTENT_TYPE(html, "text/html")
  HTTP_SERVER_CONTENT_TYPE(css, "text/css")
  HTTP_SERVER_CONTENT_TYPE(js, "text/javascript")
-@@ -280,6 +370,14 @@ static int accept_new_client(int server_fd)
+@@ -280,6 +397,14 @@ static int accept_new_client(int server_fd)
  		return new_socket;
  	}
  
@@ -112,15 +139,15 @@
  	const char * const addrstr =
  		net_sprint_addr(sa.ss_family, &net_sin((struct net_sockaddr *)&sa)->sin_addr);
  	LOG_DBG("New client from %s:%d", addrstr != NULL ? addrstr : "<unknown>",
-@@ -439,6 +537,7 @@ static void init_client_ctx(struct http_client_ctx *client, const struct http_se
+@@ -439,6 +564,7 @@ static void init_client_ctx(struct http_client_ctx *client, const struct http_se
  
  	memset(client->buffer, 0, sizeof(client->buffer));
  	memset(client->url_buffer, 0, sizeof(client->url_buffer));
-+	header_phase[ARRAY_INDEX(server_ctx.clients, client)].active = false;
++	memset(&header_phase[ARRAY_INDEX(server_ctx.clients, client)], 0, sizeof(header_phase[0]));
  	k_work_init_delayable(&client->inactivity_timer, client_timeout);
  	http_client_timer_restart(client);
  
-@@ -735,6 +834,8 @@ static int http_server_run(struct http_server_ctx *ctx)
+@@ -735,6 +861,8 @@ static int http_server_run(struct http_server_ctx *ctx)
  				 */
  				LOG_ERR("RX buffer too small to handle request");
  				close_client_connection(client);
@@ -129,3 +156,20 @@
  			}
  		}
  	}
+@@ -1041,6 +1169,16 @@ void populate_request_ctx(struct http_request_ctx *req_ctx, uint8_t *data, 
+ 	req_ctx->data = data;
+ 	req_ctx->data_len = len;
+ 
++	if (header_ctx != NULL) {
++		/* The server calls this right before every route callback of a request, and with no
++		 * header_ctx for a release.
++		 */
++		const struct http_client_ctx *client =
++			CONTAINER_OF(header_ctx, struct http_client_ctx, header_capture_ctx);
++
++		header_phase[ARRAY_INDEX(server_ctx.clients, client)].route_ran = true;
++	}
++
+ 	if (NULL == header_ctx || header_ctx->status == HTTP_HEADER_STATUS_NONE) {
+ 		req_ctx->headers = NULL;
+ 		req_ctx->header_count = 0;

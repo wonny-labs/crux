@@ -15,6 +15,7 @@ public GET /probe/static/{size}
 public GET /probe/stats
 public GET /probe/second-start
 public GET /probe/fail/{skip}
+public GET /probe/fail-sends/{count}
 public GET /probe/other
 public GET /probe/send-buffer/{bytes}
 public GET /probe/page

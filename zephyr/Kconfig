@@ -841,11 +841,15 @@ config CRUX_WEB_HEADER_DEADLINE_MS
 	  build-local patch (patches/zephyr/http-header-deadline.patch) that closes such a client this
 	  long after the request's first byte, whatever it sends meanwhile. The same deadline covers
 	  any request that the server has answered itself while its body is pending, for example with
-	  a plain 404 or 405, because that body runs no callback (Issue #529). A client idle between
-	  requests stays under the inactivity timer, and the body of a request that reaches a route
-	  under CONFIG_CRUX_WEB_REQUEST_DEADLINE_MS. The default is one period of the server's default
-	  inactivity timeout of 10 s (Issue #268). A client that reconnects holds a slot for up to this
-	  long per connection. A client that never reads the server's answers is bounded by
+	  a plain 404 or 405, as no callback runs for that body (Issue #529), and goes on when the
+	  send of that answer, or of a 426 for an Upgrade, times out (Issue #760). The close can then come later, by up to the time
+	  that two such answers hold the server thread, one before the deadline starts and one at its
+	  end, plus any time that other clients hold it. A client idle between requests stays under
+	  the inactivity timer, and the body of a request that reaches a route under
+	  CONFIG_CRUX_WEB_REQUEST_DEADLINE_MS. The default is one period of the server's default
+	  inactivity timeout of 10 s (Issue #268). A client that reconnects holds a slot for up to
+	  this deadline per connection, or later after an answer that timed out, as above. A client
+	  that never reads the server's answers holds the server thread for up to
 	  CONFIG_CRUX_WEB_SEND_TIMEOUT_MS per answer (Issue #729).
 
 config CRUX_WEB_PLAIN_HTTP_FOR_TESTS

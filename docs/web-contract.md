@@ -180,7 +180,7 @@ What a slow or silent client can do within these bounds:
 | Trickles a body to a route | Closed on the first chunk after the request deadline, with nothing sent and no handler. The deadline returns `-ECONNABORTED`, because `-EAGAIN` would not close. |
 | Sends part of a body, then silence | Closed by the inactivity timer. Until then the route is held and others get the plain `409`. **Anyone who can reach the port can do this, login included**, so network login can be kept busy by repeating it. The serial console is not affected. |
 | Disconnects mid-request | The route is free at once, and the body is cleared |
-| Trickles headers, or a body after the server's own answer | Closed at the [header deadline](#trickled-headers-the-header-phase-deadline); a client that reconnects holds a slot for up to that long per connection |
+| Trickles headers, or a body after the server's own answer, sent or timed out | Closed at the [header deadline](#trickled-headers-the-header-phase-deadline); a client that reconnects holds a slot for up to that long per connection, or [later after an answer that timed out](#a-body-after-the-servers-own-answer) |
 | Never reads the server's own answer | Holds the server thread for at most [one send timeout per answer](#a-client-that-never-reads-the-servers-own-answer) |
 | Holds idle keep-alive connections in all slots | Each holds its slot for one inactivity period; another client waits |
 | Runs a slow handler | A handler stalls every client for as long as it runs; an overrun of `handler_limit_ms` is counted |
@@ -245,16 +245,21 @@ The web adapter's build therefore applies `patches/zephyr/http-header-deadline.p
 
 - From a request's first byte until its headers are complete, received bytes do not extend the client's time. It is closed `CONFIG_CRUX_WEB_HEADER_DEADLINE_MS` after that byte, 10 s by default.
 - A client idle between requests keeps the inactivity timer, and the deadline starts again with each request on a kept connection.
-- **A client that reconnects still holds a slot for up to the deadline per connection**, so three clients in a loop can keep the interface busy, at the cost of a TCP connection, and over TLS a handshake, per period.
+- It applies to a request to a static resource too, body included, because no callback runs for one. Crux registers dynamic resources only.
+- **A client that reconnects still holds a slot for up to the deadline per connection**, or [later after an answer that timed out](#a-body-after-the-servers-own-answer), plus any time that other clients hold the server thread. So three clients in a loop can keep the interface busy, at the cost of a TCP connection, and over TLS a handshake, per period.
 
 Rejected: declaring the limit only, and raising the client limit, which only raises the number of clients needed and costs RAM per client.
 
 #### A body after the server's own answer
 
-The server answers some requests itself, such as a plain `404` or `405`, and then stays in its request state while the body is incomplete.
+The server answers some requests itself, with a plain `404` or `405`, or with a `426` whose send timed out, and then stays in its request state while the body is incomplete.
 No callback runs, so the request deadline cannot bound that body.
 The header-phase deadline therefore goes on through it ([Issue #529](https://github.com/wonny-labs/crux/issues/529)): the client is closed, silently, at the deadline from the request's first byte.
 A client that finishes the body in time keeps its connection, and the next request starts a new deadline.
+The deadline also goes on when that answer's send times out, because the client does not read, whether the request is complete or not.
+It goes on as well for a client whose earlier answer from a route timed out. That client still holds the route, but the server can answer its next request itself, with a `405`, or with a `426` that does not go out, for example. After a `426` that was sent, the server looks for the route as usual. The deadline ends only when a route's callback has run for the current request. Other clients get the plain `409` on the held route until the close.
+The close can then come later than the deadline from the first byte, by up to two [plain answers' bounds](#a-client-that-never-reads-the-servers-own-answer), plus any time that other clients hold the server thread.
+One is before the deadline starts, because the server starts it after it has handled the request's first read, the timed-out answer included. The other is at the end, because each piece the client sends makes the server try its answer again.
 Rejected: closing straight after the plain answer, because closing with unread request bytes can make TCP reset the connection and lose the answer (RFC 9112, section 9.6).
 
 #### A client that never reads the server's own answer
