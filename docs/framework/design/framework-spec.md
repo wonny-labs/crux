@@ -159,7 +159,7 @@ The framework does not wrap them, following the repository rule against pass-thr
 | Partial `init` failure | The framework calls `safe_state`, releases the registrations (requirements dropped, status items marked unavailable, parameters not passed on to the configuration service), enters fault and calls neither `start` nor `stop` |
 | Partial `start` failure | When activation or `start` fails, the framework calls `safe_state`, deletes the channels it activated, releases the registrations and enters fault; threads that `start` created are the application's to end before it returns its error |
 | Reported application fault | The framework calls `stop` with the reason application fault and its deadline, then `safe_state`, then deletes the active channels and releases the registrations, and enters fault (section 4.8) |
-| Released parameters | A parameter that has already reached the configuration service when the registrations are released, after a failed activation or `start` or a reported fault, stays there, readable and writable under its permissions ([C20](framework-platform-gaps.md#c20-removing-a-configuration-parameter), interim state of section 8.5) |
+| Released parameters | A parameter that has already reached the configuration service when the registrations are released, after a failed activation or `start` or a reported fault, is withdrawn with `crux_config_service_disable()` right after the release, or at the latest one supervisor period later; a read then answers it as missing until the next reset, and the table stays borrowed for the program's life ([C20](framework-platform-gaps.md#c20-removing-a-configuration-parameter)) |
 | Thread clean-up | The framework never aborts an application thread; `stop` ends them, and the framework then releases their channels (section 4.4); a `stop` that returns an error or passes its deadline is a hang (section 4.8) |
 | Restart during startup | The framework's Crux Reboot policy refuses a restart, with the reason "Application startup has not ended", until the startup steps of an image with an application have returned, so that such a restart never skips the `stop` of a `start` that step 12 runs; the refusal is documented but optional (Crux `components/reboot/include/crux/reboot.h`), and the rule is a project-specific workaround |
 | Second start function call | Refused, as is a descriptor without a mandatory entry |
@@ -905,12 +905,11 @@ Product Ready adds, per product on its board:
 ### 8.5 Interim states
 
 Each interim state stays in force until the framework adopts its Crux change, not when the change reaches the pin; the [platform gaps](framework-platform-gaps.md) describe each state and its replacement criterion. The Framework completion stage ends every interim state that this table does not accept for Framework Complete (section 8.2).
-The interim state of C17 waits for a Crux change that the framework has asked Crux for, and those of C20 and C22 wait for the framework to adopt Crux changes that are at the pin: the Framework completion stage may be merged while they are in force, and Framework Complete is not declared while any of them is in force.
+The interim state of C17 waits for a Crux change that the framework has asked Crux for, and that of C22 waits for the framework to adopt a Crux change that is at the pin: the Framework completion stage may be merged while they are in force, and Framework Complete is not declared while any of them is in force. The framework has adopted the Crux change of C20, so its interim state has ended.
 
 | Interim state | Gap | Accepted for Framework Complete |
 |---|---|---|
 | FatFs serves files and the credential store, with no configuration save | C4 | No |
-| Application parameters stay readable and writable after a fault releases the registrations | [C20](framework-platform-gaps.md#c20-removing-a-configuration-parameter) | No |
 | The serial console uses a second UART | C6 | Yes; the shared UART is a build option |
 | No SSH and no Wolf profile | C7 | Yes; both are build options |
 | Crux makes a missing device identity at boot (no setting that requires an existing identity) | C9 | Yes; refusing a missing identity belongs to Product Ready (RDY4) |

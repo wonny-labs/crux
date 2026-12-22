@@ -36,6 +36,7 @@
 
 #include <crux/access.h>
 #include <crux/config_service.h>
+#include <crux/configuration.h>
 #include <crux/credential_store.h>
 #include <crux/credential_store_zephyr.h>
 #include <crux/file.h>
@@ -47,6 +48,7 @@
 #include <crux/time.h>
 
 #include <errno.h>
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -63,6 +65,9 @@
 static bool started;
 static bool core_done;
 static bool services_started;
+/* True once the configuration service has started, which a withdrawal needs. Written on the start
+ * thread before any release can be seen; read on the application and supervisor threads. */
+static atomic_bool configuration_started;
 
 static crux_access_role_t access_roles[ROLES_MAX];
 static crux_access_policy_t access_policy;
@@ -220,6 +225,39 @@ management_port_status_t crux_framework_mgmt_port_factory_reset(void)
     return MANAGEMENT_PORT_OK;
 }
 
+management_port_status_t crux_framework_mgmt_port_parameters_withdraw(const void *parameters,
+                                                                      size_t parameter_count)
+{
+    const crux_config_service_entry_t *entries = parameters;
+    management_port_status_t status = MANAGEMENT_PORT_OK;
+
+    if (parameters == NULL) {
+        return MANAGEMENT_PORT_ERR_INVALID_ARGUMENT;
+    }
+    if (!atomic_load(&configuration_started)) {
+        return MANAGEMENT_PORT_ERR_NOT_READY;
+    }
+    /* Every entry is tried on each call; a withdrawn one answers OK again. The table is never
+     * written or freed: the service keeps pointing at it. */
+    for (size_t index = 0u; index < parameter_count; index++) {
+        switch (crux_config_service_disable(crux_config_key(entries[index].parameter))) {
+        case CRUX_CONFIG_SERVICE_OK:
+        case CRUX_CONFIG_SERVICE_ERR_NOT_FOUND:
+            break;
+        case CRUX_CONFIG_SERVICE_ERR_BUSY:
+        case CRUX_CONFIG_SERVICE_ERR_NOT_READY:
+            if (status == MANAGEMENT_PORT_OK) {
+                status = MANAGEMENT_PORT_ERR_NOT_READY;
+            }
+            break;
+        default:
+            status = MANAGEMENT_PORT_ERR_STEP_FAILED;
+            break;
+        }
+    }
+    return status;
+}
+
 management_port_status_t crux_framework_mgmt_port_start(const management_port_config_t *config)
 {
     const management_port_status_t core = crux_framework_mgmt_port_core_start(config);
@@ -318,6 +356,7 @@ crux_framework_mgmt_port_services_start(const management_port_config_t *config)
         CRUX_CONFIG_SERVICE_OK) {
         return failed("configuration service");
     }
+    atomic_store(&configuration_started, true);
     crux_status_t cause_status = (crux_status_t)config->reset_cause_status;
 
     if (config->reset_cause_given) {

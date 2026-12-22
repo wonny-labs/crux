@@ -397,6 +397,52 @@ static bool application_present(void)
     return crux_framework_contract_state(&fw.app) != APP_ABSENT;
 }
 
+#ifdef CONFIG_CRUX_FRAMEWORK_ACCESS
+/* The parameter table that the configuration service started with (gap C20). The start thread
+ * writes the table and its count once, before it sets parameters_given; the application and
+ * supervisor threads read them only after they saw parameters_given. The table stays borrowed for
+ * the program's life, because the service keeps pointing at it after a withdrawal. */
+static const void *given_parameters;
+static size_t given_parameter_count;
+static atomic_bool parameters_given;
+static atomic_bool parameters_withdrawn;
+/* One withdrawal at a time, whichever thread runs it. */
+static atomic_flag withdrawing = ATOMIC_FLAG_INIT;
+
+/* After the framework released the application's registrations (a fault, a failed start or a
+ * failed init, app_contract.h), withdraw its parameters from the configuration service, so that a
+ * read answers them as missing. Called on the application thread after each batch and on the
+ * supervisor thread once per period, which retries a withdrawal that waited for the service's lock.
+ */
+static void withdraw_released_parameters(void)
+{
+    if (!atomic_load(&parameters_given) || atomic_load(&parameters_withdrawn) ||
+        crux_framework_contract_items_available(&fw.app) || atomic_flag_test_and_set(&withdrawing)) {
+        return;
+    }
+    const management_port_status_t status =
+        crux_framework_mgmt_port_parameters_withdraw(given_parameters, given_parameter_count);
+
+    if (status == MANAGEMENT_PORT_OK) {
+        atomic_store(&parameters_withdrawn, true);
+        say(CRUX_LOG_INFO, "application parameters withdrawn");
+    } else if (status != MANAGEMENT_PORT_ERR_NOT_READY) {
+        char text[CRUX_LOG_TEXT_MAX];
+
+        /* Not retried: the service refused for a reason that another call would not change. */
+        atomic_store(&parameters_withdrawn, true);
+        (void)snprintf(text, sizeof text, "application parameters not withdrawn result=%d",
+                       (int)status);
+        say(CRUX_LOG_ERROR, text);
+    }
+    atomic_flag_clear(&withdrawing);
+}
+#else
+static void withdraw_released_parameters(void)
+{
+}
+#endif
+
 /* The network's health from Crux NetIf (section 4.7): healthy with the link up and an address,
  * failed when the interface is not up or cannot be read, degraded otherwise. */
 static void update_network_health(void)
@@ -478,6 +524,7 @@ static void supervisor_tick(uint64_t now_ms)
     if (inputs.startup_done && application_present()) {
         report_dependencies();
     }
+    withdraw_released_parameters();
     if (crux_framework_boot_stability_update(
             &fw.stability,
             crux_framework_boot_success_conditions(state, crux_framework_contract_state(&fw.app)),
@@ -754,6 +801,8 @@ static void application_work(uint32_t requests)
             say_application(CRUX_LOG_WARN, "fault report dropped: not running");
         }
     }
+    /* A fault or a failed start of this batch released the registrations (gap C20). */
+    withdraw_released_parameters();
 }
 
 static int phase_application_init(void)
@@ -1008,6 +1057,14 @@ static int phase_management(void)
     management_services_started =
         status == MANAGEMENT_PORT_OK || status == MANAGEMENT_PORT_ERR_TLS_CERTIFICATE;
 #ifdef CONFIG_CRUX_FRAMEWORK_SUPERVISION
+    /* The table that the configuration service now holds, for a withdrawal after a release (gap
+     * C20). A release before management_config() gave no table; one after it is caught by the
+     * supervisor's next period. */
+    if (management_services_started && config.parameters != NULL && config.parameter_count > 0u) {
+        given_parameters = config.parameters;
+        given_parameter_count = config.parameter_count;
+        atomic_store(&parameters_given, true);
+    }
     const service_health_t health = management_services_started ? SERVICE_HEALTHY : SERVICE_FAILED;
 
     set_health(SERVICE_CONFIGURATION, health);

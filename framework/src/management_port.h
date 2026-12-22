@@ -114,10 +114,14 @@ management_port_status_t crux_framework_mgmt_port_start(const management_port_co
  * The two parts of the sequence, for the start function, whose application init (startup step 5)
  * runs between them:
  *   core      steps 1 to 3 above (the medium, the store roots and, with bind_app_root, the data
- *             root, the credential store, Access and the TLS certificate): startup steps 3 and 4;
+ *             root, the credential store, Access and, with web management, the TLS certificate):
+ *             startup steps 3 and 4;
  *   services  steps 4 to 7 (configuration with the parameter table, status with the items, the
- *             event thread and the hook, the TLS material, sessions, management and the
- *             listener): startup steps 6, 7 and 10.
+ *             event thread and the hook, and with web management the TLS material, sessions,
+ *             management and the listener): startup steps 6, 7 and 10.
+ * Without web management (CONFIG_CRUX_FRAMEWORK_MANAGEMENT off) the parts start no TLS certificate,
+ * web server or listener, and the services part answers MANAGEMENT_PORT_OK once the event thread
+ * and the hook have started.
  * The core part checks the configuration and runs once; the services part runs once, after a
  * successful core part (MANAGEMENT_PORT_ERR_NOT_READY otherwise), and reads the status items and
  * the parameters of its own configuration, so they can be known only after init. A refused TLS
@@ -149,5 +153,19 @@ void crux_framework_mgmt_port_certificate(char *text, size_t size);
  * the core part.
  */
 management_port_status_t crux_framework_mgmt_port_factory_reset(void);
+
+/*
+ * Withdraw the parameters of a table that the services part gave to the configuration service, once
+ * the framework has released the application's registrations (gap C20): each entry is disabled with
+ * crux_config_service_disable(), which is one-way. The service still points at the table, so it
+ * stays borrowed for the program's life. It polls the service's lock and never waits, so any thread
+ * may call it, one at a time. Returns MANAGEMENT_PORT_OK when every entry is withdrawn (an entry
+ * withdrawn before, or one the service does not know, counts), MANAGEMENT_PORT_ERR_NOT_READY when
+ * an entry waits for the lock or the services part has not started the configuration service (call
+ * it again later), MANAGEMENT_PORT_ERR_INVALID_ARGUMENT for a missing table, or
+ * MANAGEMENT_PORT_ERR_STEP_FAILED when the service refused an entry for another reason.
+ */
+management_port_status_t crux_framework_mgmt_port_parameters_withdraw(const void *parameters,
+                                                                      size_t parameter_count);
 
 #endif

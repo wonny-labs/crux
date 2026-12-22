@@ -789,6 +789,9 @@ class ManagementSources(unittest.TestCase):
     ACCESS = ROOT / "framework" / "compose" / "access_start.c"
     ALLOWED = {
         '"web_start.h"',
+        # The key of a parameter that the framework withdraws from the configuration service (gap
+        # C20), from the public header that crux::config_service passes on.
+        "<crux/configuration.h>",
         '"../src/management_port.h"', '"../src/storage_port.h"', "<crux/access.h>",
         "<crux/config_service.h>", "<crux/credential_store.h>", "<crux/logging.h>",
         # The factory reset (specification section 5.3): Crux File for the data root, the erase
