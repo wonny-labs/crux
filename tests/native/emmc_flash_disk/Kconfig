@@ -2,9 +2,12 @@
 rsource "../../support/emmc_sim/Kconfig"
 source "Kconfig.zephyr"
 
-# Stand-ins, all off, for the symbols of an MCUboot build and of an image with the update agent, so
-# that test_build_guards.py can set them without MCUboot in the workspace.
+# Stand-ins, all off, for the symbols of an MCUboot build, so that test_build_guards.py can set them
+# without MCUboot in the workspace.
 config BOOT_RAM_LOAD_REVERT
+	bool "Stand-in for MCUboot's symbol"
+
+config BOOT_DIRECT_XIP_REVERT
 	bool "Stand-in for MCUboot's symbol"
 
 config MCUBOOT_STORAGE_WITH_ERASE
@@ -12,6 +15,3 @@ config MCUBOOT_STORAGE_WITH_ERASE
 
 config MCUBOOT_STORAGE_WITHOUT_ERASE
 	bool "Stand-in for MCUboot's symbol"
-
-config CRUX_UPDATE_AGENT
-	bool "Stand-in without the dependencies of the real definition"

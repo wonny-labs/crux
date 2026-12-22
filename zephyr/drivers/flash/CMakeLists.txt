@@ -9,5 +9,27 @@ if(NOT CONFIG_CRUX_FLASH_DISK_READ_ONLY AND
         "cache. Select CONFIG_CRUX_FLASH_DISK_READ_ONLY=y for a device that only reads.")
 endif()
 
+# The guards of a driver that refuses erase. They are errors here and not Kconfig dependencies: an
+# unmet dependency only warns, and the build would go on with a driver that erases.
+if(CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE)
+    if(CONFIG_CRUX_UPDATE_AGENT)
+        message(FATAL_ERROR "CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE excludes "
+            "CONFIG_CRUX_UPDATE_AGENT: the update agent must erase.")
+    endif()
+    if(NOT CONFIG_IS_BOOTLOADER)
+        message(FATAL_ERROR "CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE is for a bootloader image only "
+            "(CONFIG_IS_BOOTLOADER=y).")
+    endif()
+    if(CONFIG_CRUX_FLASH_DISK_READ_ONLY)
+        message(FATAL_ERROR "CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE excludes "
+            "CONFIG_CRUX_FLASH_DISK_READ_ONLY: one of them allows writes and the other does not.")
+    endif()
+    if(CONFIG_MCUBOOT_STORAGE_WITHOUT_ERASE AND NOT CONFIG_MCUBOOT_STORAGE_WITH_ERASE)
+        message(FATAL_ERROR "CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE needs "
+            "CONFIG_MCUBOOT_STORAGE_WITH_ERASE=y: otherwise MCUboot overwrites a slot by writes "
+            "instead of erasing it.")
+    endif()
+endif()
+
 zephyr_library_named(crux_flash_disk)
 zephyr_library_sources(flash_disk.c)

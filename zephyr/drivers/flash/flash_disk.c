@@ -41,9 +41,10 @@
 #include <zephyr/storage/disk_access.h>
 #include <zephyr/sys/util.h>
 
-#if defined(CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE) && defined(CONFIG_BOOT_RAM_LOAD_REVERT)
+#if defined(CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE) &&                                                \
+    (defined(CONFIG_BOOT_RAM_LOAD_REVERT) || defined(CONFIG_BOOT_DIRECT_XIP_REVERT))
 /* The compiler checks this, because no Kconfig symbol says whether NDEBUG is defined: a HAL module
- * or the image defines it for every source of the image. */
+ * or the image defines it for every source of the image. It sees this file's flags only. */
 #ifndef NDEBUG
 #error "CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE needs NDEBUG: bootutil asserts the erase result"
 #endif

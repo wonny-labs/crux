@@ -64,7 +64,7 @@ PY
 # The build refuses what the driver cannot make safe. The test skips itself without cmake or
 # ninja, so a skip fails here.
 python3 "$repo/tests/native/emmc_flash_disk/test_build_guards.py" -v 2>&1 | tee "$out/build_guards.log"
-grep -Eq '^Ran 9 tests in ' "$out/build_guards.log"
+grep -Eq '^Ran 10 tests in ' "$out/build_guards.log"
 grep -Eq '^OK$' "$out/build_guards.log"
 
 # The replay harness without a build, then the replay over the driver and the control without
