@@ -88,7 +88,7 @@ Twister ids `crux.framework.*`. Static functions need no prefix. The names that 
 prefix that check B-4 refuses, map to these in `scripts/framework/rename-map.tsv`.
 
 **Service.** One part of the framework that a product can leave out with its Kconfig switch: health supervision, web
-management over HTTPS, the serial command line, time synchronisation over SNTP and the operator reboot
+management over HTTPS, the serial command line, SSH and SFTP, time synchronisation over SNTP and the operator reboot
 (`CRUX_FRAMEWORK_*` in `framework/Kconfig`). A service composes one or more Crux components.
 
 **Build configuration.** A named set of Kconfig fragments and devicetree overlays that builds one image of `tests/framework/fixture/image/`.
