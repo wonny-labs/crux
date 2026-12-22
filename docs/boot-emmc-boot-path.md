@@ -161,7 +161,7 @@ A boot partition can hold two signed copies of MCUboot: the primary copy at sect
 
 On the bench the two copies differ only in a signed build marker, so that a result can name the copy that ran. `PERSIST_SECONDARY_BOOT` alone cannot name it, because what the ROM does with the bit after a secondary boot is Not verified. In production both copies are the same release image, and `--bench` is not set.
 
-`make_boot_partition_image.py extract <image> --primary <file> --secondary <file>` takes the two copies out again. It applies the same checks to each copy and also refuses a first sector inside the primary copy and one path for both copies. Check each with `tests/target/check_hab_structure.py check <copy> --medium emmc --csf present` and `hab_verify_image.py <copy> --medium emmc --srk-hash <hash>` before a release. Writing the image to a boot partition is provisioning, not the build (see [What stays out](#what-stays-out)).
+`make_boot_partition_image.py extract <image> --primary <file> --secondary <file>` takes the two copies out again. It applies the same checks to each copy and also refuses a first sector inside the primary copy and one path for both copies. Check each with `tests/target/check_hab_structure.py check <copy> --medium emmc --csf present` and `hab_verify_image.py <copy> --medium emmc --srk-hash <hash> --srk-index <N>` before a release, with the SRK index that the copy was signed with (default 0). Writing the image to a boot partition is provisioning, not the build (see [What stays out](#what-stays-out)).
 
 **Labels:**
 

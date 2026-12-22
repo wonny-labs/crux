@@ -19,7 +19,7 @@ You need:
 
 Rules for every run:
 
-- The key sets are throwaway. Never commit, copy or program a key, a certificate, an SRK table, an SRK hash, a fuse record or a signed image (a signed image holds certificates). The tool refuses a key folder or an output inside a Git work tree.
+- The key sets are throwaway. Never commit, copy or program a key, a certificate, an SRK table, an SRK hash, a fuse record or a signed image (a signed image holds certificates). The signing tool, `zephyr/boot/hab_sign_image.py`, refuses a key folder or an output inside a Git work tree.
 - Use RSA-3072 for every signature. Use an RSA-2048 set only as the control for step 1 of the HAB probe.
 - Do not use the vendor's Code Signing Tool (CST): it needs a licence review and its own approval.
 - Records say "the image has a well-formed CSF" or "structure verified offline", never "authenticated" or "secure".
@@ -59,7 +59,7 @@ python3 zephyr/boot/hab_sign_image.py sign mcuboot.emmc.bin --medium emmc \
 
 The image is signed with SRK 0 unless you pass `--srk-index 1`, `2` or `3`. The tool then writes that index into the Install SRK command and signs with the CSF and IMG keys that this SRK issued. The SRK table is the same for every index, so the SRK hash, and the fuse record of step 6, do not change. Use another index only when the release plan names it, for example after a move off SRK 0. Pass the same index to the checks of steps 5 and 6.
 
-The tool keeps the bytes before the IVT (the FCB for NOR, the zeroed area for eMMC), signs the image's own DCD and the payload after the header area (`0x2000` for NOR, `0x1000` for eMMC), and writes the result only if all of these pass:
+The tool keeps the bytes before the IVT (the FCB for NOR; for eMMC, zeros, or zeros and the secondary image table at `0x200` when `make_emmc_boot_image.py` wrote it with `--secondary-sector`, as the [eMMC boot path](boot-emmc-boot-path.md#secondary-copy) describes), signs the image's own DCD and the payload after the header area (`0x2000` for NOR, `0x1000` for eMMC), and writes the result only if all of these pass:
 
 1. `nxpimage hab parse` reads the signed container, for NOR and eMMC alike;
 2. `tests/target/check_hab_structure.py` reports "structure consistent" with the CSF and the DCD declared present;
