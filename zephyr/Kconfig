@@ -829,8 +829,9 @@ config CRUX_WEB_HEADER_DEADLINE_MS
 	  the inactivity timer, and the body of a request that reaches a route under
 	  CONFIG_CRUX_WEB_REQUEST_DEADLINE_MS. The default is one period of the server's default
 	  inactivity timeout of 10 s (Issue #268). A client that reconnects holds a slot for up to
-	  that long per connection. A client that never reads the server's answers holds the server
-	  thread for up to CONFIG_CRUX_WEB_SEND_TIMEOUT_MS per answer (Issue #729).
+	  this deadline per connection, or later after an answer that timed out, as above. A client
+	  that never reads the server's answers holds the server thread for up to
+	  CONFIG_CRUX_WEB_SEND_TIMEOUT_MS per answer (Issue #729).
 
 config CRUX_WEB_PLAIN_HTTP_FOR_TESTS
 	bool "Plain HTTP on loopback, for tests of the adapter only"

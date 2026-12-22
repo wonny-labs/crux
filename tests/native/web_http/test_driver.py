@@ -1108,20 +1108,17 @@ def case_silent_reader_of_plain_answers_does_not_stall_others():
     check(filled_at is not None, f"the answers never filled the socket, so this shows nothing: {measured}")
 
 
-def send_and_time_out(client, *parts):
-    """Send `parts`, each of which the server answers itself, and wait until each answer's send has timed out.
+def send_and_time_out(client, data):
+    """Send `data`, which the server answers itself, and wait until the send of that answer has timed out.
 
-    So the server has read every part on this connection, and the connection was open until then. A later part
-    goes out while the server still waits in the answer to the one before, so it is read as soon as that ends.
+    The statistics come from the server's only thread, so when this returns, the server has read the data on this
+    connection and has finished with it. If it closes a client for such an answer, it has closed this one.
     """
-    wanted = stats()["real_eagain"] + len(parts)
-    for index, part in enumerate(parts):
-        if index:
-            time.sleep(0.5 * SEND_TIMEOUT_S)
-        client.send(part)
-    limit = time.monotonic() + len(parts) * PLAIN_ANSWER_STALL_BOUND_S
-    while stats()["real_eagain"] < wanted:
-        check(time.monotonic() < limit, f"the server did not try to answer every part: {parts}")
+    before = stats()["real_eagain"]
+    client.send(data)
+    limit = time.monotonic() + PLAIN_ANSWER_STALL_BOUND_S
+    while stats()["real_eagain"] == before:
+        check(time.monotonic() < limit, f"no answer timed out after {data[:20]!r}")
 
 
 def server_has_closed(port):
@@ -1135,8 +1132,8 @@ def server_has_closed(port):
     return True
 
 
-def closed_after_a_timed_out_plain_answer(head, piece):
-    """A client whose plain 404 timed out, which then sends `head` and trickles `piece`. It never reads.
+def closed_after_a_timed_out_plain_answer(first, piece):
+    """A client whose plain 404 timed out, which then sends `first` and trickles `piece`. It never reads.
 
     No route callback runs for anything sent after the 404, so only the header-phase deadline bounds the client's
     slot. The close is read from the server's own socket, so neither a failed nor a slow send of this client
@@ -1161,10 +1158,13 @@ def closed_after_a_timed_out_plain_answer(head, piece):
             time.sleep(0.005)
         # The deadline of this connection runs from here.
         started = time.monotonic()
-        # The server must still read and answer the first piece, so a close before the trickle fails here.
-        send_and_time_out(reader, *([head] if head else []), piece)
-        pieces = 1
-        next_piece = time.monotonic() + interval
+        # The server must read this and try to answer it, and must then leave the client open. The next piece goes
+        # out only after the deadline, so no other answer can end near the close and be taken for its cause.
+        send_and_time_out(reader, first)
+        check(not server_has_closed(port), "closed with the timed-out answer, not at the deadline")
+        open_until = time.monotonic() - started
+        pieces = 0
+        next_piece = started + HEADER_DEADLINE_S + 0.25
         closed_after = None
         while closed_after is None and time.monotonic() - started < 4 * INACTIVITY_S:
             if server_has_closed(port):
@@ -1188,19 +1188,20 @@ def closed_after_a_timed_out_plain_answer(head, piece):
     earliest = HEADER_DEADLINE_S - SEND_TIMEOUT_S - 0.5
     latest = HEADER_DEADLINE_S + PLAIN_ANSWER_STALL_BOUND_S
     check(earliest <= closed_after <= latest, f"closed after {closed_after:.2f} s, not in {earliest} to {latest} s")
-    return {"requests_to_fill": requests, "pieces_sent": pieces, "closed_after_s": round(closed_after, 2),
-            "header_deadline_s": HEADER_DEADLINE_S}
+    return {"requests_to_fill": requests, "pieces_sent": pieces, "open_after_last_answer_s": round(open_until, 2),
+            "closed_after_s": round(closed_after, 2), "header_deadline_s": HEADER_DEADLINE_S}
 
 
 def case_trickled_body_after_timed_out_plain_404_closed_by_deadline():
     """The server's own 404 for this request times out too, and its body never ends."""
     results["trickled_body_after_timed_out_plain_404"] = closed_after_a_timed_out_plain_answer(
-        encode("POST", "/nothing", {"Content-Length": "100000"}), b"x")
+        encode("POST", "/nothing", {"Content-Length": "100000"}, b"x"), b"x")
 
 
 def case_trickled_line_ends_after_timed_out_plain_404_closed_by_deadline():
     """The request is complete. The parser skips line ends before the next one, so no new request starts."""
-    results["trickled_line_ends_after_timed_out_plain_404"] = closed_after_a_timed_out_plain_answer(b"", b"\r\n")
+    results["trickled_line_ends_after_timed_out_plain_404"] = closed_after_a_timed_out_plain_answer(
+        b"\r\n", b"\r\n")
 
 
 # A send that returns -EAGAIN: the server swallows it, and holder and slot stay.
