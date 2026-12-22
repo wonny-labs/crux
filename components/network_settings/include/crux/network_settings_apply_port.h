@@ -2,11 +2,12 @@
  * @file
  * @brief The apply port of the network settings service: two functions that the product implements.
  *
- * Status: Experimental (ADR-0001 decision 4). The network settings service has no Zephyr
- * composition outside tests/ yet, and a change is listed in the release notes. This header is the
- * port that ADR-0004 (decision C3) publishes. It is the inverse of a composition interface: Crux
- * declares the two functions, the product defines them with its own native code, such as Zephyr's
- * network interface calls, and this header names no native type.
+ * Status: Experimental (ADR-0001 decision 4). The one Zephyr composition of the network settings
+ * service outside tests/ is the framework's, which no image outside tests/ selects yet, and a
+ * change is listed in the release notes. This header is the port that ADR-0004 (decision C3)
+ * publishes. It is the inverse of a composition interface: Crux declares the two functions, the
+ * product defines them with its own native code, such as Zephyr's network interface calls, and this
+ * header names no native type.
  *
  * The product implements both. Alternatively it selects one port of Crux:
  * CONFIG_CRUX_NETWORK_SETTINGS_APPLY_ZEPHYR, on the default Zephyr interface, or the port that

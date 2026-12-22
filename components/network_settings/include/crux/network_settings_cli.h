@@ -11,8 +11,13 @@
  * composition's default address and not the saved one. It is for a device whose saved address makes
  * it unreachable, and it needs a console on the serial channel, so a composition without one needs
  * another way to recover. The command exists on the serial channel only, in no form on SSH, and it
- * needs `network.write`. Put the table in crux_cli_init() beside the others.
- * docs/network-settings-service.md states the output of each.
+ * needs `network.write`.
+ *
+ * On Zephyr, CONFIG_CRUX_NETWORK_SETTINGS_CLI puts the commands in the image as a module record,
+ * and a composition that gives the records to crux_cli_init() needs nothing from this header. Any
+ * other composition puts this table in crux_cli_init() beside its own, with that symbol off: the
+ * registry refuses a command that is there twice. docs/network-settings-service.md states the
+ * output of each.
  */
 #ifndef CRUX_NETWORK_SETTINGS_CLI_H
 #define CRUX_NETWORK_SETTINGS_CLI_H

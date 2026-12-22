@@ -209,6 +209,7 @@ framework applies them.
   | Access, credential store, security events | `crux::access`, `crux::credential_store`, `crux::security_event`, `<crux/access.h>`, `<crux/credential_store.h>`, `<crux/security_event.h>`; `crux::credential_store_zephyr` in the composition zone only | `framework/compose/access_start.c` |
   | Configuration service, status service | `crux::config_service`, `crux::mgmt_status` | `framework/compose/access_start.c`, `framework/compose/supervision_start.c` |
   | Configuration saving | `crux::configuration_zephyr` and `<crux/configuration_zephyr.h>` in the composition zone only, with a Settings File selection | `framework/compose/access_start.c` |
+  | Network settings | `crux::network_settings`, `<crux/network_settings.h>`, with `CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS` (not in the base image) | `framework/src/network_settings_start.c`, `framework/compose/supervision_start.c` |
   | TLS certificate | `crux::tls_certificate`, `<crux/tls_certificate_start.h>` | `framework/compose/management_start.c`, the one file that takes the key material |
   | Web server, sessions, management | `crux::web`, `crux::web_session`, `crux::web_management`; `crux::web_zephyr` and `<crux/web_zephyr.h>` in the composition zone only | `framework/compose/management_start.c`; the route sources are Crux's own, named in `framework/management/management.cmake` |
   | Command line | `crux::cli`, `<crux/cli.h>`; `crux::cli_zephyr` in the composition zone, and in a record file of a product | `framework/compose/cli_start.c`, `framework/compose/supervision_record.c`, `framework/src/cli_modules.c` |
@@ -238,6 +239,7 @@ answer; no other thread of this repository runs.
 | reboot | `framework/ports/zephyr/reboot_zephyr.c` | 12 | 2048 bytes | Carries out a planned reset through Crux Reboot. |
 | web session worker, web management worker, security event drain | Crux services, started by the composition zone | 11 (`tests/framework/fixture/image/conf/base.conf`) | `CRUX_THREAD_STACK_BYTES` of Crux, 8192 by default with the web session | Verify a login (password hashing), run a configuration save, write security events to Logging. Starting values, not measured. |
 | serial console | Crux, started by `framework/compose/cli_start.c` | 11 (`CONFIG_CRUX_CLI_CONSOLE_PRIORITY`) | Crux's default | Reads the UART of `crux-serial0` and runs the login and the commands. |
+| network settings worker, not in the base image | Crux, started by `framework/src/network_settings_start.c` | `CONFIG_CRUX_NETWORK_SETTINGS_WORKER_PRIORITY`: 6 by default, 11 in the scenario `network_settings` | `CRUX_THREAD_STACK_BYTES` of Crux | Saves a changed network address. Not measured. |
 | HTTP server | Zephyr | the lowest preemptive priority; Crux has no setting for it | `CONFIG_HTTP_SERVER_STACK_SIZE`: 16384 bytes | Accepts connections, runs each TLS handshake inside accept and serves requests. Not measured. |
 | log processing | Zephyr, deferred logging | 14 | 2048 bytes | Writes the log lines to LPUART1 at 115200 baud. |
 

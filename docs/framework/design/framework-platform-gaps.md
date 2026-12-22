@@ -213,7 +213,7 @@ Crux refuses every form of it:
   The `native_sim` scenario `commands` runs a product module with the application running, stopped by the operator, started again, released after a reported fault, with a fault latched by a failed stop, in safe mode, and after a failed `init`, and with a read-only account.
   Only Host tests cover a stop in progress, an application that is initialised and not started or that is held for a start prerequisite, and an image with no application.
 - Interim state: none.
-- Limit: the framework does not compose Crux's network settings service, so its images have no network command.
+- Limit: the `network` commands are in an image only with the framework's network settings ([capabilities](../capabilities.md#network-address)).
 
 ## Security profiles
 

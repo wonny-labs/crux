@@ -114,6 +114,61 @@ disk, so nothing persists across a reset.
 - The group `crux-secure-management` is switched on only in the runners and workspaces that build the base image or its
   scenarios, never in `west.yml` ([dependencies](dependencies.md)).
 
+## Network address
+
+An operator can change the IPv4 address of the device on the command line. `CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS`
+connects [Crux's network settings service](../network-settings-service.md). It is on by default in an image that has all of:
+
+- `CONFIG_CRUX_NETWORK_SETTINGS=y`, the one symbol that the product adds, with
+  `CONFIG_CRUX_NETWORK_SETTINGS_WORKER_PRIORITY=11` for the [device management band](design/framework-spec.md#74-priority-bands-reference-configuration);
+- health supervision and Crux Access;
+- a Settings File selection of Crux Configuration, because without one nothing can be saved;
+- a static address through `CONFIG_NET_CONFIG_SETTINGS`, with no DHCP and no IPv4 autoconfiguration.
+
+The base image and the template's reference board files have no Settings File selection, so they do not have the feature.
+
+| Command | What it does | Permission | Channels |
+|---|---|---|---|
+| `network show` | Shows the running and the saved address, and whether a restart is needed | `network.read` | serial, SSH |
+| `network set <address>/<prefix length> [<gateway>]` | Saves an address for the next restart | `network.write` | serial, SSH |
+| `network recover` | Ignores the saved address from the next restart | `network.write` | serial |
+
+A role with `status.read`, such as the read-only role, gets `network.read`. A role with `access.manage`, such as the
+administrator, gets both. No role gets `network.private`, which would open the stored values to the configuration routes.
+
+**The default address** is `CONFIG_NET_CONFIG_MY_IPV4_ADDR`, `_NETMASK` and `_GW`. At each start, also in safe mode, the
+framework applies the saved address or the default one, before the application's `init` and before any listener opens.
+From the start of the kernel until then the device has the default address.
+
+| At the start | Applied address | Health of the network service |
+|---|---|---|
+| A saved set that is whole and valid | The saved one | Not changed |
+| Nothing saved, or `network recover` ran | The default one | Not changed |
+| The saved set is damaged, incomplete, not readable, or refused by the interface | The default one; the log says why | Degraded |
+| No default interface, or it refuses the default address too | None; the log says `no address applied` | Failed |
+| The defaults are not a usable address | None: the service stays off and the address of Zephyr stays | Failed |
+| The service or its worker does not start | As above; no change can be saved | At least degraded |
+
+The device starts in every case. A product that selects the network as a start prerequisite holds its application while the
+network is not healthy, as with a link that is down ([section 4.7](design/framework-spec.md#47-service-health-and-required-services)).
+
+**The ways back.** `network set` with a good address replaces a damaged set. `network recover` returns to the default
+address when the saved one is valid and wrong for the network; it does not repair a damaged value. A
+[factory reset](#factory-reset) removes the saved address with every other setting.
+
+**The listeners.** HTTPS management listens on the applied address only. The build refuses a `CONFIG_CRUX_WEB_BIND_ADDRESS`
+that is not the default address, and a `CONFIG_CRUX_SSH_BIND_ADDRESS` that is not empty: SSH listens on every address, so it
+follows a change.
+
+Limits:
+
+- The certificate of HTTPS management names the default address. After a change, a client that connects by address reports a
+  name that does not match.
+- There is no web route for the network settings, and one interface only, Zephyr's default one.
+- The five stored values take five of the 32 places of the parameter table, so the application has 27.
+- A save that is asked for while a restart already stops the application is not waited for. The next start then uses the default
+  address, or the old set, and never a mix of two.
+
 ## Serial command line
 
 The serial command line (`CRUX_FRAMEWORK_CLI_SERIAL`) runs on the UART of the alias `crux-serial0` and asks
@@ -147,6 +202,7 @@ The command answers `restart requested`. The reset then runs before the restart,
 
 It removes every entry below the application data root and below the SFTP area (after it stops SSH, which ends
 every SSH and SFTP session), in every image with Access, then the settings file, and then erases the accounts.
+The address of the device goes back to [the default one](#network-address).
 Before it removes anything it waits for a save that is running, and ends saving until the restart. Open console and
 HTTPS sessions stay, but a change or a save in them no longer writes a setting.
 It keeps the device identity: the TLS key, the certificate and the SSH host key. Removing a file does not erase
@@ -194,7 +250,7 @@ GPL-3.0-or-later or commercial. A product builds it as [the template says](../..
 - **Device identity.** A boot that enters safe mode because a required identity is missing or not established also
   leaves SSH off. That option (`CONFIG_CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY`) needs web management, so at the
   pinned Zephyr no image has both.
-- **Commands.** An SSH session has the built-in commands of Crux. The framework's own commands (the table above) run
+- **Commands.** An SSH session has the built-in commands of Crux and, with [network settings](#network-address), `network show` and `network set`. The framework's own commands (the table above) run
   on the serial console only. A product command runs over SSH only with `CONFIG_CRUX_FRAMEWORK_APP_COMMANDS_SSH`.
 - **Roles.** A role with `access.manage`, such as the administrator, reads and writes the area (`file.read`,
   `file.write`); a role with `status.read`, such as the read-only role, reads it. A product may grant these
