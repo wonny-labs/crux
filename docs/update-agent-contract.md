@@ -131,7 +131,9 @@ Three cases leave the floor lower than the highest confirmed counter. The suite 
 4. Read the slot back: digest of every byte, version, and the contract's slot state `STAGED` (TR12).
 5. Record `requested = true`, then call `crux_image_request_test()` (TR13).
 
-A failure after the header was written erases the header sector and the trailer sector (TR16, best effort). If that erase fails, the status says `slot_staged`, and the bootloader erases the slot at the next reset.
+A failure after the header was written erases the header sector and the trailer sector (TR16, best effort). If that erase fails, the status says `slot_staged`. The bootloader refuses such an image at the next reset.
+
+**What the bootloader does with a refused slot** is open to the bootloader's build: it erases the slot, or leaves it as it is ([image state contract](image-state-contract.md#what-it-is), "A refused slot"). The agent relies on neither, because step 2 erases every sector that is not blank. The agent itself must be able to erase: `CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE` is for the bootloader image only, and Kconfig refuses it in an image with `CONFIG_CRUX_UPDATE_AGENT`.
 
 ## What a composition provides
 
@@ -331,6 +333,7 @@ A CRA point in this table is an engineering mapping to Annex I of the EU Cyber R
 | `UpdateAgent.security_events` | The corrupt-store provider against the recording fake of the security event contract: one `update.counter_corrupt` record, `FAILED`, subject `recovered` or `refused`, no user or channel |
 | `UpdateAgent.counter_off` | Without the option: no counter port is called, an image without an entry, with a lower counter or with a larger protected area is accepted as before, and both status fields stay false |
 | `UpdateAgent.power_cut.counter_on`, `UpdateAgent.power_cut_replay.<geometry>.counter_on` | The power-cut suites above, repeated with the counter option |
+| `.keep` after the name of a power-cut suite | The same suite with a bootloader that leaves a refused slot as it is. It also checks that a reset changes no byte of either slot. The slot then reads what it still holds (`STAGED`, `TRIED` or `INVALID`) where the other mode reads `EMPTY`. In two cases, PC7 and the second part of PC17, the outcome is `NOT_BOOTED` instead of `REVERTED`: the request never reached the slot, and the kept slot shows it |
 | `UpdateAgent.fuzz_image`, `UpdateAgent.fuzz_image_counter_on`, `UpdateAgent.fuzz_signature`, `UpdateAgent.fuzz_seeds` | The fuzz targets of `tests/update_agent/fuzz/`, run without libFuzzer over their seed corpus and fixed mutations of every seed. A candidate image through `crux_update_begin()`, as it is and with its digest and signature entries written again: the result is success or a TR6 refusal; a refusal makes no medium operation; an accepted image is well formed by a separate reference walk and is staged whole. The metadata lookup agrees with that reference walk on any area. The DER conversion accepts only the minimal encoding of non-zero r and s. The seed corpus is what the test image builder makes |
 
 The fakes are not real facilities. The digest is not SHA-256 and the signature is not ECDSA: they stand in for the verify port. The bootloader is the image state contract's hand model, not MCUboot. A pass shows that the agent follows its own tables over these fakes, and nothing more.

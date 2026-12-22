@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /**
  * @file
  * @brief The state of the two firmware image slots: query it, request a test boot, confirm.
@@ -15,6 +16,12 @@
  * the running image (crux_image_confirm()). It has no permanent request, no staging write or
  * erase, no bootloader update and no events. The update agent stages an image. The contract only
  * asks the bootloader to try it.
+ *
+ * A bootloader refuses an image that was tried and not confirmed, and a newer image that was staged
+ * and not requested. It then erases the slot or leaves it as it is, which depends on how the
+ * bootloader is built. The contract holds in both cases: the running image is the other one, and
+ * the next update erases the slot. So a staged image can still be there after a reset, and it may
+ * be one that failed the update agent's checks. Only the update agent may request an image.
  *
  * "Reverted" is an outcome, not a slot state. crux_image_outcome() derives it from the boot record
  * and an attempt record that the update agent keeps. The contract stores nothing.
@@ -80,10 +87,10 @@ typedef enum {
     CRUX_IMAGE_SLOT_PENDING_PERMANENT = 3, /**< Reported only. This contract never creates it. */
     CRUX_IMAGE_SLOT_RUNNING_CONFIRMED = 4, /**< The running image, confirmed. */
     CRUX_IMAGE_SLOT_RUNNING_TESTING = 5, /**< The running image on trial: confirm, or the next reset
-                                              erases it. */
+                                              refuses it. */
     CRUX_IMAGE_SLOT_STANDBY_CONFIRMED = 6, /**< Valid, confirmed, not running: the fallback. */
-    CRUX_IMAGE_SLOT_TRIED = 7,  /**< Selected by the bootloader, not running. Erased at the next
-                                     reset. */
+    CRUX_IMAGE_SLOT_TRIED = 7,  /**< Selected by the bootloader, not running. Refused from the
+                                     next reset on: erased, or left as it is. */
     CRUX_IMAGE_SLOT_INVALID = 8 /**< The trailer holds a value outside the defined ones. */
 } crux_image_slot_state_t;
 
@@ -231,14 +238,16 @@ int crux_image_version_compare(const crux_image_version_t *a, const crux_image_v
  *   image is confirmed and TESTING if it is not;
  * - the attempted slot held a confirmed image at start (STANDBY_CONFIRMED): NONE (stale);
  * - the agent never asked for a boot (`requested` false): NOT_BOOTED. The slot may read EMPTY,
- *   because the bootloader erases a newer image that was staged and not requested;
+ *   because the bootloader may erase a newer image that was staged and not requested;
  * - `requested` true and the slot was STAGED, PENDING_TEST or PENDING_PERMANENT at start:
  *   NOT_BOOTED (the request was not consumed);
  * - `requested` true and the slot was EMPTY, TRIED or INVALID at start: REVERTED;
  * - any other state: NONE.
  *
  * Known limit: a power cut after `requested` was set and before the request writes landed reports
- * REVERTED for an image that never ran. The error is on the safe side: the agent retries.
+ * REVERTED for an image that never ran, when the bootloader erases the slot that it refuses. The
+ * error is on the safe side: the agent retries. When the bootloader leaves the slot, it still reads
+ * STAGED and the result is NOT_BOOTED.
  *
  * @param record  The boot record of this boot.
  * @param attempt The attempt record, or NULL.
