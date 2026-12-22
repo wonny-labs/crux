@@ -16,18 +16,21 @@
  *                   watchdog with the one timeout T (gap C3) and supervises the steps after it.
  *   storage access (3, 4)  security events, the realtime clock, the storage mount and the two
  *                   roots of the credential store, the application data root when there is an
- *                   application, the credential store and Access (management_port.h, core part).
+ *                   application, configuration saving, the credential store and Access, then,
+ *                   with web management, the TLS certificate (management_port.h, core part).
  *   app init (5)    with an application: its init on the application thread, which
  *                   registers its channel requirements, status items and parameter table; in safe
  *                   mode the application is held instead. Left out with no application.
  *   web management (6, 7, 10)  Crux Reboot with the framework's policy, the configuration service
  *                   with the application's parameter table, the status service with the captured
- *                   reset cause and the framework's and the application's items, the TLS
- *                   certificate, sessions and web management, then the HTTPS listener
- *                   (management_port.h, services part); then the framework's reboot thread.
+ *                   reset cause and the framework's and the application's items, then, with web
+ *                   management, the TLS material, sessions and web management and the HTTPS
+ *                   listener (management_port.h, services part); then the framework's reboot
+ *                   thread. Without web management the step is named "device services".
  *   command line (9)  the framework's command tables to the Crux registry, then the Crux serial
  *                   console on the UART of the alias crux-serial0, with its first-account setup.
- *                   It needs Access, so it runs only when web management started (cli_port.h).
+ *                   It needs Access and the configuration and status services, so it runs only when
+ *                   the services part started them, with or without web management (cli_port.h).
  *   time synchronisation (8)  the SNTP thread that sets the Crux Time realtime clock; left out
  *                   in safe mode.
  *   start prerequisites (11)  with an application: the health of the start prerequisites
@@ -1070,8 +1073,9 @@ static int phase_management(void)
         status == MANAGEMENT_PORT_OK || status == MANAGEMENT_PORT_ERR_TLS_CERTIFICATE;
 #ifdef CONFIG_CRUX_FRAMEWORK_SUPERVISION
     /* The table that the configuration service now holds, for a withdrawal after a release (gap
-     * C20). A release before management_config() gave no table; one after it is caught by the
-     * supervisor's next period. */
+     * C20). A release before the table is given waits until it is; the supervisor then retries
+     * the withdrawal once per period, also while the configuration service is busy, until it
+     * succeeds. */
     if (management_services_started && config.parameters != NULL && config.parameter_count > 0u) {
         given_parameters = config.parameters;
         given_parameter_count = config.parameter_count;

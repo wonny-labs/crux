@@ -3,15 +3,16 @@
 #define MANAGEMENT_PORT_H
 
 /*
- * The product-owned port of HTTPS management. framework/src declares it, and the composition zone
- * (framework/compose) is the place where an implementation would call the Crux services and the
- * Zephyr web server, so this header names no Crux, Zephyr or composition header. It includes only
- * ISO C and the policy header of this repository, so that it needs nothing from Crux to be read or
- * tested. The implementation copies the policy into the Crux type and sets no password rule, so
- * that Crux uses its reference rule.
+ * The product-owned port of the Access services and, when built, HTTPS management. framework/src
+ * declares it, and the composition zone (framework/compose) is the place where an implementation
+ * would call the Crux services and the Zephyr web server, so this header names no Crux, Zephyr or
+ * composition header. It includes only ISO C and the policy header of this repository, so that it
+ * needs nothing from Crux to be read or tested. The implementation copies the policy into the Crux
+ * type and sets no password rule, so that Crux uses its reference rule.
  *
- * The composition zone implements this port in framework/compose/management_start.c. The
- * framework start (framework/src/framework.c) calls it in the base image, and
+ * The composition zone implements the port in framework/compose/access_start.c and the web part in
+ * framework/compose/management_start.c. The framework start (framework/src/framework.c) calls it
+ * in the base image, and
  * tests/framework/fixture/image/src/composition.c calls it in the management configuration. The
  * order below is a reading of three Crux sources at the pinned revision, and it has not run on a
  * board: the "Boot order" section of docs/framework/management-in-a-product.md, the header
@@ -109,9 +110,9 @@ typedef struct {
     bool require_existing_identity;
 } management_port_config_t;
 
-/* Start HTTPS management, or refuse and leave it off. Returns once, never serves a half start. It
- * runs the core part and then the services part, with the same configuration, and returns the
- * result of the part that refused. */
+/* Start the Access services and, when built, HTTPS management, or refuse and leave it off. Returns
+ * once, never serves a half start. It runs the core part and then the services part, with the same
+ * configuration, and returns the result of the part that refused. */
 management_port_status_t crux_framework_mgmt_port_start(const management_port_config_t *config);
 
 /*

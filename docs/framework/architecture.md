@@ -95,7 +95,7 @@ Points that the table cannot carry:
 
 The framework is part of the Zephyr module `crux`: `zephyr/module.yml`, `framework/Kconfig` and
 `framework/CMakeLists.txt`. The Kconfig symbol `CRUX_FRAMEWORK` turns it on, and each service under it
-(`CRUX_FRAMEWORK_MANAGEMENT`, `CRUX_FRAMEWORK_CLI_SERIAL`, `CRUX_FRAMEWORK_TIME_SYNC`,
+(`CRUX_FRAMEWORK_ACCESS`, `CRUX_FRAMEWORK_MANAGEMENT`, `CRUX_FRAMEWORK_CLI_SERIAL`, `CRUX_FRAMEWORK_TIME_SYNC`,
 `CRUX_FRAMEWORK_SUPERVISION`, `CRUX_FRAMEWORK_REBOOT`) is on by default when the Crux and Zephyr
 symbols it needs are on. A product's `main()` calls `crux_framework_start()` of `<crux/framework.h>` once;
 the start function runs a table of steps with the portable startup sequence of `framework/src/startup.c` and logs the
@@ -104,14 +104,16 @@ name and result of each:
 1. clock: the Crux monotonic clock answers; a failure stops startup. With health supervision, the reset cause is read
    once and cleared, the retained region is read, and the boot counter decides normal boot or safe mode.
 2. supervisor: the supervisor thread arms the Crux System watchdog with one timeout and supervises every later step.
-3. storage access: the storage mount, the roots of the credential store and of the application's data, the
-   credential store and Access (the core part of `framework/src/management_port.h`).
+3. storage access: the storage mount, the roots of the credential store and of the application's data,
+   configuration saving, the credential store and Access, then, with web management, the TLS certificate (the
+   core part of `framework/src/management_port.h`).
 4. app init: the application's `init`, which registers its channel requirements, status items and parameter table;
    left out with no application, and the application is held in safe mode.
-5. web management: Crux Reboot, the configuration service with the application's parameter table, the status service
-   with the framework's and the application's items, the TLS certificate, sessions, web management and the
-   listener (the services part of the port); then the framework's reboot thread. A refused TLS certificate turns
-   only web management off: the services before it and the reboot thread stay started.
+5. web management, named "device services" when web management is off: Crux Reboot, the configuration service with
+   the application's parameter table, the status service with the framework's and the application's items, then,
+   with web management, the TLS material, sessions, web management and the listener (the services part of the
+   port); then the framework's reboot thread. A refused TLS certificate (step 3) turns only web management off:
+   the services of this step and the reboot thread stay started.
 6. command line: the Crux serial console on the UART of the devicetree alias `crux-serial0`, with its login, its
    first-account setup and the framework's commands (`framework/src/cli_port.h`). It needs Access and the
    configuration and status services, so it runs only after step 5 started them, with or without web management.
@@ -155,7 +157,7 @@ the board reports and whether the retained region survives its resets are board 
 |---|---|
 | `framework/include/` | The interface headers `<crux/framework.h>`, `<crux/app.h>` and `<crux/app_management.h>`; the test-only `<crux/framework_test.h>` is in `framework/test/include/` |
 | `framework/src` | The portable core: startup sequence, start function, time synchronisation glue and policy, management policy, boot counter and reset rules, supervision decisions, device and application states, application contract and requests, image trial, port headers |
-| `framework/compose` | The composition zone of the module: storage mount, web management start, serial command line start, the status items and commands of health supervision |
+| `framework/compose` | The composition zone of the module: storage mount, Access start, web management start, serial command line start, the status items and commands of health supervision |
 | `framework/ports/zephyr` | The adapter zone of the module: the SNTP query and its thread, the supervisor thread, the task watchdog, the retained region, the fatal error handler, the reboot thread, the storage worker and the application thread |
 | `framework/management/` | The build files and data of the web route table: the packaged page, the reviewed route list, `management.cmake` and `entropy.cmake` |
 
