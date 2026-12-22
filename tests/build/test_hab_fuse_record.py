@@ -151,6 +151,26 @@ class WriteRecord(unittest.TestCase):
                 self.assertTrue(err.startswith("refused: "), err)
                 self.assertFalse(path.exists())
 
+    def test_a_table_whose_entries_are_not_whole_rsa_keys_is_refused(self):
+        """Every entry carries the RSA tag, so only a check of each entry's key finds these."""
+        def entry(modulus, exponent=b"\x01\x00\x01", declared=None):
+            lengths = declared or (len(modulus), len(exponent))
+            return shared.record(0xE1, 0x21, bytes(3) + struct.pack(">BHH", 0, *lengths) + modulus + exponent)
+
+        good = entries(shared.srk_table(3072, count=1))[0]
+        cases = {"no key": entry(b"", b""),
+                 "no exponent": entry(shared.modulus(3072)[1:], b""),
+                 "key lengths beyond the entry": entry(shared.modulus(3072)[1:], declared=(384, 4)),
+                 "too short for the key lengths": shared.record(0xE1, 0x21, bytes(4)),
+                 "RSA-1024": entry(shared.modulus(1024)[1:])}
+        for name, bad in cases.items():
+            with self.subTest(case=name):
+                code, out, err, path = self.run.write(shared.record(0xD7, 0x40, good + bad), f"{name}.json")
+                self.assertEqual(1, code, out)
+                self.assertTrue(err.startswith("refused: "), err)
+                self.assertIn("SRK 1", err)
+                self.assertFalse(path.exists())
+
     def test_an_unreadable_table_is_exit_status_2(self):
         code, _, err = self.run("write", self.run.work / "missing.bin", "-o", self.run.work / "r.json")
         self.assertEqual(2, code)
@@ -225,12 +245,30 @@ class VerifyAgainstRecord(unittest.TestCase):
         def other_version(record):
             record["version"] = 2
 
+        def boolean_version(record):
+            record["version"] = True
+
+        def float_version(record):
+            record["version"] = 1.0
+
         def short_digest(record):
             record["srk_entry_sha256"][0] = "00"
 
-        for change in (wrong_hash, wrong_count, extra_field, other_version, short_digest):
+        for change in (wrong_hash, wrong_count, extra_field, other_version, boolean_version, float_version,
+                       short_digest):
             with self.subTest(change=change.__name__):
                 self.assert_fails(self.verify(self.edited(change)), "fuse record")
+
+    def test_a_damaged_record_is_restored_never_rebuilt_from_the_key_set(self):
+        """The record is the independent expected value: rebuilding it from the key set that signed the
+        image would make the check compare the image with itself."""
+        path = self.run.work / "broken.json"
+        path.write_text("{")
+        _, _, err = self.verify(path)
+        self.assertIn("do not release against this record", err)
+        self.assertIn("restore the original from the release records", err)
+        self.assertIn("never rebuild it from the key set that signed the image", err)
+        self.assertNotIn("write it again", err)
 
     def test_a_record_that_is_not_json_is_refused(self):
         path = self.run.work / "broken.json"

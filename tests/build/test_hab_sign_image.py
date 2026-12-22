@@ -528,7 +528,11 @@ class StandInSigning(unittest.TestCase):
 
     def test_the_default_config_is_the_srk_0_config(self):
         parts = tool.split_image(zephyr_image("nor"), "nor")
-        self.assertEqual(tool.make_config(parts, "nor", True), tool.make_config(parts, "nor", True, srk_index=0))
+        default = tool.make_config(parts, "nor", True)
+        self.assertEqual(default, tool.make_config(parts, "nor", True, srk_index=0))
+        # Pinned: the default selects SRK 0, as every config did before --srk-index existed.
+        self.assertEqual(["      InstallSRK_SourceIndex: 0"],
+                         [line for line in default.splitlines() if "InstallSRK_SourceIndex" in line])
 
     def test_an_srk_index_selects_that_srk_and_the_keys_it_issued(self):
         fake_key_set(self.keys, indices=(0, 1, 2, 3))

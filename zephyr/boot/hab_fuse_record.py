@@ -16,7 +16,8 @@ it, and writes a JSON record that identifies the key set:
   each of its SRKs; together they give the SRK hash.
 The record holds no key material (the table entries hold public keys, and only their digests are
 written) and names no fuse position: take the positions from the vendor's fuse map for the chip. It is
-not a secret. write never overwrites a record.
+not a secret. write refuses a table unless each entry is a whole RSA key (its key lengths fill the
+entry, the modulus has at least 2048 bits, the exponent is not zero), and never overwrites a record.
 
 verify checks the record (its fields, and that the digests give the SRK hash), then runs the independent
 check of hab_verify_image.py with the record's SRK hash and the expected SRK index (default 0), which must
@@ -66,7 +67,13 @@ def make_record(table):
         raise Refused(f"the file starts with tag {tag:#x}, not the SRK table tag {verifier.CERT_TAG:#x}")
     if length != len(table):
         raise Refused(f"the SRK table declares {length} bytes, but the file holds {len(table)}")
-    digests = [hashlib.sha256(entry).hexdigest() for entry in verifier.srk_entries(table[4:])]
+    found = verifier.srk_entries(table[4:])
+    for index, entry in enumerate(found):
+        modulus, exponent = verifier.srk_key_numbers(entry, index)
+        if modulus.bit_length() < verifier.MIN_RSA_BITS or exponent == 0:
+            raise Refused(f"SRK {index} is not an RSA key of at least {verifier.MIN_RSA_BITS} bits "
+                          f"(modulus of {modulus.bit_length()} bits, exponent {exponent})")
+    digests = [hashlib.sha256(entry).hexdigest() for entry in found]
     return {"record": RECORD, "version": VERSION, "srk_hash": verifier.srk_table_hash(table[4:]).hex(),
             "srk_count": len(digests), "srk_entry_sha256": digests}
 
@@ -75,7 +82,8 @@ def check_record(record):
     """The record's SRK hash as bytes and its SRK count, after checking that the record is whole."""
     if not isinstance(record, dict) or set(record) != FIELDS:
         raise ValueError(f"its fields are not exactly {', '.join(sorted(FIELDS))}")
-    if record["record"] != RECORD or record["version"] != VERSION:
+    # type(...) is int: JSON true and 1.0 compare equal to 1 in Python, but are not version 1.
+    if record["record"] != RECORD or type(record["version"]) is not int or record["version"] != VERSION:
         raise ValueError(f"it is not a {RECORD}, version {VERSION}")
     digests, count = record["srk_entry_sha256"], record["srk_count"]
     if not isinstance(digests, list) or not all(isinstance(item, str) and DIGEST.fullmatch(item) for item in digests):
@@ -117,8 +125,8 @@ def command_verify(args):
             srk_hash, count = check_record(json.loads(text))
         except ValueError as error:  # json.JSONDecodeError is a ValueError
             raise Refused(f"the fuse record {args.record} is damaged: {error}",
-                          "do not release against this record; write it again from the SRK table of the key set") \
-                from error
+                          "do not release against this record; restore the original from the release records, and "
+                          "never rebuild it from the key set that signed the image") from error
         if args.srk_index >= count:
             raise Refused(f"the expected SRK {args.srk_index} is not in the key set: the record holds {count} SRKs",
                           "do not release this image; pass the --srk-index of an SRK of the recorded set")

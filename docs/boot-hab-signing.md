@@ -19,7 +19,7 @@ You need:
 
 Rules for every run:
 
-- The key sets are throwaway. Never commit, copy or program a key, a certificate, an SRK table or a signed image (a signed image holds certificates). The tool refuses a key folder or an output inside a Git work tree.
+- The key sets are throwaway. Never commit, copy or program a key, a certificate, an SRK table, an SRK hash, a fuse record or a signed image (a signed image holds certificates). The tool refuses a key folder or an output inside a Git work tree.
 - Use RSA-3072 for every signature. Use an RSA-2048 set only as the control for step 1 of the HAB probe.
 - Do not use the vendor's Code Signing Tool (CST): it needs a licence review and its own approval.
 - Records say "the image has a well-formed CSF" or "structure verified offline", never "authenticated" or "secure".
@@ -137,23 +137,27 @@ The check fails closed. It accepts exactly five commands, in this order: Install
 A pass does not show:
 
 - that the boot ROM accepts the image. The ROM's own rules, such as the certificate fields it reads, SRK revocation and engine settings, are not public and are not checked, and no board ran the image;
-- which build the image holds: any image signed with the same key set passes. Compare the image's SHA-256 with the recorded one;
+- which build the image holds: any image signed with the expected SRK of the same key set passes. Compare the image's SHA-256 with the recorded one;
 - anything about the bytes before the IVT (the FCB for NOR) or after the CSF records, which HAB does not sign;
 - certificate validity dates or extensions, which the check does not read;
 - the hash-algorithm bytes of Install CSFK and Install Key, the engine and engine-configuration bytes of both Authenticate Data commands and the CSF header parameter byte, which the check does not read. It also does not require the IMG slot that this signing step writes (2). A validly signed CSF with other values passes; changing these bytes in a signed image breaks the CSF signature.
 
 ## 6. Write the fuse record and verify against it
 
-The fuse record identifies a key set by values that are not secret: the SRK hash that a product fuses, the number of SRKs, and the SHA-256 of each SRK table entry. Write it once, from the SRK table of the key set, and keep it with the release records. In a release, the check of step 5 takes its expected values from this record.
+The fuse record identifies a key set by values that are not secret: the SRK hash that a product fuses, the number of SRKs, and the SHA-256 of each SRK table entry. For a product key set, write it once, from the SRK table, and keep it with the release records. In a release, the check of step 5 takes its expected values from this record.
+
+With the throwaway set of step 2, writing the record is an exercise of the tool only. That record is never programmed, never placed in the release records, and is deleted with the keys in step 7: the commands below write it into `$KEYS` for that reason. This is the one exception to the rule of the [HAB open-configuration plan](plans/hab-open-configuration-plan.md#6-risks) that no SRK hash of a throwaway key is recorded as a fuse value.
 
 ```sh
-python3 zephyr/boot/hab_fuse_record.py write "$KEYS/rsa3072/srk_table.bin" -o "$OUT/rsa3072.fuse-record.json"
-python3 zephyr/boot/hab_fuse_record.py verify "$OUT/mcuboot.nor.rsa3072.bin" --medium nor --record "$OUT/rsa3072.fuse-record.json"
+python3 zephyr/boot/hab_fuse_record.py write "$KEYS/rsa3072/srk_table.bin" -o "$KEYS/rsa3072.fuse-record.json"
+python3 zephyr/boot/hab_fuse_record.py verify "$OUT/mcuboot.nor.rsa3072.bin" --medium nor --record "$KEYS/rsa3072.fuse-record.json"
 ```
 
 Expected: `write` exits 0 and prints the SRK hash, which equals the `RoT hash` of step 5. `verify` exits 0 with one line that starts with `PASS:` and names the SRK of the set that signed the image. For an image signed with another SRK, pass the same `--srk-index` as in step 3; the index must be below the recorded SRK count. Run `verify` with the Python of step 1: it runs the check of step 5 and needs the same `cryptography` package.
 
-`write` refuses a file that is not a whole SRK table of one to four RSA keys, and never overwrites a record. `verify` refuses a record whose fields are not exactly those above, or whose entry digests do not give its SRK hash. An image of another key set fails with the SRK table hash message of step 5. Exit statuses are those of step 5.
+`write` refuses a file that is not a whole SRK table of one to four RSA keys of at least 2048 bits, and never overwrites a record. `verify` refuses a record whose fields are not exactly those above, whose version is not the integer 1, or whose entry digests do not give its SRK hash. An image of another key set fails with the SRK table hash message of step 5. Exit statuses are those of step 5.
+
+If `verify` reports a damaged record, do not release against it. Restore the original from the release records. Never rebuild it from the key set that signed the image: the check of step 5 is independent only if its expected value is.
 
 The record holds no key material and names no fuse position. Take the positions of the SRK hash and of the other security fuses from the vendor's fuse map for the chip, and program nothing without the approvals of the [HAB status page](boot-hab-status.md#owner-decisions-on-record). The record is a format of this repository, not a vendor format; the hash inside it is the value that SPSDK computes (`nxpcrypto rot calculate-hash`).
 
@@ -163,4 +167,4 @@ The record holds no key material and names no fuse position. Take the positions 
 rm -rf "$KEYS"
 ```
 
-The signed images hold no private key. Keep them outside every repository for as long as the bench step needs them.
+This also deletes the exercise fuse record of step 6. The signed images hold no private key. Keep them outside every repository for as long as the bench step needs them.

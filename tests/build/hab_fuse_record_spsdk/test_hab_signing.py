@@ -63,8 +63,9 @@ class FuseRecord(unittest.TestCase):
         for medium in MEDIA:
             source = cls.work / f"{medium}.bin"
             source.write_bytes(shared.zephyr_image(medium))
-            for name, keys, index in (("release", "release", 0), ("release-srk1", "release", 1),
-                                      ("other", "other", 0)):
+            # SRK 1 to 3 for NOR only: the index handling does not depend on the medium.
+            spare = [(f"release-srk{index}", "release", index) for index in (1, 2, 3)] if medium == "nor" else []
+            for name, keys, index in [("release", "release", 0), ("other", "other", 0), *spare]:
                 output = cls.work / f"{medium}-{name}.signed.bin"
                 if signer.main(["sign", str(source), "--medium", medium, "--keys", str(cls.work / keys),
                                 "--key-size", "3072", "-o", str(output), "--srk-index", str(index)]) != 0:
@@ -113,13 +114,15 @@ class FuseRecord(unittest.TestCase):
                 self.assertTrue(err.startswith("FAIL: "), err)
                 self.assertIn("SRK table hash", err)
 
-    def test_an_image_signed_with_srk_1_passes_only_when_srk_1_is_expected(self):
-        code, out, err = self.verify("nor", "release-srk1", "--srk-index", "1")
-        self.assertEqual(0, code, err)
-        self.assertIn("SRK 1 of 4", out)
-        code, out, err = self.verify("nor", "release-srk1")
-        self.assertEqual(1, code, out)
-        self.assertIn("Install SRK selects SRK 1, not the expected SRK 0", err)
+    def test_an_image_signed_with_a_spare_srk_passes_only_when_that_srk_is_expected(self):
+        for index in (1, 2, 3):
+            with self.subTest(srk=index):
+                code, out, err = self.verify("nor", f"release-srk{index}", "--srk-index", str(index))
+                self.assertEqual(0, code, err)
+                self.assertIn(f"SRK {index} of 4", out)
+                code, out, err = self.verify("nor", f"release-srk{index}")
+                self.assertEqual(1, code, out)
+                self.assertIn(f"Install SRK selects SRK {index}, not the expected SRK 0", err)
 
     def test_no_key_material_reaches_the_record_or_the_output(self):
         table = (self.work / "release" / "srk_table.bin").read_bytes()

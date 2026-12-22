@@ -32,8 +32,8 @@ of Authenticate Data or the CSF header parameter byte, and does not require IMG 
 step writes; the CSF signature covers those bytes. A pass does not show
 that a boot ROM accepts the image: the ROM's own rules (certificate fields it reads, SRK revocation,
 engine settings) are not public and are not checked, the bytes before the IVT and after the CSF records
-are not signed by HAB, any image signed with the same key set passes (compare the SHA-256 to identify
-the build), and no board ran the image.
+are not signed by HAB, any image signed with the expected SRK of the same key set passes (compare the
+SHA-256 to identify the build), and no board ran the image.
 
 Exit status: 0 pass, 1 fail, 2 a usage error, an unreadable file or a missing `cryptography` package.
 `-h` prints the usage and exits 0 without verifying, so a wrapper must require the `PASS:` line.
