@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /*
  * A fake SSH provider for Host tests of the CLI, SFTP and access adapters, without any SSH library.
  * It runs every callback on the calling thread, so it cannot show a concurrency or timing property,
@@ -92,6 +93,7 @@ typedef enum {
     CRUX_SSH_FAKE_FAULT_AUTH_LIMIT_WRONG_PEER,
     CRUX_SSH_FAKE_FAULT_AUTH_LIMIT_ON_NAME_CHANGE,
     CRUX_SSH_FAKE_FAULT_AUTH_LIMIT_ON_VERIFIED_REFUSAL,
+    CRUX_SSH_FAKE_FAULT_NEW_CLIENT_ENDS_A_SESSION,
     CRUX_SSH_FAKE_FAULT_COUNT
 } crux_ssh_fake_fault_t;
 
