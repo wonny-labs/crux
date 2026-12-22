@@ -12,6 +12,7 @@
 #include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 static uint8_t image[MEDIUM_IMAGE_MAX];
 static size_t image_size;
@@ -469,6 +470,16 @@ static void *reader(void *unused)
     return NULL;
 }
 
+/* Waits until the reader has read once, so that a busy machine cannot end the rounds before its
+ * thread runs. Gives up after ten seconds; the check after the rounds then fails. */
+static void wait_for_the_first_read(void)
+{
+    static const struct timespec pause = {0, 1000000};
+    for (int waits = 0; waits < 10000 && atomic_load(&reader_reads) == 0u; waits++) {
+        (void)nanosleep(&pause, NULL);
+    }
+}
+
 static void snapshot_concurrency(void)
 {
     CASE("Status: a concurrent reader always sees a consistent snapshot during attempts");
@@ -476,7 +487,9 @@ static void snapshot_concurrency(void)
     atomic_store(&reader_stop, false);
     atomic_store(&reader_reads, 0u);
     atomic_store(&reader_bad, 0u);
+    setup(SETUP_IDLE);
     CHECK_INT(0, pthread_create(&thread, NULL, reader, NULL));
+    wait_for_the_first_read();
     for (int round = 0; round < 20; round++) {
         setup(SETUP_IDLE);
         CHECK_INT(CRUX_UPDATE_OK, crux_update_begin(&source));

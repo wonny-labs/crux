@@ -29,6 +29,7 @@ foreach(suite IN ITEMS gates table power_cut negative counter_off)
     target_compile_options(update_agent_${suite} PRIVATE -Wall -Wextra -Wpedantic -Werror)
     add_test(NAME UpdateAgent.${suite} COMMAND update_agent_${suite})
 endforeach()
+target_compile_definitions(update_agent_table PRIVATE _POSIX_C_SOURCE=200809L)
 set_tests_properties(UpdateAgent.gates UpdateAgent.table UpdateAgent.power_cut
     UpdateAgent.negative UpdateAgent.counter_off PROPERTIES TIMEOUT 60)
 
