@@ -67,6 +67,41 @@ static void an_event_reaches_the_file_and_the_log(void)
     CHECK(event_test_stats().sink_errors == 0u);
 }
 
+/* The field kinds that the first case does not reach: a wall time, an IPv6 source and an event.lost
+ * report. The files hold exactly the log's lines, each with a line feed. */
+static void wall_time_ipv6_and_loss_lines_are_stored_as_logged(void)
+{
+    static const crux_security_event_t ipv6 = {
+        .id = CRUX_SECURITY_EVENT_ID_ACCESS_LOGIN_FAILED,
+        .result = CRUX_SECURITY_EVENT_DENIED,
+        .channel = 3,
+        .source_length = 8,
+        .source = {0x20, 0x01, 0x0d, 0xb8, 0x00, 0x01, 0x00, 0x02},
+        .user = "operator",
+    };
+    boot_with_store();
+    event_test_wall_set(1767225600, 0, CRUX_REALTIME_SOURCE_EXTERNAL, true, true);
+    crux_security_event_emit(&ipv6);
+    crux_security_event_emit(NULL); /* Refused, so the drain reports a loss. */
+    crux_security_event_emit(&ipv6);
+    CHECK(event_test_drain_all() == 3u);
+    CHECK(read_number(1));
+    static char expected[CONTENT_MAX];
+    expected[0] = '\0';
+    for (size_t index = 0; index < event_test_line_count(); ++index) {
+        (void)strncat(expected, event_test_line(index)->text,
+                      sizeof(expected) - strlen(expected) - 2u);
+        (void)strncat(expected, "\n", 2u);
+    }
+    CHECK(strcmp(content, expected) == 0);
+    /* The report takes the next number when it is written, ahead of the pending records. */
+    CHECK(strncmp(content, "evt=event.lost seq=3 up=1000 wall=1767225600 clock=ext count=1 ", 63) ==
+          0);
+    CHECK(strstr(content, "\nevt=access.login_failed seq=1 up=1000 wall=1767225600 clock=ext "
+                          "chan=ssh src=2001:db8:1:2::/64 user=operator res=denied\n") != NULL);
+    CHECK(event_test_stats().sink_errors == 0u);
+}
+
 static void emit_and_drain_one(void)
 {
     event_test_emit(CRUX_SECURITY_EVENT_ID_ACCESS_LOGIN_FAILED, CRUX_SECURITY_EVENT_DENIED,
@@ -129,6 +164,79 @@ static void a_file_error_is_counted_and_the_next_line_kept(void)
     CHECK(stats.delivered == 3u);
     CHECK(read_number(1));
     CHECK(strstr(content, " seq=3 ") != NULL);
+}
+
+/* A reader that holds a store file open stops storage until it closes: File refuses a writer on a
+ * name that has a live reader, and the removal of an open name. The store keeps its bounds rather
+ * than work around the reader, so every line in that time is counted in sink_errors and still
+ * reaches the log. These two cases pin that limit, which the contract states. */
+static crux_file_t *hold_for_reading(uint32_t number)
+{
+    char name[64];
+    crux_file_t *reader = NULL;
+    name_of(number, name, sizeof(name));
+    CHECK(crux_file_open_at(ROOT, name, CRUX_FILE_READ, &reader) == CRUX_FILE_OK);
+    return reader;
+}
+
+static void a_reader_of_the_current_file_stops_storage_until_it_closes(void)
+{
+    boot_with_store();
+    emit_and_drain_one();
+    crux_file_t *reader = hold_for_reading(1);
+    emit_and_drain_one();
+    emit_and_drain_one();
+    crux_security_event_stats_t stats = event_test_stats();
+    CHECK(stats.sink_errors == 2u);
+    CHECK(stats.delivered == 3u);
+    CHECK(event_test_line_count() == 3u);
+    CHECK(crux_file_close(&reader) == CRUX_FILE_OK);
+    emit_and_drain_one();
+    CHECK(event_test_stats().sink_errors == 2u);
+    CHECK(read_number(1));
+    CHECK(strstr(content, " seq=1 ") != NULL);
+    CHECK(strstr(content, " seq=2 ") == NULL && strstr(content, " seq=3 ") == NULL);
+    CHECK(strstr(content, " seq=4 ") != NULL);
+    CHECK(!read_number(2));
+}
+
+static void make_file(uint32_t number, const char *text, size_t length)
+{
+    char name[64];
+    crux_file_t *file = NULL;
+    size_t count = 0;
+    name_of(number, name, sizeof(name));
+    CHECK(crux_file_open_at(ROOT, name, CRUX_FILE_CREATE_REPLACE, &file) == CRUX_FILE_OK);
+    CHECK(crux_file_write(file, text, length, &count) == CRUX_FILE_OK && count == length);
+    CHECK(crux_file_close(&file) == CRUX_FILE_OK);
+}
+
+static void a_reader_of_the_oldest_file_stops_rotation_until_it_closes(void)
+{
+    static const char old[] = "evt=access.login_ok seq=1 up=5 clock=none res=ok\n";
+    static char full[FILE_BYTES];
+    boot_with_store();
+    /* Every file of the window exists, and the newest has no room for another line. */
+    for (uint32_t number = 1; number < FILES; ++number) {
+        make_file(number, old, strlen(old));
+    }
+    memset(full, '#', sizeof(full));
+    full[sizeof(full) - 1u] = '\n';
+    make_file(FILES, full, sizeof(full));
+    crux_file_t *reader = hold_for_reading(1);
+    emit_and_drain_one();
+    emit_and_drain_one();
+    crux_security_event_stats_t stats = event_test_stats();
+    CHECK(stats.sink_errors == 2u);
+    CHECK(stats.delivered == 2u);
+    CHECK(event_test_line_count() == 2u);
+    CHECK(!read_number(FILES + 1u));
+    CHECK(crux_file_close(&reader) == CRUX_FILE_OK);
+    emit_and_drain_one();
+    CHECK(event_test_stats().sink_errors == 2u);
+    CHECK(read_number(FILES + 1u));
+    CHECK(strncmp(content, "evt=access.login_failed seq=3 ", 30) == 0);
+    CHECK(!read_number(1));
 }
 
 /* Criterion 9: after the drain stops, a reader can open the file, which holds the lines. */
@@ -237,9 +345,12 @@ static void emitters_during_rotation_lose_nothing_the_ring_took(void)
 int main(void)
 {
     an_event_reaches_the_file_and_the_log();
+    wall_time_ipv6_and_loss_lines_are_stored_as_logged();
     a_root_that_is_not_bound_is_counted_until_it_is();
     a_full_volume_is_counted_until_there_is_room();
     a_file_error_is_counted_and_the_next_line_kept();
+    a_reader_of_the_current_file_stops_storage_until_it_closes();
+    a_reader_of_the_oldest_file_stops_rotation_until_it_closes();
     the_drain_stop_closes_the_file();
     emitters_during_rotation_lose_nothing_the_ring_took();
     return event_test_finish("Security event store path");

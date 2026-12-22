@@ -226,7 +226,7 @@ typedef struct {
 /**
  * Hand every line, records and event.lost reports alike, to a sink as well as to Logging.
  *
- * The line reaches the sink after crux_log_write() has returned, whatever it returned, and before
+ * The line reaches the sink after crux_log_write has returned, whatever it returned, and before
  * the line is counted in delivered or log_errors. Call this before crux_security_event_start(),
  * from the thread that calls it. Experimental.
  *

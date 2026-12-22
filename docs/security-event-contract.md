@@ -23,7 +23,7 @@ Provider of the Access event port: object target `crux_security_event_access_por
 | --- | --- |
 | Public contract, identifier table, portable core (ring, admission, sequence numbers, read, counters) | Built |
 | Drain to Logging on a low-priority thread | Built |
-| Drain sink, and the [file store](#file-store) on it | Built, Experimental. Host tests on the in-memory File fake; `native_sim` on LittleFS over a RAM disk. No board evidence. |
+| Drain sink, and the [file store](#file-store) on it | Built, Experimental. Host tests on the in-memory File fake. The `native_sim` suite on LittleFS over a RAM disk and the `secrets` suite are written and not yet run. No board evidence. |
 | Recording fake of the public contract | `tests/security_event/fake`, for consumers' Host tests |
 | Providers of other components' event ports | Access (`crux_security_event_access_port`), credential store (`crux_credential_security_events`, in the store's component, because this component names no storage type), [command line and file service](#from-the-command-line-and-file-service-ports) (`crux_cli_security_events`, `crux_file_service_security_events`), [SSH adapter](#from-the-ssh-adapter-port), [web session](#from-the-web-session-port), [network settings](network-settings-service.md#security-events) (`crux_network_settings_security_events`), [reboot](reboot-service.md#security-events) (`crux_reboot_security_events`), [update agent](#from-the-update-agent-port) (`crux_update_agent_security_events`) and TLS certificate. The credential store's port is `crux_credential_port_event`. |
 | Services that emit | Credential store, configuration service, network settings service, reboot service, file service, command line, TLS certificate, web session and the SSH access adapter |
@@ -255,23 +255,53 @@ first line fails, is counted, and the next one tries again.
 | Bound | At most `FILES` files of at most `FILE_BYTES` each. A file that holds one line only can be smaller. | `FILES` × `FILE_BYTES` in all |
 | Write | One write of the line and its line feed, then a sync, for each line. The file is open only during a drain pass, and closed at its end and when the drain stops. | A line is on the volume when the next one is formed. A reader of the root waits only for the pass. |
 | Context | The drain thread only. An emitter never waits on, or fails because of, the store. | The ring is the only thing between them |
-| Failure | Root not bound, volume full, or any File error: the line is lost from the files, `sink_errors` rises, the log line is still written, and the store closes its handle. The next line opens again. | No retry queue: the ring already bounds memory |
+| Failure | Root not bound, volume full, a full File handle or listing pool, or any File error: the line is lost from the files, `sink_errors` rises, the log line is still written, and the store closes its handle. The next line opens again. A reader that holds a store file open causes the same failure for every line until it closes: see [Readers](#readers-of-the-files). | No retry queue: the ring already bounds memory. Working around a reader would break the bound. |
+| Root limit | A File root limit, if the composition sets one, of at least `FILES` × `FILE_BYTES`, each file rounded up to the root's allocation unit, plus what other files of the root use | Below that, a rotation cannot create the next file, and each line fails as for a full volume |
+| File pools | During a drain pass the store holds one File handle; while it opens the current file it also holds one listing. Both come from the image's shared pools (`CONFIG_CRUX_FILE_POOL_SIZE`, `CONFIG_CRUX_FILE_DIR_POOL_SIZE`). | Size the pools, and the file system's own limit of open files, for one more user. A full pool loses that line, and the store can take the last handle from another user for the length of a pass. |
+| Drain time | The write and sync of each line, and the open, listing and close of each pass, run on the drain thread between two progress reports of `CRUX_SERVICE_THREAD_SECURITY_EVENT_DRAIN` | A supervisor's period for the drain must cover its wait (`CRUX_SECURITY_EVENT_DRAIN_WAIT_MS`) plus a burst of lines with the store's time on the target volume, which is not measured |
 
 **Framing rule.** A line is an event only if it ends with a line feed and does not start with `#`. When the store opens
 the current file and its last byte is not a line feed, it writes `#` over the first byte of that last line, syncs, and
 then ends it with a line feed. The partial line is then a comment, and the next event starts on a line of its own.
 
+Every line that the store writes starts with `evt=`, so a reader that also requires that prefix takes the same lines.
+
+### Readers of the files
+
 A reader opens a file through the File service, reads it, and skips lines that start with `#` or have no line feed.
-`crux_security_event_read` reads the RAM ring only. While a drain pass writes, the File service refuses other handles on
-the current file with `INVALID_STATE`; the reader tries again.
+`crux_security_event_read` reads the RAM ring only. While a drain pass writes, Crux File refuses other handles on the
+current file with `INVALID_STATE`; the reader tries again.
+
+**A reader can stop storage.** Crux File refuses a writer on a name that a reader holds open, and refuses to remove an
+open name (`components/file/src/file.c`, `crux_file_open_at` and `crux_file_remove_at`). So:
+
+- A reader that holds the current file open makes the store's next open fail.
+- A reader that holds the oldest file open when a rotation is due makes the removal fail, and the store does not create
+  the next file, so that the bound holds.
+
+In both cases every line fails until the reader closes the file: the line is missing from the files, `sink_errors`
+rises, and the log line is still written. The next line after the close is stored. The store does not work around the
+reader, because that would break the bound or the order of the files. A File service transfer stays open until its
+client closes it, so a client with read permission on the area can hold a file for as long as it likes.
+
+A composition limits this as follows:
+
+- Give the read permission of the area that exposes the root only to the roles that may suppress storage, as they may
+  read the events, for example the role that also holds `events.read`. Give no write permission on that area.
+- Read a file in one pass: open, copy, close. Prefer files other than the newest: the store writes only the newest.
+- Watch `sink_errors`: a rise while the volume has room shows a reader or another File error.
+
+The store tests `SecurityEventStore.path` show both cases, the counts, the log line and the resumption.
+
+### Power cuts and tampering
 
 What a power cut can lose:
 
 - Lines still in the ring, as before.
 - The line being written: it is torn, and closed as a comment when the store opens again.
 - On a file system without atomic metadata, such as FAT, the file being created or removed at the cut. LittleFS commits
-  at each sync. The tests use LittleFS on `native_sim` and an in-memory fake that cuts after every step; no real power
-  cut has been made.
+  at each sync. The Host tests use an in-memory fake that cuts after every step. The `native_sim` suite on LittleFS is
+  written and not yet run. No real power cut has been made.
 
 The store is not tamper-proof. Anyone who can write the root or its volume can change or remove lines, and the store
 shares the volume's free space with the root's other users. Each line takes the next sequence number, so a reader sees a
@@ -504,7 +534,8 @@ They were taken without the owner, and apply until the owner changes them. Their
 - Persistence only through the optional [file store](#file-store), and only for lines that reached it. Nothing is
   tamper-evident.
 - The store syncs each line. The flash wear this causes, and how long a sync takes on a target volume, are not measured.
-- The drain's stack with the store and LittleFS on a target is not measured.
+- The drain's stack with the store is not measured, on a target or on `native_sim`.
+- A reader that holds a store file open stops storage until it closes ([Readers](#readers-of-the-files)).
 - The `host-sanitize` preset is ASan and UBSan, which do not detect data races.
 - Loss after `crux_log_write` returns `OK` is only visible as a gap, or through the native report.
 - A long subject is truncated, with a mark, so two long file names can look alike in a line.
@@ -553,6 +584,7 @@ The store's own suites run as `SecurityEventStore.*` under `scripts/check-host.s
 | --- | --- | --- |
 | `sink` | Core, controlled time and log | Sink refusals, order of log and sink, counts, release after each pass and at the drain's end |
 | `file`, `file_default` | Store over the File fake, 1 KiB × 3 and the default sizes | Append order, restart, rotation bounds, the framing rule, each File error and its recovery, a full volume, foreign files, the number wrap, and a cut after every File step with the bounds and framing checked after it |
-| `path` | Core, store and File fake, with real threads | An event of each field kind as one line in the file and in the log, an unbound root, a full volume, a file error, the drain stop, and six emitters across rotations with every admitted line in the files |
-| `secrets` | Real Access, provider, core, store and File fake | Access's `tests/access/secrets.c` through the store, and every file scanned for known secrets |
-| `native_sim` `security_event_store` | Core, store, Zephyr Thread, Sync, Time and File over LittleFS on a RAM disk | Lines found after an unmount and mount, and the next ones after them; a torn last line closed before the next |
+| `path` | Core, store and File fake, with real threads | An event of each field kind as one line in the file and in the log, a wall time, an IPv6 source and an `event.lost` line stored as logged, an unbound root, a full volume, a file error, a reader that holds the current or the oldest file, the drain stop, and six emitters across rotations with every admitted line in the files |
+| `secrets` | Real Access, provider, core, store and File fake | Access's `tests/access/secrets.c` through the store, and every file scanned for known secrets. Written, not yet run. |
+| `native_sim` `security_event_store` | Core, store, Zephyr Thread, Sync, Time and File over LittleFS on a RAM disk | Lines found after an unmount and mount, and the next ones after them; a torn last line closed before the next. Written, not yet run. |
+| `tests/native/management_module` | The module image with `CONFIG_CRUX_SECURITY_EVENT_STORE` on FatFs | The option builds and links in an image, and the provisioning event reaches an event file. Not yet run. |

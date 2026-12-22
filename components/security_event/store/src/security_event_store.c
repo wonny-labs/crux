@@ -187,10 +187,10 @@ static crux_file_result_t last_line_start(uint64_t *start)
     return result;
 }
 
-/* The framing rule: a reader takes as an event only a line that starts with "evt=" and ends in a
- * line feed. A last line with no line feed was cut, so its first byte becomes '#' and a line feed
- * ends it. The two writes are synced in this order, so a cut between them leaves a line that still
- * has no line feed, which the next open closes again. */
+/* The framing rule (docs/security-event-contract.md, "File store"): a line is an event only if it
+ * ends with a line feed and does not start with '#'. A last line with no line feed was cut, so its
+ * first byte becomes '#' and a line feed ends it. The two writes are synced in this order, so a cut
+ * between them leaves a line that still has no line feed, which the next open closes again. */
 static crux_file_result_t close_torn_line(void)
 {
     if (store.size == 0u) {

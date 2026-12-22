@@ -929,8 +929,12 @@ config CRUX_SECURITY_EVENT_STORE
 	  image binds and passes to crux_security_event_store_attach() before
 	  crux_security_event_start(). It keeps at most CONFIG_CRUX_SECURITY_EVENT_STORE_FILES files of
 	  at most CONFIG_CRUX_SECURITY_EVENT_STORE_FILE_BYTES each, and removes the oldest. It is not
-	  tamper-proof and shares its volume with the root's other users: see
-	  docs/security-event-contract.md.
+	  tamper-proof, shares its volume with the root's other users, and a reader that holds one of
+	  its files open stops it until the reader closes: see docs/security-event-contract.md.
+
+	  The store runs on the drain thread's stack (CONFIG_CRUX_THREAD_STACK_BYTES), with its
+	  buffers static. That stack with the store and a file system has not been measured; check
+	  it on the target before relying on the default.
 
 config CRUX_SECURITY_EVENT_STORE_FILE_BYTES
 	int "Bytes at which the security event store starts a new file"
