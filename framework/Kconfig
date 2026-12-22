@@ -81,7 +81,8 @@ config CRUX_FRAMEWORK_CLI_SERIAL
 	  at the prompt creates the first account, with the administrator role of the management
 	  policy; once an account exists, setup is refused and every command needs a login. The
 	  command line has the built-in commands of Crux (help, logout, passwd and the account
-	  commands) and, with health supervision, the framework's command table. The console owns
+	  commands) and the commands of every module of the image that has a record, such as the
+	  framework's own (CRUX_FRAMEWORK_SUPERVISION_CLI) and a product's. The console owns
 	  its UART: no Zephyr
 	  console, log backend or shell may use it. SSH is CRUX_FRAMEWORK_SSH.
 
@@ -118,8 +119,9 @@ config CRUX_FRAMEWORK_SSH
 	  needs wolfSSH, so only the Wolf profile can carry it; the server's own settings (port,
 	  listen address, limits) are the CONFIG_CRUX_SSH_* symbols. The host key is the
 	  device's, from the credential store, made at the first start; the log shows its
-	  public fingerprint. With CONFIG_CRUX_SSH_CLI an SSH session has the command line of
-	  the serial console, so that console must be on. With CONFIG_CRUX_SSH_SFTP the step
+	  public fingerprint. With CONFIG_CRUX_SSH_CLI an SSH session has the commands of the
+	  serial console that allow the SSH channel, so that console must be on. The
+	  framework's own commands are for the serial console only. With CONFIG_CRUX_SSH_SFTP the step
 	  first starts the Crux File service with one area, "files", on its own directory of
 	  the framework's volume, readable with file.read and writable with file.write. The
 	  framework adds these permissions to two kinds of role only: a role with access.manage
@@ -210,8 +212,9 @@ config CRUX_FRAMEWORK_REBOOT
 	  Start Crux Reboot with the framework's callback policy and no Crux reboot
 	  worker; the framework's own reboot thread carries out the requests, so the
 	  policy check just before the reset writes the operator reset marker and the
-	  next boot is not counted as a fault reset. The serial command line gains
-	  reboot, recovery clear and recovery exit, which need system.reboot.
+	  next boot is not counted as a fault reset. With CRUX_FRAMEWORK_SUPERVISION_CLI the
+	  serial command line gains reboot, recovery clear and recovery exit, which need
+	  system.reboot, and factory reset, which needs access.manage.
 
 config CRUX_FRAMEWORK_SUPERVISION_CLI
 	bool "Commands of the framework on the command line"

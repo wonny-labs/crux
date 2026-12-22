@@ -43,8 +43,9 @@ endif()
 # The serial command line: the start of the Crux serial console, with its first-account setup, on the
 # UART of the devicetree alias crux-serial0. The source is built only when the framework's service
 # symbol is on, which needs Crux's console symbol. crux::cli_zephyr, the composition interface of the
-# console start, is linked here and nowhere else; the console itself is selected by Kconfig and
-# appended to the Zephyr link by Crux.
+# console start, is linked to this library here. A record of a command module needs it as well: the framework's
+# own record below, and the record file of a product, whose build file links it. The console itself is
+# selected by Kconfig and appended to the Zephyr link by Crux.
 if(CONFIG_CRUX_FRAMEWORK_CLI_SERIAL)
     target_sources(crux_framework_compose PRIVATE cli_start.c)
     target_link_libraries(crux_framework_compose PRIVATE crux::cli_zephyr crux::cli crux::logging)

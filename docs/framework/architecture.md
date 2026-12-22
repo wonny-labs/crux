@@ -89,7 +89,9 @@ Points that the table cannot carry:
   be checked.
 - **Built with warnings as errors.** The module builds the sources of `framework/src`, `framework/ports/zephyr` and
   `framework/compose` with `-Wall -Wextra -Werror`; `framework/compose` is a static library, the only target that links
-  the composition interfaces.
+  the composition interfaces, with one exception: `crux::cli_zephyr` is also linked to `crux_framework`, for the record of
+  the framework's commands, and to the target of a product that compiles a record file
+  ([composition zone](composition-zone.md)).
 
 ## The framework
 
@@ -115,7 +117,7 @@ name and result of each:
    port); then the framework's reboot thread. A refused TLS certificate (step 3) turns only web management off:
    the services of this step and the reboot thread stay started.
 6. command line: the Crux serial console on the UART of the devicetree alias `crux-serial0`, with its login, its
-   first-account setup and the framework's commands (`framework/src/cli_port.h`). It needs Access and the
+   first-account setup and the commands of the image's modules, the framework's included (`framework/src/cli_port.h`). It needs Access and the
    configuration and status services, so it runs only after step 5 started them, with or without web management.
 7. time synchronisation: the SNTP thread of `framework/src/time_sync.c`; left out in safe mode.
 8. start prerequisites: the health of the services that the build selects as start prerequisites; left out with no
@@ -205,7 +207,7 @@ framework applies them.
   | Configuration saving | `crux::configuration_zephyr` and `<crux/configuration_zephyr.h>` in the composition zone only, with a Settings File selection | `framework/compose/access_start.c` |
   | TLS certificate | `crux::tls_certificate`, `<crux/tls_certificate_start.h>` | `framework/compose/management_start.c`, the one file that takes the key material |
   | Web server, sessions, management | `crux::web`, `crux::web_session`, `crux::web_management`; `crux::web_zephyr` and `<crux/web_zephyr.h>` in the composition zone only | `framework/compose/management_start.c`; the route sources are Crux's own, named in `framework/management/management.cmake` |
-  | Command line | `crux::cli`, `<crux/cli.h>`; `crux::cli_zephyr` in the composition zone only | `framework/compose/cli_start.c`, `framework/compose/supervision_record.c`, `framework/src/cli_modules.c` |
+  | Command line | `crux::cli`, `<crux/cli.h>`; `crux::cli_zephyr` in the composition zone, and in a record file of a product | `framework/compose/cli_start.c`, `framework/compose/supervision_record.c`, `framework/src/cli_modules.c` |
 
   The code of the framework includes no Crux Thread, Sync, Queue or Serial header, and no fragment of the
   framework names their symbols. The Crux services of web management, Access and Reboot need Thread and Sync

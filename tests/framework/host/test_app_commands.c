@@ -100,6 +100,7 @@ static void test_anything_else_is_refused(void)
 {
     const app_command_conditions_t conditions = running();
 
+    // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange): deliberate out-of-range value
     CHECK(!crux_framework_app_command_allowed((app_command_access_t)2, &conditions));
     CHECK(!crux_framework_app_command_allowed(APP_COMMAND_READ, NULL));
     CHECK(!crux_framework_app_command_allowed(APP_COMMAND_WRITE, NULL));

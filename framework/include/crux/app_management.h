@@ -41,7 +41,9 @@ extern "C" {
  *
  * A handler runs on the thread of its session, so it never drives an output itself. It stores a
  * request for an application thread that stop ends, and start clears waiting requests before that
- * thread runs.
+ * thread runs. The framework checks once, before the handler: a command that passed the check
+ * before a stop began still runs to its end, during the stop or after it. So store the request
+ * before anything that waits, such as a prompt or output.
  */
 #define CRUX_APP_PERMISSION_READ "app.read"
 #define CRUX_APP_PERMISSION_WRITE "app.write"

@@ -134,6 +134,7 @@ crux_cli_result_t crux_cli_serial_start(const crux_cli_serial_config_t *config)
     return CRUX_CLI_OK;
 }
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the contract fixes this signature.
 crux_status_t crux_log_write(crux_log_level_t level, const char *tag, const char *text)
 {
     const size_t length = strlen(logged);

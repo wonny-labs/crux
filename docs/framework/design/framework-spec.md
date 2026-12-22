@@ -160,7 +160,7 @@ The records are an established mechanism (Zephyr iterable sections and the Crux 
 | When `app.read` runs | `init` succeeded in this boot, the registrations are not released, the boot is not in safe mode and no fault is latched |
 | When `app.write` runs | As `app.read`, and the application is running and no stop has begun |
 | Otherwise | The command answers "service unavailable", and `help` still lists it |
-| Handler | It runs on the thread of its session, so it stores a request for an application thread and never drives an output itself; `stop` ends that thread, and `start` clears waiting requests before the thread runs |
+| Handler | It runs on the thread of its session, so it stores a request for an application thread and never drives an output itself; `stop` ends that thread, and `start` clears waiting requests before the thread runs. The check is made once, before the handler: a command that passed it before a stop began still runs to its end. So the handler stores its request before anything that waits, such as a prompt or output |
 | SSH | A command has the SSH channel only with `CONFIG_CRUX_FRAMEWORK_APP_COMMANDS_SSH`, in an image with the command line over SSH |
 | Forced password change | No command runs during one |
 | Refused module | The build fails on a module that Crux would refuse or that breaks a rule above. The start checks again: platform modules join first, so an application module never displaces a platform command; a module that Crux would refuse or that breaks a rule above is left out alone, the log names it, and the command line is degraded |
@@ -217,7 +217,7 @@ The product's `main()`, or the base image's, calls the start function once; the 
 | 6 | Start the configuration service with the framework and application parameter tables. | Configuration failed. |
 | 7 | Start the status service with the copy from step 1 and the framework and application items. | Status failed. |
 | 8 | Start time synchronisation, outside safe mode. | Time stays unsynchronised. |
-| 9 | Collect the command modules of the image (section 3.2), pass their tables to `crux_cli_init()` with the guard of the application commands, and start the configured command line transports; `crux_cli_serial_start()` refuses a registry that is not ready (`components/cli/ports/zephyr/include/crux/cli_zephyr.h:36-40`). | Command line failed. A module that is refused is left out alone, and the command line is degraded. |
+| 9 | Collect the command modules of the image (section 3.2), pass their tables to `crux_cli_init()` with the guard of the application commands, and start the configured command line transports; `crux_cli_serial_start()` refuses a registry that is not ready (`components/cli/ports/zephyr/include/crux/cli_zephyr.h`, the preconditions of the start). | Command line failed. A module that is refused is left out alone, and the command line is degraded. |
 | 10 | Register the TLS key and certificate written by device preparation, from the TLS certificate module, then start sessions, web management and the listener. | Web management failed; without a device identity, web management stays off (step 4). |
 | 11 | Check the start prerequisites (section 4.7). | A start prerequisite is not healthy: the application is held, and the device is degraded. |
 | 12 | Unless in safe mode, with an application fault, with a start prerequisite that is not healthy, without an armed watchdog in a build that refuses it, or with no application: activate the application's registered channels and call the application's `start` (section 4.4). | Application fault, with the clean-up of a partial start (section 3.3). |
@@ -368,13 +368,14 @@ Each framework service has one health value: **healthy**, **degraded** (running 
 | Status | Service started | — | Start failed |
 | Time | Wall time synchronised and younger than the stale age | Not yet synchronised, or stale | Synchronisation could not start |
 | Web management | Listener accepts TLS connections | — | Start failed, or no device identity |
-| Command line | Every configured transport started | Some configured transports started | No transport started |
+| Command line | Every configured transport started and no command module left out | Some configured transports started, or a command module was left out | No transport started |
 
 Reachability of a remote peer is not part of any service's health, because it depends on the network outside the device; an application that needs it reports it as its own status item.
 
 The product's required services are of two kinds:
 
 - **Start prerequisites**: the framework checks them in step 11 and before every operator start, and holds the application while one of them is not healthy; by default there are none, and the product selects them explicitly (section 7.1).
+  Degraded is not healthy: with the command line as a start prerequisite (`CONFIG_CRUX_FRAMEWORK_PREREQUISITE_CLI`), one command module that is left out (section 3.2) holds the application.
 - **Runtime dependencies**: the framework reports a change of their health through the status service and the read-only service health in `ctx`; the application decides its response, and the framework neither stops nor restarts the application because of it.
 
 ### 4.8 Faults and reactions (D4)

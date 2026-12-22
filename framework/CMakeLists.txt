@@ -8,7 +8,9 @@
 #   - the library crux_framework, with the portable core (framework/src) and the
 #     sources of the adapter zone (framework/ports/zephyr) of the services the build turns on;
 #   - the library crux_framework_compose of the composition zone (framework/compose), linked by the framework
-#     library only, so that no other target gets the composition interfaces of Crux.
+#     library only, so that no other target gets the composition interfaces of Crux from it. One exception:
+#     the one of the serial console is also linked to crux_framework, for the record of the framework's commands
+#     (framework/compose/CMakeLists.txt), and a product links it to the target of its own record file.
 # The boundary check (scripts/framework/check_boundary.py) reads the includes of these trees; this file adds
 # no include path to them beyond the interface headers, and a source includes the headers of the
 # core with a relative quoted path.

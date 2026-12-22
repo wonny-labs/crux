@@ -27,8 +27,9 @@
  *                   management, the TLS material, sessions and web management and the HTTPS
  *                   listener (management_port.h, services part); then the framework's reboot
  *                   thread. Without web management the step is named "device services".
- *   command line (9)  the framework's command tables to the Crux registry, then the Crux serial
- *                   console on the UART of the alias crux-serial0, with its first-account setup.
+ *   command line (9)  the command tables of the image's modules to the Crux registry, with the
+ *                   guard of the application commands, then the Crux serial console on the UART of
+ *                   the alias crux-serial0, with its first-account setup.
  *                   It needs Access and the configuration and status services, so it runs only when
  *                   the services part started them, with or without web management (cli_port.h).
  *   ssh             with CONFIG_CRUX_FRAMEWORK_SSH: with SFTP the Crux File service with its one
