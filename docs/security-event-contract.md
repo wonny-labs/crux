@@ -252,19 +252,19 @@ first line fails, is counted, and the next one tries again.
 | Default size | 4 files of 16 KiB, at most 64 KiB | At least 255 lines of the longest kind (256 bytes and a line feed), and about 640 of 100 bytes; small next to a volume of megabytes. Not measured against a product's event rate. |
 | Files | `events-NNNNNNNNNN.log`, 10 decimal digits, from 1. The highest number is the current file. Any other name in the root is left alone. | Numbered files and no rename, as Zephyr's file-system log backend (`subsys/logging/backends/Kconfig.fs`, v4.5.0) |
 | Rotation | A line that would take the current file past the size starts the next number. The store first removes the file that falls out of the window of `FILES`, then creates the new one. | So a cut between the two leaves one file fewer, never one more |
-| Bound | At most `FILES` files of at most `FILE_BYTES` each. A file that holds one line only can be smaller. When an image lowers `FILES`, each open removes up to 32 store files outside the window, and keeps a line only when none is left; a line that finds more fails as for a File error. | `FILES` × `FILE_BYTES` in all. 32 covers any lowering, since `FILES` is at most 32, and bounds the time of one open. |
+| Bound | At most `FILES` files of at most `FILE_BYTES` each. A file that holds one line only can be smaller. When an image lowers `FILES`, each open removes up to 32 store files outside the window, and keeps a line only when none is left; a line that finds more fails as for a File error. When an image lowers `FILE_BYTES`, files already in the window keep their size until rotation removes them, so the size and total bounds hold only once those files are gone. | `FILES` × `FILE_BYTES` in all. 32 covers any lowering, since `FILES` is at most 32, and bounds the time of one open. |
 | Write | One write of the line and its line feed, then a sync, for each line. The file is open only during a drain pass, and closed at its end and when the drain stops. | A line is on the volume when the next one is formed. A reader of the root waits only for the pass. |
 | Context | The drain thread only. An emitter never waits on, or fails because of, the store. | The ring is the only thing between them |
 | Failure | Root not bound, volume full, a full File handle or listing pool, or any File error: the line is lost from the files, `sink_errors` rises, the log line is still written, and the store closes its handle. The next line opens again. A reader that holds a store file open causes the same failure for every line until it closes: see [Readers](#readers-of-the-files). | No retry queue: the ring already bounds memory. Why the store does not step past a reader: see [Readers](#readers-of-the-files). |
-| Root limit | A File root limit, if the composition sets one, of at least `FILES` × `FILE_BYTES`, each file rounded up to the root's allocation unit, plus what other files of the root use | Below that, a rotation cannot create the next file, and each line fails as for a full volume |
+| Root limit | A File root limit, if the composition sets one, of at least `FILES` × `FILE_BYTES`, each file rounded up to the root's allocation unit, plus what other files of the root use | Below that, a rotation cannot create the next file, and each line fails as for a full volume. After an image lowers `FILE_BYTES`, the limit must also hold the larger files that are still in the window. Otherwise every line that needs a rotation fails until the composition removes them. |
 | File pools | During a drain pass the store holds one File handle. Before it opens the current file it holds one listing, and closes it first. Both come from the image's shared pools (`CONFIG_CRUX_FILE_POOL_SIZE`, `CONFIG_CRUX_FILE_DIR_POOL_SIZE`). | Size the pools, and the file system's own limit of open files, for one more user. A full pool loses that line, and the store can take the last handle from another user for the length of a pass. |
 | Drain time | The write and sync of each line, and the open, listing and close of each pass, run on the drain thread between two progress reports of `CRUX_SERVICE_THREAD_SECURITY_EVENT_DRAIN` | A supervisor's period for the drain must cover its wait (`CRUX_SECURITY_EVENT_DRAIN_WAIT_MS`) plus a burst of lines with the store's time on the target volume, which is not measured |
 
 **Framing rule.** A line is an event only if it ends with a line feed and does not start with `#`. When the store opens
 the current file and its last byte is not a line feed, it writes `#` over the first byte of that last line, syncs, and
 then ends it with a line feed. The partial line is then a comment, and the next event starts on a line of its own. If
-the file has no room for the line feed, the store writes only the `#`, and the next event starts the next file, so the
-file stays within `FILE_BYTES`.
+the file has no room for the line feed, the store writes only the `#`, and the next event starts the next file, so
+closing the line never takes the file past `FILE_BYTES`.
 
 Every line that the store writes starts with `evt=`, so a reader that also requires that prefix takes the same lines.
 
@@ -280,6 +280,8 @@ open name (`components/file/src/file.c`, `crux_file_open_at` and `crux_file_remo
 - A reader that holds the current file open makes the store's next open fail.
 - A reader that holds the oldest file open when a rotation is due makes the removal fail, and the store does not create
   the next file, so that the bound holds.
+- A reader that holds a stale file open after `FILES` was lowered makes the removal of that file fail, so every line that
+  needs it removed fails until the reader closes it.
 
 In both cases every line that needs the held file, or needs a rotation, fails until the reader closes the file: the line
 is missing from the files, `sink_errors` rises, and the log line is still written. The next line after the close is

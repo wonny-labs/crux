@@ -952,7 +952,8 @@ config CRUX_SECURITY_EVENT_STORE_FILES
 	range 2 32
 	help
 	  The store never keeps more than this many files, so its total is at most this times
-	  CONFIG_CRUX_SECURITY_EVENT_STORE_FILE_BYTES: 64 KiB with the defaults.
+	  CONFIG_CRUX_SECURITY_EVENT_STORE_FILE_BYTES: 64 KiB with the defaults. The total size
+	  holds once files kept from an earlier, larger FILE_BYTES are gone.
 
 # ADR-0004 phase 0, slice 2: the Configuration service and the status service. Each needs Access and so
 # selects nothing of it. Each selects the Crux symbols that it links itself (ADR-0004 C6): both use Sync,
