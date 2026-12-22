@@ -1392,6 +1392,8 @@ static unsigned check_sftp_ends_between_requests(void)
     int64_t took;
     int id = -1;
 
+    /* This image's own SFTP entry points refuse every session. The stand-ins open one. */
+    test_sessions_fill(&callbacks);
     callbacks.password = flood_password;
     callbacks.connection_closed = flood_connection_closed;
     callbacks.session_alive = ending_session_alive;
@@ -1400,19 +1402,27 @@ static unsigned check_sftp_ends_between_requests(void)
     if (crux_ssh_wolf_provider()->start(&config, &callbacks) != CRUX_OK ||
         !client.connect(&client.peer_a, &id) || !client.password(id, "operator", 8, "secret") ||
         !client.open_channel(id, "session") ||
-        !client.channel_request(id, "subsystem", "sftp", 4)) {
-        printf("FAIL %s: no session\n", name);
+        !client.channel_request(id, "subsystem", "sftp", 4) || client.file_handle(id) == NULL) {
+        printf("FAIL %s: no SFTP session\n", name);
         reset_all();
         return 1u;
     }
     over_at = k_uptime_get() + SESSION_LIVES_MS;
     while (!connections[id].closed && k_uptime_get() < over_at + SESSION_END_BOUND_MS) {
+        const int64_t next = k_uptime_get() + BUSY_PERIOD_MS;
+        int64_t left = BUSY_PERIOD_MS;
+
         if (!lived && k_uptime_get() >= over_at) {
             lived = true;
             atomic_set(&ending_session_over, 1);
         }
         send_sftp_request(&connections[id]);
-        pump_once(&connections[id], BUSY_PERIOD_MS);
+        /* Everything the server sent is read before the next request, so a close is seen at once.
+         */
+        while (!connections[id].closed && left > 0) {
+            pump_once(&connections[id], (int32_t)left);
+            left = next - k_uptime_get();
+        }
     }
     took = k_uptime_get() - over_at;
     lived = lived && atomic_get(&ending_polls) >= 2;
