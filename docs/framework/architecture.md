@@ -64,7 +64,7 @@ which holds build files and data for the web route table (see below).
 | `tests/framework/fixture/image/src` | `main()` of the base image (calls the start function) and of `minimal` (reads the Crux Time clock). Plain C. | ISO C, public `<crux/NAME.h>` headers except the frozen three, its own tree, `<crux/framework*.h>` and `<crux/app*.h>` | any Zephyr header, the Sockets profile, the *frozen headers*, a header of `framework/src`, any `<crux/NAME_zephyr.h>` or `<crux/NAME_linux.h>` |
 | `framework/src` | The portable core of the framework. Built for the image and for the host tests. | ISO C, public `<crux/NAME.h>` headers except the frozen three, its own tree, `<crux/framework*.h>` and `<crux/app*.h>` | any Zephyr header, the Sockets profile, a composition interface, a header of a zone |
 | `framework/ports/zephyr` | The adapter zone of the module: the threads of the framework, the SNTP query and the health supervision, with Zephyr calls. | ISO C, public `<crux/NAME.h>` headers except the frozen three, `zephyr/kernel.h`, `zephyr/net/sntp.h`, the supervision headers of [composition-zone.md](composition-zone.md#the-supervision-headers-of-frameworkportszephyr), its own tree, header files (`.h`) of `framework/src` | the Sockets profile and other POSIX headers, any composition interface, every other Zephyr header, vendor headers, the frozen three |
-| `framework/compose` | The composition zone of the module. The one place that mounts a file system and binds it to Crux File, starts HTTPS management with the Web composition interface and registers its TLS material, and starts the serial command line. | ISO C, public `<crux/NAME.h>` headers, the five composition interfaces of `COMPOSITION_CRUX_HEADERS`, `zephyr/fs/fs.h`, `zephyr/devicetree.h`, `zephyr/net/tls_credentials.h`, its own tree, header files (`.h`) of `framework/src` | the Sockets profile, Crux private or port headers, every other Zephyr header, vendor headers |
+| `framework/compose` | The composition zone of the module. The one place that mounts a file system and binds it to Crux File, starts HTTPS management with the Web composition interface and registers its TLS material, and starts the serial command line and, as a build option, SSH. | ISO C, public `<crux/NAME.h>` headers, the composition interfaces of `COMPOSITION_CRUX_HEADERS` ([composition zone](composition-zone.md)), `zephyr/fs/fs.h`, `zephyr/devicetree.h`, `zephyr/net/tls_credentials.h`, its own tree, header files (`.h`) of `framework/src` | the Sockets profile, Crux private or port headers, every other Zephyr header, vendor headers |
 
 Points that the table cannot carry:
 
@@ -117,15 +117,19 @@ name and result of each:
    port); then the framework's reboot thread. A refused TLS certificate (step 3) turns only web management off:
    the services of this step and the reboot thread stay started.
 6. command line: the Crux serial console on the UART of the devicetree alias `crux-serial0`, with its login, its
-   first-account setup and the commands of the image's modules, the framework's included (`framework/src/cli_port.h`). It needs Access and the
-   configuration and status services, so it runs only after step 5 started them, with or without web management.
-7. time synchronisation: the SNTP thread of `framework/src/time_sync.c`; left out in safe mode.
-8. start prerequisites: the health of the services that the build selects as start prerequisites; left out with no
+   first-account setup and the commands of the image's modules, the framework's included
+   (`framework/src/cli_port.h`). It needs Access and the configuration and status services, so it runs only after
+   step 5 started them, with or without web management.
+7. ssh, only with `CONFIG_CRUX_FRAMEWORK_SSH`: with SFTP the Crux File service with its one area, then the Crux SSH
+   server (`framework/src/ssh_port.h`). It needs the services of step 5 and, with the command line over SSH, the
+   command registry of step 6. It also runs in safe mode, except when a required device identity is missing or not established.
+8. time synchronisation: the SNTP thread of `framework/src/time_sync.c`; left out in safe mode.
+9. start prerequisites: the health of the services that the build selects as start prerequisites; left out with no
    application.
-9. application: unless the application is held, the activation of its task watchdog channels and its `start`; then
+10. application: unless the application is held, the activation of its task watchdog channels and its `start`; then
    startup supervision ends.
 
-A failure of steps 3 to 8 is logged and the device runs without that service.
+A failure of steps 3 to 9 is logged and the device runs without that service.
 
 The application interface (specification section 3) is a descriptor of four entries (`init`, `start`, `stop`,
 `safe_state`) that the product's `main()` passes to the start function; the base image passes none. One framework
@@ -161,7 +165,7 @@ the board reports and whether the retained region survives its resets are board 
 |---|---|
 | `framework/include/` | The interface headers `<crux/framework.h>`, `<crux/app.h>` and `<crux/app_management.h>`; the test-only `<crux/framework_test.h>` is in `framework/test/include/` |
 | `framework/src` | The portable core: startup sequence, start function, time synchronisation glue and policy, management policy, boot counter and reset rules, supervision decisions, device and application states, application contract and requests, image trial, port headers |
-| `framework/compose` | The composition zone of the module: storage mount, Access start, web management start, serial command line start, the status items and commands of health supervision |
+| `framework/compose` | The composition zone of the module: storage mount, Access start, web management start, serial command line start, SSH start, the status items and commands of health supervision |
 | `framework/ports/zephyr` | The adapter zone of the module: the SNTP query and its thread, the supervisor thread, the task watchdog, the retained region, the fatal error handler, the reboot thread, the storage worker and the application thread |
 | `framework/management/` | The build files and data of the web route table: the packaged page, the reviewed route list, `management.cmake` and `entropy.cmake` |
 

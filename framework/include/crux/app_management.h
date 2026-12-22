@@ -35,9 +35,9 @@ extern "C" {
  * a command that only shows something, app.write for one that changes something. The framework
  * gives app.read to both of its roles and app.write to the administrator, only in an image that has
  * a command record of an application module. Without a successful init in this boot, in safe mode,
- * after a fault and once the registrations are released, every such command answers "service
- * unavailable". An app.write command also needs a running application and is refused from the
- * moment a stop begins.
+ * once a fault is latched and recorded and once the registrations are released, every such command
+ * answers "service unavailable". An app.write command also needs a running application and is
+ * refused from the moment a stop begins.
  *
  * A handler runs on the thread of its session, so it never drives an output itself. It stores a
  * request for an application thread that stop ends, and start clears waiting requests before that

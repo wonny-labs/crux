@@ -23,7 +23,7 @@ Provider of the Access event port: object target `crux_security_event_access_por
 | --- | --- |
 | Public contract, identifier table, portable core (ring, admission, sequence numbers, read, counters) | Built |
 | Drain to Logging on a low-priority thread | Built |
-| Drain sink, and the [file store](#file-store) on it | Built, Experimental. Host tests on the in-memory File fake. The `native_sim` suite on LittleFS over a RAM disk and the `secrets` suite are written and not yet run. No board evidence. |
+| Drain sink, and the [file store](#file-store) on it | Built, Experimental. Host tests on the in-memory File fake, the `secrets` suite among them. The suite on LittleFS over a RAM disk has passed on `native_sim`, on both simulator widths. No board evidence. |
 | Recording fake of the public contract | `tests/security_event/fake`, for consumers' Host tests |
 | Providers of other components' event ports | Access (`crux_security_event_access_port`), credential store (`crux_credential_security_events`, in the store's component, because this component names no storage type), [command line and file service](#from-the-command-line-and-file-service-ports) (`crux_cli_security_events`, `crux_file_service_security_events`), [SSH adapter](#from-the-ssh-adapter-port), [web session](#from-the-web-session-port), [network settings](network-settings-service.md#security-events) (`crux_network_settings_security_events`), [reboot](reboot-service.md#security-events) (`crux_reboot_security_events`), [update agent](#from-the-update-agent-port) (`crux_update_agent_security_events`) and TLS certificate. The credential store's port is `crux_credential_port_event`. |
 | Services that emit | Credential store, configuration service, network settings service, reboot service, file service, command line, TLS certificate, web session and the SSH access adapter |
@@ -306,8 +306,8 @@ What a power cut can lose:
 - Lines still in the ring, as before.
 - The line being written: it is torn, and closed as a comment when the store opens again.
 - On a file system without atomic metadata, such as FAT, the file being created or removed at the cut. LittleFS commits
-  at each sync. The Host tests use an in-memory fake that cuts after every step. The `native_sim` suite on LittleFS is
-  written and not yet run. No real power cut has been made.
+  at each sync. The Host tests use an in-memory fake that cuts after every step. The `native_sim` suite on LittleFS
+  cuts no power. No real power cut has been made.
 
 The store is not tamper-proof. Anyone who can write the root or its volume can change or remove lines, and the store
 shares the volume's free space with the root's other users. Each line takes the next sequence number, so a reader sees a
@@ -614,6 +614,6 @@ The store's own suites run as `SecurityEventStore.*` under `scripts/check-host.s
 | `sink` | Core, controlled time and log | Sink refusals, order of log and sink, counts, release after each pass and at the drain's end |
 | `file`, `file_default` | Store over the File fake, 1 KiB × 3 and the default sizes | Append order, restart, rotation bounds, the framing rule, each File error and its recovery, a full volume, foreign files, a lowered file count, a torn line in a full file, the number wrap, and a cut after every File step with the bounds and framing checked after it |
 | `path` | Core, store and File fake, with real threads | An event of each field kind as one line in the file and in the log, a wall time, an IPv6 source and an `event.lost` line stored as logged, an unbound root, a full volume, a file error, a reader that holds the current or the oldest file, the drain stop, and six emitters across rotations with every admitted line in the files |
-| `secrets` | Real Access, provider, core, store and File fake | Access's `tests/access/secrets.c` through the store, and every file scanned for known secrets. Written, not yet run. |
-| `native_sim` `security_event_store` | Core, store, Zephyr Thread, Sync, Time and File over LittleFS on a RAM disk | Lines found after an unmount and mount, and the next ones after them; a torn last line closed before the next. Written, not yet run. |
-| `tests/native/management_module` | The module image with `CONFIG_CRUX_SECURITY_EVENT_STORE` on FatFs | The option builds and links in an image, and the provisioning event reaches an event file. Not yet run. |
+| `secrets` | Real Access, provider, core, store and File fake | Access's `tests/access/secrets.c` through the store, and every file scanned for known secrets |
+| `native_sim` `security_event_store` | Core, store, Zephyr Thread, Sync, Time and File over LittleFS on a RAM disk | Lines found after an unmount and mount, and the next ones after them; a torn last line closed before the next |
+| `tests/native/management_module` | The module image with `CONFIG_CRUX_SECURITY_EVENT_STORE` on FatFs | The option builds and links in an image, and the provisioning event reaches an event file. Passes on `native_sim` in the CI check `management-module-mbed` at `70afcd59`. |

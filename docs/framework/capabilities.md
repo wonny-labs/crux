@@ -106,8 +106,8 @@ disk, so nothing persists across a reset.
   no framework, no external URL and no inline script or style.
 - The first account is made on the serial command line. Configuration is not saved, because the FatFs RAM disk has no
   save provider (gap C4); an image with a Settings File selection saves it (gap C22). There is no
-  reboot, network or file route on the web. SSH and SFTP are in images on the Wolf profile only
-  (`CONFIG_CRUX_FRAMEWORK_SSH`), which have no web management.
+  reboot, network or file route on the web. SSH and SFTP are in images on the Wolf profile only, which have no
+  web management ([SSH and SFTP](#ssh-and-sftp)).
 - The resolved configuration offers TLS 1.2 and TLS 1.3 with ECDHE and authenticated encryption only; the
   `base-tls-policy` check of CI checks it (criterion 39).
 - No fragment of this repository names a Crux Thread, Sync or Queue symbol; the Crux services select them.
@@ -118,7 +118,9 @@ disk, so nothing persists across a reset.
 
 The serial command line (`CRUX_FRAMEWORK_CLI_SERIAL`) runs on the UART of the alias `crux-serial0` and asks
 for an Access login first. With no account, `!setup` creates the first account, and it is refused once an account
-exists. After login, the framework adds these commands (`framework/compose/supervision_start.c`), which
+exists. A session has the built-in commands of Crux: `help`, `logout` and `passwd`, and for a session with
+`access.manage` `account list`, `account create`, `account remove`, `account role` and `account key`
+([account commands](../cli-contract.md#account-commands)). After login, the framework adds these commands (`framework/compose/supervision_start.c`), which
 `CRUX_FRAMEWORK_SUPERVISION_CLI` leaves out when it is off:
 
 | Command | What it does | Permission |
@@ -127,13 +129,85 @@ exists. After login, the framework adds these commands (`framework/compose/super
 | `application stop`, `application start` | Stop the application, or start a stopped or held one | `system.reboot` |
 | `reboot` | Restarts the device | the permission of Crux Reboot |
 | `recovery clear`, `recovery exit` | Set the boot counter to zero; leave safe mode and restart | the permission of Crux Reboot |
-| `factory reset` | Removes the application data, the SFTP files (after it stops SSH) and the settings, erases the accounts and restarts | `access.manage` |
+| `factory reset` | [Factory reset](#factory-reset) | `access.manage` |
 
 A module of a product adds its own commands with one record at build time
-([specification section 3.2](design/framework-spec.md#32-context)). The base image has no application and so no such command.
+([how to add one](../../templates/product/README.md#add-a-command), rules in
+[specification section 3.2](design/framework-spec.md#32-context)). The base image has no application and so no such command.
+
+## Factory reset
+
+`factory reset` returns a device to first-account setup.
+It needs a session with `access.manage` on the serial console; no unauthenticated command erases the device. So it
+does not recover a device whose administrator password is lost: that needs device preparation, or a
+physical-presence input if the product defines one.
+The command answers `restart requested`. The reset then runs before the restart, and only the log says how it ended:
+`factory reset done result=0` or `factory reset failed, repeat it result=...`. After a successful reset, type
+`!setup` at the login prompt.
+
+It removes every entry below the application data root and below the SFTP area (after it stops SSH, which ends
+every SSH and SFTP session), in every image with Access, then the settings file, and then erases the accounts.
+It keeps the device identity: the TLS key, the certificate and the SSH host key. Removing a file does not erase
+its blocks; the erase method is a product decision ([specification section 5.3](design/framework-spec.md#53-storage-or-access-failure-and-factory-reset-d15)).
+
+| Case | What happens | What to do |
+|---|---|---|
+| The session has no `access.manage` | The command is hidden and unknown | Log in as an administrator |
+| The restart is refused (`restart refused: ...`, for example while application startup has not ended), or fails before the reset call | Nothing is removed; the log says `factory reset withdrawn` when the restart was accepted and then did not happen | Repeat it |
+| The reset call itself returns (not expected on a target) | The factory reset has already run: after `factory reset done` the data is gone, after `factory reset failed` some or all of it may remain. The device does not restart | Reset the device; repeat the factory reset if the log says that it failed |
+| The application's stop returned an error, or nothing stopped it | Nothing is removed; the log says `application not stopped, nothing removed; see safe mode`; the device restarts | Repeat it; if it is refused again, use safe mode (below) |
+| SSH does not stop, or is still starting | Nothing is removed (`ssh did not stop`) | Repeat it |
+| An entry or the settings file cannot be removed, a directory cannot be read (for example a file named `sftp`), or a path is 256 bytes or longer | The reset fails before the accounts are erased; some data may already be gone | Repeat it; if it fails again, the volume needs repair or preparation |
+| A root holds more than 1024 entries, files and directories together | The reset removes 1024 and fails before the accounts are erased | Repeat it; each repeat removes the next 1024 |
+| The account erase fails, or power is lost during it | Accounts can come back | Repeat it until it ends with `result=0` |
+| The reset takes longer than the reboot thread's watchdog allows (many files on FatFs can; not measured) | The watchdog resets the device, and that reset counts towards safe mode | Repeat it |
+
+**Way out through safe mode.** Safe mode does not run the application, so its stop cannot fail there.
+The device enters safe mode after `CONFIG_CRUX_FRAMEWORK_SAFE_MODE_THRESHOLD` (default 3) consecutive fault resets,
+and a failed stop is one.
+The boot counter is kept in the retained region (devicetree node label `crux_framework_retained`), so this way out
+needs that region, and no power cycle between the attempts: without the region the counter lasts one boot, and a power
+cycle clears it.
+
+1. Log in and type `application stop`. Do it before the device has run for `CONFIG_CRUX_FRAMEWORK_STABLE_PERIOD_S`
+   (default 300 s), which clears the boot counter. A stop that fails restarts the device; if a stop
+   succeeds, go to step 3 without the safe mode.
+2. Repeat step 1 until `status` shows `device.safe_mode` set, or the log says `safe mode=yes`.
+3. Type `factory reset`. After a reset from safe mode, the device boots in safe mode again.
+4. Type `!setup`, log in, and type `recovery exit` (only needed in safe mode).
+
+## SSH and SFTP
+
+`CONFIG_CRUX_FRAMEWORK_SSH` (on by default when Crux's `CONFIG_CRUX_SSH` is on) adds SSH and SFTP. Only the Wolf
+profile can carry it, so an image with SSH has no web management, and wolfSSL, wolfPSA and wolfSSH are
+GPL-3.0-or-later or commercial. A product builds it as [the template says](../../templates/product/README.md#serve-ssh-and-sftp).
+
+- **Start.** The `ssh` step follows the command line step: with SFTP it starts the Crux File service with one area,
+  `files`, and then the server on `CONFIG_CRUX_SSH_PORT` (default 22); the other settings are the `CONFIG_CRUX_SSH_*`
+  symbols (`framework/compose/ssh_start.c`). It also starts in safe mode. A refused start logs
+  `ssh start refused at ...` and leaves the device running without SSH. The SSH threads have no task watchdog channel.
+- **Host key.** The device's, from the credential store, made at the first start; the log shows its public
+  fingerprint. A factory reset keeps it.
+- **Device identity.** A boot that enters safe mode because a required identity is missing or not established also
+  leaves SSH off. That option (`CONFIG_CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY`) needs web management, so at the
+  pinned Zephyr no image has both.
+- **Commands.** An SSH session has the built-in commands of Crux. The framework's own commands (the table above) run
+  on the serial console only. A product command runs over SSH only with `CONFIG_CRUX_FRAMEWORK_APP_COMMANDS_SSH`.
+- **Roles.** A role with `access.manage`, such as the administrator, reads and writes the area (`file.read`,
+  `file.write`); a role with `status.read`, such as the read-only role, reads it. A product may grant these
+  permissions to any role itself, in its policy; otherwise any other role has no access to the area.
+- **Area limits.** `CONFIG_CRUX_FRAMEWORK_SFTP_AREA_MAX_BYTES` (default 4 MiB),
+  `CONFIG_CRUX_FRAMEWORK_SFTP_FILE_MAX_BYTES` (default 2 MiB) and `CONFIG_CRUX_FRAMEWORK_SFTP_MAX_ENTRIES`
+  (default 16 files). The area has no subdirectories over SFTP, and a path of 256 bytes or more ends the
+  connection ([SFTP design](../sftp-design.md)).
+
+The scenario `tests/framework/ssh` runs SSH on `native_sim`; no CI job runs it. Status:
+[readiness table](../component-readiness.md#readiness-table).
 
 ## Limits of the image
 
 The board record of the base image covers only boot log lines across resets ([roadmap](roadmap.md#what-has-run-on-a-board)).
 No image calls the health verdict and trial deadline, so there is no
 health-gated image confirmation (gap C10).
+Security events do not persist across a reset: the framework does not use Crux's security event file store
+([gap C17](design/framework-platform-gaps.md#c17-security-event-persistence)).
