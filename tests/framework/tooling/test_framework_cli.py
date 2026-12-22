@@ -219,7 +219,16 @@ class NativeSimScenario(unittest.TestCase):
 
     # Crux's built-in commands at the pin (components/cli/src/cli_commands.c): every registry holds
     # them. The scenario's help case checks the full list against the registry at run time.
-    CRUX_BUILTIN_COMMANDS = ("help", "logout", "passwd", "account list")
+    CRUX_BUILTIN_COMMANDS = (
+        "help",
+        "logout",
+        "passwd",
+        "account list",
+        "account create",
+        "account remove",
+        "account role",
+        "account key",
+    )
     # Crux permission names at the pin: crux/reboot.h, crux/management_status.h and crux/access.h.
     CRUX_PERMISSIONS = {
         "CRUX_REBOOT_PERMISSION": "system.reboot",
