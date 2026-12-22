@@ -167,8 +167,8 @@ static void a_file_error_is_counted_and_the_next_line_kept(void)
 }
 
 /* A reader that holds a store file open stops storage until it closes: File refuses a writer on a
- * name that has a live reader, and the removal of an open name. The store keeps its bounds rather
- * than work around the reader, so every line in that time is counted in sink_errors and still
+ * name that has a live reader, and the removal of an open name. The store does not step past
+ * the reader (the contract says why), so every line in that time is counted in sink_errors and still
  * reaches the log. These two cases pin that limit, which the contract states. */
 static crux_file_t *hold_for_reading(uint32_t number)
 {
