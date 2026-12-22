@@ -178,16 +178,17 @@ class StaticAnalysisSection(unittest.TestCase):
         analysed = host_built_sources()
         missing = set(not_analysed())
         self.assertEqual(27, len(analysed))
-        # access_start.c and the scenarios serial_only and identity_required added three.
-        self.assertEqual(37, len(missing))
+        # access_start.c, the scenarios serial_only and identity_required and their variants
+        # status_refused and store_unusable added five.
+        self.assertEqual(39, len(missing))
         self.assertIn("clang-tidy 18", body)
         for family in ("bugprone", "clang-analyzer", "performance", "portability"):
             self.assertIn(f"`{family}`", body)
         self.assertIn("warnings are errors", body)
         self.assertIn("the 27 sources", body)
         self.assertIn("`scripts/framework/analyze_host.py`", body)
-        self.assertIn("did not analyse, 37:", body)
-        self.assertIn("of the 37 sources above", body)
+        self.assertIn("did not analyse, 39:", body)
+        self.assertIn("of the 39 sources above", body)
         # Criterion 41, delivery stage 3: the Zephyr sources from the native_sim compile database.
         self.assertIn("`scripts/framework/analyze_zephyr.py`", body)
         self.assertIn("`static-analysis-zephyr`", body)
@@ -200,15 +201,15 @@ class StaticAnalysisSection(unittest.TestCase):
         body = flat(section())
         # By path: the template's main() and the base image's main() share the basename main.c.
         paths = [path.relative_to(ROOT).as_posix() for path in not_analysed()]
-        self.assertEqual(37, len(paths))
+        self.assertEqual(39, len(paths))
         flagged = product_sources_with_warning_flags()
         # The base image, in the fixture folder, and the starter image are product sources.
         fixtures = ("tests/framework/fixture/image/", "templates/product/app/")
         scenario_paths = {p for p in paths if p.startswith("tests/") and not p.startswith(fixtures)}
         scenario = {pathlib.PurePosixPath(p).name for p in scenario_paths}
         product = {pathlib.PurePosixPath(p).name for p in set(paths) - scenario_paths}
-        self.assertEqual(18, len(scenario_paths))
-        self.assertEqual(18, len(scenario), "a basename of a scenario source is not unique")
+        self.assertEqual(20, len(scenario_paths))
+        self.assertEqual(20, len(scenario), "a basename of a scenario source is not unique")
         self.assertEqual(19, len(set(paths) - scenario_paths))
         # Each product source is built with the flags by the CMake files that name them.
         self.assertEqual(product, product & flagged, sorted(product - flagged))
@@ -221,9 +222,9 @@ class StaticAnalysisSection(unittest.TestCase):
         for path in scenario_cmake_files():
             self.assertNotRegex(path.read_text(), r"target_compile_options\(app", path.name)
         # The text says exactly that.
-        self.assertIn("19 of those 37 are product sources", body)
+        self.assertIn("19 of those 39 are product sources", body)
         self.assertIn("`-Wall -Wextra -Werror`", body)
-        self.assertIn("The other 18 are the `native_sim` scenario sources", body)
+        self.assertIn("The other 20 are the `native_sim` scenario sources", body)
         self.assertIn("not on the scenario source", body)
         self.assertNotIn("Those 16 sources get compiler warnings only", body)
         self.assertNotRegex(body, r"(?i)twister")

@@ -69,8 +69,9 @@
 static bool started;
 static bool core_done;
 static bool services_started;
-/* True once the configuration service has started, which a withdrawal needs. Written on the start
- * thread before any release can be seen; read on the application and supervisor threads. */
+/* True once the configuration service has started, which a withdrawal needs, also when a later step
+ * of the services part refused. Written on the start thread before any release can be seen; read on
+ * the start, application and supervisor threads. */
 static atomic_bool configuration_started;
 
 static crux_access_role_t access_roles[ROLES_MAX];
@@ -260,6 +261,11 @@ management_port_status_t crux_framework_mgmt_port_withdraw(const void *parameter
         }
     }
     return status;
+}
+
+bool crux_framework_mgmt_port_config_started(void)
+{
+    return atomic_load(&configuration_started);
 }
 
 management_port_status_t crux_framework_mgmt_port_start(const management_port_config_t *config)

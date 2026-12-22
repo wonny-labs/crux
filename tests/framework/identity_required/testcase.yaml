@@ -8,3 +8,9 @@ common:
 tests:
   crux.framework.native_sim.identity_required:
     timeout: 300
+  # The credential store cannot start, so the identity is never checked: the boot enters safe mode
+  # and the application is held.
+  crux.framework.native_sim.identity_required.store_unusable:
+    timeout: 300
+    extra_args:
+      - CRUX_IDENTITY_SCENARIO=store_unusable
