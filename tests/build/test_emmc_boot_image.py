@@ -184,6 +184,53 @@ class MakeImageTest(ToolCase):
         self.assertIn("32 MiB", self.refused(source))
 
 
+SECONDARY_TABLE = 0x200
+SECONDARY_TAG = 0x00112233
+
+
+class SecondaryImageTableTest(ToolCase):
+    """The secondary image table of the reference manual (section 9.6.7.4, Table 9-34): five words at
+    0x200, chipNum, driveType, tag 0x00112233, firstSectorNumber and sectorCount, the first two and the
+    last reserved."""
+
+    def test_the_table_holds_the_tag_and_the_first_sector_with_the_reserved_words_zero(self):
+        image = self.make(zephyr_image(), secondary_sector=0x100)
+        self.assertEqual((0, 0, SECONDARY_TAG, 0x100, 0), struct.unpack_from("<5I", image, SECONDARY_TABLE))
+
+    def test_every_other_byte_before_the_ivt_stays_zero(self):
+        image = self.make(zephyr_image(), secondary_sector=0x100)
+        self.assertEqual(bytes(SECONDARY_TABLE), image[:SECONDARY_TABLE])
+        self.assertEqual(bytes(IVT_OFFSET - SECONDARY_TABLE - 20), image[SECONDARY_TABLE + 20:IVT_OFFSET])
+
+    def test_the_table_changes_nothing_from_the_ivt_on(self):
+        source = zephyr_image()
+        self.assertEqual(self.make(source)[IVT_OFFSET:], self.make(source, secondary_sector=0x100)[IVT_OFFSET:])
+
+    def test_without_the_option_the_output_is_unchanged(self):
+        source = zephyr_image()
+        image = self.make(source, secondary_sector=None)
+        self.assertEqual(self.make(source), image)
+        self.assertEqual(bytes(IVT_OFFSET), image[:IVT_OFFSET])
+
+    def test_a_first_sector_inside_the_image_itself_is_refused(self):
+        source = zephyr_image()
+        sectors = len(self.make(source)) // SECTOR
+        self.assertIn("first sector", self.refused(source, secondary_sector=sectors - 1))
+        self.make(source, secondary_sector=sectors)
+
+    def test_a_first_sector_beyond_a_32_bit_word_is_refused(self):
+        self.assertIn("first sector", self.refused(zephyr_image(), secondary_sector=1 << 32))
+
+    def test_the_output_with_a_table_passes_the_structure_checker(self):
+        image = self.make(zephyr_image(), zephyr_config(), secondary_sector=0x100)
+        report = self.checker.check_hab_structure(image, "emmc", "absent", dcd="present")
+        self.assertTrue(report["ok"], self.checker.format_report(report))
+
+    def test_running_the_tool_again_on_its_output_keeps_the_table(self):
+        once = self.make(zephyr_image(), secondary_sector=0x100)
+        self.assertEqual(once, self.make(once, secondary_sector=0x100))
+
+
 class ConfigCrossCheckTest(ToolCase):
     def test_an_xip_build_is_refused(self):
         config = zephyr_config().replace("# CONFIG_XIP is not set", "CONFIG_XIP=y")
@@ -543,6 +590,23 @@ class CommandLineTest(ToolCase):
             code, text = self.run_main(["layout", "--mcuboot-config", str(mcuboot), "--app-config", str(app)])
             self.assertEqual(1, code, text)
             self.assertIn("CONFIG_MCUBOOT_BOOT_MAX_ALIGN=512", text)
+
+    def test_make_with_secondary_sector_writes_the_table(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source, config, output = self.make_files(tmp)
+            code, text = self.run_main(["make", str(source), "--config", str(config), "-o", str(output),
+                                        "--allow-test-key", "--secondary-sector", "0x100"])
+            self.assertEqual(0, code, text)
+            self.assertEqual((SECONDARY_TAG, 0x100), struct.unpack_from("<II", output.read_bytes(), 0x208))
+            self.assertIn("secondary image table", text)
+
+    def test_make_refuses_a_secondary_sector_inside_the_image_and_writes_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source, config, output = self.make_files(tmp)
+            code, text = self.run_main(["make", str(source), "--config", str(config), "-o", str(output),
+                                        "--allow-test-key", "--secondary-sector", "1"])
+            self.assertEqual(1, code, text)
+            self.assertFalse(output.exists())
 
     def test_an_unreadable_file_is_a_usage_error(self):
         self.assertEqual(2, self.run_main(["make", "/nonexistent/zephyr.bin", "-o", "/nonexistent/out"])[0])
