@@ -22,6 +22,9 @@
  * STORAGE_PORT_STORE_ROOT_B. It is the only call that makes File ready in that step, and it comes
  * after crux_framework_storage_port_mount().
  *
+ * A framework image must not attach the security event file store (<crux/security_event_store.h>)
+ * yet: no call here binds a root for it, and a factory reset does not erase its files.
+ *
  * A failed call leaves the other state as it was, with one exception: with
  * STORAGE_PORT_FORMAT_ON_FAILED_MOUNT, a call that formatted and mounted the volume and then could
  * not create the directory returns STORAGE_PORT_ERR_LAYOUT with the volume still mounted. A failed

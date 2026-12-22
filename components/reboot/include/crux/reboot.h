@@ -2,8 +2,9 @@
  * @file
  * @brief A restart that an authorised user requests and the application can refuse.
  *
- * Status: Experimental (ADR-0001 decision 4). It has no Zephyr composition outside tests/ yet,
- * and a change is listed in the release notes.
+ * Status: Experimental (ADR-0001 decision 4). Outside tests/, it has its Zephyr compositions in the
+ * framework (framework/compose/supervision_start.c) and in the web management sample
+ * (samples/boards/nxp/mimxrt1060_evk/web_management), and a change is listed in the release notes.
  *
  * Thread context only. crux_system_reset() writes out pending deferred log records on Zephyr, but
  * does not flush storage or perform safe-state actions, so a request for a restart goes through

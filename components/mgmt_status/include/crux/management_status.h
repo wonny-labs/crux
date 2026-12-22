@@ -2,8 +2,9 @@
  * @file
  * @brief Permission-filtered status items for management channels.
  *
- * Status: Experimental (ADR-0001 decision 4). It has no Zephyr composition outside tests/ yet,
- * and a change is listed in the release notes.
+ * Status: Experimental (ADR-0001 decision 4). Outside tests/, it has its Zephyr compositions in the
+ * framework's Access start (framework/compose/access_start.c) and in the web management sample
+ * (samples/boards/nxp/mimxrt1060_evk/web_management), and a change is listed in the release notes.
  *
  * Built-in items report the system, the reset cause the boot owner captured, the network interface,
  * versions and, where a composition links them, the credential store and security events. A project

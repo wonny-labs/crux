@@ -6,8 +6,10 @@
  * @file
  * @brief Start of the management web server on Zephyr's HTTP server. A composition interface.
  *
- * Status: Experimental (ADR-0001 decision 4). It has no Zephyr composition outside tests/ yet, and
- * a change is listed in the release notes.
+ * Status: Experimental (ADR-0001 decision 4). Outside tests/, it has its Zephyr compositions in the
+ * framework's web management start (framework/compose/management_start.c) and in the web management
+ * sample (samples/boards/nxp/mimxrt1060_evk/web_management), and a change is listed in the release
+ * notes.
  *
  * This is a composition interface, not a portable one (ADR-0004 section 2, rules of
  * docs/composition-interfaces.md). crux_web_start() binds the web core to the Zephyr HTTP server,

@@ -76,7 +76,8 @@ crux_status_t crux_ssh_start(void);
 
 /**
  * Stop the SSH server. Every connection ends, and each session is logged out of Access, before it
- * returns. Thread context, and never from an SSH session.
+ * returns. Thread context, and never from an SSH session. It waits, without a time limit, for the
+ * call that each session is in.
  *
  * @retval CRUX_OK Stopped. crux_ssh_start() can start it again, and loads the host key again.
  * @retval CRUX_ERR_INVALID_STATE Not started, or called from an SSH session. A running server

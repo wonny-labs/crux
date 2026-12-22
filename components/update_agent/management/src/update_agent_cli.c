@@ -287,7 +287,7 @@ static crux_cli_result_t status(crux_cli_call_t *call, size_t argc, const char *
     }
     if (result == CRUX_CLI_OK && s.slot_staged) {
         result =
-            say(call, "note: a staged image remains; the bootloader erases it at the restart\n");
+            say(call, "note: a staged image remains; the bootloader refuses it at the restart\n");
     }
     if (result == CRUX_CLI_OK && s.stored_minimum_reset) {
         result =

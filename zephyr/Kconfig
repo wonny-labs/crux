@@ -516,6 +516,8 @@ config CRUX_UPDATE_AGENT_MANAGEMENT
 	  "update apply|status|confirm|acknowledge|cancel", which installs a signed image from a file
 	  in a File service area, and the provider of its security events. The application puts
 	  crux_update_agent_cli_commands() in crux_cli_init(). No command resets the device.
+	  The commands are not connected in a framework image (CRUX_FRAMEWORK), which registers
+	  no update command table.
 
 	  On the Mbed profile of PSA Crypto, which refuses CRUX_SSH, the commands are on the serial
 	  console only and there is no SFTP upload. On the Wolf profile beside CRUX_SSH they are on SSH
