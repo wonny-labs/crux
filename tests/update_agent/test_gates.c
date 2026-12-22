@@ -123,7 +123,7 @@ static void length_gates(void)
     CASE("G4: the image padded to the write block must end before the trailer");
     fresh();
     medium_set_write_block(256);
-    /* A trailer that is not whole write blocks: the unpadded image fits, the padded one does not. */
+    /* A trailer that is not whole write blocks: the image fits, the padded image does not. */
     medium_set_reported_geometry(MEDIUM_SLOT_SIZE, MEDIUM_SECTOR_SIZE, 100);
     spec = medium_image_default(1, 1, 0);
     spec.body_size = 0;
