@@ -153,6 +153,16 @@ class SerialOnlyScenario(unittest.TestCase):
                     "CONFIG_CRUX_WEB_MANAGEMENT", "CONFIG_TLS_CREDENTIALS"):
             self.assertNotEqual("y", values.get(key), key)
 
+    def test_the_scenario_enables_psa_crypto_itself_without_the_tls_sockets(self):
+        # In Zephyr the provider choice and MBEDTLS depend on PSA_CRYPTO, which the TLS socket
+        # option selects (modules/mbedtls/Kconfig.psa.logic, subsys/net/lib/sockets/Kconfig). This
+        # image has no TLS sockets, so without PSA_CRYPTO=y the Mbed provider has no effect and
+        # CONFIG_CRUX_ACCESS refuses the configuration.
+        values = conf_values(f"{SCENARIO}/prj.conf")
+        self.assertNotEqual("y", values.get("CONFIG_NET_SOCKETS_SOCKOPT_TLS"))
+        self.assertEqual("y", values.get("CONFIG_PSA_CRYPTO"))
+        self.assertEqual("y", values.get("CONFIG_PSA_CRYPTO_PROVIDER_MBEDTLS"))
+
     def test_the_build_refuses_web_management_and_requires_access_and_the_console(self):
         cmake = read(f"{SCENARIO}/CMakeLists.txt")
         self.assertIn("NOT CONFIG_CRUX_FRAMEWORK_ACCESS", cmake)
@@ -434,6 +444,39 @@ class ConfigurationSaving(unittest.TestCase):
         positions = [lines.index(line) for line in expected]
         self.assertEqual(sorted(positions), positions)
         self.assertEqual(len(lines) - 1, positions[-1])
+
+
+class PasswordEchoCheck(unittest.TestCase):
+    """The console scenarios fail when the console echoes any word of a typed password. That check
+    is exact only if no word of a password occurs in what the console writes, so each word is kept
+    out of every text the scenario expects from the console."""
+
+    SOURCES = (f"{SCENARIO}/src/test_serial_only.c",
+               f"{IDENTITY_SCENARIO}/src/test_identity_required.c")
+
+    @staticmethod
+    def passwords(code):
+        return dict(re.findall(r'^#define (\w*PASSWORD) "([^"]*)"$', code, flags=re.MULTILINE))
+
+    def test_each_password_is_checked_word_by_word_on_every_console_read(self):
+        for source in self.SOURCES:
+            code = c_code(read(source))
+            names = self.passwords(code)
+            self.assertTrue(names, source)
+            drain = code[code.index("static void console_drain(void)"):]
+            drain = drain[:drain.index("\n}\n")]
+            for name in names:
+                self.assertIn(f"check_not_echoed({name})", drain, f"{source}: {name}")
+            self.assertNotRegex(code, r"PASSWORD_START", source)
+
+    def test_no_word_of_a_password_occurs_in_a_text_the_scenario_expects(self):
+        for source in self.SOURCES:
+            code = c_code(read(source))
+            words = {word for value in self.passwords(code).values() for word in value.split()}
+            body = re.sub(r"^#define \w*PASSWORD\w* \"[^\"]*\"$", " ", code, flags=re.MULTILINE)
+            for literal in re.findall(r'"((?:[^"\\]|\\.)*)"', body):
+                for word in words:
+                    self.assertNotIn(word, literal, f"{source}: {word!r} is in {literal!r}")
 
 
 if __name__ == "__main__":

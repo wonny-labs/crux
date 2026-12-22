@@ -1217,8 +1217,8 @@ static const startup_step_t steps[] = {
 #ifdef CONFIG_CRUX_FRAMEWORK_SUPERVISION
     {{"app init", phase_application_init, false}, DEADLINE_INIT_MS, SKIP_WITHOUT_APPLICATION},
 #endif
-    /* The services part: configuration and status, then with web management the listener. Without
-     * it the step has the name of what it starts. */
+/* The services part: configuration and status, then with web management the listener. Without
+ * it the step has the name of what it starts. */
 #ifdef CONFIG_CRUX_FRAMEWORK_MANAGEMENT
     {{"web management", phase_management, false}, DEADLINE_MANAGEMENT_MS, NULL},
 #elif defined(CONFIG_CRUX_FRAMEWORK_ACCESS)

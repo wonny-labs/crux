@@ -36,6 +36,7 @@ static unsigned store_starts;
 crux_credential_result_t __wrap_crux_credential_start(crux_file_root_t slot_a,
                                                       crux_file_root_t slot_b);
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the wrapped function's signature.
 crux_credential_result_t __wrap_crux_credential_start(crux_file_root_t slot_a,
                                                       crux_file_root_t slot_b)
 {
