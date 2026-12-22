@@ -129,6 +129,13 @@ typedef enum {
     COMPOSITION_STANDBY_IMGTOOL = 4  /**< the key of the imgtool-signed image, where it is built */
 } composition_standby_t;
 void composition_set_standby(composition_standby_t mode);
+/**
+ * With @p present, the image in @p slot is a release after the change of the signing key: while it
+ * runs, the active key hook returns the standby key and the standby key hook returns false
+ * (docs/update-agent-contract.md, "Moving to the standby key"). While the other slot runs, the
+ * hooks return both keys as before, because the hooks are code of the running image.
+ */
+void composition_set_key_change(bool present, crux_image_slot_t slot);
 size_t composition_progress_calls(void);
 
 /* model.c: the bootloader's select and erase rules on the flash simulator, between two boots. */
@@ -136,6 +143,8 @@ void model_erase_all(void);
 void model_install_confirmed(crux_image_slot_t slot, const uint8_t *image, size_t size);
 void model_boot(void);
 bool model_slot_blank(crux_image_slot_t slot);
+/** FNV-1a over every byte of the slot, its trailer included. */
+uint32_t model_slot_digest(crux_image_slot_t slot);
 /** The model's version rule, over bootutil's struct image_version: -1, 0 or 1 (case V2). */
 int model_version_compare(const crux_image_version_t *a, const crux_image_version_t *b);
 
