@@ -36,10 +36,10 @@ signatures. The expected SRK hash is --srk-hash, else the hash of the key set's 
 --csf-signer and --img-signer take an SPSDK signer string (`type=<provider>;<name>=<value>...`) of a
 signature provider installed in the SPSDK environment in place of that role's key file; the key file
 is then neither needed nor checked before signing, and --srk-hash is required. The provider must hold
-the CSF or IMG key that the SRK of --srk-index issued. A signer string of the `file` types is refused: key files come
-from --keys. So is one with quotes, backslashes, control characters or a name given twice. A signer
-string shows in the process list, so it must hold no secret. Without the `cryptography` package, sign
-stops before `nxpimage hab export`, so nothing signs an image that cannot be checked.
+the CSF or IMG key that the SRK of --srk-index issued. A signer string of the `file` types is refused:
+key files come from --keys. So is one with quotes, backslashes, control characters or a name given
+twice. A signer string shows in the process list, so it must hold no secret. Without the `cryptography`
+package, sign stops before `nxpimage hab export`, so nothing signs an image that cannot be checked.
 
 inspect reads the CSF of a signed image: the SRK that Install SRK selects, the RSA size of each SRK in
 the SRK table, of the CSFK and IMG certificates, the length of each CMS signature, and the address
