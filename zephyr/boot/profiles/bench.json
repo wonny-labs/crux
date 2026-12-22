@@ -1,7 +1,7 @@
 {
   "name": "bench",
   "status": "defined",
-  "description": "The bench boot profile: no MCUboot serial recovery, USB DFU or firmware loader; no Zephyr shell in MCUboot or the application; signatures checked; the update agent's counter check on; no published or development key; no hardware downgrade prevention. Read by scripts/check-boot-profile.py.",
+  "description": "The bench boot profile: no MCUboot serial recovery, USB DFU or firmware loader; no Zephyr shell in MCUboot or the application; ECDSA P-256 signatures checked; the update agent's counter check on; no published or development key; no hardware downgrade prevention. Read by scripts/check-boot-profile.py.",
   "checks": ["signature-validation", "serial-recovery", "update-counter"],
   "mcuboot": {
     "forbidden": {
@@ -19,6 +19,9 @@
       "CONFIG_BOOT_FIRMWARE_LOADER": "MCUboot runs a loader image from the secondary slot on an error or when the boot mode forces it, outside the normal slot boot path, like serial recovery (MCUboot boot/zephyr/Kconfig)",
       "CONFIG_SHELL": "a Zephyr shell in the bootloader, which has no login (Zephyr subsys/shell/Kconfig)",
       "CONFIG_MCUBOOT_HW_DOWNGRADE_PREVENTION": "MCUboot's hardware-based downgrade prevention, which a bench build leaves off (MCUboot boot/zephyr/Kconfig)"
+    },
+    "required": {
+      "CONFIG_BOOT_SIGNATURE_TYPE_ECDSA_P256": "MCUboot checks ECDSA P-256 signatures: a signature type must be chosen, and the key checks of this profile read P-256 keys only, so an RSA or Ed25519 key would escape them (MCUboot boot/zephyr/Kconfig, choice BOOT_SIGNATURE_TYPE)"
     }
   },
   "application": {

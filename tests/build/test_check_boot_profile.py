@@ -11,7 +11,10 @@ The bench profile fails a build with
 * MCUboot serial recovery (CONFIG_MCUBOOT_SERIAL and the options of Kconfig.serial_recovery),
 * a Zephyr shell in MCUboot or in the application (CONFIG_SHELL; the Zephyr shell has no login, and the Crux
   console with its login is CONFIG_CRUX_CLI_CONSOLE),
-* signature validation off (CONFIG_BOOT_SIGNATURE_TYPE_NONE=y, or CONFIG_BOOT_VALIDATE_SLOT0 not y),
+* signature validation off (CONFIG_BOOT_SIGNATURE_TYPE_NONE=y, or CONFIG_BOOT_VALIDATE_SLOT0 not y), or a
+  signature type other than CONFIG_BOOT_SIGNATURE_TYPE_ECDSA_P256 (the choice BOOT_SIGNATURE_TYPE of MCUboot
+  boot/zephyr/Kconfig), because the key scan reads P-256 keys only,
+* a key file that gives no single ECDSA P-256 public key, so it cannot be checked for a development key,
 * hardware downgrade prevention on (CONFIG_MCUBOOT_HW_DOWNGRADE_PREVENTION),
 * gate G8 off (CONFIG_CRUX_UPDATE_AGENT_COUNTER not y),
 * a published MCUboot test key or a development key named in the MCUboot .config or embedded in an MCUboot
@@ -38,6 +41,7 @@ import importlib.util
 import io
 import json
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -112,12 +116,26 @@ def config_text(options):
     return "\n".join(lines) + "\n"
 
 
+def elf_file(body, elf_class=1, order="<", programs=0, sections=1):
+    """An ELF header (System V gABI, ELF32 or ELF64, either byte order), body, then zeroed program and section
+    header tables."""
+    wide = elf_class == 2
+    ehsize, phentsize, shentsize = (64, 56, 64) if wide else (52, 32, 40)
+    phoff = ehsize + len(body) if programs else 0
+    shoff = ehsize + len(body) + programs * phentsize if sections else 0
+    ident = b"\x7fELF" + bytes([elf_class, 1 if order == "<" else 2, 1]) + bytes(9)
+    address = "Q" if wide else "I"
+    header = ident + struct.pack(f"{order}HHI{address * 3}IHHHHHH", 2, 40, 1, 0, phoff, shoff, 0, ehsize,
+                                 phentsize, programs, shentsize, sections, 0)
+    return header + body + bytes(programs * phentsize + sections * shentsize)
+
+
 def elf_bytes(*keys):
-    """An ELF magic, filler and each embedded key as the C array of `imgtool getpub` places it."""
-    data = b"\x7fELF" + bytes(60)
+    """An ELF32 file holding each embedded key as the C array of `imgtool getpub` places it."""
+    body = b""
     for key in keys:
-        data += b"\x04\x00\x11" * 7 + key + bytes(13)
-    return data
+        body += b"\x04\x00\x11" * 7 + key + bytes(13)
+    return elf_file(body)
 
 
 class ProfileCase(unittest.TestCase):
@@ -241,6 +259,20 @@ class BenchForbiddenTest(ProfileCase):
                                                       "CONFIG_BOOT_SIGNATURE_TYPE_NONE": "y"}),
                            "CONFIG_BOOT_SIGNATURE_TYPE_NONE")
 
+    def test_a_signature_type_other_than_ecdsa_p256_fails(self):
+        # The key scan reads P-256 keys only, so the profile admits only the signature type it can scan.
+        for option in ("CONFIG_BOOT_SIGNATURE_TYPE_RSA", "CONFIG_BOOT_SIGNATURE_TYPE_ED25519"):
+            with self.subTest(option=option):
+                self.assertVerdict(1, self.arguments(mcuboot={"CONFIG_BOOT_SIGNATURE_TYPE_ECDSA_P256": NOT_SET,
+                                                              option: "y"}),
+                                   "CONFIG_BOOT_SIGNATURE_TYPE_ECDSA_P256")
+
+    def test_a_config_with_no_signature_type_at_all_fails(self):
+        # Only CONFIG_BOOT_VALIDATE_SLOT0=y: no type is chosen, not even CONFIG_BOOT_SIGNATURE_TYPE_NONE.
+        self.assertVerdict(1, self.arguments(mcuboot={"CONFIG_BOOT_SIGNATURE_TYPE_ECDSA_P256": None,
+                                                      "CONFIG_BOOT_SIGNATURE_TYPE_NONE": None}),
+                           "CONFIG_BOOT_SIGNATURE_TYPE_ECDSA_P256")
+
     def test_no_primary_slot_validation_fails(self):
         for value in (None, NOT_SET, "n"):
             with self.subTest(value=value):
@@ -288,6 +320,20 @@ class KeyTest(ProfileCase):
         self.dev_digests = self.write("der-digests.txt", f"{sha256(dev_der).upper()}\n")
         self.assertVerdict(1, self.arguments(mcuboot={"CONFIG_BOOT_SIGNATURE_KEY_FILE": f'"{self.active},{dev}"'}),
                            "development")
+
+    def test_a_key_file_whose_public_key_cannot_be_read_fails(self):
+        # Development keys are listed by their public key, so a key file that gives no one public point cannot
+        # be cleared: the development key may be in it.
+        for name, text, reason in (
+                ("two-keys.pem", pem(PKCS8_LABEL, pkcs8(POINT_DEV)) + pem(SPKI_LABEL, spki(POINT_A)),
+                 "more than one key"),
+                ("broken.pem", pem(SPKI_LABEL, b"\x30\x03\x02\x01\x00"), "no ECDSA P-256 public key")):
+            with self.subTest(form=name):
+                path = self.write(name, text)
+                for option in ("CONFIG_BOOT_SIGNATURE_KEY_FILE", "CONFIG_BOOT_ENCRYPTION_KEY_FILE"):
+                    keys = f'"{self.active},{path}"' if option == "CONFIG_BOOT_SIGNATURE_KEY_FILE" else f'"{path}"'
+                    err = self.assertVerdict(1, self.arguments(mcuboot={option: keys}), option, name, reason)
+                    self.assertIn("development", err)
 
     def test_which_digest_finds_a_development_key_in_the_elf_only(self):
         # The documented limit: a digest of the private key's DER matches only a .config key file that holds that
@@ -376,6 +422,35 @@ class ProfileSelectionTest(ProfileCase):
 class InputTest(ProfileCase):
     def test_an_elf_without_the_elf_magic_is_refused(self):
         self.assertVerdict(2, self.arguments(elf=b"MZ" + bytes(100)), "ELF")
+
+    def test_a_truncated_or_malformed_elf_is_refused(self):
+        good = elf_bytes(spki(POINT_A), spki(POINT_B))
+
+        def patched(*fields):
+            """good with each (offset, bytes) of the ELF32 header written over it."""
+            data = bytearray(good)
+            for offset, value in fields:
+                data[offset:offset + len(value)] = value
+            return bytes(data)
+
+        # ELF32 offsets: e_phoff 28, e_ehsize 40, e_phentsize 42, e_phnum 44.
+        for reason, data in (("truncated identification", b"\x7fELF"),
+                             ("truncated header", good[:40]),
+                             ("unknown class", patched((4, b"\x03"))),
+                             ("unknown byte order", patched((5, b"\x00"))),
+                             ("unknown version", patched((6, b"\x00"))),
+                             ("header size 0", patched((40, struct.pack("<H", 0)))),
+                             ("section header table lies outside", good[:-1]),
+                             ("program header table lies outside", patched((28, struct.pack("<I", len(good))),
+                                                                           (42, struct.pack("<HH", 32, 1)))),
+                             ("no program or section header table", elf_file(bytes(200), sections=0))):
+            with self.subTest(elf=reason):
+                self.assertVerdict(2, self.arguments(elf=data), "ELF", reason)
+
+    def test_an_elf64_big_endian_file_is_read(self):
+        self.assertVerdict(0, self.arguments(elf=elf_file(bytes(100), elf_class=2, order=">", programs=1)))
+        elf = elf_file(spki(POINT_DEV), elf_class=2, order=">", programs=1, sections=2)
+        self.assertVerdict(1, self.arguments(elf=elf), "development", "zephyr.elf")
 
     def test_a_missing_elf_is_refused(self):
         argv = self.arguments()

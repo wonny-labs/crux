@@ -17,7 +17,8 @@ Key rules. A key is found in two places:
 1. The key files of the MCUboot .config (CONFIG_BOOT_SIGNATURE_KEY_FILE, a comma-separated list, and
    CONFIG_BOOT_ENCRYPTION_KEY_FILE). Published MCUboot test keys: the check of zephyr/boot/make_emmc_boot_image.py,
    reused. Development keys: the SHA-256 of the DER of each PEM block, of the key's P-256 public point and of the
-   point as a SubjectPublicKeyInfo is compared with the digest list.
+   point as a SubjectPublicKeyInfo is compared with the digest list. A key file that gives no one P-256 public
+   point (several keys, another algorithm, a block that cannot be read) fails, because it cannot be cleared.
 2. The bytes of the MCUboot ELF (the image loaded on the J-Link path) and of each --mcuboot-image (the eMMC boot
    image or signed binary made from it). MCUboot's build embeds each key as the C array that `imgtool getpub`
    writes from get_public_bytes(), which for ECDSA is the DER SubjectPublicKeyInfo (MCUboot
@@ -35,8 +36,12 @@ List each key by the SHA-256 of its public key, the SubjectPublicKeyInfo DER (`o
 digest of a private key's DER matches only a .config key file that holds that same private key; the image scan
 sees public keys only, so it never finds a key listed that way.
 
+The MCUboot ELF must be a whole ELF file: a known class, byte order and version, a header of its class's size,
+and at least one program or section header table that lies inside the file (System V gABI, "ELF Header").
+
 Limits: the scan finds P-256 public keys in the two layouts above only, not Ed25519 or RSA keys, and not a key
-stored in another form. The check reads files only: it builds, signs, programs and boots nothing, and is not a
+stored in another form. The bench profile therefore requires CONFIG_BOOT_SIGNATURE_TYPE_ECDSA_P256=y; a profile
+that admits another signature type gets no key evidence from the image scan. The check reads files only: it builds, signs, programs and boots nothing, and is not a
 board result. No CI job runs it yet.
 
 Usage: scripts/check-boot-profile.py --profile NAME --mcuboot-config FILE --app-config FILE --mcuboot-elf FILE
@@ -50,6 +55,7 @@ import importlib.util
 import json
 import os
 import re
+import struct
 import sys
 from pathlib import Path
 
@@ -90,6 +96,10 @@ PROFILE_FIELDS = {"name", "status", "description", "checks", "mcuboot", "applica
 IMAGE_FIELDS = {"forbidden", "required"}
 
 ELF_MAGIC = b"\x7fELF"
+ELF_IDENT_SIZE, ELF_VERSION = 16, 1  # EI_NIDENT; EV_CURRENT
+# EI_CLASS: ELFCLASS32, ELFCLASS64 -> (address format, e_ehsize, e_phentsize, e_shentsize); EI_DATA: byte order.
+ELF_CLASSES = {1: ("I", 52, 32, 40), 2: ("Q", 64, 56, 64)}
+ELF_BYTE_ORDERS = {1: "<", 2: ">"}  # ELFDATA2LSB, ELFDATA2MSB
 # RFC 5480 SubjectPublicKeyInfo of an uncompressed P-256 point, up to the point.
 SPKI_P256_HEADER = bytes.fromhex("3059301306072a8648ce3d020106082a8648ce3d030107034200")
 POINT_SIZE = 65
@@ -186,13 +196,51 @@ def read_config(path):
     return config
 
 
+def elf_problem(data):
+    """Why data is not a whole ELF file, or None. The header as the System V gABI ("ELF Header") defines it: the
+    identification, a header of the size of its class, and at least one program or section header table of the
+    class's entry size that lies inside the file."""
+    if not data.startswith(ELF_MAGIC):
+        return "no ELF magic"
+    if len(data) < ELF_IDENT_SIZE:
+        return "truncated identification"
+    layout, order = ELF_CLASSES.get(data[4]), ELF_BYTE_ORDERS.get(data[5])
+    if layout is None:
+        return f"unknown class {data[4]}"
+    if order is None:
+        return f"unknown byte order {data[5]}"
+    if data[6] != ELF_VERSION:
+        return f"unknown version {data[6]}"
+    address, header_size, program_entry, section_entry = layout
+    if len(data) < header_size:
+        return f"truncated header: {len(data)} of {header_size} bytes"
+    (_, _, _, _, phoff, shoff, _, ehsize, phentsize, phnum, shentsize, shnum,
+     _) = struct.unpack_from(f"{order}HHI{address * 3}IHHHHHH", data, ELF_IDENT_SIZE)
+    if ehsize != header_size:
+        return f"header size {ehsize}, not {header_size}"
+    # A section count of 0 with a table offset means that the count is in the first entry: that entry must exist.
+    tables = (("program", phoff, phnum, phentsize, program_entry),
+              ("section", shoff, shnum or (1 if shoff else 0), shentsize, section_entry))
+    if not any(count for _, _, count, _, _ in tables):
+        return "no program or section header table"
+    for name, offset, count, size, expected in tables:
+        if not count:
+            continue
+        if size != expected:
+            return f"{name} header entries of {size} bytes, not {expected}"
+        if offset < header_size or offset + count * size > len(data):
+            return f"the {name} header table lies outside the file"
+    return None
+
+
 def read_bytes(path, elf=False):
     try:
         data = Path(path).read_bytes()
     except OSError as error:
         raise CannotRun(f"cannot read {path}: {error.strerror or error}") from None
-    if elf and not data.startswith(ELF_MAGIC):
-        raise CannotRun(f"{path} is not an ELF file (no ELF magic): give the MCUboot zephyr.elf")
+    problem = elf_problem(data) if elf else None
+    if problem:
+        raise CannotRun(f"{path} is not a whole ELF file ({problem}): give the MCUboot zephyr.elf")
     if not data:
         raise CannotRun(f"{path} is empty")
     return data
@@ -226,8 +274,12 @@ def config_development_key_problems(config, development, report_unreadable):
                                 "absolute path to a readable file")
             continue
         digests = set(EMMC_TOOL.pem_digests(text))
-        point, _ = SETTINGS.public_key(entry)
-        if point is not None:
+        point, reason = SETTINGS.public_key(entry)
+        if point is None:
+            # A development key is listed by its public key, which cannot be compared here: fail closed.
+            problems.append(f"{option}: {entry} {reason}, so it cannot be checked for a development key; give one "
+                            "ECDSA P-256 key per file")
+        else:
             digests |= point_digests(point)
         for digest in sorted(digests & set(development)):
             problems.append(f"{option} names {entry}, which holds the development key {development[digest]}")
