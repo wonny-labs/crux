@@ -769,7 +769,8 @@ static bool run_handshake(connection_t *connection)
 {
     bool asked_for_sftp = false;
 
-    connection->auth_deadline = k_uptime_get() + server.config.auth_timeout_ms;
+    /* From accept, because the listener may have waited up to WOLF_ROOM_WAIT_MS to admit it. */
+    connection->auth_deadline = connection->accepted_at + server.config.auth_timeout_ms;
     connection->last_poll = k_uptime_get();
     while (true) {
         int result = wolfSSH_accept(connection->ssh);
