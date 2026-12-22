@@ -38,6 +38,13 @@
 /* A factory reset saves the configuration on this thread, so it has the stack of the Crux threads
  * that save. Not measured on a target. */
 #define REBOOT_STACK_BYTES CONFIG_CRUX_THREAD_STACK_BYTES
+/* The symbol goes down to 1024. By reading, the buffers and frames of Crux and the framework take
+ * about 1.7 KB on this path, before the settings back end, the file system and the disk driver, so
+ * the floor is the smallest default of the symbol. */
+#define REBOOT_STACK_FLOOR_BYTES 4096
+BUILD_ASSERT(REBOOT_STACK_BYTES >= REBOOT_STACK_FLOOR_BYTES,
+             "CONFIG_CRUX_THREAD_STACK_BYTES is too small for a factory reset, which saves the "
+             "configuration on the reboot thread");
 /* The pause between two calls when no request waits. */
 #define REBOOT_IDLE_MS 500
 /* Longer than one call of crux_reboot_work_once() at Crux's defaults (17 s) plus its polls. The
@@ -54,9 +61,10 @@
      2u * (uint32_t)CONFIG_CRUX_FRAMEWORK_DEADLINE_STOP_MS)
 /*
  * The waits of a factory reset. The SSH stop has no bound of its own: a session first leaves the
- * command that it is in, of which the longest known one waits 5 s for a running save, and then has
- * the longer of 2 s and the time limit of its reads and writes to send what is left. The end of
- * saving has its total (configuration_close.h).
+ * command or File service call that it is in, for which 5 s are allowed: the wait of a product
+ * command for a running save, the longest known one, not measured. It then has the longer of 2 s
+ * and the time limit of its reads and writes to send what is left. The end of saving has its total
+ * (configuration_close.h).
  */
 #ifdef CONFIG_CRUX_FRAMEWORK_SSH
 #define REBOOT_SSH_STOP_MS (7000u + (uint32_t)CONFIG_CRUX_SSH_IO_TIMEOUT_MS)

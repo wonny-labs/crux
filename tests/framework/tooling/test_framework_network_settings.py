@@ -235,19 +235,36 @@ class FactoryReset(unittest.TestCase):
         self.assertGreaterEqual(constant(thread, "REBOOT_CALL_MS") - call, 13000)
         ssh = re.search(r"#ifdef CONFIG_CRUX_FRAMEWORK_SSH\n#define REBOOT_SSH_STOP_MS \((\d+)u \+ "
                         r"\(uint32_t\)CONFIG_CRUX_SSH_IO_TIMEOUT_MS\)", read(thread))
+        drain = constant("components/ssh/ports/zephyr/crux_ssh_wolf_provider.c", "WOLF_DRAIN_MS")
+        # An allowance: a product command over SSH that saves the configuration waits this long.
         save = constant("components/config_service/src/config_service_port.h",
                         "CRUX_CONFIG_SERVICE_SAVE_WAIT_MS")
-        drain = constant("components/ssh/ports/zephyr/crux_ssh_wolf_provider.c", "WOLF_DRAIN_MS")
-        answer = constant("framework/src/factory_reset.h", "FACTORY_RESET_ANSWER_MS")
-        self.assertGreaterEqual(int(ssh.group(1)), max(save, answer) + drain)
+        self.assertGreaterEqual(int(ssh.group(1)), save + drain)
         self.assertIn("#define REBOOT_FACTORY_RESET_MS (REBOOT_SSH_STOP_MS + CONFIGURATION_CLOSE_WAIT_MS)",
                       read(thread))
         self.assertIn("#define REBOOT_RELOAD_MS (REBOOT_CALL_MS + REBOOT_PLANNED_STOP_MS + "
                       "REBOOT_FACTORY_RESET_MS)", read(thread))
 
     def test_the_reboot_thread_has_the_stack_of_the_threads_that_save(self):
-        self.assertIn("#define REBOOT_STACK_BYTES CONFIG_CRUX_THREAD_STACK_BYTES\n",
-                      read("framework/ports/zephyr/reboot_zephyr.c"))
+        thread = read("framework/ports/zephyr/reboot_zephyr.c")
+        self.assertIn("#define REBOOT_STACK_BYTES CONFIG_CRUX_THREAD_STACK_BYTES\n", thread)
+
+    def test_a_stack_below_the_floor_stops_the_build(self):
+        """The symbol goes down to 1024, and the default without a console or web session is 4096."""
+        thread = read("framework/ports/zephyr/reboot_zephyr.c")
+        self.assertIn("#define REBOOT_STACK_FLOOR_BYTES 4096\n", thread)
+        self.assertRegex(thread, r"BUILD_ASSERT\(REBOOT_STACK_BYTES >= REBOOT_STACK_FLOOR_BYTES,")
+        entry = re.search(r"^config CRUX_THREAD_STACK_BYTES\n(.*?)(?=^\S)", read("zephyr/Kconfig"),
+                          flags=re.DOTALL | re.MULTILINE).group(1)
+        self.assertIn("\tdefault 4096\n", entry)
+
+    def test_the_factory_reset_is_a_serial_command(self):
+        """No SSH thread asks for one, so the SSH stop never waits for the reboot thread itself."""
+        table = c_code(read("framework/compose/supervision_start.c"))
+        entry = table[table.index('CRUX_CLI_COMMAND("factory reset"'):]
+        entry = entry[:entry.index("factory_reset_command")]
+        self.assertIn("CRUX_CLI_CHANNEL_SERIAL,", entry)
+        self.assertNotIn("CRUX_CLI_CHANNEL_SSH", entry)
 
     def test_the_whole_table_of_the_service_is_closed(self):
         start = body(c_code(read("framework/compose/access_start.c")),

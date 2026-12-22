@@ -133,11 +133,11 @@ ssh_port_status_t crux_framework_ssh_port_start(void)
  * (<crux/ssh_zephyr.h>). It takes no timeout: the wolfSSH provider joins its threads without one,
  * and each SSH thread checks for the stop at every poll tick and ends its waits at
  * CONFIG_CRUX_SSH_IO_TIMEOUT_MS, so it returns once each session leaves the command or File service
- * call that it is in. The longest known one waits 5 s for a running configuration save. A session
- * that asks for a factory reset during the restart waits for the reboot thread, but gives up after
- * FACTORY_RESET_ANSWER_MS (factory_reset.h). A stop that never returns is a hang of the reboot
- * thread, which its watchdog channel ends with a reset; the factory reset then reports nothing, and
- * the operator repeats it.
+ * call that it is in. No SSH command of Crux or of the framework saves the configuration: network
+ * set only queues its save, and factory reset is a serial command. A product command over SSH
+ * (CONFIG_CRUX_FRAMEWORK_APP_COMMANDS_SSH) may save, and then waits up to 5 s for a running save. A
+ * stop that never returns is a hang of the reboot thread, which its watchdog channel ends with a
+ * reset; the factory reset then reports nothing, and the operator repeats it.
  */
 ssh_port_status_t crux_framework_ssh_port_stop(void)
 {
