@@ -35,3 +35,11 @@ tests:
     extra_args:
       - EXTRA_CONF_FILE="tf-psa-crypto.conf;emmc.conf;emmc_counter_store.conf"
       - EXTRA_DTC_OVERLAY_FILE="emmc.overlay;emmc_counter_store.overlay"
+  # Every option of the update agent together: the emmc_counter_store configuration with the
+  # provisioned-product option (CONFIG_CRUX_UPDATE_AGENT_COUNTER_PROVISIONED) and an image that
+  # imgtool signs at build time with a security counter (all_options.conf).
+  crux.update_agent.native.tf_psa_crypto.all_options:
+    tags: [crux, update_agent, psa-tf-psa-crypto, storage]
+    extra_args:
+      - EXTRA_CONF_FILE="tf-psa-crypto.conf;emmc.conf;emmc_counter_store.conf;all_options.conf"
+      - EXTRA_DTC_OVERLAY_FILE="emmc.overlay;emmc_counter_store.overlay"
