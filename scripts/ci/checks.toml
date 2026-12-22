@@ -208,7 +208,7 @@ description = "The large cases of the Python tooling tests, listed in scripts/ci
 description = "Zephyr eMMC stack, power-cut replay and Reliance Edge on native_sim"
 env = { CRUX_BOARD_TARGET = "mimxrt1060_evk@B//qspi" }
 [jobs.zephyr-storage]
-description = "Zephyr patch style, storage simulators, Flash fault paths and Time"
+description = "Zephyr patch style, storage simulators, Flash fault paths, TRNG driver model and Time"
 env = { CRUX_BOARD_TARGET = "mimxrt1060_evk@B//qspi" }
 [jobs.zephyr-file]
 description = "Zephyr File compile and link checks for the RT1060, eMMC included"
@@ -541,6 +541,25 @@ id = "flash-poc-fault-paths"
 job = "zephyr-storage"
 scope = "not-docs"
 run = "ZEPHYR_BASE=\"$CRUX_WORKSPACE/zephyr\" python3 tests/native/flash_safety/test_driver.py"
+
+# The host model of the i.MX RT TRNG driver copy (patches/zephyr/README.md), with the host C compiler,
+# CMake, the pinned Zephyr and its hal_nxp. The test also reads the driver of Zephyr v4.4.2, which a
+# depth-1 workspace lacks, so the check fetches that commit into a temporary clone of the workspace's
+# Zephyr and checks out the one file. A missing tree fails the test; nothing is skipped.
+[[check]]
+id = "entropy-mcux-trng-model"
+job = "zephyr-storage"
+scope = "not-docs"
+run = """
+source scripts/lib/zephyr-tree-modules.sh
+revision=dccb09599635bdff17633fa7e9dab014b91dce90
+tree="$(mktemp -d)"
+trap 'rm -rf "$tree"' EXIT
+git clone -q --shared --no-checkout "$CRUX_WORKSPACE/zephyr" "$tree"
+crux_git_fetch_missing "$tree" https://github.com/zephyrproject-rtos/zephyr "$revision"
+git -C "$tree" checkout -q "$revision" -- drivers/entropy/entropy_mcux_trng.c
+ZEPHYR_BASE="$CRUX_WORKSPACE/zephyr" CRUX_ZEPHYR_V4_4_2="$tree" python3 tests/native/entropy_mcux_trng/test_driver.py -v
+"""
 
 # The prototype flash-API driver over the MMC disk against the eMMC simulator, its build guards and
 # the trailer replay through it. Software evidence only: no board, no eMMC device.

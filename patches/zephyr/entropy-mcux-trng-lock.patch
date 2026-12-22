@@ -1,0 +1,68 @@
+--- a/drivers/entropy/entropy_mcux_trng.c
++++ b/drivers/entropy/entropy_mcux_trng.c
+@@ -16,6 +16,7 @@
+ #include <zephyr/random/random.h>
+ #include <zephyr/pm/device.h>
+ #include <zephyr/init.h>
++#include <zephyr/kernel.h>
+ #include <zephyr/sys/util.h>
+ 
+ #include "fsl_trng.h"
+@@ -24,9 +25,17 @@
+ 	TRNG_Type *base;
+ };
+ 
+-static int entropy_mcux_trng_get_entropy(const struct device *dev,
+-					 uint8_t *buffer,
+-					 uint16_t length)
++/*
++ * The entropy API requires get_entropy to be thread safe. TRNG_GetRandomData()
++ * reads the entropy registers one word at a time and ends by reading ENT15,
++ * which starts the next value, so one caller at a time may read them or
++ * reinitialise the TRNG.
++ */
++static K_MUTEX_DEFINE(entropy_mcux_trng_lock);
++
++static int entropy_mcux_trng_read(const struct device *dev,
++				  uint8_t *buffer,
++				  uint16_t length)
+ {
+ 	const struct mcux_entropy_config *config = dev->config;
+ 	status_t status;
+@@ -83,6 +92,19 @@
+ 	return 0;
+ }
+ 
++static int entropy_mcux_trng_get_entropy(const struct device *dev,
++					 uint8_t *buffer,
++					 uint16_t length)
++{
++	int ret;
++
++	(void)k_mutex_lock(&entropy_mcux_trng_lock, K_FOREVER);
++	ret = entropy_mcux_trng_read(dev, buffer, length);
++	(void)k_mutex_unlock(&entropy_mcux_trng_lock);
++
++	return ret;
++}
++
+ static DEVICE_API(entropy, entropy_mcux_trng_api_funcs) = {
+ 	.get_entropy = entropy_mcux_trng_get_entropy
+ };
+@@ -120,8 +142,14 @@
+ 		break;
+ 	case PM_DEVICE_ACTION_TURN_OFF:
+ 		break;
+-	case PM_DEVICE_ACTION_TURN_ON:
+-		return entropy_mcux_trng_init(dev);
++	case PM_DEVICE_ACTION_TURN_ON: {
++		int ret;
++
++		(void)k_mutex_lock(&entropy_mcux_trng_lock, K_FOREVER);
++		ret = entropy_mcux_trng_init(dev);
++		(void)k_mutex_unlock(&entropy_mcux_trng_lock);
++		return ret;
++	}
+ 	default:
+ 		return -ENOTSUP;
+ 	}
