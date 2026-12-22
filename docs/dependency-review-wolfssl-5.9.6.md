@@ -113,8 +113,19 @@ against both with the settings of the OpenSSH proof server. Neither is the suppo
 | `scripts/test-ssh-wolf-settings.sh`, then `scripts/test-ssh-sftp-compile.sh` | v4.4.2 with the socket patch |
 | `scripts/test-web.sh https wolfssl`, then `target wolfssl` | v4.4.2 with the socket patch |
 
-`scripts/test-psa-crypto.sh` pins the two deviations and four sanitizer reports inside wolfSSL. If 5.9.6 changes that
-number, the script needs an edit, which is a protected path and needs the owner's approval.
+`scripts/test-psa-crypto.sh` pins the two deviations and the number of UBSan reports inside wolfSSL. 5.9.4 gave four.
+The first Linux `host` run with 5.9.6, at `0e1d68db`, gave none, with the same case results, and failed only on that
+pin. The pin is now 0, with the owner's approval of 22 December 2026 for this protected script. A run with the new pin
+has not happened yet. Why the four reports are gone:
+
+- The signed overflow in `sp_256_num_bits_29_9` (`sp_c32.c`): wolfSSL commit `ad967742adb2`
+  ([PR #12053](https://github.com/wolfSSL/wolfssl/pull/12053)) multiplies as unsigned there. It is in 5.9.6 and not in
+  5.9.4 (**Verified** on 22 December 2026, the commit's diff and the GitHub compare API).
+- The misaligned loads and stores in the 64-bit `GMULT` (`aes.c`) and `ByteReverseWords64` (`misc.c`): commit
+  `7c865a8ead5f` ([PR #12089](https://github.com/wolfSSL/wolfssl/pull/12089)) makes the table-free `GCM_INT_MUL` the
+  default GHASH when none is chosen, and wolfPSA's Host settings choose none, so the 64-bit `GMULT` path is no longer
+  built (**Inference**: the commit, 5.9.6 `settings.h` and wolfPSA 5.9.4 `user_settings.h` were read; the path compiled
+  on Linux was not checked).
 
 **Cannot run at this revision.** `scripts/test-ssh-integrated.sh all`, the one image with SSH, SFTP and HTTPS, stops
 before it builds: it takes Zephyr v4.5.0 from `west.yml`, and the socket patch does not apply there. The pin move does not

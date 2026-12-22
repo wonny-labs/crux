@@ -54,8 +54,8 @@ case_count=45
 tf_unsupported=(ed25519_generate_export_forms ed25519_generated_key_signs_and_verifies ed25519_known_answer_rfc8032)
 wolf_deviations=(ecdsa_p256_off_curve_import_rejected ecdsa_p256_zero_signature_invalid)
 # UBSan reports inside the wolfSSL sources under wolfPSA's standalone Host settings. Pinned, so that a new
-# one is seen. See the qualification record.
-wolf_ubsan_reports=4
+# one is seen. wolfSSL 5.9.4 gave 4 (see the qualification record), and v5.9.6-stable gives none.
+wolf_ubsan_reports=0
 
 fail() {
     printf 'FAIL: %s\n' "$*" >&2
