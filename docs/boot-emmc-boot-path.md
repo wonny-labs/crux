@@ -166,7 +166,7 @@ On the bench the two copies differ only in a signed build marker, so that a resu
 **Labels:**
 
 - The table at `0x200`, the tag `0x00112233`, firstSectorNumber as a 512-byte sector number, and that the primary copy must reserve the table: standard, Verified by public vendor document (the reference manual copy that the [eMMC evidence](evidence/boot-emmc/vendor-documents.md) records in R9).
-- The five field names, their order, which fields are reserved, and that there are five: standard, Verified by public vendor document (i.MX RT1060 reference manual Rev. 3, section 9.6.7.4, Table 9-34, page 253, read on 22 December 2026 in a third-party copy whose SHA-256 matches the copy that the eMMC evidence records). The manual gives no field width or byte order. Five 32-bit little-endian words are an Inference.
+- The five field names, their order, which fields are reserved, and that there are five: standard, Verified by public vendor document (i.MX RT1060 reference manual Rev. 3, section 9.6.7.4, Table 9-34, page 253, read in a third-party copy whose SHA-256 matches the copy that the eMMC evidence records). The manual gives no field width or byte order. Five 32-bit little-endian words are an Inference.
 - Two copies in one boot partition, assembled after signing: project-specific workaround. No vendor tool for this family that builds the image was read; the SPSDK text on secondary images is for another family (evidence C-42).
 - The bench build marker: project-specific workaround; no source prescribes it.
 
