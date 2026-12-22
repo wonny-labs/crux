@@ -199,6 +199,18 @@ check_undeclared() { # build name, text every failure must contain, names
     printf 'control ok: %s: without declarations, exactly %s cases fail\n' "$name" "$#"
 }
 
+# A count of UBSan reports means something only if UBSan reached the wolfSSL sources. The objects of the
+# recorded reports are checked by name, so that one instrumented object cannot stand in for another.
+check_ubsan_instrumented() { # wolfPSA object directory
+    local name symbols
+    for name in wolfcrypt_sp_c32.o wolfcrypt_aes.o; do
+        [[ -f "$1/$name" ]] || fail "$name is missing from $1, so its UBSan checks cannot be confirmed"
+        symbols="$(nm -u "$1/$name")" || fail "nm cannot read $1/$name"
+        [[ "$symbols" == *__ubsan_handle_* ]] || fail "$name has no UBSan checks, so the report count means nothing"
+    done
+    printf 'UBSan instrumentation ok: wolfcrypt_sp_c32.o wolfcrypt_aes.o\n'
+}
+
 run_host() {
     local reports
     mkdir -p "$out"
@@ -263,9 +275,11 @@ run_host() {
     check_undeclared wolfpsa 'psa_cases.c' "${wolf_deviations[@]}"
 
     host_configure wolfpsa-sanitize "${wolf_options[@]}" "${sanitize_options[@]}" > /dev/null
+    check_ubsan_instrumented "$out/wolfpsa-sanitize/wolfpsa/obj"
     # UBSan reports inside the wolfSSL sources are recorded and do not halt: see the qualification
-    # record. AddressSanitizer still ends the run on an error.
-    "$out/wolfpsa-sanitize/psa_conformance" > "$out/wolfpsa-sanitize.txt" 2> "$out/wolfpsa-sanitize-reports.txt" || { cat "$out/wolfpsa-sanitize.txt" "$out/wolfpsa-sanitize-reports.txt"; fail 'wolfPSA on Host with sanitizers'; }
+    # record. AddressSanitizer still ends the run on an error. The options are set here, so that an
+    # inherited log_path cannot send the reports away from the file that is counted.
+    UBSAN_OPTIONS=halt_on_error=0:print_stacktrace=1:log_path=stderr "$out/wolfpsa-sanitize/psa_conformance" > "$out/wolfpsa-sanitize.txt" 2> "$out/wolfpsa-sanitize-reports.txt" || { cat "$out/wolfpsa-sanitize.txt" "$out/wolfpsa-sanitize-reports.txt"; fail 'wolfPSA on Host with sanitizers'; }
     check_host_result "$out/wolfpsa-sanitize.txt" 0 "${#wolf_deviations[@]}"
     if grep -E 'runtime error|ERROR: AddressSanitizer' "$out/wolfpsa-sanitize-reports.txt" | grep -v '/modules/crypto/wolfssl/'; then
         fail 'a sanitizer report outside the wolfSSL sources'
