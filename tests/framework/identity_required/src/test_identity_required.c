@@ -34,9 +34,9 @@
 #define CONSOLE_ATTEMPTS 1000
 
 #define FIRST_USER "operator"
-#define FIRST_PASSWORD "identity test password"
-/* The first eight bytes of the password, which no prompt or reply of the console contains. */
-#define FIRST_PASSWORD_START "identity"
+/* Made of words that no prompt, reply or status text of the console contains, so that the echo
+ * check below can look for each word. */
+#define FIRST_PASSWORD "quokka vexillum zymurgy"
 
 /* What the framework passed to Crux's TLS certificate start, and what Crux answered. */
 static unsigned tls_starts;
@@ -80,6 +80,25 @@ static const char *drain_log(void)
 static char console_text[8192];
 static size_t console_length;
 
+/* Fail when the console text holds any word of the password. */
+static void check_not_echoed(const char *password)
+{
+    const char *word = password;
+
+    while (*word != '\0') {
+        const size_t length = strcspn(word, " ");
+        char part[32];
+
+        zassert_true(length > 0u && length < sizeof part, "a password word of %u bytes",
+                     (unsigned)length);
+        memcpy(part, word, length);
+        part[length] = '\0';
+        zassert_is_null(strstr(console_text, part), "a password was echoed: %s", part);
+        word += length;
+        word += strspn(word, " ");
+    }
+}
+
 static void console_drain(void)
 {
     uint8_t chunk[64];
@@ -90,7 +109,8 @@ static void console_drain(void)
         memcpy(&console_text[console_length], chunk, got);
         console_length += got;
         console_text[console_length] = '\0';
-        zassert_is_null(strstr(console_text, FIRST_PASSWORD_START), "a password was echoed");
+        /* A password is read without echo: no word of it comes back. */
+        check_not_echoed(FIRST_PASSWORD);
     }
 }
 

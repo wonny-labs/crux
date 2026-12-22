@@ -31,11 +31,10 @@
 #define CONSOLE_ATTEMPTS 1000
 
 #define FIRST_USER "operator"
-#define FIRST_PASSWORD "serial only test password"
-#define WRONG_PASSWORD "this is the wrong password"
-/* The first eight bytes of each, which no prompt or reply of the console contains. */
-#define FIRST_PASSWORD_START "serial o"
-#define WRONG_PASSWORD_START "this is "
+/* Made of words that no prompt, reply or status text of the console contains, so that the echo
+ * check below can look for each word. */
+#define FIRST_PASSWORD "quokka vexillum zymurgy"
+#define WRONG_PASSWORD "jackdaw wyvern xylophone"
 
 static char log_text[32768];
 static size_t log_length;
@@ -55,6 +54,25 @@ static const char *drain_log(void)
 static char console_text[8192];
 static size_t console_length;
 
+/* Fail when the console text holds any word of the password. */
+static void check_not_echoed(const char *password)
+{
+    const char *word = password;
+
+    while (*word != '\0') {
+        const size_t length = strcspn(word, " ");
+        char part[32];
+
+        zassert_true(length > 0u && length < sizeof part, "a password word of %u bytes",
+                     (unsigned)length);
+        memcpy(part, word, length);
+        part[length] = '\0';
+        zassert_is_null(strstr(console_text, part), "a password was echoed: %s", part);
+        word += length;
+        word += strspn(word, " ");
+    }
+}
+
 static void console_drain(void)
 {
     uint8_t chunk[64];
@@ -65,9 +83,9 @@ static void console_drain(void)
         memcpy(&console_text[console_length], chunk, got);
         console_length += got;
         console_text[console_length] = '\0';
-        /* A password is read without echo: neither a whole one nor its first bytes come back. */
-        zassert_is_null(strstr(console_text, FIRST_PASSWORD_START), "a password was echoed");
-        zassert_is_null(strstr(console_text, WRONG_PASSWORD_START), "a password was echoed");
+        /* A password is read without echo: no word of one comes back. */
+        check_not_echoed(FIRST_PASSWORD);
+        check_not_echoed(WRONG_PASSWORD);
     }
 }
 
@@ -138,8 +156,8 @@ ZTEST(serial_only, test_01_start_runs_every_phase_without_web_management)
     zassert_true(clock != NULL && storage != NULL && services != NULL && cli != NULL &&
                      application != NULL,
                  "%s", log);
-    zassert_true(clock < storage && storage < services && services < cli && cli < application,
-                 "%s", log);
+    zassert_true(clock < storage && storage < services && services < cli && cli < application, "%s",
+                 log);
     zassert_not_null(strstr(log, "startup done phases=6 failed=0"), "%s", log);
     zassert_not_null(strstr(log, "serial command line started on crux-serial0"), "%s", log);
     zassert_is_null(strstr(log, "phase web management"), "%s", log);
