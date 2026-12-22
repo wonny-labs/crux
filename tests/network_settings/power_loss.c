@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* A save cut by a power loss between any two of its five writes, from each state the store can be
  * in. After each cut the boot's own decision runs on what the store holds, and a mixed set must
  * never be the one that boots. */
@@ -309,11 +310,8 @@ static void recovery_after_a_failed_save(size_t failing, size_t cut, bool last_w
     (void)crux_network_settings_recover(s_both);
     reason = net_reboot_decision(&values);
     if (reason == CRUX_NETWORK_BOOT_SAVED) {
-        /* The old set, which a failure before the first overwrite leaves, or the new set when the
-         * failure came at the flag, which is the last write and leaves it whole. Nothing else. */
-        bool whole_new = failing == 4u && net_same(&values, &net_set_b);
-
-        if (!net_same(&values, &net_set_a) && !whole_new) {
+        /* The old set, which a failure before the first overwrite leaves. Nothing else. */
+        if (!net_same(&values, &net_set_a)) {
             printf("  failed %zu, cut %zu, lands %d: a set that failed boots\n", failing, cut,
                    last_write_lands);
             CHECK(false);
@@ -344,9 +342,7 @@ static void a_foreign_save_after_a_failed_save(size_t failing, size_t unused, bo
     CHECK(crux_config_service_save(s_saver, &report) == CRUX_CONFIG_SERVICE_OK);
     reason = net_reboot_decision(&values);
     if (reason == CRUX_NETWORK_BOOT_SAVED) {
-        bool whole_new = failing == 4u && net_same(&values, &net_set_b);
-
-        if (!net_same(&values, &net_set_a) && !whole_new) {
+        if (!net_same(&values, &net_set_a)) {
             printf("  failed %zu: a foreign save completes the failed set\n", failing);
             CHECK(false);
         }
@@ -357,6 +353,57 @@ static void a_foreign_save_after_each_failed_save(void)
 {
     for (size_t failing = 0; failing < 5u; ++failing) {
         in_child(a_foreign_save_after_a_failed_save, failing, 0u, false);
+    }
+}
+
+static size_t writes_before_fault;
+static bool faulty_write_lands;
+
+/* One write fails, and the store works again from the next one. */
+static void one_fault_hook(void *context)
+{
+    const bool now = writes_before_fault == 0u;
+
+    (void)context;
+    config_fault_write(now ? (config_fault_write_options_t){CRUX_CONFIG_ERR_IO, faulty_write_lands}
+                           : (config_fault_write_options_t){CRUX_CONFIG_OK, false});
+    --writes_before_fault; /* Wraps after the fault, and does not come back to zero in a case. */
+}
+
+/* A save that fails at one write, on a store that then works: whether or not the record of that
+ * write was stored, the set that the operator was told has failed does not boot. The old set still
+ * does when nothing of it was overwritten. */
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the signature of in_child()
+static void one_failed_write(size_t failing, size_t reversed, bool lands)
+{
+    crux_network_settings_t values = {0};
+    crux_network_state_t state;
+    crux_network_boot_reason_t reason;
+
+    reversed_table = reversed != 0u;
+    prepare(SAVED_A);
+    writes_before_fault = failing;
+    faulty_write_lands = lands;
+    config_fault_write_hook(one_fault_hook, NULL);
+    CHECK(crux_network_settings_request(s_both, &net_set_b, NULL) == CRUX_NETWORK_OK);
+    CHECK(crux_network_settings_work_once());
+    CHECK(crux_network_settings_get(s_both, &state) == CRUX_NETWORK_OK);
+    CHECK(state.save == CRUX_NETWORK_SAVE_FAILED && !state.has_saved);
+    reason = net_reboot_decision(&values);
+    if (failing == 0u && !lands) {
+        CHECK(reason == CRUX_NETWORK_BOOT_SAVED && net_same(&values, &net_set_a));
+    } else {
+        CHECK(reason != CRUX_NETWORK_BOOT_SAVED);
+    }
+}
+
+static void a_set_that_failed_at_one_write_never_boots(void)
+{
+    for (size_t failing = 0; failing < 5u; ++failing) {
+        for (size_t reversed = 0; reversed < 2u; ++reversed) {
+            in_child(one_failed_write, failing, reversed, false);
+            in_child(one_failed_write, failing, reversed, true);
+        }
     }
 }
 
@@ -384,6 +431,8 @@ int main(void)
                  check_key_after_the_values_in_a_reversed_table);
     net_run_case("recovery cut after a failed save", recovery_cut_after_a_failed_save);
     net_run_case("a foreign save after each failed save", a_foreign_save_after_each_failed_save);
+    net_run_case("a set that failed at one write never boots",
+                 a_set_that_failed_at_one_write_never_boots);
     net_run_case("a torn record never boots", a_torn_record_never_boots);
     net_run_case("no mix of two stored sets boots", no_mix_of_two_stored_sets_boots);
     return net_finish("network_settings_power_loss");

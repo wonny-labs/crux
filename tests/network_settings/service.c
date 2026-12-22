@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* The service: permission, the state it shows, validation, the save and what it records, each
  * failure of a save, and the recovery. On the real Access core and the real Configuration service,
  * over the fake provider and the fake apply port. */
@@ -265,8 +266,16 @@ static void a_failed_write_is_a_failed_save(size_t failing)
     CHECK(state.failure == CRUX_NETWORK_FAILURE_STORAGE);
     /* The stored set is not known to be whole, so none is shown as saved. */
     CHECK(!state.has_saved);
-    /* Writes stop at the first failure: later records are never tried. */
-    CHECK(config_fault_write_log_count() == failing + 1u);
+    /* Writes stop at the first failure: later records of the set are never tried. */
+    for (size_t index = 0; index <= failing; ++index) {
+        CHECK(strcmp(config_fault_write_log_key(index), write_order[index]) == 0);
+    }
+    /* Once the check key was used, one more save tries to store a check key of zero. That is the
+     * first mark, and the flag's mark follows only when the zero was stored. */
+    CHECK(config_fault_write_log_count() == failing + 1u + (failing < 3u ? 0u : failing - 2u));
+    for (size_t index = failing + 1u; index < config_fault_write_log_count(); ++index) {
+        CHECK(strcmp(config_fault_write_log_key(index), write_order[index - failing + 2u]) == 0);
+    }
     CHECK(net_events_count() == 1u);
     CHECK(net_events_get(0)->event == CRUX_NETWORK_SETTINGS_EVENT_SAVE_FAILED);
     CHECK(net_events_get(0)->session.value == s_both.value);

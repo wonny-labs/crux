@@ -17,7 +17,7 @@ The routes are in `components/web/management/web_management_network.c` and are d
 | Boot: load, decide, apply through the product's port, fall back | **Built** | Host, on the real Configuration mechanism and the fake provider |
 | The service: state, request, save in three phases, recovery, events | **Built** | Host, on the real Access core and the real Configuration service |
 | A save cut by a power loss between any two writes | **Built as a test**, with the fake provider | Host: 4 starting states, 6 cut points, 2 ways of cutting |
-| Another session's `config.save` landing in the middle of a set | **Built as a test** | Host, through a wrapped `try_update` |
+| Another session's `config.save` landing in the middle of a set, or right after a failed phase | **Built as a test** | Host, through a wrapped `try_update` |
 | `GET` and `PUT /api/v1/network` | **Built** | Host, on the real Web core, session module and services |
 | A bounded reader of the `PUT` body | **Built** | Host, with generated and mutated input |
 | The routes' answers against the specification | **Built** | `Web.network_openapi`: real answers, with negative controls |
@@ -216,20 +216,35 @@ the service cannot enforce.
 After a failed save the service shows no saved set and `save: failed`: stored bytes may have changed, so it cannot say that the
 stored set is whole.
 
-A failed phase leaves marks behind. Without more, the next save of any session would write them: the check key of the set that
-failed is among them, and a write of it would complete a set that the display calls failed. So after a failed save the worker
-updates the check key in memory to **zero**, which is never a valid key. Every later save then writes a zero, which cannot match
-any set. The recovery command does the same first when the last save failed, so that a power loss after its first write cannot make
-the failed set bootable. Both are best effort: the update waits for a busy Configuration service for the same bounded time as a
-save, and gives up after it. The next save, by `PUT` or `network set`, that reaches its second phase replaces the zero with the key of its own set.
+The worker also makes the failed set unusable, before it reports the failure:
 
-The consequence is one more way to lose the old set: after a failed save, a save by anyone of the pending marks writes a zero, and
-the old set, which a failure at the first write left whole, stops booting. That is the safe side. The display already says that
-no set is saved.
+| Step | When | Why |
+| --- | --- | --- |
+| Update the check key in memory to **zero**, which is never a valid key | After every failed save | The failed phase leaves marks, the new check key among them. The next save of any session would write that key and complete the set. |
+| Save once more, which writes the zero | Only when the save had reached its second phase, and the zero is in memory | The store may already hold the new key: a write that reported an error may have landed, or another session's `config.save` may have written the mark before the zero replaced it. |
+
+A save that fails in its first phase writes no zero, because the old set may still be whole. The recovery command also updates the
+check key to zero first when the last save failed, so that a power loss after its first write cannot make the failed set bootable.
+The next save, by `PUT` or `network set`, that reaches its second phase replaces the zero with the key of its own set.
+
+**What remains.** The invalidation is one attempt. The set that the display calls failed is complete in the store, and boots, when
+its values and its new check key were stored, the stored flag is true, and one of these holds:
+
+- The save of the zero fails: the store refuses it, or refuses a parameter that stands before it in the table, or the Configuration
+  service stays busy. The mark stays, so the next save of any session that succeeds stores the zero. Until then a reset boots the set.
+- The Configuration service stays busy for longer than the bounded wait of the update, so the zero does not reach its memory. The new
+  check key may then still be marked, and another session's save can still write it.
+- The power is lost before the zero is stored. The save was still `pending` then, and no failure had been reported.
+
+The operator's way out of all three is another save, or `network recover`, that succeeds.
+
+The consequence is one more way to lose the old set: after a save that failed in its first phase, a save by anyone of the pending
+marks writes a zero, and the old set, which a failure at the first write left whole, stops booting. That is the safe side. The
+display already says that no set is saved.
 
 `NetworkSettings.power_loss` fails a save at each of the five keys, runs the recovery command, and cuts it after 0 to 3 writes, in
-both ways. What boots is the old set, or the new set only when the flag, the last write, was the one that failed. Without the zero,
-a failure at the check key and a cut after the first write of the recovery boots the new set.
+both ways. What boots is the old set or the defaults, never the failed set. The suite also fails one write of the five, with and
+without its record stored, on a store that then works again.
 
 ## Recovery
 
@@ -360,6 +375,7 @@ the worker ran leaves the event with no origin and no user, as the configuration
 | An address change can invalidate a certificate that names the old address | #190 states how the certificate model behaves |
 | The records are overwritten in place | A save cut in the middle uses the defaults and not the old set |
 | A network save also saves other marks, and a session's `config.save` also writes this service's marks | The Configuration service's design. The check key covers the second. The first persists other sessions' pending changes without `config.save` and without a `config.saved` event, and clears their `unsaved` markers: [Another session's save](#another-sessions-save) |
+| The zero check key after a failed save is one attempt | When it cannot be stored, the failed set can boot: [State after a failure](#state-after-a-failure) |
 | After a failed save the display says `saved` is absent until the next successful save, by `PUT` or `network set`, or a restart that finds a whole set | [State after a failure](#state-after-a-failure) |
 | The five parameters belong to this component's storage | One instance for the program. A second table cannot hold them. |
 | No role may hold `network.private` | A role that held it would list and edit the five parameters through the configuration routes, without the check key |
@@ -458,8 +474,8 @@ console, or service access, undoes it.
 | `NetworkSettings.validation` | 7 | Every line of the shared vectors, the address text and its formatter, each rule at each edge, 200,000 random settings against an oracle written as arithmetic, 100,000 random strings, and every mix of 80 sets and of 250,000 random pairs against the check key |
 | `NetworkSettings.boot` | 6 | Every row of the decision, a first boot, saved values, each fault, a refused apply, bad arguments |
 | `NetworkSettings.service` | 21 | Not ready, start, both permissions with every kind of session, the state, validation, the save and its write order, each of five failed writes, a refused write, an ended session, other marks, recovery |
-| `NetworkSettings.power_loss` | 77 | The table above, again with the table in the opposite order, a failed save at each key followed by the recovery cut after any write, a failed save at each key followed by another session's `config.save`, a failure at the first value that leaves the old set whole whatever the table's order, a torn record in each key at each length, and the 14 mixes of two stored sets |
-| `NetworkSettings.foreign_save` | 20 | A foreign `config.save` after each update, with and without a cut |
+| `NetworkSettings.power_loss` | 78 | The table above, again with the table in the opposite order, one failed write on a store that then works, with and without its record stored, a failed save at each key followed by the recovery cut after any write, a failed save at each key followed by another session's `config.save`, a failure at the first value that leaves the old set whole whatever the table's order, a torn record in each key at each length, and the 14 mixes of two stored sets |
+| `NetworkSettings.foreign_save` | 23 | A foreign `config.save` after each update, with and without a cut; one between a failed check key or flag and the zero check key; no save when the zero cannot be updated |
 | `NetworkSettings.busy` | 3 | A short hold waited out, a long hold failing the save with nothing half done, and a server thread that never waits |
 | `NetworkSettings.concurrency` | 1 | Three requesters, two readers and the worker, with consistent states and one event for each accepted request |
 | `NetworkSettings.lock_faults` | 2 | The state's lock, and the worker's lock, failing to come in time |
@@ -579,7 +595,7 @@ Local runs in container `crux-213`, image `crux-pilot-devcontainer:local` under 
 | 5 | A malformed address is `400` `bad_request`, and a prefix length that is a plain integer of any sign or size is `prefix_not_usable` | The mock did the same, and the specification has no field code for malformed text | A field code for malformed addresses, which is a specification change |
 | 6 | Every refusal of a gateway is `gateway_outside_subnet`, and a gateway of non-unicast class is refused | The specification has one code, and the mock already did this. The class rule closes a gap that a small prefix length opens. | A new code, which changes the specification and the generated types |
 | 7 | 169.254.0.0/16 is accepted | The client accepted it, and the issue lists the checks | Refuse link-local |
-| 8 | After a failed save, no saved set is shown, and the check key is updated to zero so that no later save can complete it | The stored bytes may have changed, and the specification's example agrees. The zero closes the one way that a later save, or an interrupted recovery, made a failed set bootable. | Re-read the store, which the Configuration service does not offer after start |
+| 8 | After a failed save, no saved set is shown, and the check key is updated to zero and, once the new key was used, stored as zero | The stored bytes may have changed, and the specification's example agrees. The zero stops a later save or an interrupted recovery from completing the failed set. The stored zero also covers a new key that is already in the store, which no lock or discarded mark could undo. | Re-read the store, which the Configuration service does not offer after start; hold its lock across the phases, or discard the failed mark, each of which needs a new public function |
 | 9 | `network.changed` is recorded when the save ends, not when the request is accepted | The contract names a change, and an accepted request that never saves is not one. Every accepted request ends in one event. | Record at acceptance as well |
 | 10 | No event at boot | There is no session, and no identifier names it | A new identifier, which is a change to the contract's table |
 | 11 | The service owns its worker thread, and `crux_network_settings_work_once()` is public | The command line and a Host test can use the same step | The web module owns the worker, as for the configuration save |

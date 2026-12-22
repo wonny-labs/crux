@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* The network settings service: the boot's decision and apply, the state, and the save with its
  * order. See docs/network-settings-service.md.
  *
@@ -541,7 +542,9 @@ static crux_network_failure_t phase(const size_t *indexes, const uint32_t *numbe
     return save_marks();
 }
 
-static crux_network_failure_t save_set(const crux_network_settings_t *set)
+/* `key_used` tells the caller of a failed save whether the new check key was given to the
+ * Configuration service, so that the store may hold it. */
+static crux_network_failure_t save_set(const crux_network_settings_t *set, bool *key_used)
 {
     const size_t values_at[3] = {P_ADDRESS, P_PREFIX, P_GATEWAY};
     const uint32_t values[3] = {set->address, set->prefix_length, set->gateway};
@@ -551,10 +554,12 @@ static crux_network_failure_t save_set(const crux_network_settings_t *set)
     const uint32_t flag_number[1] = {0u};
     crux_network_failure_t failure;
 
+    *key_used = false;
     failure = phase(values_at, values, 3u, false);
     if (failure != CRUX_NETWORK_FAILURE_NONE) {
         return failure;
     }
+    *key_used = true;
     failure = phase(check_at, check, 1u, false);
     if (failure != CRUX_NETWORK_FAILURE_NONE) {
         return failure;
@@ -562,11 +567,30 @@ static crux_network_failure_t save_set(const crux_network_settings_t *set)
     return phase(flag_at, flag_number, 1u, true);
 }
 
+/* Makes the set of a failed save one that cannot boot: a check key of zero, which no set has.
+ *
+ * In memory first, because the failed save left marks that a later save of any session would write,
+ * among them the new check key, which would complete the set that the display calls failed.
+ *
+ * Then in the store, when the new check key was used. The store may hold it already: a failed write
+ * may have landed, or another session's save may have written the mark before the zero replaced it.
+ * A save that failed before it used the key writes nothing here, because the old set may still be
+ * whole. No save is made either when the zero is not in memory: it would write the new key.
+ *
+ * Best effort. If the store refuses the zero too, the mark stays for the next save. */
+static void invalidate_failed_set(bool key_used)
+{
+    if (update_parameter(P_CHECK, 0u, false) == CRUX_CONFIG_SERVICE_OK && key_used) {
+        (void)save_marks();
+    }
+}
+
 bool crux_network_settings_work_once(void)
 {
     crux_network_settings_t set;
     crux_access_session_t session;
     crux_network_failure_t failure;
+    bool key_used;
 
     if (!svc.started || crux_mutex_lock(op_lock, CRUX_NETWORK_SETTINGS_WORKER_WAIT_MS) != CRUX_OK) {
         return false;
@@ -585,12 +609,10 @@ bool crux_network_settings_work_once(void)
     session = svc.session;
     unlock_state();
 
-    failure = save_set(&set);
+    failure = save_set(&set, &key_used);
     if (failure != CRUX_NETWORK_FAILURE_NONE) {
-        /* A failed save leaves marks that a later save of any session would write, among them the
-         * check key of this set, which would then complete a set that the display calls failed. The
-         * key is never zero, so a mark of zero makes the stored set one that cannot boot. */
-        (void)update_parameter(P_CHECK, 0u, false);
+        /* Before the failure is published, so that it is not told while the set can still boot. */
+        invalidate_failed_set(key_used);
     }
 
     /* Nothing else ends a running save, so the state is still this thread's. A server-thread call
