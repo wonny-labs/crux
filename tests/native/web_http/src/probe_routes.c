@@ -210,7 +210,7 @@ static crux_web_result_t on_stats(crux_web_request_t *request, crux_access_sessi
                                   void *context)
 {
     crux_web_stats_t stats;
-    char body[256];
+    char body[320];
     int length;
 
     (void)session;
@@ -219,10 +219,11 @@ static crux_web_result_t on_stats(crux_web_request_t *request, crux_access_sessi
     length = snprintf(body, sizeof(body),
                       "{\"requests\":%u,\"rejected\":%u,\"handlers\":%u,\"deadlines\":%u,"
                       "\"response_deadlines\":%u,"
-                      "\"aborted\":%u,\"overruns\":%u,\"handler_max_ms\":%u,\"send_eagain\":%u}",
+                      "\"aborted\":%u,\"overruns\":%u,\"handler_max_ms\":%u,\"send_eagain\":%u,"
+                      "\"real_eagain\":%u}",
                       stats.requests, stats.rejected, stats.handlers, stats.deadlines,
                       stats.response_deadlines, stats.aborted, stats.handler_overruns,
-                      stats.handler_max_ms, web_probe_eagain_count());
+                      stats.handler_max_ms, web_probe_eagain_count(), web_probe_real_eagain());
     return crux_web_respond(request, 200, NULL, body, (size_t)length);
 }
 

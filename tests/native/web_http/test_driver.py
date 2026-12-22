@@ -42,6 +42,8 @@ STALL_BOUND_S = RESPONSE_DEADLINE_S + SENDS_PER_RESPONSE * SEND_TIMEOUT_S + SLAC
 SENDS_OF_A_SMALL_RESPONSE = 2
 # Of the sizes tried, this one leaves room for a small send while free space stays too low for POLLOUT.
 SMALL_RESPONSE_SEND_BUFFER = 8192
+# Linux raises a smaller send buffer to its minimum, which a few plain answers fill.
+SMALLEST_SEND_BUFFER = 1
 # Pieces before the failing one in /probe/fail: the shim fails a body piece, one sendmsg() each from
 # Zephyr v4.5.0, so 1 lets the first piece (with the headers) through and stops the second.
 SENDS_BEFORE_SECOND_BODY_PIECE = 1
@@ -1104,6 +1106,62 @@ def case_silent_reader_of_plain_answers_does_not_stall_others():
     check(not stalled and summary["unfinished"] == 0, f"the server thread stalled: {measured}")
     check(summary["max_ms"] <= PLAIN_ANSWER_STALL_BOUND_S * 1000, f"another client waited: {measured}")
     check(filled_at is not None, f"the answers never filled the socket, so this shows nothing: {measured}")
+
+
+def closed_after_a_timed_out_plain_answer(head, piece):
+    """A client whose plain 404 timed out, which then sends `head` and trickles `piece`. It never reads.
+
+    No route callback runs for anything sent after the 404, so only the header-phase deadline bounds the client's
+    slot. Returns the measurements.
+    """
+    interval = INACTIVITY_S / 3.0
+    request = encode("GET", "/x")
+    reader = Client(rcvbuf=4096, timeout=1.0, segment=SMALL_SEGMENT)
+    try:
+        # A route sets the server's send buffer, so that few answers fill it whatever the host's defaults are.
+        check(reader.request("GET", f"/probe/send-buffer/{SMALLEST_SEND_BUFFER}").status == 200, "arming")
+        before = stats()["real_eagain"]
+        requests = 0
+        limit = time.monotonic() + 45.0
+        # One request at a time: the statistics come back only after the server has handled it. Near the end each
+        # answer waits a send timeout before the offload finds room for it, so this takes about 15 s.
+        while stats()["real_eagain"] == before and time.monotonic() < limit:
+            reader.send(request)
+            requests += 1
+            time.sleep(0.005)
+        check(stats()["real_eagain"] > before, f"no answer timed out, so this shows nothing: {requests} requests")
+        started = time.monotonic()
+        closed_after = None
+        pieces = 0
+        if head:
+            reader.send(head)
+        while closed_after is None and time.monotonic() - started < 4 * INACTIVITY_S:
+            time.sleep(interval)
+            try:
+                reader.send(piece)
+                pieces += 1
+            except OSError:
+                closed_after = time.monotonic() - started
+    finally:
+        reader.reset()
+        wait_for_settled()
+    check(closed_after is not None, f"still open {4 * INACTIVITY_S} s and {pieces} pieces after the timed-out answer")
+    # The first piece after the close draws the reset, and the next one sees it.
+    bound = HEADER_DEADLINE_S + PLAIN_ANSWER_STALL_BOUND_S + 2 * interval
+    check(closed_after <= bound, f"closed after {closed_after:.2f} s, the bound is {bound} s")
+    return {"requests_to_fill": requests, "pieces_sent": pieces, "closed_after_s": round(closed_after, 2),
+            "header_deadline_s": HEADER_DEADLINE_S}
+
+
+def case_trickled_body_after_timed_out_plain_404_closed_by_deadline():
+    """The server's own 404 for this request times out too, and its body never ends."""
+    results["trickled_body_after_timed_out_plain_404"] = closed_after_a_timed_out_plain_answer(
+        encode("POST", "/nothing", {"Content-Length": "100000"}), b"x")
+
+
+def case_trickled_line_ends_after_timed_out_plain_404_closed_by_deadline():
+    """The request is complete. The parser skips line ends before the next one, so no new request starts."""
+    results["trickled_line_ends_after_timed_out_plain_404"] = closed_after_a_timed_out_plain_answer(b"", b"\r\n")
 
 
 # A send that returns -EAGAIN: the server swallows it, and holder and slot stay.

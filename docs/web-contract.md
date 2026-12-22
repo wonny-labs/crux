@@ -180,7 +180,7 @@ What a slow or silent client can do within these bounds:
 | Trickles a body to a route | Closed on the first chunk after the request deadline, with nothing sent and no handler. The deadline returns `-ECONNABORTED`, because `-EAGAIN` would not close. |
 | Sends part of a body, then silence | Closed by the inactivity timer. Until then the route is held and others get the plain `409`. **Anyone who can reach the port can do this, login included**, so network login can be kept busy by repeating it. The serial console is not affected. |
 | Disconnects mid-request | The route is free at once, and the body is cleared |
-| Trickles headers, or a body after the server's own answer | Closed at the [header deadline](#trickled-headers-the-header-phase-deadline); a client that reconnects holds a slot for up to that long per connection |
+| Trickles headers, or a body after the server's own answer, sent or timed out | Closed at the [header deadline](#trickled-headers-the-header-phase-deadline); a client that reconnects holds a slot for up to that long per connection |
 | Never reads the server's own answer | Holds the server thread for at most [one send timeout per answer](#a-client-that-never-reads-the-servers-own-answer) |
 | Holds idle keep-alive connections in all slots | Each holds its slot for one inactivity period; another client waits |
 | Runs a slow handler | A handler stalls every client for as long as it runs; an overrun of `handler_limit_ms` is counted |
@@ -255,6 +255,8 @@ The server answers some requests itself, such as a plain `404` or `405`, and the
 No callback runs, so the request deadline cannot bound that body.
 The header-phase deadline therefore goes on through it ([Issue #529](https://github.com/wonny-labs/crux/issues/529)): the client is closed, silently, at the deadline from the request's first byte.
 A client that finishes the body in time keeps its connection, and the next request starts a new deadline.
+The deadline also goes on when that answer's send times out, because the client does not read, whether the request is complete or not ([Issue #760](https://github.com/wonny-labs/crux/issues/760)).
+Each piece the client then sends makes the server try its answer again, so the close can come up to one [plain answer's bound](#a-client-that-never-reads-the-servers-own-answer) after the deadline.
 Rejected: closing straight after the plain answer, because closing with unread request bytes can make TCP reset the connection and lose the answer (RFC 9112, section 9.6).
 
 #### A client that never reads the server's own answer
