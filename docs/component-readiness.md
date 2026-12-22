@@ -28,7 +28,7 @@ One line per component and for the framework, quoted from the [readiness table](
 | `interrupt` | Internal | Indirect, through the components that use it | None recorded |
 | `service_priority` | Internal | E2 | Whether an EVKB build selects it: `unknown` |
 | `image_state` | Experimental | E2 | On `native_sim` only cases N1 and V2 run; the target cases that need the real bootloader are not run |
-| `update_agent` | Experimental | E2 | Power-cut rows run over the image state hand model, not the bootloader; rollback protection is not enabled, and the update agent's security counter check (gate G8) is experimental, off by default and has no counter store provider for a board. The update commands are E1 only: no Zephyr build or `native_sim` run covers them. A Zephyr image with `CONFIG_CRUX_UPDATE_AGENT_MANAGEMENT` has them on the serial console only: the option needs Access and its Mbed profile, which excludes SSH and with it SFTP |
+| `update_agent` | Experimental | E2 | Power-cut rows run over the image state hand model, not the bootloader; rollback protection is not enabled, and the update agent's security counter check (gate G8) is experimental, off by default and has no counter store provider for a board; the update commands run on the Host only: no Zephyr build, `native_sim` run or SSH session covers them; a Zephyr image with `CONFIG_CRUX_UPDATE_AGENT_MANAGEMENT` has them on the serial console only: the option needs Access and its Mbed profile, which excludes SSH and with it SFTP |
 | `access` | Experimental | E3 | Nothing has run on a board |
 | `credential` | Experimental | E3 | Not confidential against the medium and chip ID on the current basis |
 | `security_event` | Experimental | E3 | Persistence only with the optional file store |
