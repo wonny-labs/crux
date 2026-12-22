@@ -21,7 +21,7 @@ Run results are in the [SSH validation record](ssh-validation.md).
 | Host tests | Fake SSH provider on the calling thread, a provider double for the threaded suite, real serial console on a scripted Serial, scripted or real Access with fake ports | `tests/ssh/cli`, `tests/cli`, `tests/access` |
 | wolfSSH provider and OpenSSH | Real on `native_sim`, with test commands (`probe-read`, `flood`) that no product has | `tests/ssh/cli/openssh/` |
 | Security events | `crux_cli_security_events` records in the [services image](native-management-services.md) and the [integrated image](ssh-integrated-image.md) | [The contract](cli-contract.md#connecting-the-real-security-events) |
-| A composition that selects SSH | `CONFIG_CRUX_SSH` and `CONFIG_CRUX_SSH_CLI`, on `native_sim` only. A product composition and its host key handling are not built. | `zephyr/Kconfig`, `tests/native/management_ssh/` |
+| A composition that selects SSH | `CONFIG_CRUX_SSH` and `CONFIG_CRUX_SSH_CLI`, run on `native_sim` only. For a product, [the framework](framework/capabilities.md) starts SSH through [`crux_ssh_start()`](composition-interfaces.md#the-ssh-start), which takes the host key from the credential store; a product's module commands run over SSH only with `CONFIG_CRUX_FRAMEWORK_APP_COMMANDS_SSH`, **off by default**. | `zephyr/Kconfig`, `framework/compose/ssh_start.c`, `tests/native/management_ssh/`, `tests/framework/ssh/` |
 
 An image selects the real entry points with `CRUX_SSH_CLI_COMMAND_LINE`. Without it the refusing ones link, so the image fails closed.
 On the Host, the `crux_ssh_cli` target holds the refusing sources, and `crux_ssh_cli_sessions` holds the real ones.

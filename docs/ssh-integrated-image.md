@@ -7,7 +7,7 @@ In short:
 
 - `CONFIG_CRUX_SSH` and a call to `crux_ssh_wolf_settings()` select SSH. Wolf profile only.
 - Web and SSH share one session table: with SSH at four connections, three network slots are left for the web.
-- It is a test composition: test entropy, a test certificate and a host key in test form. A product composition is not built.
+- It is a test composition: test entropy, a test certificate and a host key in test form. This image is not a product composition. For a product, the framework starts SSH and SFTP, only in the Wolf profile variant of the [application template](../templates/product/README.md#serve-ssh-and-sftp).
 - Every result is from `native_sim`. **Physical verification: no board evidence exists**, and this page authorises no hardware operation.
 - Control jitter, the sizing of the web defaults and physical evidence are open ([Issue #197](https://github.com/wonny-labs/crux/issues/197)): see [What was not verified](#what-was-not-verified).
 
@@ -29,7 +29,7 @@ Run results are in the [SSH validation record](ssh-validation.md). To run it, se
 | First account, and a public key for two accounts | **Declared test steps**: provisioned by the image, the key from `-testargs key=` | `native_sim` |
 | Network path | The host's TCP through the socket offload. **No TAP interface**, so no host privilege is needed. | `native_sim` |
 | Commands over SSH | The built-in commands (`help`, `logout`, `passwd`, the `account` commands) and what the services register. No test command. | `native_sim` |
-| A product composition, a product host key store, a board | **Not built** | |
+| A product composition or a product host key store in this image, a board | **Not built** | |
 | Anything on RT1060-EVKB | **Not run, not compiled here** | |
 
 ## Structure

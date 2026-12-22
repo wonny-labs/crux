@@ -31,15 +31,15 @@ flowchart LR
         sshl["SSH listener<br/>wolfSSH, Wolf profile only"]
         console["Serial console<br/>framework images, run on native_sim"]
         access["Access: accounts, roles,<br/>8 session slots, delays"]
-        events["Security events<br/>RAM ring, to Logging"]
+        events["Security events<br/>RAM ring, to Logging<br/>files only if enabled"]
         store[("Credential store<br/>two sealed slots<br/>NOT confidential")]
     end
     browser -->|"TLS"| https
     sshc -->|"SSH"| sshl
-    serialc -.->|"not built"| console
+    serialc -->|"UART"| console
     https --> access
     sshl --> access
-    console -.-> access
+    console --> access
     access --> store
     access --> events
     reader -.->|"reads every secret"| store
@@ -114,7 +114,7 @@ sequenceDiagram
 
 ### Security events and the flood bound
 
-Records go into a RAM ring and a low-priority thread writes each as one Logging line with the tag `crux.security`, for example `evt=access.login_failed seq=184 ... res=denied` ([log line](security-event-contract.md#log-line)). Nothing persists across a reset, and nothing is tamper-evident. `GET /api/v1/events` reads the ring by cursor under `events.read`, tested on the Host only ([read over HTTPS](security-event-contract.md#read-over-https)).
+Records go into a RAM ring and a low-priority thread writes each as one Logging line with the tag `crux.security`, for example `evt=access.login_failed seq=184 ... res=denied` ([log line](security-event-contract.md#log-line)). Nothing persists across a reset unless the image has the [file store](security-event-contract.md#file-store) (`CONFIG_CRUX_SECURITY_EVENT_STORE`, Experimental, off by default; the framework does not attach it). Nothing is tamper-evident, in the files either. `GET /api/v1/events` reads the ring by cursor under `events.read`, tested on the Host only ([read over HTTPS](security-event-contract.md#read-over-https)).
 
 | Bound | Value | Source |
 | --- | --- | --- |
@@ -144,7 +144,7 @@ Records go into a RAM ring and a low-priority thread writes each as one Logging 
 | Eavesdropping, downgrade | TLS 1.3 only, one suite; SSH without CBC, SHA-1 or `diffie-hellman` | Clients without TLS 1.3 cannot connect (by published support, not tested) |
 | Impersonation of the device | Trust on first use of a printed fingerprint | No route shows the fingerprint; the composition must print it |
 | Slow or silent clients | Bounds, not defences: 3 HTTP clients, a 2 s handshake stall each, 4 SSH connections, each held for at most 30 s without a login, and [room for a new client](ssh-wolf-provider.md#room-for-a-new-client) when all are taken | A web client that trickles its headers, or a body after the server's own answer (for example a plain `404` or `405`) while it reads that answer, is closed at the header deadline from its first byte, 10 s by default, but one that reconnects holds a slot for up to that long per connection; one that never reads the server's answers holds the server thread for at most one send timeout per answer ([#268](https://github.com/wonny-labs/crux/issues/268), [#529](https://github.com/wonny-labs/crux/issues/529), [#729](https://github.com/wonny-labs/crux/issues/729), [web contract](web-contract.md#trickled-headers-the-header-phase-deadline)); SSH clients that do not log in can still delay a user, or keep one out, from as many addresses as there are slots without a session, or from the user's own address. When more than one login is in progress at the user's address, a client from another address can also end the oldest of them at once. |
-| Event flood hiding other records | Class R and C admission, counted loss | A flood costs other routine records; nothing is persisted |
+| Event flood hiding other records | Class R and C admission, counted loss | A flood costs other routine records; nothing is persisted without the optional file store, and its rotation drops the oldest file |
 | Physical access to the medium or Flash | None: the store is not confidential | Every secret is readable. The bench image also holds its first-account password in plaintext in Flash ([bench first account](rt1060-bench-first-account.md#what-the-image-holds)). |
 
 The model rests on these **assumptions**, each from the cited document and none tested on a target:
@@ -181,7 +181,7 @@ The model rests on these **assumptions**, each from the cited document and none 
 | Security events | Yes, `tests/security_event/` | Yes: counts only, nothing on a wire | Inside the bench image (local) and the Mbed image (CI), to Logging on LPUART1 | **No** |
 | HTTPS, login, CSRF, `Origin` | Yes, `tests/web/session/` | Yes, both TLS profiles; browser runs in Chrome | Web adapter on Mbed in CI (`scripts/test-web.sh target mbedtls`); the Mbed image in CI; the bench image on Wolf, locally | **No** |
 | TLS certificate | Yes, `tests/tls_certificate/` | Yes, generated and reloaded, but **not served** | Registration in the bench image (local) and the Mbed image (CI) | **No** |
-| Serial console, `!setup` | Yes, `tests/cli/` | **No** | LPUART3 wiring only, in CI | **No** |
+| Serial console, `!setup` | Yes, `tests/cli/` | Yes, the `tests/native/cli_console` fixture and the framework's interactive image | LPUART3 wiring, and the framework and template images | **No** |
 | SSH command line, SFTP | Yes, fake provider | Yes, OpenSSH 9.6, local only (no workflow) | Inside the bench image | **No** |
 | `ssh.auth_limit`, `ssh.host_key_missing` | Yes, `tests/ssh/access/security_events_test.c` | **No run shows a record** | Compiled in | **No** |
 
@@ -207,8 +207,8 @@ The parts are those of [what you get](management-in-a-product.md#what-you-get-an
 | Security events | Real on `native_sim`. |
 | HTTPS adapter | Real on `native_sim`, both TLS profiles. |
 | Login, sessions, CSRF and `Origin` checks | Real over HTTPS on `native_sim`. |
-| Status, configuration, account routes | Real over HTTPS on `native_sim`. A configuration save has no provider, so none succeeds. |
-| Network settings routes | Real over HTTPS on `native_sim` with a no-op apply port. Nothing is applied to an interface, and nothing can be saved. |
+| Status, configuration, account routes | Real over HTTPS on `native_sim`. These images have no configuration save provider, so none succeeds in them. The framework's storage scenario (`tests/framework/storage`) saves a parameter through a Settings File provider on `native_sim`. |
+| Network settings routes | Real over HTTPS on `native_sim` with a no-op apply port. Nothing is applied to an interface, and nothing can be saved in that image. |
 | Reboot routes | **Host only for the routes: the only image that composes them is the RT1060 Mbed image, which has not run.** The service itself starts in one `native_sim` fixture (`CONFIG_CRUX_REBOOT`), which makes no request, so nothing calls a real reset. |
 | Packaged web assets | Real on `native_sim`. Chrome loaded both examples over HTTPS. |
 | TLS certificate model | Real on `native_sim` on both PSA providers. **The listener of every `native_sim` composition still serves the declared test certificate**, whose key is unprotected. The RT1060 bench image registers a generated one in code that is compile-only: the image refuses to start, and no board has run it. |
@@ -216,6 +216,11 @@ The parts are those of [what you get](management-in-a-product.md#what-you-get-an
 | Command line over SSH | Real on `native_sim` with OpenSSH 9.6. |
 | SFTP | Real on `native_sim` with OpenSSH 9.6. Two recorded WinSCP 6.7 runs. |
 | Example frontends | Mock in CI. Chrome over HTTPS on `native_sim`. |
+| Account commands | **Host only** (`tests/cli`). No `native_sim` or SSH run of them is recorded. |
+| Module commands | `native_sim`: the module image of `tests/native/cli_console/modules` ran at `9259bf72`, and the framework scenario `crux.framework.native_sim.commands` passed at `a11c6ec6`. |
+| Update commands | **Host only.** No Zephyr build, `native_sim` run or SSH session covers them ([readiness](component-readiness.md#readiness-table)). |
+| Security event file store | Host (`SecurityEventStore.*`). `native_sim` on LittleFS over a RAM disk: `scripts/test-security-event-store.sh`, 4 of 4 cases at `51af2972`. No power cut and no board. |
+| SSH and SFTP started by the framework | `native_sim`, `tests/framework/ssh` with OpenSSH 9.6: 8 of 8 checks at `a11c6ec6`; the scenario covers the start order, the host key fingerprint, a password login that runs `help` and an SFTP round trip. A factory reset that stops SSH and removes the SFTP files passed 17 of 17 checks at `51af2972`, in a scratch copy of the scenario that is not in the repository. No recorded run builds the application template's `wolf_ssh` variant. |
 
 ### What CI covers
 
@@ -227,7 +232,8 @@ The parts are those of [what you get](management-in-a-product.md#what-you-get-an
 | Web adapter on `native_sim` | `zephyr.yml`: plain HTTP (`scripts/test-web.sh native`) and packaged assets (`scripts/test-web-assets.sh native`) | |
 | HTTPS, Mbed profile | `psa-crypto.yml`: the management composition, and the adapter over HTTPS. Login and sessions run there over plain HTTP. The services image runs in the same Mbed mode. | |
 | HTTPS, **Wolf profile** | | Local only. A default workflow must not fetch a GPL stack. |
-| SSH on `native_sim` (provider, CLI, SFTP, integrated image) | CLI entry points compile for `native_sim` and RT1060-EVKB in `zephyr.yml`. | **OpenSSH runs on `native_sim`**: `scripts/test-ssh-provider.sh`, `scripts/test-ssh-sftp-native.sh`, `scripts/test-ssh-integrated.sh`. No workflow runs these scripts or builds the RT1060 bench image (`tests/zephyr/management_rt1060_compile`), so the Wolf profile, SSH and SFTP have no `native_sim` or target run in CI (the Host tests of the command line over SSH run in `host.yml`). |
+| SSH on `native_sim` (provider, CLI, SFTP, integrated image) | CLI entry points compile for `native_sim` and RT1060-EVKB in `zephyr.yml`. | **OpenSSH runs on `native_sim`**: `scripts/test-ssh-provider.sh`, `scripts/test-ssh-sftp-native.sh`, `scripts/test-ssh-integrated.sh`, and `tests/framework/ssh` with `run_ssh.py`. No workflow runs these or builds the RT1060 bench image (`tests/zephyr/management_rt1060_compile`), so the Wolf profile, SSH and SFTP have no `native_sim` or target run in CI (the Host tests of the command line over SSH run in `host.yml`). |
+| Security event file store on `native_sim` | `zephyr.yml`: the check `security-event-store-native-sim` of `scripts/ci/checks.toml` | |
 | Module integration of Access, the store and the events (`CRUX_ACCESS`; its tier is in the [product guide's Kconfig table](management-in-a-product.md#kconfig)) | `host.yml` runs all of `tests/build`, so the static checks of `test_management_module.py`, for Access, the store, the events, the Configuration service and the status service. Existing `zephyr.yml` and `psa-crypto.yml` steps still build and pass with the module's symbols unset. | `scripts/test-management-module.sh` (the `native_sim` fixture `tests/native/management_module`, the four refusals and the default-off check) has no workflow step; it runs locally. |
 | Browser cases against firmware (`e2e-mbed`, `e2e-wolf`) | | **Local only.** No workflow runs them. |
 | Browser cases on the mock, the Angular example, the specification lint | `web.yml` | |
@@ -304,7 +310,7 @@ No issue tracks running firmware in Safari ([Web contract](web-contract.md#heade
 | Terminal flag for SSH `exec` ([#269](https://github.com/wonny-labs/crux/issues/269)) | `ssh -t host command` gets LF only | none recorded ([#269](https://github.com/wonny-labs/crux/issues/269)) | Open |
 | Integrated validation ([#197](https://github.com/wonny-labs/crux/issues/197)) | Needs sizing of the web defaults, control jitter, a port scan and board evidence | None recorded; the issue states scope and criteria only ([#197](https://github.com/wonny-labs/crux/issues/197)) | Open |
 | Client audit ([#195](https://github.com/wonny-labs/crux/issues/195)) | Needs WinSCP defaults, an algorithm audit and board figures | None recorded; the issue states scope and criteria only ([#195](https://github.com/wonny-labs/crux/issues/195)) | Open |
-| Not built | Web file transfer ([#188](https://github.com/wonny-labs/crux/issues/188)), a browser console ([#204](https://github.com/wonny-labs/crux/issues/204)), firmware upload over HTTPS or SFTP ([#191](https://github.com/wonny-labs/crux/issues/191), [#196](https://github.com/wonny-labs/crux/issues/196)), persisting a configuration or network change | none recorded ([product guide](management-in-a-product.md#what-you-get-and-what-is-not-built)) | Open |
+| Not built | Web file transfer ([#188](https://github.com/wonny-labs/crux/issues/188)), a browser console ([#204](https://github.com/wonny-labs/crux/issues/204)), firmware upload over HTTPS or SFTP ([#191](https://github.com/wonny-labs/crux/issues/191), [#196](https://github.com/wonny-labs/crux/issues/196)), persisting a configuration or network change in the management images (a Settings File save provider exists, off by default) | none recorded ([product guide](management-in-a-product.md#what-you-get-and-what-is-not-built)) | Open |
 
 The contract issues of the management services work (#177 to #182) and the web issues of HTTPS web management (#184 to #190) are still open although their code is merged. This guide did not check each one's remaining acceptance criteria: read the issue before treating its component as complete.
 
