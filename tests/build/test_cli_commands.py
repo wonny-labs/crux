@@ -1,0 +1,428 @@
+# SPDX-License-Identifier: Apache-2.0
+"""scripts/check-cli-commands.py: the build's list of commands and the images that it refuses.
+
+The rules run on plain data here, so they need no tool. The shared cases of tests/cli/command_vectors.txt hold
+them to the registry, which the Host suite tests/cli/vectors.c runs on the same file. The reader runs on a saved
+image and on images that this test links, which need pyelftools and a compiler that links ELF files
+(CRUX_ELF_CC, or the host's on Linux). CRUX_REQUIRE_CLI_IMAGES=1 makes a missing tool a failure, not a skip.
+"""
+import base64
+import contextlib
+import importlib.util
+import io
+import lzma
+import os
+from pathlib import Path
+import re
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import cli_commands_support as support  # noqa: E402
+
+ROOT = support.ROOT
+VECTORS = ROOT / "tests/cli/command_vectors.txt"
+FIXTURE = ROOT / "tests/build/fixtures/cli_commands"
+PORT_CMAKE = ROOT / "components/cli/ports/zephyr/CMakeLists.txt"
+COMMANDS_CMAKE = ROOT / "components/cli/ports/zephyr/cli_commands.cmake"
+REQUIRED = os.environ.get("CRUX_REQUIRE_CLI_IMAGES") == "1"
+HAS_ELFTOOLS = importlib.util.find_spec("elftools") is not None
+COMPILER = support.elf_compiler()
+
+check = support.load_check()
+
+BOTH = "CRUX_CLI_CHANNEL_SERIAL | CRUX_CLI_CHANNEL_SSH"
+SERIAL = "CRUX_CLI_CHANNEL_SERIAL"
+READ = 'CRUX_CLI_PERMISSION("app.read")'
+WRITE = 'CRUX_CLI_PERMISSION("app.write")'
+PRODUCT_RULES = ("--application-permission", "app.read", "--application-permission", "app.write")
+BUILTINS = ("help", "logout", "passwd", "account list")
+
+
+def make(name="cmd", summary="s", access=1, permission=None, low=0, high=0, flags=3, handler=True):
+    return check.Command(name=name, summary=summary, access=access, permission=permission, min_args=low,
+                         max_args=high, flags=flags, has_handler=handler)
+
+
+def builtins():
+    return check.Module(None, [make(name) for name in BUILTINS])
+
+
+def run_main(arguments):
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        status = check.main(arguments)
+    return status, out.getvalue(), err.getvalue()
+
+
+class SharedCases(unittest.TestCase):
+    @staticmethod
+    def text(field):
+        if field == "(null)":
+            return None
+        if field == "(empty)":
+            return ""
+        return re.sub(r"\\x([0-9A-F]{2})", lambda match: chr(int(match.group(1), 16)), field)
+
+    def cases(self):
+        found = []
+        for line in VECTORS.read_text(encoding="utf-8").splitlines():
+            if not line or line.startswith("#"):
+                continue
+            kind, *fields = line.split("\t")
+            if kind == "case":
+                found.append((fields[0], None if fields[1] == "accept" else int(fields[2]), []))
+                continue
+            table, name, summary, access, permission, low, high, flags, handler = fields
+            tables = found[-1][2]
+            while len(tables) <= int(table):
+                tables.append(check.Module(f"table{len(tables)}", []))
+            tables[int(table)].commands.append(
+                make(self.text(name), self.text(summary), int(access), self.text(permission), int(low),
+                     int(high), int(flags), handler == "1"))
+        return found
+
+    def test_the_rules_agree_with_the_registry_on_every_shared_case(self):
+        cases = self.cases()
+        self.assertGreaterEqual(len(cases), 60)
+        for name, failed, tables in cases:
+            with self.subTest(case=name):
+                problems = check.table_problems(builtins(), tables, 10)
+                self.assertEqual(problems[0][0] if problems else None, failed, problems)
+
+    def test_the_constants_are_those_of_the_headers(self):
+        cli = (ROOT / "components/cli/include/crux/cli.h").read_text(encoding="utf-8")
+        access = (ROOT / "components/access/include/crux/access.h").read_text(encoding="utf-8")
+        zephyr = (ROOT / "components/cli/ports/zephyr/include/crux/cli_zephyr.h").read_text(encoding="utf-8")
+        for name, value in (("CHANNEL_SERIAL", check.CHANNEL_SERIAL), ("CHANNEL_SSH", check.CHANNEL_SSH),
+                            ("FLAG_INTERACTIVE", check.FLAG_INTERACTIVE),
+                            ("FLAG_FORCED_CHANGE_OK", check.FLAG_FORCED_CHANGE_OK)):
+            shift = re.search(rf"CRUX_CLI_{name} = 1u << (\d)", cli).group(1)
+            self.assertEqual(1 << int(shift), value, name)
+        self.assertIn(f"CRUX_CLI_ACCESS_SESSION = {check.ACCESS_SESSION},", cli)
+        self.assertIn(f"CRUX_CLI_ACCESS_PERMISSION = {check.ACCESS_PERMISSION}\n", cli)
+        self.assertIn(f"#define CRUX_ACCESS_PERMISSION_MAX {check.PERMISSION_MAX}u", access)
+        self.assertEqual(zephyr.count(f"sizeof(#id) <= {check.ID_MAX + 1},"), 2)
+
+
+class ModuleRules(unittest.TestCase):
+    def test_an_id_has_1_to_24_bytes_of_lower_case_letters_digits_and_underscore(self):
+        for good in ("pump", "a", "9", "crux_net_2", "a" * 24):
+            self.assertEqual(check.id_problems([check.Module(good, [make()])]), [], good)
+        for bad in ("", "Pump", "pump-1", "a" * 25, "p\u00fcmp", "pump\n"):
+            self.assertEqual(len(check.id_problems([check.Module(bad, [make()])])), 1, bad)
+
+    def test_a_module_without_commands_is_refused(self):
+        self.assertRegex(check.id_problems([check.Module("pump", [])])[0], "pump.*no command")
+
+    def test_the_source_decides_who_may_use_the_reserved_prefix(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            root = base / "crux"
+            for folder in ("components/net", "framework/compose", "samples/demo", "build/zephyr"):
+                (root / folder).mkdir(parents=True)
+            (base / "product/components").mkdir(parents=True)
+            (base / "alias").symlink_to(root)
+            (base / "product/linked").symlink_to(root / "components/net")
+
+            def problems(module, *sources):
+                return check.source_problems([check.Module(module, [make()])], {module: list(sources)}, root)
+
+            for source in (root / "components/net/r.c", root / "framework/compose/r.c",
+                           base / "alias/components/net/r.c", base / "product/linked/r.c",
+                           root / "samples/../components/net/r.c"):
+                self.assertEqual(problems("crux_net", source), [], source)
+                self.assertRegex(problems("net", source)[0], "net.*must start with crux_", source)
+            for source in (root / "samples/demo/r.c", root / "build/zephyr/r.c", base / "product/r.c",
+                           base / "product/components/r.c", root / "components/../../product/r.c",
+                           base / "crux-product/components/r.c"):
+                self.assertRegex(problems("crux_net", source)[0], "crux_net.*reserved", source)
+                self.assertEqual(problems("net", source), [], source)
+            # No known source: a product cannot get the prefix by hiding where the record comes from.
+            self.assertRegex(problems("crux_net")[0], "crux_net.*reserved")
+            self.assertEqual(problems("net"), [])
+            # Two sources can define one id, in two variants of a library. Each one counts.
+            self.assertEqual(len(problems("crux_net", root / "framework/r.c", base / "product/r.c")), 1)
+
+    def test_the_application_rules_name_the_command_and_the_option(self):
+        permissions = ("app.read", "app.write")
+
+        def problems(command, module="pump", ssh=True, refused_by=None):
+            return check.application_problems([check.Module(module, [command])], permissions, ssh, refused_by)
+
+        self.assertEqual(problems(make("pump show", access=2, permission="app.read")), [])
+        self.assertEqual(problems(make("pump start", access=2, permission="app.write")), [])
+        self.assertRegex(problems(make("pump show"))[0], "pump show.*app.read or app.write")
+        self.assertRegex(problems(make("pump show", access=2, permission="access.manage"))[0],
+                         "pump show.*app.read or app.write")
+        self.assertRegex(problems(make("pump show", access=2, permission="app.read", flags=11))[0],
+                         "pump show.*forced password change")
+        ssh_command = make("pump show", access=2, permission="app.read", flags=3)
+        option = "CONFIG_SOME_OPTION"
+        self.assertRegex(problems(ssh_command, refused_by=option)[0], f"pump show.*SSH.*{option}")
+        self.assertEqual(problems(ssh_command, ssh=False, refused_by=option), [])
+        serial = make("pump show", access=2, permission="app.read", flags=1)
+        self.assertEqual(problems(serial, refused_by=option), [])
+        # A Crux module follows the rules of its own review.
+        self.assertEqual(problems(make("status"), module="crux_framework", refused_by=option), [])
+        # Without the list of permissions, the composition has set no such rule.
+        self.assertEqual(check.application_problems([check.Module("pump", [make("x")])], (), True, None), [])
+
+    def test_every_problem_names_its_command_and_module(self):
+        tables = [check.Module("one", [make("a")]), check.Module("two", [make("a"), make("b", handler=False)])]
+        problems = check.table_problems(builtins(), tables, 10)
+        self.assertEqual([index for index, _ in problems], [1, 1])
+        self.assertRegex(problems[0][1], "'a' of module two .*'a' of module one")
+        self.assertRegex(problems[1][1], "'b' of module two .*handler")
+        self.assertRegex(check.table_problems(builtins(), [check.Module("one", [make("help me")])], 10)[0][1],
+                         "'help me' of module one .*built-in command 'help'")
+        # A name that would break the build log is shown escaped.
+        text = check.table_problems(builtins(), [check.Module("one", [make("a\x1b\n")])], 10)[0][1]
+        self.assertNotRegex(text, "[\x1b\n]")
+
+
+class CommandList(unittest.TestCase):
+    MODULES = [
+        ("zebra", [make("zebra", flags=1)]),
+        ("crux_web", [make("web show", access=2, permission="web.read", low=1, high=2)]),
+        ("alpha", [make("b", flags=5), make("a", flags=15), make("c", flags=2)]),
+        ("crux_net", [make("net", flags=9)]),
+    ]
+
+    def render(self, ssh):
+        modules = [check.Module(name, commands) for name, commands in self.MODULES]
+        return check.render(builtins(), modules, ssh)
+
+    def test_the_built_ins_come_first_then_crux_then_the_application_each_by_id(self):
+        lines = self.render(True).split("\n")
+        self.assertEqual(lines[0], "module\tcommand\taccess\tpermission\tchannels\tflags\tmin_args\tmax_args")
+        self.assertEqual(lines[1:], [
+            "-\thelp\tsession\t-\tserial,ssh\t-\t0\t0",
+            "-\tlogout\tsession\t-\tserial,ssh\t-\t0\t0",
+            "-\tpasswd\tsession\t-\tserial,ssh\t-\t0\t0",
+            "-\taccount list\tsession\t-\tserial,ssh\t-\t0\t0",
+            "crux_net\tnet\tsession\t-\tserial\tforced-change-ok\t0\t0",
+            "crux_web\tweb show\tpermission\tweb.read\tserial,ssh\t-\t1\t2",
+            "alpha\tb\tsession\t-\tserial\tinteractive\t0\t0",
+            "alpha\ta\tsession\t-\tserial,ssh\tinteractive,forced-change-ok\t0\t0",
+            "alpha\tc\tsession\t-\tssh\t-\t0\t0",
+            "zebra\tzebra\tsession\t-\tserial\t-\t0\t0",
+            "",
+        ])
+
+    def test_an_image_without_ssh_lists_only_the_channel_it_has(self):
+        channels = {line.split("\t")[1]: line.split("\t")[4] for line in self.render(False).splitlines()[1:]}
+        self.assertEqual(channels["help"], "serial")
+        self.assertEqual(channels["web show"], "serial")
+        # The command is in the image, and no channel reaches it.
+        self.assertEqual(channels["c"], "-")
+
+
+@unittest.skipUnless(HAS_ELFTOOLS or REQUIRED, "needs pyelftools")
+class SavedImage(unittest.TestCase):
+    """The image that fixtures/cli_commands/make_image.py linked for Arm."""
+
+    def test_the_list_of_the_saved_image_matches_byte_for_byte(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "zephyr.elf"
+            path.write_bytes(lzma.decompress(base64.b64decode((FIXTURE / "image.elf.xz.b64").read_text())))
+            image = check.read_image(path)
+        self.assertEqual([module.id for module in image.modules], ["crux_sample", "pump"])
+        self.assertEqual(check.table_problems(image.builtins, image.modules, 10), [])
+        self.assertEqual(check.render(image.builtins, image.modules, True).encode("ascii"),
+                         (FIXTURE / "crux_cli_commands.tsv").read_bytes())
+
+
+@unittest.skipUnless((HAS_ELFTOOLS and COMPILER) or REQUIRED, "needs pyelftools and a compiler that links ELF files")
+class LinkedImages(unittest.TestCase):
+    def setUp(self):
+        self.assertTrue(HAS_ELFTOOLS and COMPILER, "CRUX_REQUIRE_CLI_IMAGES=1 needs pyelftools and an ELF compiler")
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+
+    def project(self, **options):
+        return support.Project(self.folder / f"p{len(list(self.folder.iterdir()))}", COMPILER, **options)
+
+    def pump(self, project, *commands, library="pump", flags=(), **options):
+        return project.module(library, project.product, "pump",
+                              *(commands or (support.command("pump show", READ),)), flags=flags, **options)
+
+    def refused(self, project, pattern, *extra):
+        output = project.build / "crux_cli_commands.tsv"
+        output.write_text("stale\n")
+        status, out, err = run_main(project.arguments(*extra))
+        self.assertEqual(status, 1, out + err)
+        self.assertRegex(err, pattern)
+        self.assertEqual(out, "")
+        self.assertFalse(output.exists(), "a refused image must leave no list")
+
+    def accepted(self, project, *extra):
+        status, out, err = run_main(project.arguments(*extra))
+        self.assertEqual((status, err), (0, ""), err)
+        text = (project.build / "crux_cli_commands.tsv").read_bytes()
+        self.assertIn(text.decode("ascii"), out)
+        return [line.split("\t")[:2] for line in text.decode("ascii").splitlines()[1:]]
+
+    def test_a_good_image_is_listed_in_the_log_and_in_the_file(self):
+        project = self.project()
+        self.pump(project, support.command("pump show", READ, 1, 1), support.command("pump start", WRITE))
+        project.module("net", project.crux / "components/cli", "crux_net", support.command("network show", flags=BOTH))
+        project.image(whole=["pump", "net"])
+        listed = self.accepted(project, "--ssh", *PRODUCT_RULES)
+        self.assertEqual(listed, [["-", name] for name in BUILTINS] +
+                         [["crux_net", "network show"], ["pump", "pump show"], ["pump", "pump start"]])
+
+    def test_an_image_without_a_record_lists_the_built_in_commands(self):
+        project = self.project()
+        project.image()
+        self.assertEqual(self.accepted(project), [["-", name] for name in BUILTINS])
+
+    def test_an_argument_file_gives_the_same_result(self):
+        project = self.project()
+        self.pump(project)
+        project.image(whole=["pump"])
+        arguments = project.build / "arguments"
+        arguments.write_text("\n".join(project.arguments()) + "\n")
+        status, out, err = run_main([f"@{arguments}"])
+        self.assertEqual((status, err), (0, ""))
+        self.assertIn("pump\tpump show\t", out)
+
+    def test_an_invalid_command_and_a_clash_are_refused(self):
+        project = self.project()
+        self.pump(project, support.command("pump show", handler="NULL"), support.command("Pump"),
+                  support.command("pump go", low=3, high=1), support.command("help"))
+        project.module("fan", project.product, "fan", support.command("pump go"))
+        project.image(whole=["pump", "fan"])
+        self.refused(project, r"(?s)(?=.*'pump show' of module pump .*handler)(?=.*'Pump' of module pump)"
+                              r"(?=.*'pump go' of module pump .*argument)(?=.*'help' of module pump .*built-in)")
+
+    def test_the_application_rules_and_the_module_count_reach_the_image(self):
+        project = self.project()
+        self.pump(project, support.command("pump show", READ, flags=BOTH))
+        project.module("fan", project.product, "fan", support.command("fan show"))
+        project.image(whole=["pump", "fan"])
+        self.refused(project, "'fan show' of module fan .*app.read or app.write", *PRODUCT_RULES)
+        self.refused(project, "2 modules.*at most 1", "--modules-max", "1")
+        self.accepted(project, "--modules-max", "2")
+        self.refused(project, "'pump show' of module pump .*SSH.*CONFIG_X", "--ssh", "--application-ssh-refused-by",
+                     "CONFIG_X")
+
+    def test_a_reserved_id_outside_crux_and_a_free_id_inside_are_refused(self):
+        project = self.project()
+        project.module("bad", project.product, "crux_pump", support.command("pump show"))
+        project.module("net", project.crux / "framework", "net", support.command("net show"))
+        project.image(whole=["bad", "net"])
+        self.refused(project, "(?s)(?=.*crux_pump.*reserved)(?=.*net.*must start with crux_)")
+
+    def test_a_reserved_id_from_an_object_that_the_build_does_not_list_is_refused(self):
+        project = self.project()
+        project.module("bad", project.product, "crux_pump", support.command("pump show"), listed=False)
+        project.image(whole=["bad"])
+        self.refused(project, "crux_pump.*reserved")
+
+    def test_a_record_lost_from_a_library_that_is_not_linked_whole_is_refused(self):
+        project = self.project()
+        self.pump(project)
+        project.image(plain=["pump"])
+        self.refused(project, "(?s)module pump .*pump_record.c.*not in the image.*target_sources")
+
+    def test_a_record_in_a_library_that_was_declared_too_late_is_refused(self):
+        # zephyr_library_named() in an application adds the library to ZEPHYR_LIBS after Zephyr has read it, so
+        # the archive is not in the link at all. The build passes the declared libraries.
+        project = self.project()
+        self.pump(project)
+        project.image(unlinked=["pump"])
+        self.refused(project, "module pump .*not in the image", "--library", str(project.build / "libpump.a"))
+        self.refused(project, "module pump .*not in the image", "--library", "libpump.a")
+
+    def test_a_record_that_is_compiled_and_belongs_to_no_library_of_the_image_is_accepted(self):
+        project = self.project()
+        self.pump(project)
+        project.module("fan", project.product, "fan", support.command("fan show"))
+        project.image(whole=["fan"], unlinked=["pump"])
+        listed = self.accepted(project, "--library", str(project.build / "libfan.a"), "--library",
+                               str(project.build / "libnever_built.a"))
+        self.assertIn(["fan", "fan show"], listed)
+        self.assertNotIn(["pump", "pump show"], listed)
+
+    def test_a_map_without_the_link_inputs_counts_every_object_as_linked(self):
+        project = self.project()
+        self.pump(project)
+        project.image(unlinked=["pump"])
+        (project.build / "zephyr.map").write_text("a map of another linker\n")
+        self.refused(project, "module pump .*not in the image")
+
+    def test_an_image_without_debug_information_is_refused(self):
+        project = self.project(flags=[])
+        self.pump(project)
+        project.image(whole=["pump"])
+        self.refused(project, "debug information")
+
+    def test_an_image_without_the_section_of_records_is_refused(self):
+        project = self.project()
+        project.image(script=False)
+        image = project.build / "zephyr.elf"
+        image.write_bytes(image.read_bytes().replace(b"_crux_cli_module_list_start", b"_crux_cli_module_list_xtart"))
+        self.refused(project, "_crux_cli_module_list_start")
+
+    def test_an_image_that_never_starts_the_command_line_has_an_empty_list_and_no_record(self):
+        main = support.MAIN.replace("return (int)crux_cli_init(&modules->table, &modules->count, count);",
+                                    "return modules != NULL;")
+        project = self.project(main=main)
+        project.image()
+        self.assertEqual(self.accepted(project), [])
+        self.pump(project)
+        project.image(whole=["pump"])
+        self.refused(project, "crux_cli_init")
+
+    def test_a_relocatable_file_and_a_file_of_another_kind_are_refused(self):
+        project = self.project()
+        relocatable = self.pump(project)
+        project.image(whole=["pump"])
+        (project.build / "zephyr.elf").write_bytes(relocatable.read_bytes())
+        self.refused(project, "relocatable")
+        (project.build / "zephyr.elf").write_text("not an image")
+        self.refused(project, "zephyr.elf")
+
+    def test_a_record_hidden_by_link_time_optimisation_is_refused(self):
+        project = self.project()
+        self.pump(project, flags=["-flto"])
+        project.image(whole=["pump"])
+        self.refused(project, "pump_record.c.*link-time optimi[sz]ation")
+
+    def test_a_position_independent_image_is_read_through_its_relocations(self):
+        project = self.project(flags=["-g", "-fPIE"], link=["-pie"])
+        self.pump(project, support.command("pump show", READ, 1, 2))
+        try:
+            project.image(whole=["pump"])
+        except AssertionError as error:
+            self.skipTest(f"the compiler links no position-independent image: {error}")
+        self.assertIn(["pump", "pump show"], self.accepted(project))
+
+
+class BuildWiring(unittest.TestCase):
+    port = PORT_CMAKE.read_text(encoding="utf-8")
+    text = COMMANDS_CMAKE.read_text(encoding="utf-8") if COMMANDS_CMAKE.is_file() else ""
+
+    def test_the_check_runs_for_every_image_with_the_console(self):
+        index = self.port.index('include("${CMAKE_CURRENT_LIST_DIR}/cli_commands.cmake")')
+        opening = self.port.rfind("if(CONFIG_CRUX_CLI_CONSOLE)", 0, index)
+        self.assertTrue(0 <= opening < index < self.port.find("endif()", opening))
+
+    def test_boards_use_the_post_build_property_and_native_sim_the_final_executable(self):
+        code = re.sub(r"#[^\n]*", "", self.text)
+        self.assertRegex(code, r"set_property\(GLOBAL APPEND PROPERTY extra_post_build_commands\s+COMMAND")
+        self.assertRegex(code, r"set_property\(GLOBAL APPEND PROPERTY extra_post_build_byproducts")
+        self.assertRegex(code, r"add_custom_target\(crux_cli_commands ALL")
+        self.assertRegex(code, r"add_dependencies\(crux_cli_commands native_runner_executable\)")
+        self.assertIn("ZEPHYR_LIBS", code)
+        self.assertIn("crux_cli_commands.tsv", code)
+
+    def test_the_root_comes_from_the_place_of_the_file_and_not_from_a_name(self):
+        self.assertRegex(self.text, r'get_filename_component\(\w+ "\$\{CMAKE_CURRENT_LIST_DIR\}/\.\./\.\./\.\./\.\."')
+
+
+if __name__ == "__main__":
+    unittest.main()
