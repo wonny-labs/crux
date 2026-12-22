@@ -16,7 +16,8 @@
  *
  * crux_framework_ssh_port_stop() runs on the reboot thread, at a factory reset, before any file is
  * removed: it stops the server, which ends every SSH and SFTP session first, and no start follows
- * it. A restart follows the reset whatever its result, so SSH never stays off.
+ * it. A restart follows the reset whatever its result. Only a reset call that returns, which no
+ * target is expected to do, leaves SSH off until the device is reset.
  */
 
 /* The read and write permissions of the SFTP area. They are not in the management policy, which

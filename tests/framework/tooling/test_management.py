@@ -38,7 +38,7 @@ def code_lines(path):
 
 class ManagementValidator(unittest.TestCase):
     """The bind address text is checked by plain C, so the host builds and tests it. Crux's guide
-    (docs/framework/management-in-a-product.md at the pinned revision) says Zephyr's HTTP server falls back to
+    (docs/management-in-a-product.md at the pinned revision) says Zephyr's HTTP server falls back to
     every address for a text that is not an address, so a composition that sets one checks the text;
     the validator is that check."""
 
@@ -156,14 +156,14 @@ class ManagementPolicy(unittest.TestCase):
     def test_the_header_says_where_each_permission_string_was_confirmed(self):
         text = self.header()
         for needle in ("access.manage", "crux/access.h", "config.save",
-                       "docs/framework/management-in-a-product.md", "status.read",
+                       "docs/management-in-a-product.md", "status.read",
                        "read from that header at the pinned revision",
                        "crux_framework_mgmt_permissions_match() at start"):
             self.assertIn(needle, text, needle)
 
     def test_the_header_labels_what_it_has_not_verified_in_a_source(self):
         text = self.header()
-        self.assertIn("docs/framework/management-in-a-product.md", text)
+        self.assertIn("docs/management-in-a-product.md", text)
         self.assertIn("components/web/ports/zephyr/web_http_server.c", text)
         self.assertIn("not verified", text)
 
@@ -249,7 +249,7 @@ class ManagementPort(unittest.TestCase):
 
     def test_the_start_order_cites_its_sources_by_file_name_only(self):
         comment = self.start_order_comment()
-        self.assertIn("docs/framework/management-in-a-product.md", comment)
+        self.assertIn("docs/management-in-a-product.md", comment)
         self.assertIn("web_zephyr.h", comment)
         self.assertNotRegex(comment, r"(?i)\bline[s]? [0-9]+|:[0-9]+\b|/Users/|/home/")
 

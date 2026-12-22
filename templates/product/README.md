@@ -129,7 +129,8 @@ A board needs:
 - the devicetree roles of [Boards](#boards), with a console UART that a person reaches, and a network interface with an IPv4 address;
 - a real entropy source and a watchdog, as [a product build](#make-a-product-build) requires;
 - persistent storage. On a RAM disk, a reset loses the accounts and the SSH host key;
-- RAM for wolfSSH: `prj_wolf_ssh.conf` sets `CONFIG_COMMON_LIBC_MALLOC_ARENA_SIZE=262144`. No size, stack or timeout in it was measured on a board.
+- RAM for wolfSSH: `prj_wolf_ssh.conf` sets `CONFIG_COMMON_LIBC_MALLOC_ARENA_SIZE=262144`. No size, stack or timeout in it was measured on a board;
+- a main thread stack large enough for the SSH start and the host key: `prj_wolf_ssh.conf` does not set `CONFIG_MAIN_STACK_SIZE`, and only the `native_sim` file does.
 
 ### The first login on such a board
 
