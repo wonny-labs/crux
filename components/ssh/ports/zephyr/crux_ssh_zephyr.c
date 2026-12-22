@@ -34,9 +34,8 @@ crux_status_t crux_ssh_start(void)
                 .io_timeout_ms = CONFIG_CRUX_SSH_IO_TIMEOUT_MS,
                 /* Empty is every address, and the provider refuses an empty text, so an empty
                  * setting is NULL. */
-                .bind_address = sizeof(CONFIG_CRUX_SSH_BIND_ADDRESS) > 1u
-                                    ? CONFIG_CRUX_SSH_BIND_ADDRESS
-                                    : NULL,
+                .bind_address =
+                    sizeof(CONFIG_CRUX_SSH_BIND_ADDRESS) > 1u ? CONFIG_CRUX_SSH_BIND_ADDRESS : NULL,
             },
         .host_key_type = CRUX_SSH_KEY_ED25519,
         .access_ready = crux_ssh_access_ready,

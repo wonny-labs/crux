@@ -123,10 +123,11 @@ static crux_status_t recording_start(const crux_ssh_config_t *config,
     return crux_ssh_fake_provider()->start(config, callbacks);
 }
 
-/* ---- Callbacks: a password login that the test accepts, and a count of closed connections. ---- */
+/* ---- Callbacks: a password login that the test accepts, and a count of closed connections. ----
+ */
 
-static crux_ssh_auth_result_t password(void *context, const crux_ssh_peer_t *peer,
-                                       const char *user, const uint8_t *secret, size_t length,
+static crux_ssh_auth_result_t password(void *context, const crux_ssh_peer_t *peer, const char *user,
+                                       const uint8_t *secret, size_t length,
                                        crux_ssh_attachment_t **attachment)
 {
     (void)context;
