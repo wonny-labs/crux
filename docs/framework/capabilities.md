@@ -154,7 +154,7 @@ its blocks; the erase method is a product decision ([specification section 5.3](
 |---|---|---|
 | The session has no `access.manage` | The command is hidden and unknown | Log in as an administrator |
 | The restart is refused (`restart refused: ...`, for example while application startup has not ended), or fails before the reset call | Nothing is removed; the log says `factory reset withdrawn` when the restart was accepted and then did not happen | Repeat it |
-| The reset call itself returns (not expected on a target) | The factory reset has already run, so the data is gone (the log says `factory reset done` or `factory reset failed`), and the device does not restart | Reset the device; repeat the factory reset if the log says that it failed |
+| The reset call itself returns (not expected on a target) | The factory reset has already run: after `factory reset done` the data is gone, after `factory reset failed` some or all of it may remain. The device does not restart | Reset the device; repeat the factory reset if the log says that it failed |
 | The application's stop returned an error, or nothing stopped it | Nothing is removed; the log says `application not stopped, nothing removed; see safe mode`; the device restarts | Repeat it; if it is refused again, use safe mode (below) |
 | SSH does not stop, or is still starting | Nothing is removed (`ssh did not stop`) | Repeat it |
 | An entry or the settings file cannot be removed, a directory cannot be read (for example a file named `sftp`), or a path is 256 bytes or longer | The reset fails before the accounts are erased; some data may already be gone | Repeat it; if it fails again, the volume needs repair or preparation |
