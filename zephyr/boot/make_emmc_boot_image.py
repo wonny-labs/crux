@@ -3,6 +3,7 @@
 """Make the eMMC first-stage boot image of an i.MX RT10xx MCUboot build, and check its layout.
 
   make <zephyr.bin> --config <.config> -o <output> [--max-size <bytes>] [--allow-test-key]
+       [--secondary-sector <first sector of the secondary copy>]
   layout --mcuboot-config <.config> --app-config <.config> [--image <file>]
   confirm <zephyr.signed.bin> --slot-size <bytes> -o <output> [--max-align 512] [--erased-value 0xff]
 
@@ -10,7 +11,8 @@ docs/boot-emmc-boot-path.md is the design. The input of make is the binary of an
 without XIP, whose Zephyr boot header has its IVT at 0x400 (CONFIG_IMAGE_VECTOR_TABLE_OFFSET=0x400).
 The tool clears bytes 0x000 to 0x3ff, which hold a FlexSPI NOR configuration block in that build,
 pads the image to a multiple of 512 bytes and writes the padded size into the boot data length,
-which Zephyr fills with the size of the RAM sections only. It refuses an image whose IVT, boot data
+which Zephyr fills with the size of the RAM sections only. With --secondary-sector it writes the
+boot ROM's secondary image table at 0x200 instead of zeros. It refuses an image whose IVT, boot data
 or DCD break the rules of the design page, and changes nothing else. It also refuses a bootloader
 whose .config names one of MCUboot's published test keys; --allow-test-key is for CI builds only.
 
@@ -42,6 +44,12 @@ FIRST_READ = 0x1000  # the ROM reads the first 4 KB, which must hold the IVT, bo
 DCD_MAX_LENGTH = 1768
 SECTOR = 512
 ROM_MAX_IMAGE = 32 * 1024 * 1024
+# The secondary image table of the i.MX RT1060 reference manual (Rev. 3, section 9.6.7.4, Table 9-34):
+# chipNum, driveType, tag, firstSectorNumber and sectorCount at 0x200, the first two and the last
+# reserved. The manual gives no field width or byte order; 32-bit little-endian words are an inference.
+SECONDARY_TABLE_OFFSET = 0x200
+SECONDARY_TABLE = struct.Struct("<5I")
+SECONDARY_TAG = 0x00112233
 
 # The MCUboot image and slot trailer at the pinned revision d7a6b3d9 (the same as at 725d63c9).
 IMAGE_MAGIC = 0x96F3B83D  # boot/bootutil/include/bootutil/image.h
@@ -131,8 +139,17 @@ def _check_config(config, start, size):
         raise ImageError(f"the image is {size} bytes, more than the RAM region of CONFIG_SRAM_SIZE ({ram} bytes)")
 
 
-def make_image(data, config=None, max_size=None):
-    """The device image for an eMMC boot area, made from a non-XIP Zephyr MCUboot binary."""
+def secondary_table(first_sector):
+    """The 20 bytes of the secondary image table that names first_sector, a 512-byte sector number."""
+    return SECONDARY_TABLE.pack(0, 0, SECONDARY_TAG, first_sector, 0)
+
+
+def make_image(data, config=None, max_size=None, secondary_sector=None):
+    """The device image for an eMMC boot area, made from a non-XIP Zephyr MCUboot binary.
+
+    With secondary_sector, the bytes at 0x200 hold the secondary image table that names that sector
+    as the first of the secondary copy; without it every byte before the IVT is zero.
+    """
     data = bytearray(data)
     if len(data) < FIRST_READ or data[IVT_OFFSET] != IVT_TAG or data[IVT_OFFSET + 1:IVT_OFFSET + 3] != b"\x00\x20":
         raise ImageError(f"no IVT at {_hex(IVT_OFFSET)}: build MCUboot with CONFIG_IMAGE_VECTOR_TABLE_OFFSET=0x400 "
@@ -176,6 +193,13 @@ def make_image(data, config=None, max_size=None):
                          f"{_hex(start + size)})")
     if config is not None:
         _check_config(config, start, size)
+    if secondary_sector is not None:
+        # Signing only appends, so a sector inside this unsigned image is inside the signed one too.
+        if not size // SECTOR <= secondary_sector <= 0xFFFFFFFF:
+            raise ImageError(f"the secondary image's first sector {secondary_sector} is not in "
+                             f"[{size // SECTOR}, 0xffffffff]: the primary copy fills sectors 0 to "
+                             f"{size // SECTOR - 1}")
+        data[SECONDARY_TABLE_OFFSET:SECONDARY_TABLE_OFFSET + SECONDARY_TABLE.size] = secondary_table(secondary_sector)
     struct.pack_into("<I", data, BOOT_DATA_OFFSET + 4, size)
     return bytes(data)
 
@@ -352,6 +376,9 @@ def main(argv=None):
     make.add_argument("--max-size", type=lambda text: int(text, 0), help="the boot partition size in bytes")
     make.add_argument("--allow-test-key", action="store_true",
                       help="CI only: accept a bootloader that trusts a published MCUboot test key")
+    make.add_argument("--secondary-sector", type=lambda text: int(text, 0),
+                      help="write the secondary image table at 0x200, naming this first 512-byte sector of the "
+                           "secondary copy (see make_boot_partition_image.py)")
     layout = sub.add_parser("layout", help="check the RAM layout and the slot trailer alignment of the two images")
     layout.add_argument("--mcuboot-config", required=True)
     layout.add_argument("--app-config", required=True)
@@ -407,13 +434,15 @@ def main(argv=None):
                   "--allow-test-key. See docs/boot-emmc-boot-path.md.", file=sys.stderr)
             return 1
         try:
-            image = make_image(data, config=config, max_size=args.max_size)
+            image = make_image(data, config=config, max_size=args.max_size, secondary_sector=args.secondary_sector)
         except ImageError as error:
             print(f"eMMC boot image refused: {error}", file=sys.stderr)
             return 1
         with open(args.output, "wb") as stream:
             stream.write(image)
         print(f"{args.output}: {len(image)} bytes, IVT at {_hex(IVT_OFFSET)}, boot data length {len(image)}")
+        if args.secondary_sector is not None:
+            print(f"secondary image table at {_hex(SECONDARY_TABLE_OFFSET)}: first sector {args.secondary_sector}")
         return 0
     problems = check_layout(mcuboot, app, image_size)
     for problem in problems:

@@ -28,6 +28,7 @@ BUILD_ASSERT(COUNTER_PARTITION_SIZE % SECTOR_SIZE == 0,
 static uint8_t snapshot[COUNTER_PARTITION_SIZE];
 static uint8_t current[COUNTER_PARTITION_SIZE];
 static size_t corrupt_calls;
+static bool corrupt_recovered;
 
 static const struct flash_area *open_counter(void)
 {
@@ -109,6 +110,7 @@ void counter_store_set(counter_store_state_t new_state, uint32_t new_value)
     }
     read_all(snapshot);
     corrupt_calls = 0;
+    corrupt_recovered = false;
 }
 
 static counter_store_state_t state_of(crux_update_port_counter_result_t result)
@@ -159,9 +161,14 @@ size_t counter_store_corrupt_calls(void)
     return corrupt_calls;
 }
 
+bool counter_store_corrupt_recovered(void)
+{
+    return corrupt_recovered;
+}
+
 void crux_update_port_counter_corrupt(bool recovered, uint32_t fallback)
 {
-    (void)recovered;
     (void)fallback;
     corrupt_calls++;
+    corrupt_recovered = recovered;
 }

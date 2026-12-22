@@ -10,6 +10,14 @@ config UPDATE_AGENT_NATIVE_COUNTER_STORE
 	depends on !CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH
 	select CRUX_UPDATE_AGENT_COUNTER_STORE
 
+config UPDATE_AGENT_NATIVE_IMGTOOL_IMAGE
+	bool "A test image that imgtool signs at build time"
+	depends on CRUX_UPDATE_AGENT_COUNTER
+	help
+	  Signs a test image with MCUboot's imgtool and a security counter while the suite builds,
+	  with a throwaway key that imgtool generates in a temporary folder (imgtool_image.py), and
+	  adds the case that stages it. Needs imgtool's Python requirements in the build's Python.
+
 # The eMMC model, enabled only where emmc.overlay adds its node.
 rsource "../../support/emmc_sim/Kconfig"
 source "Kconfig.zephyr"
