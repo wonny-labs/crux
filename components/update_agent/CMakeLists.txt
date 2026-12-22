@@ -69,3 +69,5 @@ if(CRUX_BUILD_SECURITY_EVENT)
     target_compile_options(crux_update_agent_security_events PRIVATE -Wall -Wextra -Wpedantic
         -Werror)
 endif()
+
+add_subdirectory(management)

@@ -74,6 +74,11 @@ static const expected_id_t expected_ids[] = {
     {0x0901, "system.reboot_refused", R},
     {0x0902, "system.reboot_failed", C},
     {0x0A00, "update.counter_corrupt", C},
+    {0x0A01, "update.requested", C},
+    {0x0A02, "update.refused", R},
+    {0x0A03, "update.failed", C},
+    {0x0A04, "update.cancelled", C},
+    {0x0A05, "update.confirmed", C},
     {0x0F00, "event.unknown", R},
     {0x0F01, "event.lost", R},
 };
@@ -105,6 +110,8 @@ _Static_assert(CRUX_SECURITY_EVENT_ID_SYSTEM_REBOOT_REQUESTED == 0x0900, "stable
 _Static_assert(CRUX_SECURITY_EVENT_ID_SYSTEM_REBOOT_REFUSED == 0x0901, "stable value");
 _Static_assert(CRUX_SECURITY_EVENT_ID_SYSTEM_REBOOT_FAILED == 0x0902, "stable value");
 _Static_assert(CRUX_SECURITY_EVENT_ID_UPDATE_COUNTER_CORRUPT == 0x0A00, "stable value");
+_Static_assert(CRUX_SECURITY_EVENT_ID_UPDATE_REQUESTED == 0x0A01, "stable value");
+_Static_assert(CRUX_SECURITY_EVENT_ID_UPDATE_CONFIRMED == 0x0A05, "stable value");
 _Static_assert(CRUX_SECURITY_EVENT_ID_EVENT_UNKNOWN == 0x0F00, "stable value");
 _Static_assert(CRUX_SECURITY_EVENT_ID_EVENT_LOST == 0x0F01, "stable value");
 _Static_assert(CRUX_SECURITY_EVENT_ID_PROJECT_FIRST == 0x8000, "stable value");

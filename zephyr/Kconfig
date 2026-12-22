@@ -485,6 +485,16 @@ config CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING
 	  running image with no minimum. Every other rule of the provisioned-product option applies
 	  unchanged.
 
+config CRUX_UPDATE_AGENT_MANAGEMENT
+	bool "Crux update commands over an uploaded image file [EXPERIMENTAL]"
+	depends on CRUX_UPDATE_AGENT && CRUX_CLI_CONSOLE && CRUX_FILE_SERVICE
+	help
+	  Experimental (crux/update_agent_cli.h, docs/update-agent-contract.md#update-commands). Off
+	  by default, and nothing changes in an image that leaves it off. Builds the command table
+	  "update apply|status|confirm|acknowledge|cancel", which installs a signed image from a file
+	  in a File service area, and the provider of its security events. The application puts
+	  crux_update_agent_cli_commands() in crux_cli_init(). No command resets the device.
+
 config CRUX_FILE_SIMULATOR
 	bool "Crux File VFS simulator candidate"
 	depends on CRUX_MODULE && BOARD_NATIVE_SIM && FLASH_SIMULATOR && FILE_SYSTEM

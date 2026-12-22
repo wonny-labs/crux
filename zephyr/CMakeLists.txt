@@ -293,6 +293,11 @@ if(CONFIG_CRUX_REBOOT)
     add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/../components/reboot/ports/zephyr"
         "${CMAKE_CURRENT_BINARY_DIR}/reboot")
 endif()
+# The update commands (Experimental), after the update agent, the console and the File service.
+if(CONFIG_CRUX_UPDATE_AGENT_MANAGEMENT)
+    add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/../components/update_agent/management/ports/zephyr"
+        "${CMAKE_CURRENT_BINARY_DIR}/update_agent_management")
+endif()
 
 # ADR-0004 phase 0, slice 4: the web session and web management cores. Each is off by default and added only
 # under its symbol. The route sources are not built here: the application names them to crux_web_routes().
