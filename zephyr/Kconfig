@@ -467,6 +467,8 @@ config CRUX_UPDATE_AGENT_DISK_VOLUME_CHECK
 	  volume is mounted at run time, so the build takes it to be on the disk under that
 	  crux,flash-disk device. Turn the option off only when every such volume of the image is on
 	  another disk. The partition check stays on.
+
+config CRUX_UPDATE_AGENT_COUNTER
 	bool "Refuse an image whose security counter is below the stored minimum [EXPERIMENTAL]"
 	depends on CRUX_UPDATE_AGENT && CRUX_UPDATE_AGENT_COUNTER_STORE
 	help

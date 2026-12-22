@@ -9,6 +9,7 @@ Zephyr build would define, and expect one clear error for a layout that overlaps
 native_sim configurations (scripts/test-update-agent-native.sh).
 """
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -136,6 +137,8 @@ class WiringTest(unittest.TestCase):
         self.assertRegex(block, r"CRUX_UPDATE_AGENT_RECORD_NVS")
         self.assertIn("CONFIG_CRUX_FS_RELIANCE_EDGE_SECTOR_OFFSET", block)
         self.assertIn("FS_LITTLEFS_BLK_DEV", block)
+        # The block holds one prompt: the option's own, not the next symbol's.
+        self.assertEqual(1, len(re.findall(r'(?m)^\s+bool "', block)), block)
 
 
 if __name__ == "__main__":
