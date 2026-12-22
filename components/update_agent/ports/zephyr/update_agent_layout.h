@@ -6,8 +6,9 @@
  *     CRUX_UPDATE_LAYOUT_CHECK_PARTITION(crux_update_counter_partition)
  *
  * The build then fails with one error line when the partition overlaps:
- * - another partition of the same fixed-partitions node, such as the partition of a LittleFS
- *   volume on a flash area. Partitions that touch, where one ends at the other's start, pass.
+ * - another partition under the same parent node (fixed-partitions, or the parent of
+ *   zephyr,mapped-partition nodes), such as the partition of a LittleFS volume on a flash area.
+ *   Partitions that touch, where one ends at the other's start, pass.
  * - with CONFIG_CRUX_UPDATE_AGENT_DISK_VOLUME_CHECK, on a crux,flash-disk device: the Reliance Edge
  *   volume (CONFIG_CRUX_FS_RELIANCE_EDGE_SECTOR_OFFSET and _SECTOR_COUNT, a count of 0 runs to the
  *   end of the disk), or LittleFS on a block device (CONFIG_FS_LITTLEFS_BLK_DEV), which uses its

@@ -457,8 +457,9 @@ config CRUX_UPDATE_AGENT_DISK_VOLUME_CHECK
 	default y
 	help
 	  The build fails when crux_update_counter_partition or crux_update_record_partition
-	  overlaps another partition of its fixed-partitions node, such as the partition of a
-	  LittleFS volume on a flash area. With this option it also fails when the partition is on a
+	  overlaps another partition under the same parent node (fixed-partitions, or the parent of
+	  zephyr,mapped-partition nodes), such as the partition of a LittleFS volume on a flash
+	  area. With this option it also fails when the partition is on a
 	  crux,flash-disk device and the image has a disk file system that covers it: the Reliance
 	  Edge volume (CONFIG_CRUX_FS_RELIANCE_EDGE_SECTOR_OFFSET and
 	  CONFIG_CRUX_FS_RELIANCE_EDGE_SECTOR_COUNT, where a count of 0 runs to the end of the disk),

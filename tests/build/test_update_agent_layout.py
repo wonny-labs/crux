@@ -91,8 +91,12 @@ class RangeCheckTest(unittest.TestCase):
         self.assert_passes(self.volumes(reliance(0, 0x20000 // SECTOR)))
 
     def test_reliance_edge_far_out_on_a_large_disk_passes(self):
-        # Sector offsets beyond 4 GiB: the arithmetic is 64-bit.
         self.assert_passes(self.volumes(reliance(0x7FFFFFFF, 0x7FFFFFFF)))
+
+    def test_reliance_edge_at_4_gib_passes(self):
+        # The volume starts at byte 0x100000000. In 32 bits that start wraps to 0, and the volume,
+        # 0x24000 bytes long, would cover the counter partition: only 64-bit arithmetic passes.
+        self.assert_passes(self.volumes(reliance(0x800000, 0x24000 // SECTOR)))
 
     def test_littlefs_on_the_disk_fails(self):
         self.assert_fails_with(self.volumes({"CONFIG_FS_LITTLEFS_BLK_DEV": 1}), LITTLEFS_MESSAGE)
