@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # The update agent on native_sim/native/64 over its Zephyr providers and the real MCUboot bootutil
-# library (tests/update_agent/zephyr): a confirmed test boot, a revert, refused images, the version
-# rule against the bootloader model (case V2), the NVS record with a cut at every byte, a corrupt
-# record, and power cuts across a whole attempt. A second configuration repeats them with the
+# library (tests/update_agent/zephyr): a confirmed test boot, a revert, refused images, the change
+# of the image signing key to the standby key, the version rule against the bootloader model (case
+# V2), the NVS record with a cut at every byte, a corrupt record, and power cuts across a whole
+# attempt. A second configuration repeats them with the
 # security counter check and adds its cases. A third runs the same cases with the slots on the eMMC
 # model at a write block of 512 (no power cuts there, which reach only the flash simulator) and a
 # geometry case. Another keeps the counter store, the attempt record and a data partition on the

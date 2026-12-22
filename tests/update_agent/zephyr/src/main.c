@@ -15,8 +15,9 @@
  * adds the cases that erase the settings, format or erase the data partition and check the
  * counter store. The all_options configuration adds the provisioned-product option, whose empty or
  * damaged store refuses every update, and an image that imgtool signed at build time.
- * Every configuration also runs the change of the image signing key: a release signed by the standby
- * key, the refusal of the retired key after it, and the return to the old image without a confirm.
+ * Every configuration also runs the change of the image signing key: a release signed by the
+ * standby key, the refusal of the retired key after it, and the return to the old image without a
+ * confirm.
  * Software evidence only (ADR-0005).
  */
 #include "image_state_port.h"
@@ -262,14 +263,18 @@ ZTEST(update_agent_native, test_refusals_leave_the_slot_untouched)
 /*
  * The change of the image signing key (docs/update-agent-contract.md, "Moving to the standby key"):
  * the release that makes the change is signed by the standby key, and while it runs the composition
- * trusts that key alone. Its security counter, where the check is on, is above the old image's.
+ * trusts that key alone. Where the counter check is on, its security counter is above the old
+ * image's (1), and the counter of the images offered after it is higher again, so a stored minimum
+ * raised from a refused image would show.
  */
 #define KEY_CHANGE_COUNTER 2u
+#define NEXT_COUNTER 3u
 
-static size_t build_with_counter(uint8_t *out, uint8_t minor, image_signer_t signer)
+static size_t build_with_counter(uint8_t *out, uint8_t minor, image_signer_t signer,
+                                 uint32_t counter)
 {
     return image_build_signed(out, SUITE_IMAGE_MAX, 1, minor, 0, signer,
-                              IS_ENABLED(CONFIG_CRUX_UPDATE_AGENT_COUNTER), KEY_CHANGE_COUNTER);
+                              IS_ENABLED(CONFIG_CRUX_UPDATE_AGENT_COUNTER), counter);
 }
 
 static void expect_stored_counter(uint32_t expected)
@@ -286,7 +291,7 @@ static void expect_stored_counter(uint32_t expected)
 /* Stages release 1.1.0, signed by the standby key, in slot 1 and resets into its trial. */
 static void start_key_change(void)
 {
-    size_t size = build_with_counter(other, 1, IMAGE_SIGNER_STANDBY);
+    size_t size = build_with_counter(other, 1, IMAGE_SIGNER_STANDBY, KEY_CHANGE_COUNTER);
     composition_set_key_change(true, 1);
     zassert_equal(begin(other, size), CRUX_UPDATE_OK, "the release that changes the key failed");
     zassert_equal(status().state, CRUX_UPDATE_STATE_WAITING_RESET, "not WAITING_RESET");
@@ -301,7 +306,8 @@ static void start_key_change(void)
 static void finish_key_change(void)
 {
     zassert_equal(crux_update_confirm(), CRUX_UPDATE_OK, "confirm failed");
-    /* The raise needs the running image to verify, here with the changed key set. */
+    /* With the counter check on, the raise needs the running image to verify, here with the changed
+     * key set. With the check off, this checks nothing. */
     expect_stored_counter(KEY_CHANGE_COUNTER);
     reboot();
     zassert_equal(boot_record().running_slot, 1, "the confirmed release does not run");
@@ -323,7 +329,7 @@ static void expect_retired_key_refused(void)
     const uint32_t running = model_slot_digest(1);
     zassert_false(model_slot_blank(0), "no old image that an erase would remove");
 
-    size_t size = build_with_counter(other, 2, IMAGE_SIGNER_ACTIVE);
+    size_t size = build_with_counter(other, 2, IMAGE_SIGNER_ACTIVE, NEXT_COUNTER);
     zassert_equal(begin(other, size), CRUX_UPDATE_ERR_SIGNATURE, "the retired key's image");
     zassert_equal(status().state, CRUX_UPDATE_STATE_IDLE, "state changed by a refusal");
     zassert_equal(model_slot_digest(0), staging, "a refusal changed the staging slot");
@@ -332,7 +338,7 @@ static void expect_retired_key_refused(void)
     zassert_false(record_get(&attempt), "a refusal wrote the record");
     expect_stored_counter(KEY_CHANGE_COUNTER);
 
-    size = build_with_counter(other, 2, IMAGE_SIGNER_STANDBY);
+    size = build_with_counter(other, 2, IMAGE_SIGNER_STANDBY, NEXT_COUNTER);
     zassert_equal(begin(other, size), CRUX_UPDATE_OK, "the new active key's image was refused");
     zassert_equal(status().state, CRUX_UPDATE_STATE_WAITING_RESET, "not WAITING_RESET");
     zassert_not_equal(model_slot_digest(0), staging, "nothing was staged");
@@ -340,11 +346,12 @@ static void expect_retired_key_refused(void)
 
 /*
  * A release signed by the standby key is staged, starts on trial and is confirmed. The control:
- * the same release is refused for its signature by a composition that has no standby key.
+ * a release with the same content is refused for its signature by a composition that has no standby
+ * key.
  */
 ZTEST(update_agent_native, test_key_change_release_is_confirmed)
 {
-    size_t size = build_with_counter(other, 1, IMAGE_SIGNER_STANDBY);
+    size_t size = build_with_counter(other, 1, IMAGE_SIGNER_STANDBY, KEY_CHANGE_COUNTER);
     composition_set_standby(COMPOSITION_STANDBY_ABSENT);
     expect_refusal(other, size, CRUX_UPDATE_ERR_SIGNATURE);
     composition_set_standby(COMPOSITION_STANDBY_PRESENT);
@@ -355,11 +362,12 @@ ZTEST(update_agent_native, test_key_change_release_is_confirmed)
 
 /*
  * Once the standby key is the active key, the retired key is refused. The control before the
- * change: the image that is refused later is accepted while both keys are trusted.
+ * change: an image of the same version, counter and signer as the one refused later is accepted
+ * while both keys are trusted.
  */
 ZTEST(update_agent_native, test_retired_key_is_refused_after_the_key_change)
 {
-    size_t size = build_with_counter(other, 2, IMAGE_SIGNER_ACTIVE);
+    size_t size = build_with_counter(other, 2, IMAGE_SIGNER_ACTIVE, NEXT_COUNTER);
     zassert_equal(begin(other, size), CRUX_UPDATE_OK, "refused before the change");
 
     fresh(NULL);

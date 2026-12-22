@@ -134,6 +134,8 @@ void composition_set_standby(composition_standby_t mode);
  * runs, the active key hook returns the standby key and the standby key hook returns false
  * (docs/update-agent-contract.md, "Moving to the standby key"). While the other slot runs, the
  * hooks return both keys as before, because the hooks are code of the running image.
+ * The hooks follow the slot, not the image: a release after the change that runs from the other
+ * slot would get both keys, unless the test calls this again for that slot.
  */
 void composition_set_key_change(bool present, crux_image_slot_t slot);
 size_t composition_progress_calls(void);
