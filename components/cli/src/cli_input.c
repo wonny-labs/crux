@@ -275,9 +275,10 @@ static crux_cli_read_t erase_echo(const crux_cli_io_t *io, crux_access_session_t
  * Bytes arrive one at a time, so nothing typed sits in a pending-input buffer here.
  *
  * The session is checked after every read, whether it brought a byte or timed out, and before the
- * byte acts. So whatever the client types and however slowly it takes the echo, only one echo and
- * one read can follow the session. A line end is not checked here, because crux_access_touch comes
- * next for a line or a secret that it completes. */
+ * byte acts. So whatever the client types and however slowly it takes the echo, only one echo, one
+ * read and the echo of a line end can follow the session. A line end is not checked here, because
+ * crux_access_touch comes next for a line or a secret that it completes. After a secret that is too
+ * long, the next read or write checks. */
 static crux_cli_read_t read_input(crux_cli_context_t *context, const crux_cli_io_t *io,
                                   crux_access_session_t session, char *buffer, size_t limit,
                                   bool echo_bytes, unsigned idle_polls, size_t *length)

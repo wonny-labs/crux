@@ -99,22 +99,13 @@ Bytes arrive one at a time, through one state machine shared by lines and secret
 
 `crux_cli_exec` has no line editing, so a control byte in its line is `invalid line`, not dropped.
 
-The session is checked after each read, whether it brought a byte or timed out, and before the byte acts. A line end is not checked here, because `crux_access_touch` follows it. Ctrl-U takes the echo of a long line back eight bytes at a time, with a check between the writes. So a session ends at its limits whatever the client types and however slowly it takes the echo. Only a complete line refreshes the idle timer. Finishing a secret prompt does too.
+The session is checked after each read, whether it brought a byte or timed out, and before the byte acts. A line end is not checked here, because `crux_access_touch` follows a complete line. After a secret that is too long, the next read or write checks. Ctrl-U takes the echo of a long line back eight bytes at a time, with a check between the writes. So a session ends at its limits whatever the client types and however slowly it takes the echo. Only a complete line refreshes the idle timer. Finishing a secret prompt does too.
 
 ## Output and the session
 
 - **A write goes on for as long as its session lasts.** However little the transport takes at a time, the CLI sends the rest, so a slow client still gets the whole output.
 - **The session is checked between attempts**: after an attempt that timed out, after one that took only a part, and at the start of each `crux_cli_write`. An ended session therefore stops a command's output after at most two more attempts. The second is a terminal's line end, which is an attempt of its own.
-- **The time this takes is a number of transport waits**, each at most the write or read timeout:
-
-  | What is going on when the session ends | Waits until the CLI stops |
-  | --- | --- |
-  | A command's output | 3: the attempt in progress, then CR and LF, which a terminal gets as two writes |
-  | Typing | 2: one echo and one read |
-  | Ctrl-C | 5: `^C`, CR, LF, the prompt and one read |
-  | A fixed answer of the CLI | 8 at most, for a usage line: four texts, `usage: ` among them, CR, LF, the prompt and one read |
-
-  `session ended` then takes at most three more.
+- **The time this takes is a number of transport waits**, each at most the write or read timeout. After the session ends, only these can still follow, in this order: the write in progress with its line end, which a terminal gets as two writes, CR and LF; a fixed answer of the CLI, such as a usage line; the prompt; one read; and the echo of a line end that this read brings. That is at most 13 waits on a terminal. A command that writes again stops sooner, after at most 3. `session ended` then takes at most three more.
 - **Once a write has found the session ended, further writes of the command return at once**, and its exit status is a failure, even if the handler ignores the result. They do not ask Access again, so it does not record an event for each write.
 - **The answer of a module's command is not guaranteed.** A command that made its change while its session ended shows `session ended` and status 1. The change stands. Check the state in a new session, for example with `update status`.
 - **Output is no user activity.** Neither the check nor the bytes that a client takes refresh the idle timer.
