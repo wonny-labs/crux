@@ -28,7 +28,7 @@ Status: **Accepted** by the owner on 22 December 2026 at 07:47 UTC in chat, as r
 
 Scope. H1 decides the interface only. These parts of C8 and of the existing SSH rules do not change:
 
-- The wolfSSL patch route and the licence stay open. wolfSSL and wolfSSH are GPL-3.0-or-later or commercial ([dependencies](../dependencies.md)), and an image with SSH stays out of the default CI jobs.
+- The wolfSSL patch route and the licence stay open. wolfSSL and wolfSSH are GPL-3.0-or-later or commercial ([product dependencies](../product-dependencies.md)), and an image with SSH stays out of the default CI jobs.
 - SSH needs the Wolf profile and refuses the Mbed profile.
 - The provider interface `crux_ssh_provider_t` stays private (option B is not taken).
 
