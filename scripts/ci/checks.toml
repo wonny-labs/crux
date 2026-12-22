@@ -526,6 +526,15 @@ scope = "not-docs"
 run = "scripts/test-storage-simulators.sh"
 fast = ["file"]
 
+# The security event store on LittleFS over a RAM disk: lines found after a remount, and a torn last
+# line closed. Software evidence only: one process, no power cut, no board.
+[[check]]
+id = "security-event-store-native-sim"
+job = "zephyr-storage"
+scope = "not-docs"
+run = "scripts/test-security-event-store.sh"
+fast = ["security-event"]
+
 # Uses the already-fetched pinned sources and host C compiler.
 [[check]]
 id = "flash-poc-fault-paths"

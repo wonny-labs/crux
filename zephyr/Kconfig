@@ -934,6 +934,43 @@ config CRUX_SECURITY_EVENT
 	  Experimental. The security events of CONFIG_CRUX_ACCESS, selected by it. It has no prompt
 	  because the events cannot be linked without Access and the credential store.
 
+config CRUX_SECURITY_EVENT_STORE
+	bool "Security events kept in files [EXPERIMENTAL]"
+	depends on CRUX_MODULE && CRUX_ACCESS
+	help
+	  Experimental tier (ADR-0001 Decision 4): the symbol, and what it builds, may change in any
+	  release. Off by default, and nothing changes in an image that leaves it off.
+
+	  Builds the store that appends each security event line to files in a File root that the
+	  image binds and passes to crux_security_event_store_attach() before
+	  crux_security_event_start(). It keeps at most CONFIG_CRUX_SECURITY_EVENT_STORE_FILES files of
+	  at most CONFIG_CRUX_SECURITY_EVENT_STORE_FILE_BYTES each, and removes the oldest. It is not
+	  tamper-proof, shares its volume with the root's other users, and a reader that holds one of
+	  its files open stops it until the reader closes: see docs/security-event-contract.md.
+
+	  The store runs on the drain thread's stack (CONFIG_CRUX_THREAD_STACK_BYTES), with its
+	  buffers static. That stack with the store and a file system has not been measured; check
+	  it on the target before relying on the default.
+
+config CRUX_SECURITY_EVENT_STORE_FILE_BYTES
+	int "Bytes at which the security event store starts a new file"
+	depends on CRUX_SECURITY_EVENT_STORE
+	default 16384
+	range 1024 1048576
+	help
+	  A line that would take the current file past this size goes to a new file. The default holds
+	  at least 63 of the longest lines (256 bytes and a line feed), and about 160 of 100 bytes.
+
+config CRUX_SECURITY_EVENT_STORE_FILES
+	int "Security event store files kept, the current one included"
+	depends on CRUX_SECURITY_EVENT_STORE
+	default 4
+	range 2 32
+	help
+	  The store never keeps more than this many files, so its total is at most this times
+	  CONFIG_CRUX_SECURITY_EVENT_STORE_FILE_BYTES: 64 KiB with the defaults. The total size
+	  holds once files kept from an earlier, larger FILE_BYTES are gone.
+
 # ADR-0004 phase 0, slice 2: the Configuration service and the status service. Each needs Access and so
 # selects nothing of it. Each selects the Crux symbols that it links itself (ADR-0004 C6): both use Sync,
 # and the status service also reads Time.

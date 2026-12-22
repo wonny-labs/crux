@@ -110,6 +110,7 @@ python3 -m unittest discover -s tests/style -p 'test_patch_style.py' -v
 scripts/ci/check-patch-range.sh
 """),
             ("storage-simulators", "scripts/test-storage-simulators.sh"),
+            ("security-event-store-native-sim", "scripts/test-security-event-store.sh"),
             ("flash-poc-fault-paths", 'ZEPHYR_BASE="$CRUX_WORKSPACE/zephyr" python3 tests/native/flash_safety/test_driver.py'),
             ("emmc-flash-disk-native-sim", "scripts/test-emmc-flash-disk.sh"),
             ("zephyr-time-evkb", 'scripts/test-zephyr-time.sh "$CRUX_BOARD_TARGET"'),
