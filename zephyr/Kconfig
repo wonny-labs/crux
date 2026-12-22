@@ -822,8 +822,8 @@ config CRUX_WEB_HEADER_DEADLINE_MS
 	  build-local patch (patches/zephyr/http-header-deadline.patch) that closes such a client this
 	  long after the request's first byte, whatever it sends meanwhile. The same deadline covers
 	  any request that the server has answered itself while its body is pending, for example with
-	  a plain 404, 405 or 426, as no callback runs for that body (Issue #529), and goes on when the
-	  send of that answer times out (Issue #760). The close can then come later, by up to the time
+	  a plain 404 or 405, as no callback runs for that body (Issue #529), and goes on when the
+	  send of that answer, or of a 426 for an Upgrade, times out (Issue #760). The close can then come later, by up to the time
 	  that two such answers hold the server thread, one before the deadline starts and one at its
 	  end, plus any time that other clients hold it. A client idle between requests stays under
 	  the inactivity timer, and the body of a request that reaches a route under
