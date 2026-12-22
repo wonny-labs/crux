@@ -11,6 +11,9 @@
 #    the configuration shows the console symbols, and the ELF defines the start and the event port.
 # 3. The refusals: a console without Access, and a console beside a Zephyr shell, stop the configuration.
 #
+# 4. The console that shares its UART with Logging (shared/), and its refusals.
+# 5. The commands that modules register at build time, and the build's check of them (modules/run.sh).
+#
 # CI runs this from scripts/test-management-module.sh, in the job of the Mbed profile, which has the mbedtls
 # and tf-psa-crypto projects; so does any workspace that enables them. native_sim needs a Linux host.
 set -euo pipefail
@@ -116,3 +119,6 @@ refuse_shared shared-with-uart-backend 'requires CONFIG_LOG_BACKEND_UART=n' CONF
 refuse_shared shared-without-logging 'CONFIG_CRUX_CLI_CONSOLE_UART_SHARED needs CONFIG_CRUX_LOGGING' CONFIG_CRUX_LOGGING=n
 refuse_shared shared-other-rate 'CONFIG_CRUX_CLI_CONSOLE_BAUD_RATE (9600) differs' CONFIG_CRUX_CLI_CONSOLE_BAUD_RATE=9600
 printf "ok: a shared console beside Zephyr's UART backend, one without Crux Logging, and one at another rate than its UART are refused\n"
+
+# 5. Commands that modules register at build time with CRUX_CLI_MODULE(), and the build's list and check of them.
+CRUX_CONSOLE_OUTPUT="$out" "$fixture/modules/run.sh"

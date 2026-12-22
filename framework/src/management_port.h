@@ -47,6 +47,9 @@
 
 #include "management_policy.h"
 
+/* Most entries of the grants of a configuration (management_port_config_t). */
+#define MANAGEMENT_PORT_GRANTS_MAX 8u
+
 typedef enum {
     MANAGEMENT_PORT_OK = 0,
     MANAGEMENT_PORT_ERR_INVALID_ARGUMENT = -1,
@@ -117,6 +120,13 @@ typedef struct {
      * list, and the log says so. The factory reset empties the area's directory in every image
      * (crux_framework_mgmt_port_factory_reset()). */
     bool sftp_area;
+    /* Permissions that the image adds to the roles of the policy, besides those of the SFTP area,
+     * by what a role holds already: at most MANAGEMENT_PORT_GRANTS_MAX, or NULL with a count of
+     * zero. Borrowed for the core part's call; the names are borrowed for the program's life. A
+     * role whose list would grow past the Access start's limit keeps its own list, without any
+     * added permission, and the log says so. */
+    const management_grant_t *grants;
+    size_t grant_count;
 } management_port_config_t;
 
 /* Start the Access services and, when built, HTTPS management, or refuse and leave it off. Returns

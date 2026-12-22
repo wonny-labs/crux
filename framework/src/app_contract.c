@@ -45,6 +45,8 @@ void crux_framework_contract_init(app_contract_t *contract, const app_entries_t 
     atomic_init(&contract->released, false);
     atomic_init(&contract->initialised, false);
     atomic_init(&contract->fault_reported, false);
+    atomic_init(&contract->fault_latched, false);
+    atomic_init(&contract->stopping, false);
     contract->hold = APP_HOLD_NONE;
     contract->capacity =
         capacity < APP_CONTRACT_CHANNELS_MAX ? capacity : APP_CONTRACT_CHANNELS_MAX;
@@ -273,6 +275,8 @@ app_run_t crux_framework_contract_start(app_contract_t *contract,
         return start_failed(contract, ending);
     }
     advance(contract, operator? APP_EVENT_OPERATOR_START : APP_EVENT_START_OK, ending);
+    /* Last, once the state says running: until here a command that writes was refused. */
+    atomic_store(&contract->stopping, false);
     contract->hold = APP_HOLD_NONE;
     return APP_RUN_STARTED;
 }
@@ -282,7 +286,10 @@ app_stop_t crux_framework_contract_stop(app_contract_t *contract, app_stop_reaso
     if (contract == NULL || state_of(contract) != APP_RUNNING) {
         return APP_STOP_NOT_NOW;
     }
+    /* First: the state stays running while stop runs, and no command may write from here on. */
+    atomic_store(&contract->stopping, true);
     if (contract->entries.stop(contract->entries.argument, reason) != 0) {
+        crux_framework_contract_latch_fault(contract);
         return APP_STOP_HANG;
     }
     /* Every application thread has ended, so no thread writes outputs after safe_state and none
@@ -318,6 +325,29 @@ bool crux_framework_contract_safe_state(app_contract_t *contract)
     }
     contract->entries.safe_state(contract->entries.argument);
     return true;
+}
+
+void crux_framework_contract_latch_fault(app_contract_t *contract)
+{
+    if (contract != NULL) {
+        atomic_store(&contract->fault_latched, true);
+    }
+}
+
+app_command_conditions_t crux_framework_contract_conditions(const app_contract_t *contract,
+                                                            bool safe_mode)
+{
+    if (contract == NULL) {
+        return (app_command_conditions_t){.state = APP_ABSENT};
+    }
+    return (app_command_conditions_t){
+        .initialised = atomic_load(&contract->initialised),
+        .released = atomic_load(&contract->released),
+        .safe_mode = safe_mode,
+        .fault_latched = atomic_load(&contract->fault_latched),
+        .stopping = atomic_load(&contract->stopping),
+        .state = state_of(contract),
+    };
 }
 
 app_state_t crux_framework_contract_state(const app_contract_t *contract)

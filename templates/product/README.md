@@ -110,7 +110,8 @@ The [porting guide](https://github.com/wonny-labs/crux/blob/main/docs/porting-to
 ## Serve SSH and SFTP
 
 SSH runs only on Crux's Wolf profile, so it replaces web management: `app/prj_wolf_ssh.conf` is the whole configuration, in place of `prj.conf`.
-With it the framework starts the Crux SSH server after the serial command line, with the same commands over SSH and an SFTP area named `files` (`CONFIG_CRUX_FRAMEWORK_SSH`).
+With it the framework starts the Crux SSH server after the serial command line, with the command line over SSH and an SFTP area named `files` (`CONFIG_CRUX_FRAMEWORK_SSH`).
+An SSH session has the built-in commands of Crux (`help`, `logout`, `passwd` and the account commands). The framework's own commands, such as `status`, `reboot` and `factory reset`, run on the serial console only.
 The framework adds the file permissions to two kinds of role only: a role with `access.manage`, such as the administrator, reads and writes the area, and a role with `status.read`, such as the read-only role, reads it. A product may grant `file.read` or `file.write` to any role itself, in its policy; otherwise any other role has no access to the area.
 A factory reset stops SSH, which ends every session, and then removes everything below the area's directory, subdirectories included.
 

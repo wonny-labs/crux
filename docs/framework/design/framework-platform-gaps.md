@@ -1,7 +1,7 @@
 # Framework: platform gaps
 
 This page lists the constraints that Crux and Zephyr put on the [framework](framework.md) at the Crux pin of [specification section 1](framework-spec.md#1-scope-and-conventions), the Crux change that lifts each one, and the Crux interface behind each framework service.
-It is the appendix of the [specification](framework-spec.md), which refers to the constraints as C1 to C22.
+It is the appendix of the [specification](framework-spec.md), which refers to the constraints as C1 to C23.
 A statement holds at the pin unless it carries a Crux status word of [specification section 1](framework-spec.md#1-scope-and-conventions).
 Priority 1 is the most urgent Crux change, and the delivery dependency names the first delivery stage or readiness level that needs the change; the two are independent.
 The [interim states](framework-spec.md#85-interim-states) say which states each readiness level accepts.
@@ -33,13 +33,14 @@ When the pin moves, each gap is checked again. A gap whose Crux change is at the
 | [C20](#c20-removing-a-configuration-parameter) | A configuration service call that removes or disables a parameter | Resolved | Open | Framework completion stage; Framework Complete |
 | [C21](#c21-creating-a-further-account) | A command or web route that creates an account | Resolved on the console; no web route | Open | Open |
 | [C22](#c22-settings-file-initialisation-not-public) | The Settings File initialisation as a composition interface | Resolved | 1 | Framework completion stage (criteria 12 and 24); Framework Complete |
+| [C23](#c23-module-commands-on-the-command-line) | Command tables registered at build time by each module, a check-only call and a guard; a build step that lists and checks every command | Resolved | 1 | Product Ready of a product with field commands |
 | [Web adapter](#other-crux-changes) | A web adapter for the File service | Crux change needed | 3 | Product Ready of a product that offers HTTPS file transfer |
 
 The pin is the Crux revision of [specification section 1](framework-spec.md#1-scope-and-conventions), and these gaps were checked again at it.
 The framework uses the LittleFS File provider of C4 for files, the credential store and configuration saving in the `native_sim` storage scenario, but the board images keep the FatFs provider, so the C4 interim state holds for them.
 The framework does not use the shared UART of C6, so its interim state holds.
 The framework sets the `require_existing_identity` setting of C9 only with the option `CONFIG_CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY`, which is off by default, so the C9 interim state holds for every image without it.
-The Crux change of C10 is at the pin and the framework has not adopted it, so its interim state holds. The framework has adopted the Crux changes of C20 and C22, so their interim states have ended.
+The Crux change of C10 is at the pin and the framework has not adopted it, so its interim state holds. The framework has adopted the Crux changes of C20, C22 and C23, so their interim states have ended.
 The pin has Zephyr v4.5.0 and therefore no HTTPS on the Wolf profile until a patch for Zephyr 4.5 exists; SSH uses plain sockets and does not need that patch ([C7](#c7-ssh-and-tls-profiles)).
 
 ## Service mapping
@@ -201,6 +202,18 @@ Crux refuses every form of it:
 - Crux change: a build option that selects a separate console UART or one UART shared by the console and Crux Logging. State: Resolved. Priority 2.
 - At the pin: Crux Logging accepts the `native_sim` PTY UART as the log UART (`components/logging/ports/zephyr/logging_binding.c`).
 - Interim state: the serial console uses a second UART (LPUART3 on header pins, with a USB-serial adapter). Replacement criterion: none.
+
+### C23. Module commands on the command line
+
+- Evidence: a command line that takes one table from the composition gives a product no place to add a command, because the application interface has no call that registers one ([specification section 3.2](framework-spec.md#32-context)).
+- At the pin: a module states its command table with `CRUX_CLI_MODULE()`, and `crux_cli_zephyr_modules()` gives the records of the image (`components/cli/ports/zephyr/include/crux/cli_zephyr.h`). `crux_cli_check()` checks tables and changes nothing, and `crux_cli_set_guard()` sets one hook that can only refuse a command (`components/cli/include/crux/cli.h`).
+- Crux change: the records, the check-only call and the guard. A build step that lists every command of the image and fails on an invalid one. State: Resolved. Priority 1.
+- At the pin: `scripts/check-cli-commands.py` runs with the final link of a board image with the console, and in every build on `native_sim`. It stores the list as `zephyr/crux_cli_commands.tsv` and fails the build on an invalid module ([command line contract](../../cli-contract.md#registering-module-commands-at-build-time)).
+- Adopted: the framework collects the records, states its own table with one (`framework/compose/supervision_record.c`), chooses the modules (`framework/src/cli_modules.c`) and guards the commands of the application (`framework/src/app_commands.c`), as specification section 3.2 says. It passes its rules for a product to the build step (`framework/cmake/cli_commands.cmake`). Host tests cover the choice and the guard in every state.
+  The `native_sim` scenario `commands` runs a product module with the application running, stopped by the operator, started again, released after a reported fault, with a fault latched by a failed stop, in safe mode, and after a failed `init`, and with a read-only account.
+  Only Host tests cover a stop in progress, an application that is initialised and not started or that is held for a start prerequisite, and an image with no application.
+- Interim state: none.
+- Limit: the framework does not compose Crux's network settings service, so its images have no network command.
 
 ## Security profiles
 

@@ -139,10 +139,21 @@ with its login and its first-account setup, to the UART that the devicetree alia
 platform composition of a product calls it. That is the same reason as for `<crux/file_zephyr.h>` and
 `<crux/web_zephyr.h>`, and the same rule follows: the include is allowed in `framework/compose` and fails in every other tree, with or without `--crux-root`.
 
-The command tables go to `crux_cli_init()` of `<crux/cli.h>`, an ordinary public header. The zone needs no Zephyr
-header for the console: the UART is chosen by the alias in the devicetree, and Crux opens it. The Zephyr allow-list
-and the frozen headers do not change. `framework/compose/CMakeLists.txt` links `crux::cli_zephyr` to the zone's
-library only, as it links `crux::file_zephyr` and `crux::web_zephyr`.
+The same header gives the command records of the image, `crux_cli_zephyr_modules()`: each module, the framework's own
+included, states its command table with `CRUX_CLI_MODULE()`. The zone collects the records and gives them to the portable
+choice (`framework/src/cli_modules.c`); the tables that join go to `crux_cli_init()` of `<crux/cli.h>`, an ordinary
+public header, with a guard that asks the framework before each command of an application module.
+
+The zone names no Zephyr header for the console: the UART is chosen by the alias in the devicetree, and Crux opens it.
+The Zephyr allow-list and the frozen headers do not change. `framework/compose/CMakeLists.txt` links `crux::cli_zephyr`
+to the zone's library. Two record files need it outside that library, because a record must be in a source of the target
+`app` or of a library of a Zephyr module, which Zephyr links whole:
+
+- **The framework's own record,** `supervision_record.c`. The same build file compiles it into the Zephyr library
+  `crux_framework` and links `crux::cli_zephyr` to that library. The zone's library would lose an object that nothing
+  refers to.
+- **A product's record file.** The build file of the product links `crux::cli_zephyr` to the target that compiles it. The
+  `native_sim` scenario `commands` does so for its test module (`tests/framework/application`).
 
 ## The SSH start
 
@@ -320,8 +331,9 @@ hook, so the public interface is not enough for these. `FRAMEWORK_OS_ZEPHYR_HEAD
 
 - The CMake side. The check reads includes only and does not see include paths from CMake. The
   composition zone is built as its own library (`framework/compose/CMakeLists.txt`) that links `crux::file_zephyr`
-  privately, so no other target gets an include path from it. `tests/framework/tooling/test_boundary.py`
+  privately, so no other target gets an include path to it. `crux::cli_zephyr` has the two exceptions
+  [above](#the-serial-command-line). `tests/framework/tooling/test_boundary.py`
   keeps checking that `tests/framework/fixture/image/CMakeLists.txt` adds none, and `tests/framework/tooling/test_file.py` checks that
-  only the composition zone's library links the composition interface and that the zone adds no
+  only the composition zone's library links `crux::file_zephyr` and that the zone adds no
   include path.
 - Whether a mount works. The check does not run anything.

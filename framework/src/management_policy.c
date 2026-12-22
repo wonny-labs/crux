@@ -177,6 +177,24 @@ bool crux_framework_mgmt_role_holds(const management_role_t *role, const char *p
     return false;
 }
 
+size_t crux_framework_mgmt_grants_for(const management_role_t *role,
+                                      const management_grant_t *grants, size_t grant_count,
+                                      const char **added)
+{
+    size_t count = 0u;
+
+    if (grants == NULL || added == NULL) {
+        return 0u;
+    }
+    for (size_t index = 0; index < grant_count; index++) {
+        if (crux_framework_mgmt_role_holds(role, grants[index].holding)) {
+            added[count] = grants[index].added;
+            count++;
+        }
+    }
+    return count;
+}
+
 static bool named_earlier(const char *const *names, size_t before, const char *name)
 {
     for (size_t index = 0; index < before; index++) {

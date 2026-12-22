@@ -27,8 +27,9 @@
  *                   management, the TLS material, sessions and web management and the HTTPS
  *                   listener (management_port.h, services part); then the framework's reboot
  *                   thread. Without web management the step is named "device services".
- *   command line (9)  the framework's command tables to the Crux registry, then the Crux serial
- *                   console on the UART of the alias crux-serial0, with its first-account setup.
+ *   command line (9)  the command tables of the image's modules to the Crux registry, with the
+ *                   guard of the application commands, then the Crux serial console on the UART of
+ *                   the alias crux-serial0, with its first-account setup.
  *                   It needs Access and the configuration and status services, so it runs only when
  *                   the services part started them, with or without web management (cli_port.h).
  *   ssh             with CONFIG_CRUX_FRAMEWORK_SSH: with SFTP the Crux File service with its one
@@ -76,6 +77,7 @@
 #include "service_progress.h"
 
 #include "storage_port.h"
+#include <crux/app_management.h>
 #include <crux/security_event.h>
 
 /* The versions that the status service reports come from the build (framework/CMakeLists.txt), and
@@ -103,6 +105,7 @@
 #ifdef CONFIG_CRUX_FRAMEWORK_SUPERVISION
 #include <crux/system.h>
 
+#include "app_commands.h"
 #include "app_contract.h"
 #include "app_port.h"
 #include "app_requests.h"
@@ -116,10 +119,6 @@
 #include "supervision.h"
 #include "supervision_compose.h"
 #include "supervisor_port.h"
-
-#ifdef CONFIG_CRUX_FRAMEWORK_ACCESS
-#include <crux/app_management.h>
-#endif
 
 #ifdef CONFIG_CRUX_NETIF
 #include <crux/netif.h>
@@ -559,6 +558,8 @@ static void supervisor_tick(uint64_t now_ms)
  * may still run and overwrite outputs until the reset (section 3.3). */
 static void supervisor_latched(void)
 {
+    /* First, so that the guard refuses every command of the application from here on. */
+    crux_framework_contract_latch_fault(&fw.app);
     if (crux_framework_contract_safe_state(&fw.app)) {
         say(CRUX_LOG_WARN, "application safe state requested by the supervisor");
     }
@@ -971,6 +972,16 @@ static bool management_services_started;
 /* True once the core part started storage and Access. */
 static bool core_started;
 
+#ifdef CONFIG_CRUX_FRAMEWORK_CLI_SERIAL
+/* The permissions of the application commands (<crux/app_management.h>), by what a role may already
+ * do: a role that reads the status reads, and one that manages accounts also changes. */
+static const management_grant_t application_grants[] = {
+    {MANAGEMENT_PERMISSION_STATUS_READ, CRUX_APP_PERMISSION_READ},
+    {MANAGEMENT_PERMISSION_ACCESS_MANAGE, CRUX_APP_PERMISSION_READ},
+    {MANAGEMENT_PERMISSION_ACCESS_MANAGE, CRUX_APP_PERMISSION_WRITE},
+};
+#endif
+
 static management_port_config_t management_config(void)
 {
     management_port_config_t config = {
@@ -992,6 +1003,12 @@ static management_port_config_t management_config(void)
     config.bind_app_root = application_present();
     config.app_root_max_bytes = (uint64_t)CONFIG_CRUX_FRAMEWORK_APP_ROOT_MAX_BYTES;
     config.parameters = crux_framework_contract_parameters(&fw.app, &config.parameter_count);
+#endif
+#ifdef CONFIG_CRUX_FRAMEWORK_CLI_SERIAL
+    if (crux_framework_cli_port_app_commands()) {
+        config.grants = application_grants;
+        config.grant_count = sizeof application_grants / sizeof application_grants[0];
+    }
 #endif
 #ifdef CONFIG_CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY
     config.require_existing_identity = true;
@@ -1144,9 +1161,6 @@ static int phase_command_line(void)
     /* The first account gets the role of the management policy that manages accounts. */
     cli_port_config_t config = {.setup_role = MANAGEMENT_ROLE_ADMINISTRATOR};
 
-#ifdef CONFIG_CRUX_FRAMEWORK_SUPERVISION
-    config.framework_commands = true;
-#endif
 #ifdef SERVICE_PROGRESS_ON
     config.console_started = console_started;
 #endif
@@ -1156,7 +1170,11 @@ static int phase_command_line(void)
     const int result = (int)crux_framework_cli_port_start(&config);
 
 #ifdef CONFIG_CRUX_FRAMEWORK_SUPERVISION
-    set_health(SERVICE_COMMAND_LINE, result == 0 ? SERVICE_HEALTHY : SERVICE_FAILED);
+    /* A module that was left out degrades the command line, which runs with the others. */
+    const service_health_t started =
+        crux_framework_cli_port_modules_refused() ? SERVICE_DEGRADED : SERVICE_HEALTHY;
+
+    set_health(SERVICE_COMMAND_LINE, result == 0 ? started : SERVICE_FAILED);
 #endif
     return result;
 }
@@ -1431,6 +1449,14 @@ framework_control_t crux_framework_control_app_stop(void)
 framework_control_t crux_framework_control_app_start(void)
 {
     return control(APP_REQUEST_START);
+}
+
+bool crux_framework_control_app_command(app_command_access_t access)
+{
+    const app_command_conditions_t now =
+        crux_framework_contract_conditions(&fw.app, atomic_load(&fw.safe_mode));
+
+    return crux_framework_app_command_allowed(access, &now);
 }
 
 bool crux_framework_control_may_restart(void)

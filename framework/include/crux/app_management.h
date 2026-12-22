@@ -31,6 +31,24 @@ extern "C" {
 #endif
 
 /*
+ * The permissions of the commands that an application module adds to the command line: app.read for
+ * a command that only shows something, app.write for one that changes something. The framework
+ * gives app.read to both of its roles and app.write to the administrator, only in an image that has
+ * a command record of an application module. Without a successful init in this boot, in safe mode,
+ * after a fault and once the registrations are released, every such command answers "service
+ * unavailable". An app.write command also needs a running application and is refused from the
+ * moment a stop begins.
+ *
+ * A handler runs on the thread of its session, so it never drives an output itself. It stores a
+ * request for an application thread that stop ends, and start clears waiting requests before that
+ * thread runs. The framework checks once, before the handler: a command that passed the check
+ * before a stop began still runs to its end, during the stop or after it. So store the request
+ * before anything that waits, such as a prompt or output.
+ */
+#define CRUX_APP_PERMISSION_READ "app.read"
+#define CRUX_APP_PERMISSION_WRITE "app.write"
+
+/*
  * Register the application's status items, once, inside init. The array and its strings are
  * borrowed for the program's life, and each item follows the rules of <crux/management_status.h>
  * (name, required permission, a source that neither blocks nor touches storage). At most

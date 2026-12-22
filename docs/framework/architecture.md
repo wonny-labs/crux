@@ -89,7 +89,9 @@ Points that the table cannot carry:
   be checked.
 - **Built with warnings as errors.** The module builds the sources of `framework/src`, `framework/ports/zephyr` and
   `framework/compose` with `-Wall -Wextra -Werror`; `framework/compose` is a static library, the only target that links
-  the composition interfaces.
+  the composition interfaces, with one exception: `crux::cli_zephyr` is also linked to `crux_framework`, for the record of
+  the framework's commands, and to the target of a product that compiles a record file
+  ([composition zone](composition-zone.md)).
 
 ## The framework
 
@@ -115,7 +117,7 @@ name and result of each:
    port); then the framework's reboot thread. A refused TLS certificate (step 3) turns only web management off:
    the services of this step and the reboot thread stay started.
 6. command line: the Crux serial console on the UART of the devicetree alias `crux-serial0`, with its login, its
-   first-account setup and the framework's commands (`framework/src/cli_port.h`). It needs Access and the
+   first-account setup and the commands of the image's modules, the framework's included (`framework/src/cli_port.h`). It needs Access and the
    configuration and status services, so it runs only after step 5 started them, with or without web management.
 7. time synchronisation: the SNTP thread of `framework/src/time_sync.c`; left out in safe mode.
 8. start prerequisites: the health of the services that the build selects as start prerequisites; left out with no
@@ -132,6 +134,8 @@ thread, "application", calls `init`, `start` and `stop`, and after startup carri
 and the stop before a planned reset. The order of the calls and the clean-up of each failure are portable C with
 host tests (`framework/src/app_contract.c`), and so are the rules of the operator requests: the newest stop or start
 wins, and a planned reset waits for the startup steps, then refuses later requests (`framework/src/app_requests.c`).
+Commands of a product's modules join the command line at build time, and `framework/src/app_commands.c` decides in
+which states they run ([specification section 3.2](design/framework-spec.md#32-context)).
 The thread is in `framework/ports/zephyr/app_zephyr.c`. The framework creates no
 thread for the application's own work. The fixture application of `tests/framework/fixture` and the scenarios
 `tests/framework/application` and `application_held` exercise the interface on `native_sim`.
@@ -146,7 +150,7 @@ resets lead to safe mode, which leaves out time synchronisation and the applicat
 `recovery exit` leaves it through Crux Reboot with the operator reset marker. The rules are portable C with host
 tests (`framework/src/boot_record.c`, `supervision.c`, `device_state.c`, `reboot_policy.c`), the threads, the
 task watchdog, the retained region and the fatal error handler are in `framework/ports/zephyr`, and the status items and
-commands are in `framework/compose/supervision_start.c`. The status service shows the device state, the boot
+commands are in `framework/compose/supervision_start.c`, and the record of the commands in `supervision_record.c`. The status service shows the device state, the boot
 counter, the watchdog state, the last-fault record and the thread with the least unused stack. Which reset cause
 the board reports and whether the retained region survives its resets are board facts that no board check has shown
 ([specification section 5.6](design/framework-spec.md#56-board-facts) says what one board has shown). The `main()` of the base image calls the start function, and `tests/framework/fixture/image/CMakeLists.txt` links `crux::framework` and calls
@@ -203,7 +207,7 @@ framework applies them.
   | Configuration saving | `crux::configuration_zephyr` and `<crux/configuration_zephyr.h>` in the composition zone only, with a Settings File selection | `framework/compose/access_start.c` |
   | TLS certificate | `crux::tls_certificate`, `<crux/tls_certificate_start.h>` | `framework/compose/management_start.c`, the one file that takes the key material |
   | Web server, sessions, management | `crux::web`, `crux::web_session`, `crux::web_management`; `crux::web_zephyr` and `<crux/web_zephyr.h>` in the composition zone only | `framework/compose/management_start.c`; the route sources are Crux's own, named in `framework/management/management.cmake` |
-  | Command line | `crux::cli`, `<crux/cli.h>`; `crux::cli_zephyr` in the composition zone only | `framework/compose/cli_start.c` |
+  | Command line | `crux::cli`, `<crux/cli.h>`; `crux::cli_zephyr` in the composition zone, and in a record file of a product | `framework/compose/cli_start.c`, `framework/compose/supervision_record.c`, `framework/src/cli_modules.c` |
 
   The code of the framework includes no Crux Thread, Sync, Queue or Serial header, and no fragment of the
   framework names their symbols. The Crux services of web management, Access and Reboot need Thread and Sync

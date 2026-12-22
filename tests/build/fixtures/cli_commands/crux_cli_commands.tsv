@@ -1,0 +1,9 @@
+module	command	access	permission	channels	flags	min_args	max_args
+-	help	session	-	serial,ssh	forced-change-ok	0	2
+-	logout	session	-	serial,ssh	forced-change-ok	0	0
+-	passwd	session	-	serial,ssh	interactive,forced-change-ok	0	0
+-	account list	permission	access.manage	serial,ssh	-	0	0
+crux_sample	sample show	session	-	serial,ssh	forced-change-ok	0	0
+crux_sample	sample set	permission	sample.write	ssh	interactive	0	8
+pump	pump show	permission	app.read	serial,ssh	-	1	1
+pump	pump start	permission	app.write	serial	-	1	2

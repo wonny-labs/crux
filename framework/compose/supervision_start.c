@@ -49,7 +49,7 @@
 #include <stdint.h>
 #include <string.h>
 
-#ifdef CONFIG_CRUX_FRAMEWORK_CLI_SERIAL
+#ifdef CONFIG_CRUX_FRAMEWORK_SUPERVISION_CLI
 #include "../src/framework_control.h"
 #include "../src/management_policy.h"
 #include "supervision_start.h"
@@ -246,7 +246,7 @@ int crux_framework_compose_reboot_start(void)
 }
 #endif
 
-#ifdef CONFIG_CRUX_FRAMEWORK_CLI_SERIAL
+#ifdef CONFIG_CRUX_FRAMEWORK_SUPERVISION_CLI
 /* status: one JSON object per line for each item that the session may read, as the web API shows
  * them (crux_mgmt_status_entry_json()). */
 static crux_cli_result_t status_command(crux_cli_call_t *call, size_t argc, const char *const *argv,
@@ -396,7 +396,7 @@ static crux_cli_result_t application_start_command(crux_cli_call_t *call, size_t
     return control_reply(call, crux_framework_control_app_start(), "application start requested\n");
 }
 
-static const crux_cli_command_t commands[] = {
+const crux_cli_command_t crux_framework_supervision_commands[SUPERVISION_COMMAND_COUNT] = {
     CRUX_CLI_COMMAND("status", "Show the status items",
                      CRUX_CLI_PERMISSION(CRUX_MGMT_STATUS_PERMISSION_READ), 0u, 0u,
                      CRUX_CLI_CHANNEL_SERIAL, status_command, NULL),
@@ -421,14 +421,6 @@ static const crux_cli_command_t commands[] = {
                      CRUX_CLI_CHANNEL_SERIAL, factory_reset_command, NULL),
 #endif
 };
-
-const crux_cli_command_t *crux_framework_supervision_commands(size_t *count)
-{
-    if (count != NULL) {
-        *count = sizeof commands / sizeof commands[0];
-    }
-    return commands;
-}
 #endif
 
 #if defined(CONFIG_CRUX_FRAMEWORK_ACCESS) && defined(CONFIG_CRUX_THREAD)

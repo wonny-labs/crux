@@ -493,6 +493,48 @@ static void a_role_list_gains_only_what_it_lacks_and_only_when_it_fits(void)
     CHECK(!crux_framework_mgmt_role_with(&role, added, 1u, list, 4u, NULL));
 }
 
+/* The permissions that an image adds, by what a role may already do, each group beside the others:
+ * the shipped roles with the grants of files and of application commands together. */
+static void a_role_is_granted_what_follows_from_what_it_holds(void)
+{
+    static const management_grant_t grants[] = {
+        {MANAGEMENT_PERMISSION_STATUS_READ, "f.read"},
+        {MANAGEMENT_PERMISSION_ACCESS_MANAGE, "f.read"},
+        {MANAGEMENT_PERMISSION_ACCESS_MANAGE, "f.write"},
+        {MANAGEMENT_PERMISSION_STATUS_READ, "a.read"},
+        {MANAGEMENT_PERMISSION_ACCESS_MANAGE, "a.write"},
+    };
+    static const char *const other[] = {"x.read"};
+    const management_policy_t *shipped = crux_framework_mgmt_policy_get();
+    const management_role_t *administrator = &shipped->roles[0];
+    const management_role_t *reader = &shipped->roles[1];
+    const management_role_t guest = {"g", other, 1u};
+    const char *added[5] = {NULL, NULL, NULL, NULL, NULL};
+    const char *list[8];
+    size_t count = 0u;
+
+    CHECK(crux_framework_mgmt_grants_for(reader, grants, 5u, added) == 2u);
+    CHECK(added[0] != NULL && strcmp(added[0], "f.read") == 0);
+    CHECK(added[1] != NULL && strcmp(added[1], "a.read") == 0);
+
+    /* The administrator gets each one once in its list, after its own four. */
+    const size_t gained = crux_framework_mgmt_grants_for(administrator, grants, 5u, added);
+
+    CHECK(gained == 5u);
+    CHECK(crux_framework_mgmt_role_with(administrator, added, gained, list, 8u, &count));
+    CHECK(count == 8u);
+    if (count == 8u) {
+        CHECK(strcmp(list[4], "f.read") == 0 && strcmp(list[5], "f.write") == 0);
+        CHECK(strcmp(list[6], "a.read") == 0 && strcmp(list[7], "a.write") == 0);
+    }
+
+    CHECK(crux_framework_mgmt_grants_for(&guest, grants, 5u, added) == 0u);
+    CHECK(crux_framework_mgmt_grants_for(reader, grants, 0u, added) == 0u);
+    CHECK(crux_framework_mgmt_grants_for(NULL, grants, 5u, added) == 0u);
+    CHECK(crux_framework_mgmt_grants_for(reader, NULL, 5u, added) == 0u);
+    CHECK(crux_framework_mgmt_grants_for(reader, grants, 5u, NULL) == 0u);
+}
+
 static void a_version_text_is_one_to_sixty_three_printable_ascii_bytes(void)
 {
     static const char sixty_three[] =
@@ -559,6 +601,7 @@ int main(void)
     a_policy_that_access_would_refuse_is_refused();
     a_role_holds_a_permission_only_when_it_names_it_exactly();
     a_role_list_gains_only_what_it_lacks_and_only_when_it_fits();
+    a_role_is_granted_what_follows_from_what_it_holds();
     a_version_text_is_one_to_sixty_three_printable_ascii_bytes();
     the_port_configuration_carries_the_policy_and_two_versions();
 
