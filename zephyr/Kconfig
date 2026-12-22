@@ -899,7 +899,8 @@ config CRUX_ACCESS
 
 	  The image needs a PSA Crypto provider of one of the two profiles, with locks for concurrent
 	  callers and the algorithms of profile-psa.conf: on the Mbed profile,
-	  CONFIG_PSA_CRYPTO_PROVIDER_MBEDTLS with the locks of CONFIG_CRUX_PSA_THREADING; on the other
+	  CONFIG_PSA_CRYPTO_PROVIDER_MBEDTLS with the locks of CONFIG_CRUX_PSA_THREADING, or with
+	  locks of the product's own through CONFIG_TF_PSA_CRYPTO_USER_CONFIG_FILE; on the other
 	  profile, the provider and lock that docs/management-in-a-product.md names. It also needs a
 	  Crux File provider for the store's two roots, Crux Logging for the events, and CONFIG_HWINFO
 	  for the device ID. The configuration refuses another provider, missing locks, File provider,

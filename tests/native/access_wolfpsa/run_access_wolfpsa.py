@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Build and run the Access image on wolfPSA, and check that the module refuses a Wolf image without locks.
 
 Needs Linux and a west workspace with the crux-secure-management group (wolfssl, wolfpsa). Run it from anywhere:
@@ -8,8 +9,9 @@ Needs Linux and a west workspace with the crux-secure-management group (wolfssl,
 1. Builds the image for native_sim/native/64 with wolf.conf, and checks the resolved configuration.
 2. Runs it twice on one simulated disk, as separate processes. The first run starts on a blank disk; the second
    must open what the first stored.
-3. Configures the image with wolfPSA's lock off, and with a single-threaded wolfCrypt. Each must stop with the
-   module's message.
+3. Builds the image in each way of REFUSALS that leaves wolfPSA's lock off, makes wolfCrypt single-threaded or hides
+   which wolfCrypt it is. Each must stop with the module's message: the Kconfig values when the image is configured,
+   and the compiler option, which no Kconfig value of the wolfSSL module shows, when it is compiled.
 The disk is a file on the host, so this shows that the store outlives a process. It is no evidence about power
 loss, a card or a device, and native_sim gives a computation no time.
 """
@@ -23,9 +25,15 @@ FIXTURE = Path(__file__).resolve().parent
 BOARD = "native_sim/native/64"
 PROFILE = "-DEXTRA_CONF_FILE=wolf.conf"
 DEVICE_ID = "0x12345678"
+# wolfPSA preprocesses the settings file while the image is configured, before the module can refuse it, so it exists.
+SETTINGS_FILE = "wolfcrypt_settings.h"
+OTHER_WOLFCRYPT = "CONFIG_CRUX_ACCESS on wolfPSA needs the wolfSSL module's own sources and Kconfig settings"
 REFUSALS = (
     ("CONFIG_WOLFPSA_THREAD_SAFE=n", "CONFIG_CRUX_ACCESS on wolfPSA needs its lock"),
     ("CONFIG_WOLFSSL_SINGLE_THREADED=y", "CONFIG_CRUX_ACCESS on wolfPSA needs a multi-threaded wolfCrypt"),
+    ('CONFIG_WOLFSSL_SETTINGS_FILE="{output}/' + SETTINGS_FILE + '"', OTHER_WOLFCRYPT),
+    ("CONFIG_WOLFSSL_LIBRARY=y", OTHER_WOLFCRYPT),
+    ('CONFIG_COMPILER_OPT="-DSINGLE_THREADED"', "CONFIG_CRUX_ACCESS on wolfPSA needs a multi-threaded wolfCrypt"),
 )
 EXPECTED_CONFIG = ("CONFIG_CRUX_ACCESS=y", "CONFIG_WOLFPSA=y", "CONFIG_WOLFPSA_THREAD_SAFE=y",
                    "CONFIG_CRUX_CREDENTIAL=y", "CONFIG_CRUX_SECURITY_EVENT=y")
@@ -92,7 +100,10 @@ def main():
             print("\n".join(line for line in output.splitlines()
                             if "Assertion failed" in line or "FAIL" in line or "ACCESS WOLF" in line))
 
+    (args.output / SETTINGS_FILE).write_text("/* A wolfCrypt settings file that leaves every default. */\n",
+                                             encoding="utf-8")
     for override, message in REFUSALS:
+        override = override.replace("{output}", args.output.as_posix())
         result = build(args.workspace, args.output / "refused", override)
         text = " ".join(result.stdout.split())
         refused = result.returncode != 0 and message in text
@@ -103,7 +114,7 @@ def main():
     if failures:
         print(f"FAIL: {failures}")
         return 1
-    print("access on wolfPSA: two runs on one disk pass, and both refusals hold")
+    print(f"access on wolfPSA: two runs on one disk pass, and all {len(REFUSALS)} refusals hold")
     return 0
 
 

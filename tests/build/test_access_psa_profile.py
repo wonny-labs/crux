@@ -3,13 +3,19 @@
 
 Access, the credential store and their PSA ports are provider-neutral (docs/psa-crypto-qualification.md). The
 module accepts the Mbed profile, with the core locks of CONFIG_CRUX_PSA_THREADING (test_psa_threading_provider.py),
-and wolfPSA, whose own lock serialises its key store. wolfPSA's lock works only on a multi-threaded wolfCrypt, which
-the configuration can show only on the wolfSSL module's own Kconfig settings, so an image that cannot show it is
-refused. The provider decision is a function of zephyr/access_psa_profile.cmake, which these cases run in CMake's
-script mode, so the Host job needs no Zephyr workspace. tests/native/access_wolfpsa builds and runs a wolfPSA image.
+and wolfPSA, whose own lock serialises its key store. wolfPSA's lock works only on a multi-threaded wolfCrypt.
+Two checks refuse the other images, and neither needs a Zephyr workspace here:
+
+- zephyr/access_psa_profile.cmake reads the Kconfig values. These cases run it in CMake's script mode.
+- zephyr/access_psa_lock.cmake compiles zephyr/access_psa_lock_check.c in the wolfCrypt and the wolfPSA library, where
+  the preprocessor sees SINGLE_THREADED whatever defined it. These cases build it in a small project that stands in
+  for Zephyr and the two modules.
+
+tests/native/access_wolfpsa builds and runs a wolfPSA image.
 """
 import contextlib
 import io
+import json
 import os
 from pathlib import Path
 import re
@@ -21,6 +27,8 @@ from unittest import mock
 
 REPO = Path(__file__).resolve().parents[2]
 PROFILE = REPO / "zephyr/access_psa_profile.cmake"
+LOCK = REPO / "zephyr/access_psa_lock.cmake"
+LOCK_CHECK = REPO / "zephyr/access_psa_lock_check.c"
 MODULE_CMAKE = (REPO / "zephyr/CMakeLists.txt").read_text()
 
 MBED = {"CONFIG_PSA_CRYPTO_PROVIDER_MBEDTLS": "y"}
@@ -89,12 +97,140 @@ class ProviderDecision(unittest.TestCase):
         self.assert_refused(dict(WOLF, CONFIG_WOLFSSL_HAS_SETTINGS_FILE="y", CONFIG_WOLFSSL_SETTINGS_FILE="mine.h"),
                             "CONFIG_WOLFSSL_SETTINGS_FILE")
 
+    def test_a_settings_file_name_alone_is_refused(self):
+        # CONFIG_WOLFSSL_HAS_SETTINGS_FILE is a promptless symbol of the wolfSSL module that follows the file's name.
+        # The refusal must not rest on it alone.
+        self.assert_refused(dict(WOLF, CONFIG_WOLFSSL_SETTINGS_FILE="mine.h"), "CONFIG_WOLFSSL_SETTINGS_FILE")
+        self.assertEqual(decide(dict(WOLF, CONFIG_WOLFSSL_SETTINGS_FILE=""))[:2], (0, "wolf"))
+
     def test_wolfpsa_on_an_external_wolfssl_library_is_refused(self):
         self.assert_refused(dict(without(WOLF, "CONFIG_WOLFSSL_BUILTIN"), CONFIG_WOLFSSL_LIBRARY="y"),
                             "CONFIG_WOLFSSL_BUILTIN")
 
 
+# A stand-in for Zephyr and the two wolf modules: the interface library that every library links, the list of
+# libraries, and the two libraries with the source names of the real ones. The Crux call comes first, because Zephyr
+# may process the wolf modules after Crux. route.cmake is the end of the application's own CMakeLists.txt.
+STAND_IN = {
+    "CMakeLists.txt": """cmake_minimum_required(VERSION 3.20)
+project(lock_check LANGUAGES C)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+add_library(zephyr_interface INTERFACE)
+target_compile_options(zephyr_interface INTERFACE "SHELL:-imacros ${CMAKE_SOURCE_DIR}/autoconf.h")
+function(stand_in_library name)
+    add_library(${name} STATIC ${ARGN})
+    target_link_libraries(${name} PRIVATE zephyr_interface)
+    set_property(GLOBAL APPEND PROPERTY ZEPHYR_LIBS ${name})
+endfunction()
+include("${LOCK}")
+crux_access_psa_lock_check()
+add_subdirectory(other)
+add_subdirectory(wolfssl)
+add_subdirectory(wolfpsa)
+include("${CMAKE_SOURCE_DIR}/route.cmake")
+""",
+    "autoconf.h": "#define CONFIG_WOLFPSA_THREAD_SAFE 1\n",
+    "other/CMakeLists.txt": "stand_in_library(other other.c)\n",
+    "other/other.c": "int other;\n",
+    "wolfssl/CMakeLists.txt": """add_library(wolfSSL INTERFACE)
+target_include_directories(wolfSSL INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}")
+stand_in_library(wolfcrypt_objects "${CMAKE_CURRENT_SOURCE_DIR}/wolfcrypt/src/wc_port.c")
+target_link_libraries(wolfcrypt_objects PRIVATE wolfSSL)
+""",
+    "wolfssl/wolfcrypt/src/wc_port.c": "#include <wolfssl/wolfcrypt/settings.h>\nint wc_port;\n",
+    "wolfssl/wolfssl/wolfcrypt/settings.h": "#ifdef STAND_IN_SETTINGS_FILE\n#include STAND_IN_SETTINGS_FILE\n#endif\n",
+    "wolfssl/mine.h": "#define SINGLE_THREADED\n",
+    "wolfpsa/CMakeLists.txt": """stand_in_library(wolfpsa_objects "${CMAKE_CURRENT_SOURCE_DIR}/src/psa_key_storage.c")
+target_link_libraries(wolfpsa_objects PRIVATE wolfSSL)
+""",
+    "wolfpsa/src/psa_key_storage.c": "#include <wolfssl/wolfcrypt/settings.h>\nint psa_key_storage;\n",
+}
+
+
+class LockAtCompileTime(unittest.TestCase):
+    """SINGLE_THREADED needs no Kconfig symbol, so the libraries themselves must refuse it when they compile."""
+
+    SINGLE = "CONFIG_CRUX_ACCESS on wolfPSA needs a multi-threaded wolfCrypt"
+    UNLOCKED = "CONFIG_CRUX_ACCESS on wolfPSA needs its lock"
+
+    def build(self, route="", files=None):
+        """Configure and build the stand-in; return (step that failed or None, output, checked compile commands)."""
+        with tempfile.TemporaryDirectory() as folder:
+            source, binary = Path(folder) / "source", Path(folder) / "build"
+            for name, text in {**STAND_IN, "route.cmake": route, **(files or {})}.items():
+                path = source / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text)
+            for step, command in (
+                    ("configure", ["cmake", "-S", str(source), "-B", str(binary), f"-DLOCK={LOCK.as_posix()}"]),
+                    ("build", ["cmake", "--build", str(binary)])):
+                result = subprocess.run(command, capture_output=True, text=True, check=False)
+                output = " ".join((result.stdout + result.stderr).split())
+                if result.returncode != 0:
+                    return step, output, []
+            commands = json.loads((binary / "compile_commands.json").read_text())
+            return None, output, [entry["command"] for entry in commands
+                                  if Path(entry["file"]).name == LOCK_CHECK.name]
+
+    def assert_refused(self, message, route="", files=None, step="build"):
+        failed, output, _ = self.build(route, files)
+        self.assertEqual(failed, step, output)
+        self.assertIn(message, output)
+
+    def test_a_locking_image_builds_with_the_check_in_both_libraries(self):
+        failed, output, checked = self.build()
+        self.assertIsNone(failed, output)
+        self.assertEqual(len(checked), 2, checked)
+        for library in ("wolfcrypt_objects", "wolfpsa_objects"):
+            self.assertEqual(sum(library in command for command in checked), 1, checked)
+
+    def test_the_portable_switch_of_wolfpsa_counts_as_its_lock(self):
+        failed, output, _ = self.build(files={"autoconf.h": "#define WOLFPSA_THREAD_SAFE\n"})
+        self.assertIsNone(failed, output)
+
+    def test_a_definition_on_the_wolfssl_interface_is_refused(self):
+        self.assert_refused(self.SINGLE, "target_compile_definitions(wolfSSL INTERFACE SINGLE_THREADED)\n")
+
+    def test_an_image_wide_definition_is_refused(self):
+        # What zephyr_compile_definitions(SINGLE_THREADED) does.
+        self.assert_refused(self.SINGLE, "target_compile_definitions(zephyr_interface INTERFACE SINGLE_THREADED)\n")
+
+    def test_an_image_wide_compiler_option_is_refused(self):
+        # What CONFIG_COMPILER_OPT="-DSINGLE_THREADED" does.
+        self.assert_refused(self.SINGLE, "target_compile_options(zephyr_interface INTERFACE -DSINGLE_THREADED)\n")
+
+    def test_a_definition_private_to_the_wolfcrypt_library_is_refused(self):
+        self.assert_refused(self.SINGLE, "target_compile_definitions(wolfcrypt_objects PRIVATE SINGLE_THREADED)\n")
+
+    def test_a_definition_private_to_the_wolfpsa_library_is_refused(self):
+        self.assert_refused(self.SINGLE, "target_compile_definitions(wolfpsa_objects PRIVATE SINGLE_THREADED)\n")
+
+    def test_a_definition_in_a_settings_header_is_refused(self):
+        self.assert_refused(self.SINGLE, "target_compile_definitions(wolfSSL INTERFACE "
+                                         "STAND_IN_SETTINGS_FILE=\"mine.h\")\n")
+
+    def test_wolfpsa_compiled_without_its_lock_is_refused(self):
+        self.assert_refused(self.UNLOCKED, files={"autoconf.h": "\n"})
+
+    def test_a_library_that_cannot_be_found_stops_the_configuration(self):
+        # A renamed source or another build of a module must not drop the check silently.
+        for library, source in (("wolfssl", "wc_port.c"), ("wolfpsa", "psa_key_storage.c")):
+            name = f"{library}/CMakeLists.txt"
+            text = STAND_IN[name].replace(source, "renamed.c")
+            folder = "wolfcrypt/src" if library == "wolfssl" else "src"
+            with self.subTest(library=library):
+                self.assert_refused(source, files={name: text, f"{library}/{folder}/renamed.c": "int renamed;\n"},
+                                    step="configure")
+
+
 class ModuleWiring(unittest.TestCase):
+    def test_the_lock_check_is_added_for_wolfpsa_only(self):
+        block = access_block()
+        self.assertRegex(block, r'if\(crux_access_profile STREQUAL "wolf"\)[^()]*(?:\([^()]*\)[^()]*)*?'
+                                r'include\("\$\{CMAKE_CURRENT_LIST_DIR\}/access_psa_lock\.cmake"\)\s+'
+                                r'crux_access_psa_lock_check\(\)\s+endif\(\)')
+        self.assertEqual(MODULE_CMAKE.count("crux_access_psa_lock_check"), 1)
+
     def test_the_access_block_decides_the_provider_with_the_function(self):
         block = access_block()
         self.assertIn("access_psa_profile.cmake", block)
@@ -129,6 +265,18 @@ class Documentation(unittest.TestCase):
         self.assertIn("CONFIG_CRUX_PSA_THREADING", text)
         self.assertIn("docs/management-in-a-product.md", text)
 
+    def test_the_access_help_names_the_locks_that_a_product_supplies(self):
+        kconfig = (REPO / "zephyr/Kconfig").read_text()
+        block = re.search(r"(?m)^config CRUX_ACCESS\n((?:[ \t]+.*\n|\n)*)", kconfig).group(1)
+        self.assertIn("CONFIG_TF_PSA_CRYPTO_USER_CONFIG_FILE", block)
+
+    def test_the_guide_states_what_the_wolf_lock_covers_and_how_it_is_checked(self):
+        guide = (REPO / "docs/management-in-a-product.md").read_text()
+        step = next(line for line in guide.splitlines() if line.startswith("3. **Set the Kconfig symbols.**"))
+        self.assertIn("`SINGLE_THREADED`", step)
+        self.assertIn("`zephyr/access_psa_lock_check.c`", step)
+        self.assertIn("covers wolfPSA's key store", step)
+
     def test_the_guide_row_names_both_profiles_and_the_wolf_lock(self):
         guide = (REPO / "docs/management-in-a-product.md").read_text()
         row = next(line for line in guide.splitlines() if line.startswith("| `CRUX_ACCESS` |"))
@@ -161,9 +309,11 @@ class WolfFixture(unittest.TestCase):
         for component in ("access", "credential", "security_event"):
             self.assertNotIn(f"components/{component}/src", cmake)
 
-    def test_the_runner_checks_two_runs_and_both_refusals(self):
+    def test_the_runner_checks_two_runs_and_every_refusal(self):
         runner = (self.FIXTURE / "run_access_wolfpsa.py").read_text()
         for text in ("CONFIG_WOLFPSA_THREAD_SAFE=n", "CONFIG_WOLFSSL_SINGLE_THREADED=y",
+                     "CONFIG_WOLFSSL_SETTINGS_FILE=", "CONFIG_WOLFSSL_LIBRARY=y",
+                     'CONFIG_COMPILER_OPT="-DSINGLE_THREADED"',
                      "TESTSUITE {suite} succeeded", "first_boot", "later_boot"):
             self.assertIn(text, runner)
         decision = (REPO / "zephyr/access_psa_profile.cmake").read_text()
