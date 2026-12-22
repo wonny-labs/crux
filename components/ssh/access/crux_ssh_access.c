@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /*
  * From a connection to crux_access: the mapping that docs/ssh-provider-contract.md records. Every
  * call runs on the worker thread of its connection, so a slow verification holds that connection

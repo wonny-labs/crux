@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /*
  * What a composition needs from the access side of SSH, beyond the entry points in
  * crux_ssh_callbacks.h. Crux code only: a project never includes this header.
@@ -44,7 +45,10 @@ typedef struct {
  */
 crux_status_t crux_ssh_host_key_load(crux_ssh_key_type_t type, crux_ssh_host_key_t *host_key);
 
-/** Wipes a key once the provider has stopped. NULL does nothing. */
+/**
+ * Wipes a key once the provider's start() has returned: the provider keeps its own copy from then
+ * on (crux_ssh_provider.h, crux_ssh_config_t). NULL does nothing.
+ */
 void crux_ssh_host_key_clear(crux_ssh_host_key_t *host_key);
 
 /**

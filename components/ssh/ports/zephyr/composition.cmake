@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# The composition interface of the SSH start (ADR-0004 C8, Experimental): the header <crux/ssh_zephyr.h>, under
+# The composition interface of the SSH start (ADR-0033, Experimental): the header <crux/ssh_zephyr.h>, under
 # ports/zephyr/include/crux/, and crux::base for <crux/status.h>. SSH has no portable target, so the target links
 # Base, as crux::service_priority_zephyr does: a departure from rule 2 of docs/composition-interfaces.md. It does
 # not link the server, which CONFIG_CRUX_SSH builds into the application (wolf_ssh_settings.cmake). A native-free

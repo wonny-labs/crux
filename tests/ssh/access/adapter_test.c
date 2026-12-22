@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /*
  * The access entry points on the real crux_access core with its fake ports. It holds the
  * mapping that docs/ssh-provider-contract.md records. It shows no SSH protocol behaviour: that is

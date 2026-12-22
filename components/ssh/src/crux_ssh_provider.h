@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /*
  * Private SSH provider interface. Crux code only: a project never includes this header, and it is
  * not a stable interface. See docs/ssh-provider-contract.md for the ownership rules behind it.

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /*
  * SSH start for the RT1060-EVKB bench image. It repeats
  * tests/native/management_composition/composition/ crux_native_management_ssh.c without its
@@ -23,12 +24,17 @@
 bool crux_mgmt_rt1060_ssh_start(void)
 {
     char fingerprint[CRUX_SSH_FINGERPRINT_SIZE];
+    crux_status_t status = crux_ssh_start();
 
-    if (crux_ssh_start() != CRUX_OK) {
+    if (status != CRUX_OK) {
+        /* The status tells a refused Access or host key from a listener that did not start. */
+        printk("SSH start failed: status %d\n", (int)status);
         printk("SSH-HOST-KEY unavailable\n");
         return false;
     }
-    if (crux_ssh_host_key_fingerprint(fingerprint, sizeof(fingerprint)) != CRUX_OK) {
+    status = crux_ssh_host_key_fingerprint(fingerprint, sizeof(fingerprint));
+    if (status != CRUX_OK) {
+        printk("SSH fingerprint failed: status %d\n", (int)status);
         printk("SSH-HOST-KEY unavailable\n");
         (void)crux_ssh_stop();
         return false;

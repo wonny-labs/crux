@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The SSH start is a composition interface that only a platform composition reaches (ADR-0004 C8).
+"""The SSH start is a composition interface that only a platform composition reaches (ADR-0033).
 
 `<crux/ssh_zephyr.h>` and `crux::ssh_zephyr` let a product start and stop the SSH server, with the command
 line and SFTP, without a private SSH header and without a wolfSSH type. These checks run on the host without a
@@ -36,6 +36,7 @@ BASE_INCLUDE = ROOT / "components/base/include"
 ROOTS = [PUBLIC_INCLUDE, BASE_INCLUDE]
 REJECTION = "native consumer requirement"
 NATIVE_IMAGE = ROOT / "tests/native/management_composition/composition/crux_native_management_ssh.c"
+MEASURE_SOURCE = NATIVE_IMAGE.with_name("crux_native_management_ssh_measure.c")
 BENCH_IMAGE = ROOT / "tests/zephyr/management_rt1060_compile/src/ssh_target.c"
 PUBLIC_FUNCTIONS = {"crux_ssh_start", "crux_ssh_stop", "crux_ssh_host_key_fingerprint"}
 
@@ -134,6 +135,15 @@ class PublicHeader(unittest.TestCase):
                        "crux_cli_init()", "thread context", "CRUX_ERR_NOT_READY", "CRUX_ERR_NO_DATA",
                        "ssh.host_key_missing", "CRUX_ERR_INVALID_STATE", "CRUX_ERR_BUSY", "CRUX_ERR_IO",
                        "wipes the buffer"):
+            self.assertIn(phrase, text, phrase)
+
+    def test_the_header_states_every_busy_result_and_the_first_start_stack(self):
+        text = " ".join(HEADER.read_text().replace("\n *", " ").split())
+        # Each of the three calls returns BUSY when it meets any of the others, the fingerprint read included.
+        self.assertEqual(text.count("@retval CRUX_ERR_BUSY Another start, stop or fingerprint read is running."),
+                         3, text)
+        # The first start generates the key and saves the store on the caller's thread and stack.
+        for phrase in ("first start", "calling thread", "caller's stack", "not measured"):
             self.assertIn(phrase, text, phrase)
 
     def test_the_header_is_usable_from_c_plus_plus_and_fits_the_column_limit(self):
@@ -382,22 +392,25 @@ class Images(unittest.TestCase):
                 code = self.code(path)
                 self.assertIn("#include <crux/ssh_zephyr.h>", code)
                 for private in ("crux_ssh_access.h", "crux_ssh_callbacks.h", "crux_ssh_cli.h",
-                                "crux_ssh_provider.h", "crux_ssh_server.h", "wolfssh/"):
+                                "crux_ssh_provider.h", "crux_ssh_server.h", "crux_ssh_wolf_provider.h",
+                                "wolfssh/"):
                     self.assertNotIn(private, code, private)
 
     def test_the_images_call_only_the_public_functions(self):
-        # The native_sim image also reads the provider's stack probe for its SSH-MEASURE line, a declared
-        # test-image measurement, which is not part of the start.
-        allowed = {NATIVE_IMAGE: PUBLIC_FUNCTIONS | {"crux_ssh_wolf_test_stack_used"},
-                   BENCH_IMAGE: PUBLIC_FUNCTIONS}
-        for path, names in allowed.items():
+        for path in (NATIVE_IMAGE, BENCH_IMAGE):
             with self.subTest(image=path.name):
                 called = set(re.findall(r"\b(crux_ssh_\w+)\s*\(", self.code(path)))
                 self.assertTrue(called, path)
-                self.assertLessEqual(called, names)
+                self.assertLessEqual(called, PUBLIC_FUNCTIONS)
                 self.assertIn("crux_ssh_start", called)
-        bench = self.code(BENCH_IMAGE)
-        self.assertNotIn("crux_ssh_wolf_provider.h", bench)
+
+    def test_the_native_sim_measurement_is_a_separate_test_only_source(self):
+        # The SSH-MEASURE line reads the provider's stack probe, a private test hook. It lives in its own
+        # source, which only the declared native_sim test image adds, so the start stays on the public
+        # interface.
+        self.assertTrue(MEASURE_SOURCE.is_file(), MEASURE_SOURCE)
+        self.assertIn("crux_ssh_wolf_test_stack_used(", self.code(MEASURE_SOURCE))
+        self.assertIn("crux_native_management_ssh_measure.c", (MEASURE_SOURCE.parent / "ssh.cmake").read_text())
 
 
 if __name__ == "__main__":

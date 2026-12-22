@@ -9,7 +9,7 @@
  *
  * Status: Experimental (ADR-0001 decision 4). A change is listed in the release notes.
  *
- * This is a composition interface, not a portable one (ADR-0004 C8, rules of
+ * This is a composition interface, not a portable one (ADR-0033, rules of
  * docs/composition-interfaces.md). It binds the Crux SSH entry points to the wolfSSH provider and
  * to the Zephyr sockets, so only the platform composition of a product calls it, and a native-free
  * consumer check rejects the target that publishes it (crux::ssh_zephyr). The header includes no
@@ -32,6 +32,11 @@
  * The private key. The start copies the host key from the store into one buffer, hands it to the
  * provider, which keeps its own copy, and wipes the buffer before it returns, whatever the result.
  * The provider wipes its copy at stop. Nothing prints or returns the private key.
+ *
+ * The first start, when the store holds no host key yet, generates the key and saves the store on
+ * the calling thread. The key generation, the sealing and the file writes run on the caller's
+ * stack, which also holds short-lived copies of the key that are wiped before they go out of
+ * scope. The stack that this takes is not measured on a target; a later start only reads the key.
  */
 
 #include <crux/status.h>
@@ -82,7 +87,7 @@ crux_status_t crux_ssh_stop(void);
  * @retval CRUX_OK Copied.
  * @retval CRUX_ERR_INVALID_ARGUMENT text is NULL or size is too small.
  * @retval CRUX_ERR_INVALID_STATE Not started.
- * @retval CRUX_ERR_BUSY A start or stop is running.
+ * @retval CRUX_ERR_BUSY Another start, stop or fingerprint read is running.
  */
 crux_status_t crux_ssh_host_key_fingerprint(char *text, size_t size);
 

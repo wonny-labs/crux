@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # The Zephyr composition of SSH. Call crux_ssh_wolf_settings() after find_package(Zephyr).
 #
 # It applies what wolfSSH needs from wolfCrypt to every translation unit, so that wolfSSL, the TLS socket
