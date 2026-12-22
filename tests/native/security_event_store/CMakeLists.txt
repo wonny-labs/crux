@@ -12,7 +12,8 @@ if(NOT CONFIG_CRUX_FILE_LITTLEFS_BLK_DEV)
 endif()
 # The security event core with its test hooks, and the store, over the real Zephyr Thread, Sync,
 # Time and File providers. Access and Logging are not in the image: main.c answers the two calls the
-# core makes to them. The store keeps its default sizes.
+# core makes to them. The store keeps its default sizes. The drain places itself at
+# CONFIG_CRUX_SECURITY_EVENT_DRAIN_PRIORITY, as in a product image.
 target_sources(app PRIVATE
   main.c
   ${CRUX_ROOT}/components/security_event/src/security_event.c
@@ -28,6 +29,6 @@ target_include_directories(app PRIVATE
   ${CRUX_ROOT}/components/logging/include
   ${CRUX_ROOT}/components/interrupt/src)
 target_link_libraries(app PRIVATE crux::file crux::file_zephyr crux::sync crux::thread crux::time
-  crux_interrupt)
+  crux_interrupt crux_service_priority_placement)
 target_compile_definitions(app PRIVATE CRUX_SECURITY_EVENT_TESTING=1)
 target_compile_options(app PRIVATE -Wall -Wextra -Werror)
