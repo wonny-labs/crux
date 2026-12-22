@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """Verify the HAB signature of a signed image independently of the tool that signed it.
 
-  hab_verify_image.py <signed image> --medium {nor,emmc} --srk-hash <64 hex digits>
+  hab_verify_image.py <signed image> --medium {nor,emmc} --srk-hash <64 hex digits> [--srk-index {0,1,2,3}]
 
-A release step runs this on the HAB-signed first-stage image with the expected SRK hash.
+A release step runs this on the HAB-signed first-stage image with the expected SRK hash and the SRK of the
+table that the release signs with (default 0).
 docs/boot-hab-signing.md (step 5) is the procedure. It uses no SPSDK and does not import or call the
 signing tool: it reads the CSF itself and checks the signatures with the `cryptography` package. Three
 small helpers come from the signing tool: _covered is an exact copy, and _header and _record are adapted
@@ -18,20 +19,21 @@ It passes only if all of these hold, in this order:
 3. the image signature covers the IVT, the boot data, the DCD and the entry address, and every byte
    from the IVT to the CSF that it does not cover is 0x00 or 0xFF fill;
 4. the SHA-256 over the SHA-256 of each SRK table entry equals --srk-hash;
-5. the CSFK certificate and the IMG certificate are signed by the SRK that Install SRK selects, and
-   every key is RSA of at least 2048 bits;
-6. the CMS signature of the Authenticate CSF command verifies with the CSFK over the CSF header and
+5. Install SRK selects the SRK that --srk-index names (default 0), and the table holds it;
+6. the CSFK certificate and the IMG certificate are signed by that SRK, and every key is RSA of at
+   least 2048 bits;
+7. the CMS signature of the Authenticate CSF command verifies with the CSFK over the CSF header and
    commands, and the image signature verifies with the IMG key over its blocks (RFC 5652, section 5.4
    and 5.6: signed attributes, content type id-data, message digest SHA-256, RSA PKCS #1 v1.5).
 
 It fails closed: a missing or unreadable part of the CSF, or an unknown command, is a failure. It does not
 read the hash-algorithm bytes of Install CSFK and Install Key, the engine and engine-configuration bytes
-of Authenticate Data or the CSF header parameter byte, and does not require SRK index 0 or IMG slot 2,
-which the signing step writes; the CSF signature covers those bytes. A pass does not show
+of Authenticate Data or the CSF header parameter byte, and does not require IMG slot 2, which the signing
+step writes; the CSF signature covers those bytes. A pass does not show
 that a boot ROM accepts the image: the ROM's own rules (certificate fields it reads, SRK revocation,
 engine settings) are not public and are not checked, the bytes before the IVT and after the CSF records
-are not signed by HAB, any image signed with the same key set passes (compare the SHA-256 to identify
-the build), and no board ran the image.
+are not signed by HAB, any image signed with the expected SRK of the same key set passes (compare the
+SHA-256 to identify the build), and no board ran the image.
 
 Exit status: 0 pass, 1 fail, 2 a usage error, an unreadable file or a missing `cryptography` package.
 `-h` prints the usage and exits 0 without verifying, so a wrapper must require the `PASS:` line.
@@ -56,6 +58,8 @@ INSTALL_KEY, AUTHENTICATE = 0xBE, 0xCA
 FORMAT_SRK, FORMAT_X509, FORMAT_CMS, HASH_SHA256 = 0x03, 0x09, 0xC5, 0x17
 FLAG_CLEAR, FLAG_CSF = 0x00, 0x02
 SRK_SLOT, CSFK_SLOT, IMAGE_SLOTS = 0, 1, range(2, 6)
+# The index that Install SRK may select in a HABv4 SRK table of up to four keys.
+SRK_INDICES = (0, 1, 2, 3)
 IVT_SIZE, BOOT_DATA_SIZE = 32, 12
 FILL = (0x00, 0xFF)
 MIN_RSA_BITS = 2048
@@ -415,8 +419,9 @@ def verify_cms(der, content, key, what):
         raise Refused(f"the {what} signature does not verify with its key") from error
 
 
-def verify(data, medium, srk_hash):
-    """Check a signed device image. Returns a one-line summary; raises Refused on the first failure."""
+def verify(data, medium, srk_hash, srk_index=0):
+    """Check a signed device image whose Install SRK must select srk_index. Returns a one-line summary;
+    raises Refused on the first failure."""
     image = read_image(data, medium)
     commands, csf = image["commands"], image["csf"]
     check_order(commands)
@@ -433,6 +438,10 @@ def verify(data, medium, srk_hash):
     entries = srk_entries(entries_body)
     if source >= len(entries):
         raise Refused(f"Install SRK selects SRK {source}, but the table holds {len(entries)}")
+    if source != srk_index:
+        raise Refused(f"Install SRK selects SRK {source}, not the expected SRK {srk_index}",
+                      f"do not release this image; sign it with SRK {srk_index}, or pass the --srk-index that the "
+                      "release plan names")
     srk_key = srk_public_key(entries[source], source)
     srk_name = f"SRK {source}"
     csfk_key = verify_certificate(_record(csf, csfk["location"], CERT_TAG, "CSFK certificate"), srk_key, "CSFK",
@@ -461,13 +470,15 @@ def main(argv=None):
     parser.add_argument("--medium", required=True, choices=sorted(MEDIA), help="the boot medium of the image")
     parser.add_argument("--srk-hash", required=True, type=_srk_hash,
                         help="the expected SRK hash, the value the product fuses, as 64 hexadecimal digits")
+    parser.add_argument("--srk-index", type=int, choices=SRK_INDICES, default=0,
+                        help="the SRK of the table that the image must select in Install SRK (default 0)")
     try:
         args = parser.parse_args(argv)
     except SystemExit as stop:
         return stop.code if isinstance(stop.code, int) else 2
     try:
         data = Path(args.image).read_bytes()
-        summary = verify(data, args.medium, args.srk_hash)
+        summary = verify(data, args.medium, args.srk_hash, args.srk_index)
     except OSError as error:
         print(f"error: {error.filename}: {error.strerror}", file=sys.stderr)
         return 2

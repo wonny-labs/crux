@@ -103,6 +103,32 @@ class ThrowawaySigning(unittest.TestCase):
                 self.assertEqual(parts["dcd"], signed[dcd:dcd + len(parts["dcd"])])
                 self.assertEqual(parts["entry"], struct.unpack_from("<I", signed, IVT[medium] + 4)[0])
 
+    def test_each_srk_of_the_set_signs_with_the_same_srk_table(self):
+        """The keys command writes CSF and IMG keys for every SRK; signing with SRK N selects N in Install SRK
+        and carries the same SRK table, so the SRK hash does not change."""
+        code, output = self.sign("nor", 3072)
+        self.assertEqual(0, code)
+        tables = {0: self.srk_table_of(output.read_bytes())}
+        for index in (1, 2, 3):
+            with self.subTest(index=index):
+                output = self.work / f"nor-srk{index}.signed.bin"
+                code = tool.main(["sign", str(self.work / "nor.bin"), "--medium", "nor", "--keys",
+                                  str(self.work / "rsa3072"), "--key-size", "3072", "-o", str(output),
+                                  "--srk-index", str(index)])
+                self.assertEqual(0, code)
+                signed = output.read_bytes()
+                self.assertEqual(index, tool.read_csf(signed, "nor", "image")["srk_index"])
+                tables[index] = self.srk_table_of(signed)
+                self.assertEqual(tables[0], tables[index])
+
+    @staticmethod
+    def srk_table_of(signed):
+        """The SRK table record that the Install SRK command of a signed NOR image points to."""
+        csf = struct.unpack_from("<I", signed, IVT["nor"] + 24)[0] - START["nor"]
+        location = struct.unpack_from(">I", signed, csf + 4 + 8)[0]
+        length = struct.unpack_from(">H", signed, csf + location + 1)[0]
+        return signed[csf + location:csf + location + length]
+
     def test_the_pinned_spsdk_parses_the_signed_container_of_each_medium(self):
         """The project rule: every signed image must pass `nxpimage hab parse`, NOR and eMMC alike."""
         for medium in ("nor", "emmc"):

@@ -150,7 +150,7 @@ Closed-configuration work (SRK hash fuses, SEC_CONFIG, a signed flashloader, rev
 | --- | --- |
 | SPSDK does not accept a Zephyr image with an FCB and an IVT, or rewrites its layout | Q1 is the first question; fall back to the plain binary and re-derive the offsets, checked by the structure checker; CST only after its own licence review and approval. |
 | The checker's layout reading is wrong | A2: run it on the first real tool output; treat disagreement as a finding on the checker first. |
-| A throwaway key is mistaken for a product key or programmed into a fuse | Naming, location and deletion rules in Block C; no SRK hash is recorded as a fuse value; no fuse tool is installed for this work. |
+| A throwaway key is mistaken for a product key or programmed into a fuse | Naming, location and deletion rules in Block C; no SRK hash is recorded as a fuse value (one exception: the exercise fuse record of [step 6 of the signing how-to](../boot-hab-signing.md#6-write-the-fuse-record-and-verify-against-it), never programmed, never in release records, deleted with the keys); no fuse tool is installed for this work. |
 | Open configuration reports nothing | A valid outcome; the plan does not assume events are visible. |
 | An SDP-loaded image misbehaves on the board | The probe is minimal, RAM-only, reviewed; the stop conditions; the board's stored content is not written on this route. |
 | The result is read as a security claim | Section 1 wording; every record states T2 at most. |
