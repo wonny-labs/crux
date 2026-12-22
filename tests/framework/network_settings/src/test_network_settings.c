@@ -93,6 +93,8 @@ static void fail(const char *what)
 
     (void)snprintf(text, sizeof text, "network scenario FAILED: %s", what);
     scenario_say(text);
+    /* The scenario ends here: no later step, and no restart that would reach another boot. */
+    k_sleep(K_FOREVER);
 }
 
 static bool expect(const char *text)

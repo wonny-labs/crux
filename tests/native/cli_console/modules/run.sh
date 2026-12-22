@@ -87,6 +87,8 @@ mkdir -p "$out"
 # skip a test. Only the one that links LLVM bitcode skips with clang, and another covers its record.
 CRUX_REQUIRE_CLI_IMAGES=1 python3 -m unittest discover -s "$repo/tests/build" -p test_cli_commands.py ||
     fail 'the tests of the command check'
+CRUX_REQUIRE_CLI_IMAGES=1 python3 -m unittest discover -s "$repo/tests/framework/tooling" \
+    -p test_framework_command_check.py || fail "the tests of the framework's command check"
 fan='fan\tfan show\tpermission\tapp.read\tserial\t-\t0\t0\n'
 pump='pump\tpump show\tpermission\tapp.read\tserial\t-\t0\t0\npump\tpump stop\tpermission\tapp.write\tserial\t-\t0\t0\n'
 

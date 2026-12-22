@@ -46,7 +46,7 @@ tests:
         - "saved address 192\\.0\\.2\\.99/24 applied"
         - "network scenario: the interface and the listener use 192\\.0\\.2\\.99"
         - "network scenario: factory reset requested"
-        - "network scenario: during the reset update=-[0-9]+ save=0 saved=0"
+        - "network scenario: during the reset update=-5 save=0 saved=0"
         # Boot 6: neither the address nor the changed parameter came back.
         - "network scenario boot 6"
         - "default address 192\\.0\\.2\\.1/24 applied: nothing saved"
