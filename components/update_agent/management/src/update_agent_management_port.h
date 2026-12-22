@@ -21,9 +21,11 @@ extern "C" {
 typedef enum {
     /** Every check passed, the image is staged and the test boot is requested. */
     CRUX_UPDATE_MANAGEMENT_EVENT_REQUESTED = 1,
-    /** Refused before any write: the slot and the attempt record are unchanged. */
+    /** Refused before any write: the slot and the attempt record are unchanged. Also a refused
+     *  confirm, acknowledge or cancel. */
     CRUX_UPDATE_MANAGEMENT_EVENT_REFUSED = 2,
-    /** An attempt failed after its checks, or a confirm could not be written (reason IO). */
+    /** An attempt failed after its checks, a confirm could not be written (reason IO), or an
+     *  acknowledge could not clear the attempt record (reason RECORD). */
     CRUX_UPDATE_MANAGEMENT_EVENT_FAILED = 3,
     /** The agent accepted a cancel of the running attempt. */
     CRUX_UPDATE_MANAGEMENT_EVENT_CANCELLED = 4,

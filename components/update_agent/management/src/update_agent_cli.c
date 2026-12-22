@@ -301,6 +301,14 @@ static crux_cli_result_t status(crux_cli_call_t *call, size_t argc, const char *
 
 /* ---- update confirm, acknowledge and cancel -------------------------------------------------- */
 
+/* Records a refusal of the agent, which changed nothing, then says @p text as a failed command. */
+static crux_cli_result_t refuse(crux_cli_call_t *call, const crux_update_management_actor_t *actor,
+                                crux_update_result_t result, const char *text)
+{
+    crux_update_management_port_event(CRUX_UPDATE_MANAGEMENT_EVENT_REFUSED, actor, result, NULL);
+    return fail(call, text);
+}
+
 static crux_cli_result_t confirm(crux_cli_call_t *call, size_t argc, const char *const *argv,
                                  void *context)
 {
@@ -323,13 +331,13 @@ static crux_cli_result_t confirm(crux_cli_call_t *call, size_t argc, const char 
                                           NULL);
         return fail(call, "failed: the confirmation could not be written, run the command again\n");
     case CRUX_UPDATE_ERR_STATE:
-        return fail(call, "refused: no image is on trial\n");
+        return refuse(call, &actor, result, "refused: no image is on trial\n");
     case CRUX_UPDATE_ERR_BUSY:
-        return fail(call, TEXT_BUSY);
+        return refuse(call, &actor, result, TEXT_BUSY);
     case CRUX_UPDATE_ERR_NOT_READY:
-        return fail(call, TEXT_NOT_READY);
+        return refuse(call, &actor, result, TEXT_NOT_READY);
     default:
-        return fail(call, "failed: the update agent refused the request\n");
+        return refuse(call, &actor, result, "failed: the update agent refused the request\n");
     }
 }
 
@@ -342,20 +350,26 @@ static crux_cli_result_t acknowledge(crux_cli_call_t *call, size_t argc, const c
     if (!allowed(call, CRUX_UPDATE_PERMISSION_INSTALL)) {
         return CRUX_CLI_ERR_DENIED;
     }
-    switch (crux_update_acknowledge()) {
+    crux_update_management_actor_t actor;
+    actor_of(call, &actor);
+    crux_update_result_t result = crux_update_acknowledge();
+    switch (result) {
     case CRUX_UPDATE_OK:
+        /* No record: the five identifiers have none for a cleared outcome. */
         return say(call, "outcome acknowledged\n");
     case CRUX_UPDATE_ERR_RECORD:
+        crux_update_management_port_event(CRUX_UPDATE_MANAGEMENT_EVENT_FAILED, &actor, result,
+                                          NULL);
         return fail(call,
                     "failed: the attempt record could not be cleared, run the command again\n");
     case CRUX_UPDATE_ERR_STATE:
-        return fail(call, "refused: there is no outcome to acknowledge\n");
+        return refuse(call, &actor, result, "refused: there is no outcome to acknowledge\n");
     case CRUX_UPDATE_ERR_BUSY:
-        return fail(call, TEXT_BUSY);
+        return refuse(call, &actor, result, TEXT_BUSY);
     case CRUX_UPDATE_ERR_NOT_READY:
-        return fail(call, TEXT_NOT_READY);
+        return refuse(call, &actor, result, TEXT_NOT_READY);
     default:
-        return fail(call, "failed: the update agent refused the request\n");
+        return refuse(call, &actor, result, "failed: the update agent refused the request\n");
     }
 }
 
@@ -370,18 +384,19 @@ static crux_cli_result_t cancel(crux_cli_call_t *call, size_t argc, const char *
     }
     crux_update_management_actor_t actor;
     actor_of(call, &actor);
-    switch (crux_update_cancel()) {
+    crux_update_result_t result = crux_update_cancel();
+    switch (result) {
     case CRUX_UPDATE_OK:
-        crux_update_management_port_event(CRUX_UPDATE_MANAGEMENT_EVENT_CANCELLED, &actor,
-                                          CRUX_UPDATE_OK, NULL);
+        crux_update_management_port_event(CRUX_UPDATE_MANAGEMENT_EVENT_CANCELLED, &actor, result,
+                                          NULL);
         /* The agent stops only if it has not yet passed its last cancel point. */
         return say(call, "cancel requested: check 'update status' for the result\n");
     case CRUX_UPDATE_ERR_STATE:
-        return fail(call, "refused: no attempt is running\n");
+        return refuse(call, &actor, result, "refused: no attempt is running\n");
     case CRUX_UPDATE_ERR_NOT_READY:
-        return fail(call, TEXT_NOT_READY);
+        return refuse(call, &actor, result, TEXT_NOT_READY);
     default:
-        return fail(call, "failed: the update agent refused the request\n");
+        return refuse(call, &actor, result, "failed: the update agent refused the request\n");
     }
 }
 

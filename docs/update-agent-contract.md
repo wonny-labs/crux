@@ -38,7 +38,9 @@ The states, events and transitions are the table in section U1 of the proposal. 
 
 ### Security counter check (G8)
 
-The comparison value is the higher of the stored minimum and the counter of the running image. The agent uses the running image's counter only after it has verified that image in full, as G6 and G7 verify a candidate. `crux_update_start()` reads nothing for G8; `crux_update_begin()` reads the store and the running image before G1.
+In a default build rollback protection is not enabled and the update agent reads no security counter.
+
+The comparison value is the higher of the stored minimum and the counter of the running image. The agent uses the running image's counter only after it has verified that image in full, as G6 and G7 verify a candidate. `crux_update_start()` reads nothing for G8; with the counter option, `crux_update_begin()` reads the store and the running image before G1.
 
 The store keeps the stored minimum in two independent copies. The agent combines them as the first column of the table says, and uses the higher valid copy.
 
@@ -120,7 +122,7 @@ Three cases leave the floor lower than the highest confirmed counter. The suite 
 
 - **A set back inside the window between confirm and the raise** (`cut_between_confirm_and_raise: a set-back inside the window admits v6`). If the raise after `crux_update_confirm()` fails or is cut, the stored minimum stays at its earlier value until the next staging. A device that is set back to the earlier image in that window admits releases above that image again, including releases below the confirmed image's counter.
 - **A wiped store after a set back** (`wiped_store_after_set_back_admits_releases`). With the store erased, the comparison value is the running image's counter, so the device admits every signed release above that image. The requirement on a counter store provider above exists to prevent the erase. With the provisioned-product option, a wiped store refuses every update instead, and provisioning refuses to rebuild it unless the image is a manufacturing build (`UpdateAgent.counter_provisioned`).
-- **A factory image that was never provisioned** (`factory_confirmed_image_leaves_store_empty`). This describes the default build. An empty store stays empty until a confirm, a staging or the provisioning step writes it. Until then, a device set back to an older image admits releases above that older image. With the provisioned-product option, such a unit refuses every update instead, until a manufacturing image provisions it or the counter recovery writes it.
+- **A factory image that was never provisioned** (`factory_confirmed_image_leaves_store_empty`). This applies with the counter option; in a default build rollback protection is not enabled and the update agent reads no security counter. An empty store stays empty until a confirm, a staging or the provisioning step writes it. Until then, a device set back to an older image admits releases above that older image. With the provisioned-product option, such a unit refuses every update instead, until a manufacturing image provisions it or the counter recovery writes it.
 
 ### Staging order
 
@@ -288,7 +290,7 @@ Owner: `components/update_agent/management`. Public header `<crux/update_agent_c
 - A staging slot whose geometry the agent rejects answers `failed: the staging slot could not be written` and records `update.failed` with `write`, although nothing was read or written. It is a fault of the build, not of the image.
 - A cancel that arrives after the agent's last cancel point, which follows the read-back, has no effect: the test boot is requested. `update cancel` still answers `cancel requested`, so the operator reads the result with `update status`.
 
-**Events.** `update.requested`, `update.refused`, `update.failed`, `update.cancelled` and `update.confirmed`, in [the security event contract](security-event-contract.md#from-the-update-commands). Every `update apply` that passes its permission check leaves one `update.*` record, a refused open of the file included. Three refused opens leave a second record from the File service: an area the session may not read (`access.permission_denied`, through Access), a rejected file name (`file.name_rejected`) and a storage failure (`file.storage_failed`). No event or log line carries a file name, an image byte or a key.
+**Events.** `update.requested`, `update.refused`, `update.failed`, `update.cancelled` and `update.confirmed`, in [the security event contract](security-event-contract.md#from-the-update-commands). Every `update apply` that passes its permission check leaves one `update.*` record, a refused open of the file included. So does every `update confirm` and `update cancel`, refused ones included, and every `update acknowledge` that is refused or fails; a successful `update acknowledge` leaves none. Three refused opens leave a second record from the File service: an area the session may not read (`access.permission_denied`, through Access), a rejected file name (`file.name_rejected`) and a storage failure (`file.storage_failed`). No event or log line carries a file name, an image byte or a key.
 
 **Operator flow.** Upload by SFTP; `update apply`; restart; `update status` shows outcome `testing`; check the product; `update confirm`. If the new image does not run, or the device restarts again before `update confirm`, the bootloader reverts it, and `update status` shows outcome `reverted` or `not booted` until `update acknowledge`.
 

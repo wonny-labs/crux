@@ -214,6 +214,20 @@ void crux_update_management_port_event(crux_update_management_event_t event,
     ++recorded_count;
 }
 
+/* Record @p i is @p event with @p reason, and names the test's own session and its user. */
+static void expect_record_at(unsigned i, crux_update_management_event_t event,
+                             crux_update_result_t reason)
+{
+    CHECK(i < recorded_count);
+    if (i >= recorded_count || i >= sizeof(recorded) / sizeof(recorded[0])) {
+        return;
+    }
+    CHECK(recorded[i].event == event);
+    CHECK(recorded[i].reason == reason);
+    CHECK(strcmp(recorded[i].user, "alice") == 0);
+    CHECK(recorded[i].session.value == CLI_FAKE_ACCESS_SESSION.value);
+}
+
 /* ---- fixture ------------------------------------------------------------------------------------
  */
 
@@ -689,6 +703,11 @@ static void an_agent_that_has_not_started_says_so(void)
     CHECK(said("update agent not ready"));
     CHECK(run("update status") == 0);
     CHECK(said("state: not started\n"));
+    /* The apply, the confirm and the acknowledge: one refusal each, with its actor. */
+    CHECK(recorded_count == 3u);
+    for (unsigned i = 0; i < 3u; ++i) {
+        expect_record_at(i, CRUX_UPDATE_MANAGEMENT_EVENT_REFUSED, CRUX_UPDATE_ERR_NOT_READY);
+    }
 }
 
 static void an_empty_file_is_not_an_image(void)
@@ -1049,18 +1068,20 @@ static void a_second_session_reads_the_status_and_cancels(void)
     CHECK(medium_slot_state(1) != CRUX_IMAGE_SLOT_PENDING_TEST);
     expect_all_transfers_closed();
 
-    /* Busy refusal of the second apply, the cancel, and the end of the first apply. */
+    /* Busy refusals of the second session's confirm, acknowledge and apply, its cancel, and the
+     * end of the first apply. */
     unsigned refused = 0, cancelled = 0, failed = 0;
     for (unsigned i = 0; i < recorded_count; ++i) {
         refused += recorded[i].event == CRUX_UPDATE_MANAGEMENT_EVENT_REFUSED &&
-                   recorded[i].reason == CRUX_UPDATE_ERR_BUSY;
+                   recorded[i].reason == CRUX_UPDATE_ERR_BUSY &&
+                   recorded[i].session.value == CLI_FAKE_ACCESS_SESSION.value;
         cancelled += recorded[i].event == CRUX_UPDATE_MANAGEMENT_EVENT_CANCELLED &&
                      recorded[i].session.value == CLI_FAKE_ACCESS_SESSION.value;
         failed += recorded[i].event == CRUX_UPDATE_MANAGEMENT_EVENT_FAILED &&
                   recorded[i].reason == CRUX_UPDATE_ERR_CANCELLED &&
                   recorded[i].session.value == 0x1111u;
     }
-    CHECK(recorded_count == 3u && refused == 1u && cancelled == 1u && failed == 1u);
+    CHECK(recorded_count == 5u && refused == 3u && cancelled == 1u && failed == 1u);
 }
 
 static void cancel_with_nothing_running_is_refused(void)
@@ -1069,7 +1090,7 @@ static void cancel_with_nothing_running_is_refused(void)
     grant_operator();
     CHECK(run("update cancel") == 1);
     CHECK(said("refused: no attempt is running"));
-    CHECK(recorded_count == 0u);
+    expect_named_record(CRUX_UPDATE_MANAGEMENT_EVENT_REFUSED, CRUX_UPDATE_ERR_STATE);
 }
 
 /* ---- criterion 7 -------------------------------------------------------------------------------
@@ -1096,20 +1117,25 @@ static void confirm_and_acknowledge_follow_the_agent(void)
     CHECK(said("attempt: version 1.1.0\n"));
     CHECK(run("update acknowledge") == 1);
     CHECK(said("refused: there is no outcome to acknowledge"));
+    CHECK(recorded_count == 1u);
+    expect_record_at(0u, CRUX_UPDATE_MANAGEMENT_EVENT_REFUSED, CRUX_UPDATE_ERR_STATE);
     CHECK(run("update confirm") == 0);
     CHECK(said("running image confirmed"));
     CHECK(status_now().state == CRUX_UPDATE_STATE_OUTCOME);
-    CHECK(recorded_count == 1u && recorded[0].event == CRUX_UPDATE_MANAGEMENT_EVENT_CONFIRMED);
+    CHECK(recorded_count == 2u);
+    expect_record_at(1u, CRUX_UPDATE_MANAGEMENT_EVENT_CONFIRMED, CRUX_UPDATE_OK);
     CHECK(run("update status") == 0);
     CHECK(said("outcome: confirmed\n"));
     CHECK(run("update confirm") == 1);
     CHECK(said("refused: no image is on trial"));
+    CHECK(recorded_count == 3u);
+    expect_record_at(2u, CRUX_UPDATE_MANAGEMENT_EVENT_REFUSED, CRUX_UPDATE_ERR_STATE);
     CHECK(run("update acknowledge") == 0);
     CHECK(said("outcome acknowledged"));
     CHECK(status_now().state == CRUX_UPDATE_STATE_IDLE);
     CHECK(run("update status") == 0);
     CHECK(said("state: idle\n"));
-    CHECK(recorded_count == 1u); /* An acknowledge records nothing. */
+    CHECK(recorded_count == 3u); /* A successful acknowledge records nothing. */
 }
 
 static void a_failed_confirm_keeps_the_trial(void)
@@ -1129,10 +1155,12 @@ static void a_failed_clear_keeps_the_outcome(void)
 {
     to_testing();
     CHECK(run("update confirm") == 0);
+    recorded_count = 0;
     medium_record_fail_next_clear(true);
     CHECK(run("update acknowledge") == 1);
     CHECK(said("failed: the attempt record could not be cleared, run the command again"));
     CHECK(status_now().state == CRUX_UPDATE_STATE_OUTCOME);
+    expect_named_record(CRUX_UPDATE_MANAGEMENT_EVENT_FAILED, CRUX_UPDATE_ERR_RECORD);
 }
 
 static void a_failed_attempt_is_acknowledged(void)
