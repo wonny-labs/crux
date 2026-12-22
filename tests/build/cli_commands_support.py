@@ -22,13 +22,16 @@ INCLUDES = [CLI / "src", CLI / "include", CLI / "adapter", CLI / "ports/zephyr/i
             ROOT / "components/access/include", ROOT / "components/access/adapter"]
 CORE = [CLI / "src/cli_commands.c", CLI / "src/cli_registry.c", CLI / "ports/zephyr/cli_modules.c"]
 
-# What the three Zephyr headers of <crux/cli_zephyr.h> give it at the pin, with the same section names.
+# What the three Zephyr headers of <crux/cli_zephyr.h> give it at the pin, with the same section names. The
+# explicit alignment of a record is Zephyr's too (Z_DECL_ALIGN). Without it, GCC on x86-64 aligns a record of 24
+# bytes to 16, and the records are no array.
 STAND_INS = {
     "zephyr/toolchain.h": "#define BUILD_ASSERT(EXPR, MSG...) _Static_assert((EXPR), \"\" MSG)\n",
     "zephyr/sys/util.h": "#define ARRAY_SIZE(array) (sizeof(array) / sizeof((array)[0]))\n",
     "zephyr/sys/iterable_sections.h": """
 #define TYPE_SECTION_ITERABLE(type, varname, secname, section_postfix) \\
-    type varname __attribute__((section("._" #secname ".static." #section_postfix "_"), used))
+    __attribute__((aligned(__alignof__(type)))) type varname \\
+    __attribute__((section("._" #secname ".static." #section_postfix "_"), used))
 #define TYPE_SECTION_START(secname) _##secname##_list_start
 #define TYPE_SECTION_START_EXTERN(type, secname) extern type _##secname##_list_start[]
 #define TYPE_SECTION_COUNT(type, secname, dst) do { \\
@@ -53,6 +56,12 @@ int main(void)
     const crux_cli_module_t *modules = crux_cli_zephyr_modules(&count);
     return (int)crux_cli_init(&modules->table, &modules->count, count);
 }
+"""
+# A composition that never reads the records: the link drops cli_modules.c with its debug information.
+MAIN_WITHOUT_RECORDS = """
+#include <crux/cli.h>
+volatile int in_data = 1;
+int main(void) { return (int)crux_cli_init(NULL, NULL, 0u); }
 """
 SOURCE = """
 #include <crux/cli_zephyr.h>
@@ -112,8 +121,8 @@ class Project:
         self.product = self.root / "product"
         self.build = self.root / "build"
         self.compiler = compiler
-        # A cross compiler <prefix>gcc has its archiver beside it.
-        self.archiver = compiler.removesuffix("gcc") + "ar" if compiler.endswith("-gcc") else "ar"
+        # A cross compiler <prefix>gcc has its other tools beside it.
+        self.prefix = compiler.removesuffix("gcc") if compiler.endswith("-gcc") else ""
         self.flags = list(flags)
         self.link = list(link)
         self.libraries = {}
@@ -153,25 +162,37 @@ class Project:
     def archive(self, library):
         name = f"lib{library}.a"
         (self.build / name).unlink(missing_ok=True)
-        subprocess.run([self.archiver, "qc", name, *self.libraries[library]], cwd=self.build, check=True)
+        subprocess.run([self.prefix + "ar", "qc", name, *self.libraries[library]], cwd=self.build, check=True)
         return name
 
-    def image(self, whole=(), plain=(), unlinked=(), script=True):
-        """Link the image. unlinked libraries are archived and left out of the link."""
+    def image(self, whole=(), plain=(), unlinked=(), script=True, native=False):
+        """Link the image. unlinked libraries are archived and left out of the link. native links as native_sim
+        does: a relocatable file with the map, its symbols _* made local, and the executable from that
+        (scripts/native_simulator/Makefile of Zephyr)."""
         for library in unlinked:
             self.archive(library)
-        command_line = [self.compiler, *self.flags, *self.link, "-nostartfiles", "-nodefaultlibs", "-Wl,-e,main",
-                        "-Wl,--gc-sections", "-Wl,--unresolved-symbols=ignore-all", "-Wl,-Map=zephyr.map",
+        start = [self.compiler, *self.flags, *self.link, "-nostartfiles", "-nodefaultlibs", "-Wl,-e,main"]
+        final = ["-Wl,--gc-sections", "-Wl,--unresolved-symbols=ignore-all"]
+        command_line = [*start, *(["-r"] if native else final), "-Wl,-Map=zephyr.map",
                         "-Wl,--whole-archive", *[self.archive(name) for name in ("core", *whole)],
                         "-Wl,--no-whole-archive", *[self.archive(name) for name in plain],
                         *(["-T", str(self.root / "section.ld")] if script else
                           ["-Wl,--defsym=_crux_cli_module_list_start=0,--defsym=_crux_cli_module_list_end=0"]),
                         "-o", "zephyr.elf"]
-        result = subprocess.run(command_line, cwd=self.build, capture_output=True, text=True, check=False)
-        if result.returncode != 0:
-            raise AssertionError(result.stderr)
+        self._run(command_line)
+        if native:
+            self._run([self.prefix + "objcopy", "-w", "--localize-symbol=_*", "zephyr.elf", "local.o"])
+            self._run([*start, "-no-pie", *final, "-Wl,--whole-archive", "local.o", "-o", "zephyr.elf"])
         (self.build / "compile_commands.json").write_text(json.dumps(self.entries))
         return self.build / "zephyr.elf"
+
+    def _run(self, arguments):
+        result = subprocess.run(arguments, cwd=self.build, capture_output=True, text=True, check=False)
+        if result.returncode != 0:
+            raise AssertionError(result.stderr)
+
+    def strip(self, option):
+        self._run([self.prefix + "strip", option, "zephyr.elf"])
 
     def arguments(self, *extra):
         return ["--elf", str(self.build / "zephyr.elf"), "--map", str(self.build / "zephyr.map"),

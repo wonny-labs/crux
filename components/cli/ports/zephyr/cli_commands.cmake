@@ -26,7 +26,8 @@ if(CONFIG_BUILD_OUTPUT_EXE)
     add_dependencies(crux_cli_commands native_runner_executable)
 else()
     # Zephyr reads both properties before an application's CMakeLists.txt continues, so a module sets them. The
-    # check is a step of the final link, so nothing that uses the image, such as signing, runs before it.
+    # check is a step of the final link, so no other target uses the image before it. The ELF, .hex and .bin files
+    # of a refused image stay in the build folder and must not be used.
     set(crux_cli_commands_image "${KERNEL_ELF_NAME}")
     set_property(GLOBAL APPEND PROPERTY extra_post_build_commands
         COMMAND ${crux_cli_commands_check})
