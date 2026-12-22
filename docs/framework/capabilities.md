@@ -205,7 +205,7 @@ every SSH and SFTP session), in every image with Access, then the settings file,
 The address of the device goes back to [the default one](#network-address).
 Before it removes anything it waits for a save that is running, saves the changes that nobody had saved, and ends
 saving until the restart; the settings file that it then removes holds them. Open console and
-HTTPS sessions stay, but a change or a save in them no longer writes a setting.
+HTTPS sessions stay, but a change or a save in them writes no setting.
 It keeps the device identity: the TLS key, the certificate and the SSH host key. Removing a file does not erase
 its blocks; the erase method is a product decision ([specification section 5.3](design/framework-spec.md#53-storage-or-access-failure-and-factory-reset-d15)).
 
