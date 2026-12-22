@@ -94,7 +94,7 @@ config CRUX_FRAMEWORK_CLI_MODULES_MAX
 	  Each module registers its command table at build time with one record
 	  (CRUX_CLI_MODULE() of <crux/cli_zephyr.h>), and the command line step collects the
 	  records of the image, the framework's own included. The build fails on an image with
-	  more records than this.
+	  more records than this (scripts/check-cli-commands.py).
 
 config CRUX_FRAMEWORK_APP_COMMANDS_SSH
 	bool "Let product commands run over SSH"

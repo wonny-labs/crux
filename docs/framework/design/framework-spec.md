@@ -163,7 +163,7 @@ The records are an established mechanism (Zephyr iterable sections and the Crux 
 | Handler | It runs on the thread of its session, so it stores a request for an application thread and never drives an output itself; `stop` ends that thread, and `start` clears waiting requests before the thread runs |
 | SSH | A command has the SSH channel only with `CONFIG_CRUX_FRAMEWORK_APP_COMMANDS_SSH`, in an image with the command line over SSH |
 | Forced password change | No command runs during one |
-| Refused module | Platform modules join first, so an application module never displaces a platform command; a module that Crux would refuse or that breaks a rule above is left out alone, the log names it, and the command line is degraded |
+| Refused module | The build fails on a module that Crux would refuse or that breaks a rule above. The start checks again: platform modules join first, so an application module never displaces a platform command; a module that Crux would refuse or that breaks a rule above is left out alone, the log names it, and the command line is degraded |
 
 Code that is loaded at run time, such as a program of a programmable logic controller (PLC), cannot add a command; the module that runs it can.
 

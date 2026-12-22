@@ -33,14 +33,14 @@ When the pin moves, each gap is checked again. A gap whose Crux change is at the
 | [C20](#c20-removing-a-configuration-parameter) | A configuration service call that removes or disables a parameter | Resolved | Open | Framework completion stage; Framework Complete |
 | [C21](#c21-creating-a-further-account) | A command or web route that creates an account | Resolved on the console; no web route | Open | Open |
 | [C22](#c22-settings-file-initialisation-not-public) | The Settings File initialisation as a composition interface | Resolved | 1 | Framework completion stage (criteria 12 and 24); Framework Complete |
-| [C23](#c23-module-commands-on-the-command-line) | Command tables registered at build time by each module, a check-only call and a guard; a build step that lists and checks every command | Resolved; Crux change needed | 1 | Product Ready of a product with field commands |
+| [C23](#c23-module-commands-on-the-command-line) | Command tables registered at build time by each module, a check-only call and a guard; a build step that lists and checks every command | Resolved | 1 | Product Ready of a product with field commands |
 | [Web adapter](#other-crux-changes) | A web adapter for the File service | Crux change needed | 3 | Product Ready of a product that offers HTTPS file transfer |
 
 The pin is the Crux revision of [specification section 1](framework-spec.md#1-scope-and-conventions), and these gaps were checked again at it.
 The framework uses the LittleFS File provider of C4 for files, the credential store and configuration saving in the `native_sim` storage scenario, but the board images keep the FatFs provider, so the C4 interim state holds for them.
 The framework does not use the shared UART of C6, so its interim state holds.
 The framework sets the `require_existing_identity` setting of C9 only with the option `CONFIG_CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY`, which is off by default, so the C9 interim state holds for every image without it.
-The Crux change of C10 is at the pin and the framework has not adopted it, so its interim state holds. The framework has adopted the Crux changes of C20, C22 and the first part of C23, so their interim states have ended.
+The Crux change of C10 is at the pin and the framework has not adopted it, so its interim state holds. The framework has adopted the Crux changes of C20, C22 and C23, so their interim states have ended.
 The pin has Zephyr v4.5.0 and therefore no HTTPS on the Wolf profile until a patch for Zephyr 4.5 exists; SSH uses plain sockets and does not need that patch ([C7](#c7-ssh-and-tls-profiles)).
 
 ## Service mapping
@@ -207,9 +207,10 @@ Crux refuses every form of it:
 
 - Evidence: a command line that takes one table from the composition gives a product no place to add a command, because the application interface has no call that registers one ([specification section 3.2](framework-spec.md#32-context)).
 - At the pin: a module states its command table with `CRUX_CLI_MODULE()`, and `crux_cli_zephyr_modules()` gives the records of the image (`components/cli/ports/zephyr/include/crux/cli_zephyr.h`). `crux_cli_check()` checks tables and changes nothing, and `crux_cli_set_guard()` sets one hook that can only refuse a command (`components/cli/include/crux/cli.h`).
-- Crux change: the records, the check-only call and the guard. State: Resolved. Priority 1. A build step that lists every command of the image and fails on an invalid one. State: Crux change needed. Priority 1.
-- Adopted: the framework collects the records, states its own table with one (`framework/compose/supervision_record.c`), chooses the modules (`framework/src/cli_modules.c`) and guards the commands of the application (`framework/src/app_commands.c`), as specification section 3.2 says. Host tests cover the choice and the guard, and the `native_sim` scenario `commands` a product module in each state of the application.
-- Interim state: without the build step, the image finds an invalid module only when it starts, and leaves it out with a log line. The option for the most modules then leaves out those beyond it instead of failing the build. Replacement criterion: Product Ready of a product with field commands needs the build step.
+- Crux change: the records, the check-only call and the guard. A build step that lists every command of the image and fails on an invalid one. State: Resolved. Priority 1.
+- At the pin: `scripts/check-cli-commands.py` runs in each build of an image with the console, stores the list as `zephyr/crux_cli_commands.tsv` and fails the build on an invalid module ([command line contract](../../cli-contract.md#registering-module-commands-at-build-time)).
+- Adopted: the framework collects the records, states its own table with one (`framework/compose/supervision_record.c`), chooses the modules (`framework/src/cli_modules.c`) and guards the commands of the application (`framework/src/app_commands.c`), as specification section 3.2 says. It passes its rules for a product to the build step (`framework/cmake/cli_commands.cmake`). Host tests cover the choice and the guard, and the `native_sim` scenario `commands` a product module in each state of the application.
+- Interim state: none.
 - Limit: the framework does not compose Crux's network settings service, so its images have no network command.
 
 ## Security profiles

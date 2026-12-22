@@ -78,10 +78,12 @@ if(CONFIG_CRUX_FRAMEWORK)
         zephyr_library_link_libraries(crux_framework_compose crux::security_event)
     endif()
 
-    # The choice of the command modules, over the public command table of Crux (<crux/cli.h>).
+    # The choice of the command modules, over the public command table of Crux (<crux/cli.h>), and the same
+    # rules for the build check of the commands.
     if(CONFIG_CRUX_FRAMEWORK_CLI_SERIAL)
         zephyr_library_sources("${crux_framework_root}/framework/src/cli_modules.c")
         zephyr_library_link_libraries(crux::cli)
+        include("${crux_framework_root}/framework/cmake/cli_commands.cmake")
     endif()
 
     if(CONFIG_CRUX_FRAMEWORK_TIME_SYNC)
