@@ -308,6 +308,13 @@ The scenario `tests/framework/ssh` runs SSH on `native_sim`; no CI job runs it. 
 - on `native_sim` only, `CONFIG_CRUX_FRAMEWORK_UPDATE_HEADER_SIZE` and `_LOAD_ADDRESS`; elsewhere they default to what
   Zephyr passes to `imgtool`
 
+**Rule for product code.** It never calls `<crux/update_agent.h>`, and never calls `crux_image_confirm()` or
+`crux_image_request_test()`. The agent checks no permission, so such a call would let any user who reaches it change
+the firmware. The build refuses it in every framework image with the agent
+(`scripts/framework/check_update_callers.py`). The check does not see a prebuilt library, a direct call of MCUboot or a
+direct write to flash, so a review still has to. The
+[service functions](../update-agent-contract.md#service-functions) are allowed.
+
 **Behaviour:**
 
 - **Start.** The agent starts after the security events and before the command line. When it cannot start, the device
@@ -327,7 +334,8 @@ The scenario `tests/framework/ssh` runs SSH on `native_sim`; no CI job runs it. 
   thread (`CONFIG_CRUX_FRAMEWORK_SERVICE_RELOAD_MS`, default 20 s) resets the device earlier.
 
 **The build stops** when a needed option is missing (it names the option), when
-`CONFIG_CRUX_UPDATE_AGENT_MANAGEMENT` is set without this one, when the header size is 0, and when a FAT volume of the devicetree is on the disk of a slot or of an update agent partition.
+`CONFIG_CRUX_UPDATE_AGENT_MANAGEMENT` is set without this one, when the header size is 0, when product code calls the
+agent, and when a FAT volume of the devicetree is on the disk of a slot or of an update agent partition.
 
 ## Limits of the image
 

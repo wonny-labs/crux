@@ -42,6 +42,9 @@ if(CONFIG_CRUX_FRAMEWORK)
 
     include("${crux_framework_root}/framework/cmake/update.cmake")
     crux_framework_update_check()
+    if(CONFIG_CRUX_UPDATE_AGENT)
+        include("${crux_framework_root}/framework/cmake/update_callers.cmake")
+    endif()
 
     add_library(crux_framework_api INTERFACE)
     target_include_directories(crux_framework_api INTERFACE "${crux_framework_root}/framework/include")
