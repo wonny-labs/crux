@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The public headers of Access, the credential store and the security events (ADR-0004, T2).
 
 These checks run on the host. They compile each header alone and read the CMake definitions of the
@@ -137,7 +138,8 @@ class PublicHeaders(unittest.TestCase):
         # ADR-0001 decision 4: Access has no Zephyr composition outside tests/, so it is Experimental,
         # and so are the two capabilities that Access wires to.
         for name in HEADERS:
-            text = public_path(name).read_text()
+            text = public_path(name).read_text().removeprefix(
+                "/* SPDX-License-Identifier: Apache-2.0 */\n")
             self.assertRegex(text.split("*/", 1)[0], r"Status:\s+Experimental", name)
 
     def test_lines_fit_the_column_limit_of_the_format_check(self):

@@ -44,6 +44,21 @@ add_test(NAME UpdateAgent.management.commands.counter_on
 set_tests_properties(UpdateAgent.management.commands UpdateAgent.management.commands.counter_on
     PROPERTIES TIMEOUT 120)
 
+# The progress port of an image with the commands, over the real registration of the progress reports.
+set(UPDATE_SERVICE_PRIORITY_DIR ${UPDATE_AGENT_DIR}/../service_priority)
+add_executable(update_agent_management_progress ../test_progress.c ../harness.c
+    ${UPDATE_MANAGEMENT_DIR}/src/update_agent_management_progress.c
+    ${UPDATE_SERVICE_PRIORITY_DIR}/src/service_progress.c)
+target_include_directories(update_agent_management_progress PRIVATE ${CMAKE_CURRENT_LIST_DIR}/..
+    ${UPDATE_MANAGEMENT_DIR}/src ${UPDATE_AGENT_DIR}/src ${UPDATE_SERVICE_PRIORITY_DIR}/src
+    ${UPDATE_SERVICE_PRIORITY_DIR}/ports/zephyr/include)
+target_link_libraries(update_agent_management_progress PRIVATE crux_update_agent_api
+    crux_access_api crux::base)
+target_compile_definitions(update_agent_management_progress PRIVATE PROGRESS_WITH_COMMANDS=1)
+target_compile_options(update_agent_management_progress PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_test(NAME UpdateAgent.management.progress COMMAND update_agent_management_progress)
+set_tests_properties(UpdateAgent.management.progress PROPERTIES TIMEOUT 20)
+
 # The event provider against the recording fake of the security events and a real Access session.
 if(TARGET crux_update_agent_management_events AND TARGET crux_security_event_fake AND
    TARGET crux_access_test_composition)

@@ -904,6 +904,53 @@ static void provisioning(void)
     CHECK(!status_now().stored_minimum_behind);
 }
 
+/* ---- progress during the check of an image that is not the candidate ---- */
+
+/* The most slot or running-image calls that a pass may make between two progress calls. */
+#define QUIET_LIMIT 4u
+
+static bool read_memory(void *context, size_t offset, void *buffer, size_t length)
+{
+    memcpy(buffer, (const uint8_t *)context + offset, length);
+    return true;
+}
+
+static void progress_during_the_image_check(void)
+{
+    size_t size;
+
+    CASE("PROGRESS: the running image's check reports as it reads, in begin");
+    fresh(5, 5, MEDIUM_COUNTER_OK, 5);
+    size = build_counter(image, 6, 4);
+    CHECK_INT(CRUX_UPDATE_ERR_COUNTER, begin(image, size));
+    CHECK(medium_running_read_calls() > QUIET_LIMIT);
+    CHECK(medium_quiet_most() <= QUIET_LIMIT);
+
+    CASE("PROGRESS: in confirm");
+    fresh(5, 5, MEDIUM_COUNTER_OK, 5);
+    stage_and_confirm(6, 6);
+    CHECK_INT(6, stored_value());
+    CHECK(medium_quiet_most() <= QUIET_LIMIT);
+
+    CASE("PROGRESS: in provisioning, which leaves the status bytes");
+    fresh(5, 5, MEDIUM_COUNTER_EMPTY, 0);
+    CHECK_INT(CRUX_UPDATE_OK, crux_update_counter_provision());
+    CHECK(medium_quiet_most() <= QUIET_LIMIT);
+    CHECK_INT(0, status_now().progress_total);
+
+    CASE("PROGRESS: in the check of a release image for the recovery");
+    fresh(5, 5, MEDIUM_COUNTER_CORRUPT, 0);
+    size = build_counter(image, 6, 9);
+    const size_t before = medium_progress_count();
+    const crux_update_counter_recovery_request_t request = {
+        .minimum_known = true, .authenticated = true, .minimum = 9};
+    const crux_update_source_t release = {size, read_memory, image};
+    CHECK_INT(CRUX_UPDATE_COUNTER_RECOVERY_OK,
+              crux_update_counter_recovery_check(&request, &release));
+    /* One report per 256 bytes of the running image and of the release image. */
+    CHECK(medium_progress_count() - before >= 2u * (size / 256u));
+}
+
 int main(void)
 {
     comparison();
@@ -916,5 +963,6 @@ int main(void)
     copies();
     durability();
     provisioning();
+    progress_during_the_image_check();
     return harness_finish("update_agent_counter");
 }

@@ -369,8 +369,9 @@ config CRUX_UPDATE_AGENT
 	help
 	  Experimental (crux/update_agent.h). The staging slot through flash areas, the attempt record
 	  on the dedicated partition crux_update_record_partition (CRUX_UPDATE_AGENT_RECORD), and the
-	  digest and signature check through PSA Crypto. The composition supplies the public key and
-	  the progress hook (components/update_agent/ports/zephyr/update_agent_zephyr.h).
+	  digest and signature check through PSA Crypto. The product supplies the public keys
+	  (crux/update_agent_key_port.h); an image without them does not link. The agent reports
+	  its progress as CRUX_SERVICE_THREAD_UPDATE (crux/service_priority_zephyr.h).
 
 choice CRUX_UPDATE_AGENT_RECORD
 	prompt "Attempt record provider"
@@ -414,8 +415,8 @@ config CRUX_UPDATE_AGENT_COUNTER_STORE
 	  (components/update_agent/src/update_agent_port.h). The provider keeps two independent
 	  copies, and its storage must survive a product reset and any erase of product data: it must
 	  not share storage with the attempt record, the settings or a file system that a factory
-	  reset erases. The composition also supplies the corrupt-store report and calls the
-	  provisioning step. CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH selects it; the native_sim test
+	  reset erases. The composition also calls the provisioning step.
+	  CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH selects it; the native_sim test
 	  application selects it with a fake store. The provisioning function is in the image only
 	  with CRUX_UPDATE_AGENT_SERVICE.
 
@@ -432,9 +433,8 @@ config CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH
 	  CRC-32, read back after every write. The partition must start on a native unit and hold at
 	  least four native units (CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH_NATIVE_UNIT), and each
 	  erase page must be a whole number of native units. Keep the partition out of every file
-	  system, settings area and factory-reset erase. The composition still supplies the
-	  corrupt-store report (crux_update_port_counter_corrupt()) and calls the provisioning step,
-	  which needs CRUX_UPDATE_AGENT_SERVICE.
+	  system, settings area and factory-reset erase. The composition still calls the provisioning
+	  step, which needs CRUX_UPDATE_AGENT_SERVICE.
 
 	  Security limit: the CRC detects damage, not tampering. Anyone who can write the eMMC user
 	  area can forge a record, erase both copies or restore an older image of the partition, and
@@ -483,6 +483,16 @@ config CRUX_UPDATE_AGENT_COUNTER
 	  the running image's verified counter, and refuses a lower one. It raises the stored minimum
 	  after a confirmed test boot. Needs a counter store provider (CRUX_UPDATE_AGENT_COUNTER_STORE).
 
+config CRUX_UPDATE_AGENT_COUNTER_REPORT
+	bool "Report a damaged security counter store" if ZTEST
+	default y
+	depends on CRUX_UPDATE_AGENT_COUNTER
+	help
+	  Experimental (docs/update-agent-contract.md, gate G8). Reports a store that has no valid copy
+	  and a copy that fails its integrity check, once per boot: as the security event
+	  update.counter_corrupt in an image with CRUX_SECURITY_EVENT, and otherwise as an error line
+	  in the Zephyr log. Only a test application can turn it off, to supply its own report.
+
 config CRUX_UPDATE_AGENT_COUNTER_PROVISIONED
 	bool "Refuse every update while the counter store has no valid copy [EXPERIMENTAL]"
 	depends on CRUX_UPDATE_AGENT_COUNTER
@@ -490,10 +500,10 @@ config CRUX_UPDATE_AGENT_COUNTER_PROVISIONED
 	  Experimental (docs/update-agent-contract.md, gate G8). For a product whose manufacturing
 	  provisions the counter store. When both copies read empty, or no copy is valid and one
 	  fails its integrity check, the update agent refuses every update with COUNTER_IO even when
-	  the running image verifies, still reports a failed integrity check as the security event
-	  update.counter_corrupt, and does not rebuild the store from the running image. Provisioning
-	  also refuses an empty store with COUNTER_IO, because it would rebuild the floor from the
-	  running image with no minimum, unless the image is a manufacturing build
+	  the running image verifies, still reports a failed integrity check
+	  (CRUX_UPDATE_AGENT_COUNTER_REPORT), and does not rebuild the store from the running image.
+	  Provisioning also refuses an empty store with COUNTER_IO, because it would rebuild the
+	  floor from the running image with no minimum, unless the image is a manufacturing build
 	  (CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING). Outside such a build only the service counter
 	  recovery writes an emptied store, against a minimum from outside the unit. Off by default:
 	  the default falls back to the running image's verified counter.
@@ -531,10 +541,12 @@ config CRUX_UPDATE_AGENT_MANAGEMENT
 	  Experimental (crux/update_agent_cli.h, docs/update-agent-contract.md#update-commands). Off
 	  by default, and nothing changes in an image that leaves it off. Builds the command table
 	  "update apply|status|confirm|acknowledge|cancel", which installs a signed image from a file
-	  in a File service area, and the provider of its security events. The application puts
-	  crux_update_agent_cli_commands() in crux_cli_init(). No command resets the device.
-	  The commands are not connected in a framework image (CRUX_FRAMEWORK), which registers
-	  no update command table.
+	  in a File service area, the provider of its security events, and the module record
+	  crux_update_agent. The application passes the records of the image to crux_cli_init()
+	  (crux/cli_zephyr.h) and not crux_update_agent_cli_commands() beside them, because a
+	  command that is there twice is refused. No command resets the device.
+	  A framework image (CRUX_FRAMEWORK) registers the commands but does not support them: it
+	  does not start the update agent, and none of its roles holds their permissions.
 
 	  On the Mbed profile of PSA Crypto, which refuses CRUX_SSH, the commands are on the serial
 	  console only and there is no SFTP upload. On the Wolf profile beside CRUX_SSH they are on SSH
@@ -684,9 +696,44 @@ config CRUX_FILE_LITTLEFS_BLK_DEV
 	  must be above 63. No physical-board result exists for this selection. See
 	  docs/file-contract.md#littlefs-block-device-mapping.
 
-# LittleFS on a block device reads and writes whole 512-byte sectors, so each cache holds one.
+config CRUX_FILE_LITTLEFS_FLASH_DISK
+	bool "Crux File provider on LittleFS over a partition of a flash disk [EXPERIMENTAL]"
+	depends on CRUX_MODULE && FILE_SYSTEM && FILE_SYSTEM_LITTLEFS && FS_LITTLEFS_FMP_DEV
+	depends on CRUX_FLASH_DISK && !CRUX_FLASH_DISK_READ_ONLY && !CRUX_FLASH_DISK_REFUSE_ERASE
+	depends on !FS_LITTLEFS_BLK_DEV
+	depends on !CRUX_FILE_SIMULATOR && !CRUX_FILE_FATFS_SIMULATOR
+	depends on !CRUX_FILE_FATFS_SDMMC && !CRUX_FILE_FATFS_SDMMC_COMPILE_CHECK
+	depends on !CRUX_FILE_FATFS_RAM_DISK && !CRUX_FILE_RELIANCE_EDGE
+	depends on !CRUX_FILE_LITTLEFS_BLK_DEV
+	help
+	  Experimental (ADR-0001 Decision 4): the symbol may change in any release, and the release
+	  notes list the change.
+
+	  Link the File provider into an image whose LittleFS volume is on a partition of its own of
+	  a crux,flash-disk device, beside the image slots and the metadata partitions of the update
+	  agent on the same eMMC. Off by default. Names are stored as they are. It mounts and formats
+	  nothing by itself. The zephyr,fstab,littlefs entry of the volume has the property
+	  no-format, because Zephyr's mount otherwise formats a volume it cannot read, and a
+	  prog-size of the device's erase-block-size, which the build checks. The build also refuses
+	  FatFs and LittleFS on a block device in the same image, because they take a whole disk,
+	  partitions of the device that overlap, and a second device on the same disk. CONFIG_FS_LITTLEFS_NUM_FILES must cover
+	  CONFIG_CRUX_FILE_POOL_SIZE and the files that other code holds open, such as two for a
+	  Settings File save, and CONFIG_FILE_SYSTEM_MAX_FILE_NAME must be above 63. No
+	  physical-board result exists for this selection. See
+	  docs/file-contract.md#littlefs-on-a-flash-disk-partition.
+
+# LittleFS on a block device reads and writes whole 512-byte sectors, so each cache holds one. On a
+# flash disk a program is one page of the device, and each cache holds one. The devicetree entry of a
+# volume has its own sizes; Zephyr sizes the heap of the open files with the cache size here.
 configdefault FS_LITTLEFS_CACHE_SIZE
 	default 512 if CRUX_FILE_LITTLEFS_BLK_DEV
+	default 4096 if CRUX_FILE_LITTLEFS_FLASH_DISK
+
+configdefault FS_LITTLEFS_PROG_SIZE
+	default 4096 if CRUX_FILE_LITTLEFS_FLASH_DISK
+
+configdefault FS_LITTLEFS_READ_SIZE
+	default 512 if CRUX_FILE_LITTLEFS_FLASH_DISK
 
 config CRUX_FILE_POOL_SIZE
 	int "Crux File open-handle pool size"
@@ -719,16 +766,17 @@ config CRUX_FILE_DIR_POOL_SIZE
 
 # The USDHC HAL (driver IMX_USDHC) invalidates a read target by whole D-cache lines when a transfer
 # completes, while the driver asks for 4-byte alignment only, so with the SD card selections,
-# Reliance Edge and LittleFS on a block device this default raises it to 32, the line of a
-# Cortex-M7. It is keyed by that driver: a module configdefault comes before a driver's own default,
-# so an unconditional value here would lower a stricter driver default (128 for R-Car). Another SD
-# host keeps its driver's value. With an SD host and a data cache, file_native.c refuses any value
-# below the cache line size, so a board whose driver asks for less sets the value in its board
+# Reliance Edge and LittleFS on a disk this default raises it to 32, the line of a Cortex-M7. It is
+# keyed by that driver: a module configdefault comes before a driver's own default, so an
+# unconditional value here would lower a stricter driver default (128 for R-Car). Another SD host
+# keeps its driver's value. With an SD host and a data cache, file_native.c refuses any value below
+# the cache line size, so a board whose driver asks for less sets the value in its board
 # configuration. With an SD host, the Reliance Edge adapter refuses a REDCONF_BUFFER_ALIGNMENT below
 # this value.
 configdefault SDHC_BUFFER_ALIGNMENT
 	default 32 if IMX_USDHC && (CRUX_FILE_FATFS_SDMMC || CRUX_FILE_FATFS_SDMMC_COMPILE_CHECK || \
-	                            CRUX_FILE_RELIANCE_EDGE || CRUX_FILE_LITTLEFS_BLK_DEV)
+	                            CRUX_FILE_RELIANCE_EDGE || CRUX_FILE_LITTLEFS_BLK_DEV || \
+	                            CRUX_FILE_LITTLEFS_FLASH_DISK)
 
 # Keeps the FatFs sector window out of the SD layer's bounce path.
 configdefault FS_FATFS_WINDOW_ALIGNMENT

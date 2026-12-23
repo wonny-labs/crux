@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 #include "service_priority.h"
 
 #include <zephyr/kernel.h>
@@ -27,7 +28,9 @@ static const int priorities[] = {
     [CRUX_SERVICE_THREAD_WEB_MANAGEMENT_WORKER] = CONFIG_CRUX_WEB_MANAGEMENT_WORKER_PRIORITY,
     [CRUX_SERVICE_THREAD_CLI_CONSOLE] = CONFIG_CRUX_CLI_CONSOLE_PRIORITY,
 };
-BUILD_ASSERT(ARRAY_SIZE(priorities) == CRUX_SERVICE_THREAD_COUNT, "a worker has no setting");
+/* The identifiers up to CRUX_SERVICE_THREAD_UPDATE are the workers. An update runs on its caller's
+ * thread and has no priority setting. */
+BUILD_ASSERT(ARRAY_SIZE(priorities) == CRUX_SERVICE_THREAD_UPDATE, "a worker has no setting");
 
 void crux_service_priority_place(crux_service_thread_t thread)
 {

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /**
  * @file
  * @brief Bounded records of management activity, with stable identifiers and no secrets.
@@ -110,6 +111,9 @@ enum {
     CRUX_SECURITY_EVENT_ID_UPDATE_FAILED = 0x0A03,
     CRUX_SECURITY_EVENT_ID_UPDATE_CANCELLED = 0x0A04,
     CRUX_SECURITY_EVENT_ID_UPDATE_CONFIRMED = 0x0A05,
+    /* 0x0A06 is reserved. */
+    CRUX_SECURITY_EVENT_ID_UPDATE_OUTCOME = 0x0A07,
+    CRUX_SECURITY_EVENT_ID_UPDATE_ACKNOWLEDGED = 0x0A08,
     CRUX_SECURITY_EVENT_ID_EVENT_UNKNOWN = 0x0F00,
     CRUX_SECURITY_EVENT_ID_EVENT_LOST = 0x0F01, /**< A line only. An emit cannot use it. */
     CRUX_SECURITY_EVENT_ID_PROJECT_FIRST = 0x8000

@@ -130,6 +130,7 @@ static void fresh(void *fixture)
 
 static void *suite_setup(void)
 {
+    composition_init();
     flash_cut_init();
     image_keys_init();
     running_size = image_build(running_image, sizeof(running_image), 1, 0, 0, false);
@@ -142,9 +143,10 @@ ZTEST_SUITE(update_agent_native, NULL, suite_setup, fresh, NULL, NULL);
 /* A full update over the real bootutil: test boot, confirm, acknowledge (PC10, TR14, TR15). */
 ZTEST(update_agent_native, test_request_then_confirm)
 {
+    size_t reports = composition_progress_calls();
     zassert_equal(begin(candidate, candidate_size), CRUX_UPDATE_OK, "begin failed");
     zassert_equal(status().state, CRUX_UPDATE_STATE_WAITING_RESET, "not WAITING_RESET");
-    zassert_true(composition_progress_calls() > 0, "no progress call");
+    zassert_true(composition_progress_calls() > reports, "no progress report");
 
     struct boot_swap_state requested = trailer(1);
     zassert_equal(requested.magic, BOOT_MAGIC_GOOD, "no request magic");
@@ -636,7 +638,11 @@ ZTEST(update_agent_native, test_counter_raised_at_confirm)
     zassert_equal(status().state, CRUX_UPDATE_STATE_TESTING, "not TESTING");
     zassert_equal(stored_counter(), 1u, "raised while on trial");
 
+    /* The confirm reads the running image to verify its counter, and reports progress meanwhile:
+     * more than the one report of a confirm that reads nothing. */
+    size_t reports = composition_progress_calls();
     zassert_equal(crux_update_confirm(), CRUX_UPDATE_OK, "confirm failed");
+    zassert_true(composition_progress_calls() > reports + 1u, "no report during the image check");
     zassert_equal(stored_counter(), 3u, "not raised at confirm");
 }
 
