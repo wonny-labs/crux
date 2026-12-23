@@ -94,6 +94,8 @@ class Preparation(unittest.TestCase):
             # Every accepted socket gets the send timeout.
             self.assertIn(b"ZSOCK_SO_SNDTIMEO", generated)
             self.assertIn(b"CONFIG_CRUX_WEB_SEND_TIMEOUT_MS", generated)
+            # A client whose time is up is closed with a reset.
+            self.assertIn(b"ZSOCK_SO_LINGER", generated)
             self.assertEqual(json.loads(output.with_suffix(".json").read_text()), metadata)
             patch, patched = PREPARE.SOURCES[sha256(self.pinned)]
             self.assertEqual(metadata["generated_sha256"], patched)

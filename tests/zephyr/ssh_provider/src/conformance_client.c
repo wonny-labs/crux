@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /*
  * The scripted client that runs the conformance cases of tests/ssh on the wolfSSH provider, over a
  * real socket. TEST ONLY. It is a small SSH client on wolfCrypt, because the cases need requests
@@ -1507,6 +1508,26 @@ static unsigned check_host_key_rules(void)
 #undef HOST_KEY_CHECK
     printf("%-48s %s\n", "host_key_rules", failures == 0u ? "ok" : "FAILED");
     return failures;
+}
+
+const crux_ssh_test_client_t *test_client(void)
+{
+    return prepare_client() ? &client : NULL;
+}
+
+void test_client_reset(void)
+{
+    reset_all();
+}
+
+bool test_client_saw_disconnect(int id)
+{
+    connection_t *connection = connection_at(id);
+
+    if (connection != NULL && !connection->closed) {
+        wait_closed(connection, SETTLE_MS);
+    }
+    return connection != NULL && connection->disconnect_seen;
 }
 
 int test_conformance_run(const char *only)

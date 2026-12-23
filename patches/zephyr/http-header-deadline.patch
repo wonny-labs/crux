@@ -1,9 +1,50 @@
 --- a/subsys/net/lib/http/http_server_core.c
 +++ b/subsys/net/lib/http/http_server_core.c
-@@ -92,6 +92,176 @@
- static void restore_h3_stream_state(struct http_client_ctx *client, int slot);
+@@ -93,6 +93,219 @@
  static void store_h3_stream_state(struct http_client_ctx *client, int slot);
  static void close_all_sockets(struct http_server_ctx *ctx);
+ 
++/* Close of a client whose time is up: the inactivity timer or the header deadline has ended it.
++ * After an ordinary close the TCP stack keeps the network context until the client has closed its
++ * side too, or until its own timers give up. Such a client waits for nothing, so its connection is
++ * reset, which frees the context at once. Every other close stays ordinary, because an answer can be
++ * on its way, and so does this one within ANSWER_ON_ITS_WAY_MS of the last send.
++ */
++#if defined(CONFIG_NET_TCP) && !defined(CONFIG_NET_CONTEXT_LINGER)
++#error "a close with a reset needs CONFIG_NET_CONTEXT_LINGER: without it SO_LINGER does nothing"
++#endif
++#define ANSWER_ON_ITS_WAY_MS 1000
++
++static struct {
++	/* The inactivity timer or the header deadline has ended the client. */
++	bool time_up;
++	/* When the server last sent something to the client, or 0. */
++	int64_t sent_ms;
++} timed_close[HTTP_SERVER_MAX_CLIENTS];
++
++static void close_with_reset(int fd)
++{
++	static const struct net_linger at_once = {.l_onoff = 1, .l_linger = 0};
++
++	(void)zsock_setsockopt(fd, ZSOCK_SOL_SOCKET, ZSOCK_SO_LINGER, &at_once, sizeof(at_once));
++	(void)zsock_close(fd);
++}
++
++/* Closes a client whose time is up, or one that has ended the connection itself. */
++static void close_ended_client(struct http_client_ctx *client)
++{
++	size_t index = ARRAY_INDEX(server_ctx.clients, client);
++	int64_t sent_ms = timed_close[index].sent_ms;
++	int fd = client->fd;
++
++	if (fd < 0 || !timed_close[index].time_up ||
++	    (sent_ms != 0 && k_uptime_get() - sent_ms < ANSWER_ON_ITS_WAY_MS)) {
++		close_client_connection(client);
++		return;
++	}
++	http_server_release_client(client);
++	close_with_reset(fd);
++}
 +
 +/* Header-phase deadline. Every read that returns data restarts the inactivity timer, so that
 + * timer alone does not bound a client that trickles an incomplete request head. From the first
@@ -111,7 +152,8 @@
 +	left = (int64_t)CONFIG_CRUX_WEB_HEADER_DEADLINE_MS - (now - header_phase[index].started_ms);
 +	if (left <= 0) {
 +		LOG_DBG("Client %p header deadline", client);
-+		close_client_connection(client);
++		timed_close[index].time_up = true;
++		close_ended_client(client);
 +		return false;
 +	}
 +	if (left < (int64_t)CONFIG_HTTP_SERVER_CLIENT_INACTIVITY_TIMEOUT * MSEC_PER_SEC) {
@@ -174,33 +216,69 @@
 +
 +	return zsock_setsockopt(fd, ZSOCK_SOL_SOCKET, ZSOCK_SO_SNDTIMEO, &timeout, sizeof(timeout));
 +}
-
++
  HTTP_SERVER_CONTENT_TYPE(html, "text/html")
  HTTP_SERVER_CONTENT_TYPE(css, "text/css")
-@@ -500,6 +670,14 @@
- 		LOG_DBG("[%d] accept failed (%d)", server_fd, new_socket);
+ HTTP_SERVER_CONTENT_TYPE(js, "text/javascript")
+@@ -501,6 +714,14 @@
  		return new_socket;
  	}
-+
+ 
 +	if (set_send_timeout(new_socket) < 0) {
 +		int error = -errno;
 +
 +		LOG_DBG("[%d] send timeout failed (%d)", new_socket, error);
-+		(void)zsock_close(new_socket);
++		close_with_reset(new_socket);
 +		return error;
 +	}
-
++
  	const char * const addrstr =
  		net_sprint_addr(sa.ss_family, &net_sin((struct net_sockaddr *)&sa)->sin_addr);
-@@ -760,6 +938,7 @@
+ 	LOG_DBG("New client from %s:%d", addrstr != NULL ? addrstr : "<unknown>",
+@@ -694,6 +915,7 @@
+ 		/* Shutdown the socket. This will be detected by poll() and a proper
+ 		 * cleanup will proceed.
+ 		 */
++		timed_close[ARRAY_INDEX(server_ctx.clients, client)].time_up = true;
+ 		(void)zsock_shutdown(client->fd, ZSOCK_SHUT_RD);
+ 	}
+ }
+@@ -760,6 +982,8 @@
  
  	memset(client->buffer, 0, sizeof(client->buffer));
  	memset(client->url_buffer, 0, sizeof(client->url_buffer));
 +	memset(&header_phase[ARRAY_INDEX(server_ctx.clients, client)], 0, sizeof(header_phase[0]));
++	memset(&timed_close[ARRAY_INDEX(server_ctx.clients, client)], 0, sizeof(timed_close[0]));
  	k_work_init_delayable(&client->inactivity_timer, client_timeout);
  	http_client_timer_restart(client);
  
-@@ -1290,7 +1469,7 @@
+@@ -1055,7 +1279,7 @@
+ 
+ 	LOG_DBG("Client #%d has disconnected", i - ctx->listen_fds);
+ 
+-	close_h3_or_plain_client(client, ctx->fds, ARRAY_SIZE(ctx->fds));
++	close_ended_client(client);
+ }
+ 
+ /*
+@@ -1171,7 +1395,7 @@
+ 	}
+ 
+ 	LOG_DBG("No free slot found.");
+-	zsock_close(new_socket);
++	close_with_reset(new_socket);
+ }
+ 
+ /*
+@@ -1283,14 +1507,14 @@
+ 				client, client->fd, -errno);
+ 		}
+ 
+-		close_client_connection(client);
++		close_ended_client(client);
+ 		return;
+ 	}
+ 
  	client->data_len += ret;
  	http_client_timer_restart(client);
  
@@ -209,7 +287,7 @@
  	if (ret < 0 && ret != -EAGAIN) {
  		if (ret == -ENOTCONN) {
  			LOG_DBG("Client closed connection while handling request");
-@@ -1302,6 +1481,8 @@
+@@ -1302,6 +1526,8 @@
  	} else if (client->data_len >= sizeof(client->buffer)) {
  		LOG_ERR("RX buffer too small to handle request");
  		close_client_connection(client);
@@ -218,7 +296,23 @@
  	}
  }
  
-@@ -1972,6 +2153,16 @@
+@@ -1871,6 +2097,7 @@
+ 		buf = (const char *)buf + out_len;
+ 		len -= out_len;
+ 
++		timed_close[ARRAY_INDEX(server_ctx.clients, client)].sent_ms = k_uptime_get();
+ 		http_client_timer_restart(client);
+ 	}
+ 
+@@ -1937,6 +2164,7 @@
+ 			}
+ 		}
+ 
++		timed_close[ARRAY_INDEX(server_ctx.clients, client)].sent_ms = k_uptime_get();
+ 		http_client_timer_restart(client);
+ 	}
+ 
+@@ -1972,6 +2200,16 @@
  	req_ctx->data = data;
  	req_ctx->data_len = len;
  

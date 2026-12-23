@@ -14,6 +14,7 @@
 
 #include <zephyr/kernel.h>
 #include <zephyr/net/socket.h>
+#include <zephyr/version.h>
 #ifdef CRUX_SSH_WOLF_TESTING
 #include <zephyr/sys/printk.h>
 #endif
@@ -40,6 +41,13 @@
 /* Workers share a priority, so without a time slice one long verification holds the others. */
 #if !defined(CONFIG_TIMESLICING) || !defined(CONFIG_TIMESLICE_SIZE) || CONFIG_TIMESLICE_SIZE <= 0
 #error "The SSH workers need CONFIG_TIMESLICING and a CONFIG_TIMESLICE_SIZE above zero"
+#endif
+
+/* Without it Zephyr accepts SO_LINGER and ignores it: see close_socket(). Zephyr before v4.5.0 has
+ * no such option, and the closes there wait for the client. */
+#if ZEPHYR_VERSION_CODE >= ZEPHYR_VERSION(4, 5, 0) && defined(CONFIG_NET_TCP) &&                   \
+    !defined(CONFIG_NET_CONTEXT_LINGER)
+#error "The SSH provider needs CONFIG_NET_CONTEXT_LINGER"
 #endif
 
 /* The longest a worker or the listener goes without looking at its limits and for a stop. */
@@ -98,11 +106,16 @@ BUILD_ASSERT(CRUX_SSH_WOLF_WORKER_PRIORITY >= 0 &&
 #define WOLF_REFUSALS_HELD 2
 #define WOLF_REFUSAL_HOLD_MS 500
 
+/* How long the close of a session waits for the client, in seconds, the unit of SO_LINGER. */
+#define WOLF_CLOSE_LIMIT_S 1
+
 /*
  * How long a new client waits for the connection that makes room for it. That connection's worker
  * looks at every tick, so only a long callback or key operation takes more than a moment.
  */
 #define WOLF_ROOM_WAIT_MS 2000
+BUILD_ASSERT(WOLF_ROOM_WAIT_MS > 1000 * WOLF_CLOSE_LIMIT_S,
+             "A new client must be able to wait for a connection that is closing");
 
 #define HOST_KEY_PRIVATE_BYTES CRUX_SSH_WIRE_HOST_KEY_PRIVATE_BYTES
 
@@ -197,6 +210,23 @@ static bool is_stopping(void)
 static connection_t *connection_of(crux_ssh_channel_t *channel)
 {
     return CONTAINER_OF(channel, connection_t, channel);
+}
+
+/*
+ * Closes a connection, and bounds how long Zephyr keeps it for a client that does not close too.
+ * With a limit, what was sent still goes out, with a FIN after it, and this call can take that
+ * long. After the limit, or at once with a limit of 0, a reset ends the connection.
+ */
+static void close_socket(int socket, int limit_s)
+{
+#ifdef CONFIG_NET_CONTEXT_LINGER
+    const struct net_linger linger = {.l_onoff = 1, .l_linger = limit_s};
+
+    (void)zsock_setsockopt(socket, ZSOCK_SOL_SOCKET, ZSOCK_SO_LINGER, &linger, sizeof(linger));
+#else
+    ARG_UNUSED(limit_s);
+#endif
+    (void)zsock_close(socket);
 }
 
 static bool on_worker_thread(void)
@@ -955,9 +985,13 @@ static void connection_thread(void *first, void *second, void *third)
     connection->ssh = NULL;
     STACK_PROBE_RECORD(server.worker_stack_used);
     STACK_REPORT_RECORD();
-    /* The slot is free before the client can see the close, so it can connect again at once. */
+    /* First, so that a client that sees the close and connects again waits for this slot at most,
+     * and is not refused. */
     atomic_set(&connection->state, SLOT_FINISHED);
-    (void)zsock_close(connection->socket);
+    /* Without a login the client waits for no output, and a stop does not wait for a client. */
+    close_socket(connection->socket, atomic_get(&connection->login) == LOGIN_DONE && !is_stopping()
+                                         ? WOLF_CLOSE_LIMIT_S
+                                         : 0);
 }
 
 /* ---- The listener. ---- */
@@ -968,8 +1002,10 @@ static void connection_thread(void *first, void *second, void *third)
  * keys. Reason 12 is "too many connections". The packet is 48 bytes, with 10 of padding.
  *
  * The client is writing its own version and key exchange by then, and a write to a closed socket
- * would reset the connection before it reads this. So the socket stays half closed for a moment, in
- * one of a few places, and a flood only shortens that moment for the oldest.
+ * would reset the connection before it reads this. So the socket stays open for a moment, in one of
+ * a few places, and further refusals only shorten that moment for the oldest. It is not shut down
+ * for writing: Zephyr does not support that, and resets on close only a connection that is not
+ * closing.
  */
 static void refuse_connection(int socket)
 {
@@ -981,7 +1017,6 @@ static void refuse_connection(int socket)
     refused_socket_t *place = &server.refused[0];
 
     (void)zsock_send(socket, refusal, sizeof(refusal) - 1u, ZSOCK_MSG_DONTWAIT);
-    (void)zsock_shutdown(socket, ZSOCK_SHUT_WR);
     for (size_t i = 0; i < ARRAY_SIZE(server.refused); ++i) {
         if (server.refused[i].socket < 0) {
             place = &server.refused[i];
@@ -992,7 +1027,7 @@ static void refuse_connection(int socket)
         }
     }
     if (place->socket >= 0) {
-        (void)zsock_close(place->socket);
+        close_socket(place->socket, 0);
     }
     place->socket = socket;
     place->close_at = k_uptime_get() + WOLF_REFUSAL_HOLD_MS;
@@ -1004,19 +1039,20 @@ static void close_refused_sockets(bool all)
 
     for (size_t i = 0; i < ARRAY_SIZE(server.refused); ++i) {
         if (server.refused[i].socket >= 0 && (all || now >= server.refused[i].close_at)) {
-            (void)zsock_close(server.refused[i].socket);
+            close_socket(server.refused[i].socket, 0);
             server.refused[i].socket = -1;
         }
     }
 }
 
+/* A free slot, without waiting for one whose worker is still closing its socket. */
 static connection_t *take_slot(void)
 {
     for (size_t i = 0; i < server.config.max_connections; ++i) {
         connection_t *connection = &server.connections[i];
 
-        if (atomic_get(&connection->state) == SLOT_FINISHED) {
-            (void)k_thread_join(&connection->thread, K_FOREVER);
+        if (atomic_get(&connection->state) == SLOT_FINISHED &&
+            k_thread_join(&connection->thread, K_NO_WAIT) == 0) {
             atomic_set(&connection->state, SLOT_FREE);
         }
         if (atomic_get(&connection->state) == SLOT_FREE) {
@@ -1026,12 +1062,20 @@ static connection_t *take_slot(void)
     return NULL;
 }
 
-/* The connection that makes room for a client from this peer, or NULL. */
+/*
+ * The connection that makes room for a client from this peer, or NULL. One that is closing already
+ * comes first: its slot is free within WOLF_CLOSE_LIMIT_S, so no other connection has to end.
+ */
 static connection_t *choose_connection(const crux_ssh_peer_t *peer)
 {
     crux_ssh_admission_slot_t slots[CRUX_SSH_WOLF_CONNECTIONS_MAX];
     size_t chosen;
 
+    for (size_t i = 0; i < server.config.max_connections; ++i) {
+        if (atomic_get(&server.connections[i].state) == SLOT_FINISHED) {
+            return &server.connections[i];
+        }
+    }
     for (size_t i = 0; i < server.config.max_connections; ++i) {
         const connection_t *connection = &server.connections[i];
         const atomic_val_t login = atomic_get(&connection->login);
@@ -1070,6 +1114,7 @@ static connection_t *make_room(const crux_ssh_peer_t *peer)
             break;
         }
         atomic_set(&leaving->make_room, 1);
+        close_refused_sockets(false);
         while (k_thread_join(&leaving->thread, K_MSEC(WOLF_TICK_MS)) != 0 &&
                atomic_get(&leaving->login) != LOGIN_DONE && !is_stopping() &&
                k_uptime_get() < deadline) {
@@ -1104,6 +1149,7 @@ static uint16_t read_peer(const struct net_sockaddr_storage *address, crux_ssh_p
 
 static void start_connection(int socket, const struct net_sockaddr_storage *address)
 {
+    static const int no_delay = 1;
     const int64_t accepted_at = k_uptime_get();
     crux_ssh_peer_t peer;
     const uint16_t peer_port = read_peer(address, &peer);
@@ -1114,6 +1160,8 @@ static void start_connection(int socket, const struct net_sockaddr_storage *addr
         refuse_connection(socket);
         return;
     }
+    /* A short last message must not wait for an acknowledgement: the close can be a reset. */
+    (void)zsock_setsockopt(socket, NET_IPPROTO_TCP, ZSOCK_TCP_NODELAY, &no_delay, sizeof(no_delay));
     index = (size_t)(connection - server.connections);
     connection->peer = peer;
     connection->peer_port = peer_port;
@@ -1141,6 +1189,21 @@ static void start_connection(int socket, const struct net_sockaddr_storage *addr
     STACK_REPORT_NAME(&connection->thread, "ssh_worker");
 }
 
+/* At a stop: the clients that the stack has connected, and that nobody has accepted yet. */
+static void close_waiting_clients(void)
+{
+    struct zsock_pollfd poll_entry = {.fd = server.listener_socket, .events = ZSOCK_POLLIN};
+
+    for (size_t i = 0; i < CRUX_SSH_WOLF_CONNECTIONS_MAX && zsock_poll(&poll_entry, 1, 0) > 0;
+         ++i) {
+        const int socket = zsock_accept(server.listener_socket, NULL, NULL);
+
+        if (socket >= 0) {
+            close_socket(socket, 0);
+        }
+    }
+}
+
 static void listener_thread(void *first, void *second, void *third)
 {
     ARG_UNUSED(first);
@@ -1166,6 +1229,7 @@ static void listener_thread(void *first, void *second, void *third)
         }
     }
     close_refused_sockets(true);
+    close_waiting_clients();
     STACK_PROBE_RECORD(server.listener_stack_used);
 }
 

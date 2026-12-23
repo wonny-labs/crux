@@ -1254,6 +1254,83 @@ def case_trickled_line_ends_after_timed_out_plain_404_closed_by_deadline():
     results["trickled_line_ends_after_timed_out_plain_404"] = closed_after_a_timed_out_plain_answer(None, b"\r\n")
 
 
+# How the server closes a client whose time is up.
+
+def server_state(port):
+    """The server's side of the connection of the client on `port`, or "absent" when the host keeps nothing of it."""
+    queues = tcp_queues(PORT, port)
+    check(queues is not None, "this case needs /proc/net/tcp")
+    return queues["state"]
+
+
+def state_after_timed_close(port, started, limit):
+    """Wait until the server has closed the client on `port`, which sends nothing and keeps its own socket open.
+
+    Returns the state of the server's side 0.3 s later, and when the close came, counted from `started`.
+    """
+    while server_state(port) == "ESTABLISHED":
+        check(time.monotonic() - started < limit, f"still open after {limit} s")
+        time.sleep(0.02)
+    closed_after = time.monotonic() - started
+    time.sleep(0.3)
+    return server_state(port), closed_after
+
+
+def expect_released_by_timed_close(name, data, answers, period):
+    """The server closes this client after `period`. It keeps nothing of the connection, although the client
+    does not close its own socket."""
+    client = Client()
+    port = client.sock.getsockname()[1]
+    try:
+        if data:
+            client.send(data)
+        for _ in range(answers):
+            check(client.read_response().status == 200, "the request before the wait")
+        state, closed_after = state_after_timed_close(port, time.monotonic(), period + SLACK_S)
+    finally:
+        client.close()
+        wait_for_settled()
+    check(period - 0.5 <= closed_after, f"closed after {closed_after:.2f} s, before the period of {period} s ended")
+    check(state == "absent", f"the server's side of the closed connection is still in {state}")
+    results[name] = round(closed_after, 2)
+
+
+def case_silent_client_is_released_by_inactivity():
+    expect_released_by_timed_close("silent_client_released_s", b"", 0, INACTIVITY_S)
+
+
+def case_idle_client_is_released_by_inactivity():
+    """The client has its whole answer and sends no other request."""
+    expect_released_by_timed_close("idle_client_released_s", encode("GET", "/probe/stats"), 1, INACTIVITY_S)
+
+
+def case_unfinished_head_is_released_by_header_deadline():
+    expect_released_by_timed_close("unfinished_head_released_s", b"GET /probe/stats HTTP/1.1\r\nHost: x\r\n", 0,
+                                   HEADER_DEADLINE_S)
+
+
+def case_answer_just_before_header_deadline_is_delivered():
+    """The server answers this request itself shortly before the header deadline, and the body never ends. The answer
+    can still be on its way when the deadline closes the client, so that close is an ordinary one."""
+    data = encode("POST", "/nothing", {"Content-Length": "100"}, b"x")
+    client = Client()
+    port = client.sock.getsockname()[1]
+    try:
+        started = time.monotonic()
+        client.send(data[:30])
+        time.sleep(0.75 * HEADER_DEADLINE_S)
+        client.send(data[30:])
+        # Nothing is read before the close, so the answer has to come through it.
+        state, closed_after = state_after_timed_close(port, started, HEADER_DEADLINE_S + SLACK_S)
+        received = client.read_raw_until_close()
+    finally:
+        client.close()
+        wait_for_settled()
+    check(received == PLAIN_404, f"the answer: {received[:80]!r}")
+    check(state in ("FIN_WAIT1", "FIN_WAIT2"), f"not an ordinary close: {state}")
+    results["answer_before_header_deadline_closed_s"] = round(closed_after, 2)
+
+
 # The next request on a connection on which the server's own answer to the last one was lost.
 
 # It carries no cookie and no Host, so that neither a cookie kept from the last request nor the refusal of a second

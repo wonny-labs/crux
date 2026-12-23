@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # The wolfSSH provider on a real socket: an image for OpenSSH on the host to reach, and the conformance
 # cases of tests/ssh with a scripted client in the same image. scripts/test-ssh-provider.sh drives it.
 # Test only. The Access ports here are fakes: see src/test_access_ports.c.
@@ -42,7 +43,8 @@ target_include_directories(app PRIVATE
     "${repository}/components/access/adapter"
     "${repository}/components/access/src"
     "${repository}/components/ssh/adapter"
-    "${repository}/components/ssh/ports/zephyr")
+    "${repository}/components/ssh/ports/zephyr"
+    "${repository}/tests/ssh")
 target_compile_definitions(app PRIVATE CRUX_SSH_WOLF_TESTING=1)
 target_link_libraries(app PRIVATE crux::sync)
 
@@ -74,5 +76,8 @@ endif()
 # The scripted client and the cases run on the host-reachable socket, so only on native_sim.
 if(CONFIG_ARCH_POSIX)
     target_sources(app PRIVATE src/conformance_client.c "${repository}/tests/ssh/conformance.c")
-    target_include_directories(app PRIVATE "${repository}/tests/ssh")
+endif()
+# The closes need Zephyr's own TCP and the packet filter (native_stack.conf).
+if(CONFIG_ARCH_POSIX AND CONFIG_NET_PKT_FILTER)
+    target_sources(app PRIVATE src/close_cases.c)
 endif()

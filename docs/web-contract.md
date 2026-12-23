@@ -277,7 +277,7 @@ The deadline also goes on when that answer's send times out, because the client 
 It goes on as well for a client whose earlier answer from a route timed out. That client still holds the route, but the server can answer its next request itself, with a `405`, or with a `426` that does not go out, for example. After a `426` that was sent, the server looks for the route as usual. The deadline ends only when a route's callback has run for the current request. Other clients get the plain `409` on the held route until the close.
 The close can then come later than the deadline from the first byte, by up to two [plain answers' bounds](#a-client-that-never-reads-the-servers-own-answer), plus any time that other clients hold the server thread.
 One is before the deadline starts, because the server starts it after it has handled the request's first read, the timed-out answer included. The other is at the end, because each piece the client sends makes the server try its answer again.
-When such an answer was lost, the server closes the client as soon as it starts another request, also when that request arrives in one read with the rest of the body of the unanswered one, or when its first bytes arrived in the read whose answer was lost. Without that, the server would add the path and the headers of the new request to the old ones. Serving the new request afresh is rejected: the client could take its answer for the lost one, and over TLS on the Mbed profile the session still holds the lost answer and takes the next send for a repeat of it, so the new answer arrives without its beginning. That session can still send the lost answer when it closes. Neither the rest of a body nor line ends start a request: the server then tries the lost answer again, and the connection goes on if it goes out.
+When such an answer was lost, the server closes the client as soon as it starts another request, also when that request arrives in one read with the rest of the body of the unanswered one, or when its first bytes arrived in the read whose answer was lost. Without that, the server would add the path and the headers of the new request to the old ones. Serving the new request afresh is rejected: the client could take its answer for the lost one, and over TLS on the Mbed profile the session still holds the lost answer and takes the next send for a repeat of it, so the new answer arrives without its beginning. That session can still send the lost answer when it closes. Neither the rest of a body nor line ends start a request: the server then tries the lost answer again, and the connection goes on if it goes out. The exception is an upgrade: line ends in the same read as its head close the client when its answer was lost, because the parser stops at the end of that head and the server cannot tell what follows it.
 The server also closes the client when the answer did go out before the body was complete, or when none was tried yet in the middle of a trailer section, and the rest of the body and the next request arrive in one read. It cannot tell a lost `405` from one that went out, and it would join the two requests in each case. Requests that are read together before any answer is tried are still [joined](#answering-early).
 Rejected: closing straight after the plain answer, because closing with unread request bytes can make TCP reset the connection and lose the answer (RFC 9112, section 9.6).
 
@@ -290,6 +290,21 @@ The patched server sets `CONFIG_CRUX_WEB_SEND_TIMEOUT_MS` on every socket it acc
 **The bound: one plain answer is normally one send, so it holds the server thread for at most one send timeout, two on the native socket offload.**
 That is 0.25 s by default, or 0.5 s on the offload.
 The answer is not always one send, because `http_server_sendall` loops on partial sends ([the slow reader bound](#the-slow-reader-bound)).
+
+#### How a timed-out client is closed
+
+A client that the inactivity timer or the header deadline ends is closed with a TCP reset, and its network context is free at once.
+After an ordinary close, Zephyr would keep that context until the client closes its side too, or for [about 23 s](networking-contract.md#tuning-and-limits-for-products).
+A connection that never gets a client slot, because none is free or its send timeout cannot be set, is reset as well.
+
+- **Within one second of the server's last send, the close stays ordinary**, so that the end of an answer still arrives. A client that needs longer than that to receive an answer, and is then timed out, loses the rest of it.
+- Every other close is ordinary, for example after a response with `Connection: close` or at the request deadline.
+- A client that has closed its own side first, and does not acknowledge the server's FIN, is still waited for by Zephyr's TCP timers. So is one that does not complete the TCP handshake.
+- A TLS handshake that fails is closed inside Zephyr's TLS sockets, which this does not change.
+- On Zephyr v4.4.2, the line of the wolfSSL TLS sockets, every close stays ordinary, because that version ignores `SO_LINGER`.
+
+`CONFIG_CRUX_WEB` selects `CONFIG_NET_CONTEXT_LINGER`, the *documented but optional* Zephyr feature behind this. The one-second rule is a *project-specific workaround*, because Zephyr does not say through TLS whether sent data was acknowledged.
+Rejected: a linger time above 0, because `close` then blocks the one server thread, and a reset at every close, because it can lose responses.
 
 ### Flow control for large transfers
 

@@ -1,8 +1,10 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /*
  * The test image. With no arguments it serves SSH for scripts/test-ssh-provider.sh, with the access
  * adapter on the test ports, and stand-ins for the CLI and SFTP. With "conformance" it runs
- * the cases of tests/ssh on the provider with a scripted client. TEST ONLY. It prints what a test
- * on the host reads, and it is never flashed or run on a board.
+ * the cases of tests/ssh on the provider with a scripted client, and with "closes" those of
+ * close_cases.c. TEST ONLY. It prints what a test on the host reads, and it is never flashed or run
+ * on a board.
  */
 #include "crux_access_adapter.h"
 #include "crux_ssh_callbacks.h"
@@ -10,6 +12,9 @@
 #include "test_support.h"
 
 #include <zephyr/kernel.h>
+#ifdef CONFIG_NET_LOOPBACK
+#include <zephyr/net/net_if.h>
+#endif
 #include <zephyr/sys/printk.h>
 
 #include <stdlib.h>
@@ -73,6 +78,8 @@ static void parse_arguments(void)
         value = value != NULL ? value + 1 : "";
         if (strcmp(argv[i], "conformance") == 0) {
             options.mode = "conformance";
+        } else if (strcmp(argv[i], "closes") == 0) {
+            options.mode = "closes";
         } else if (strncmp(argv[i], "only=", 5) == 0) {
             options.only_case = value;
         } else if (strncmp(argv[i], "key=", 4) == 0 && options.key_count < KEYS_MAX) {
@@ -195,9 +202,20 @@ static int serve(void)
 int main(void)
 {
     parse_arguments();
+#ifdef CONFIG_NET_LOOPBACK
+    /* The scripted client connects from this address too. */
+    (void)net_if_ipv4_addr_add(
+        net_if_get_default(), &(struct net_in_addr){.s4_addr = {127, 0, 0, 2}}, NET_ADDR_MANUAL, 0);
+#endif
 #ifdef CONFIG_ARCH_POSIX
     if (strcmp(options.mode, "conformance") == 0) {
         finish(test_conformance_run(options.only_case));
+        return 0;
+    }
+#endif
+#ifdef CONFIG_NET_PKT_FILTER
+    if (strcmp(options.mode, "closes") == 0) {
+        finish(test_closes_run(options.only_case));
         return 0;
     }
 #endif

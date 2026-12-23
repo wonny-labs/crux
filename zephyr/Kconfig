@@ -843,6 +843,7 @@ menuconfig CRUX_WEB
 	select HTTP_SERVER_RESOURCE_WILDCARD
 	select HTTP_SERVER_COMPLETE_STATUS_PHRASES
 	select NET_CONTEXT_SNDTIMEO if NET_NATIVE
+	select NET_CONTEXT_LINGER if NET_TCP
 	help
 	  The private adapter over the Zephyr HTTP server, for routes defined with crux/web.h. HTTPS
 	  only, unless a native_sim test asks otherwise. A composition starts it, and provides the
@@ -1262,6 +1263,7 @@ menuconfig CRUX_SSH
 	bool "Crux SSH management service on the wolfSSH provider"
 	depends on CRUX_MODULE && NETWORKING && NET_IPV4 && NET_SOCKETS && MULTITHREADING
 	depends on WOLFSSH
+	select NET_CONTEXT_LINGER if NET_TCP
 	help
 	  Selects the wolfSSH provider behind the private provider interface, with the access adapter, and
 	  optionally the command line over SSH and SFTP. The module builds the server and defines the
