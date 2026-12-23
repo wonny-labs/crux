@@ -50,6 +50,7 @@ int fs_mount(struct fs_mount_t *mount)
     return mount_result;
 }
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): Zephyr fixes this signature.
 int fs_mkfs(int type, uintptr_t device, void *config, int flags)
 {
     CHECK(type == 7 && flags == 0);
@@ -78,27 +79,38 @@ crux_file_result_t crux_file_zephyr_bind(const char *root)
     return CRUX_FILE_OK;
 }
 
-static storage_port_status_t mount_with(int result, storage_port_policy_t policy)
+/* A new run in which the first mount answers with this result. */
+static void first_mount_answers(int result)
 {
     mount_result = result;
     mkfs_result = 0;
     mounts = 0;
     formats = 0;
     made[0] = '\0';
-    return crux_framework_storage_port_mount(policy);
+}
+
+static storage_port_status_t keep_with(int result)
+{
+    first_mount_answers(result);
+    return crux_framework_storage_port_mount(STORAGE_PORT_KEEP_VOLUME);
+}
+
+static storage_port_status_t format_with(int result)
+{
+    first_mount_answers(result);
+    return crux_framework_storage_port_mount(STORAGE_PORT_FORMAT_ON_FAILED_MOUNT);
 }
 
 static void a_volume_that_mounts_is_left_as_it_is(void)
 {
-    CHECK(mount_with(0, STORAGE_PORT_KEEP_VOLUME) == STORAGE_PORT_OK);
-    CHECK(mount_with(0, STORAGE_PORT_FORMAT_ON_FAILED_MOUNT) == STORAGE_PORT_OK);
+    CHECK(keep_with(0) == STORAGE_PORT_OK);
+    CHECK(format_with(0) == STORAGE_PORT_OK);
     CHECK(mounts == 1 && formats == 0 && made[0] == '\0');
 }
 
 static void a_mounted_volume_is_never_formatted(void)
 {
-    CHECK(mount_with(-EBUSY, STORAGE_PORT_FORMAT_ON_FAILED_MOUNT) ==
-          STORAGE_PORT_ERR_ALREADY_MOUNTED);
+    CHECK(format_with(-EBUSY) == STORAGE_PORT_ERR_ALREADY_MOUNTED);
     CHECK(formats == 0);
 }
 
@@ -107,7 +119,7 @@ static void the_keep_policy_formats_nothing(void)
     static const int errors[] = {-EIO, -EINVAL, -ENODEV, -ENOTSUP, -EROFS};
 
     for (size_t i = 0; i < sizeof errors / sizeof errors[0]; i++) {
-        CHECK(mount_with(errors[i], STORAGE_PORT_KEEP_VOLUME) == STORAGE_PORT_ERR_MOUNT);
+        CHECK(keep_with(errors[i]) == STORAGE_PORT_ERR_MOUNT);
         CHECK(mounts == 1 && formats == 0 && made[0] == '\0');
     }
 }
@@ -115,11 +127,11 @@ static void the_keep_policy_formats_nothing(void)
 /* The error tells a volume that could not be read from one that is not there. */
 static void a_failed_mount_keeps_its_error(void)
 {
-    CHECK(mount_with(-EIO, STORAGE_PORT_KEEP_VOLUME) == STORAGE_PORT_ERR_MOUNT);
+    CHECK(keep_with(-EIO) == STORAGE_PORT_ERR_MOUNT);
     CHECK(crux_framework_storage_port_last_error() == -EIO);
-    CHECK(mount_with(-EFAULT, STORAGE_PORT_KEEP_VOLUME) == STORAGE_PORT_ERR_MOUNT);
+    CHECK(keep_with(-EFAULT) == STORAGE_PORT_ERR_MOUNT);
     CHECK(crux_framework_storage_port_last_error() == -EFAULT);
-    CHECK(mount_with(0, STORAGE_PORT_KEEP_VOLUME) == STORAGE_PORT_OK);
+    CHECK(keep_with(0) == STORAGE_PORT_OK);
     CHECK(crux_framework_storage_port_last_error() == 0);
 }
 
@@ -127,13 +139,13 @@ static void a_failed_mount_keeps_its_error(void)
 /* Also when a caller asks for the format: the image has no call that could do it. */
 static void an_image_that_keeps_the_volume_refuses_the_format_policy(void)
 {
-    CHECK(mount_with(-EIO, STORAGE_PORT_FORMAT_ON_FAILED_MOUNT) == STORAGE_PORT_ERR_FORMAT);
+    CHECK(format_with(-EIO) == STORAGE_PORT_ERR_FORMAT);
     CHECK(mounts == 1 && formats == 0 && made[0] == '\0');
 }
 #else
 static void the_format_policy_formats_a_volume_that_does_not_mount(void)
 {
-    CHECK(mount_with(-EIO, STORAGE_PORT_FORMAT_ON_FAILED_MOUNT) == STORAGE_PORT_OK);
+    CHECK(format_with(-EIO) == STORAGE_PORT_OK);
     CHECK(mounts == 2 && formats == 1);
     CHECK(strcmp(made, "/VOL:/files") == 0);
 #ifdef STAND_IN_FATFS
@@ -147,7 +159,9 @@ static void the_format_policy_formats_a_volume_that_does_not_mount(void)
 /* What the Access start does with a volume that does not mount. */
 static void the_policy_of_the_image_follows_its_option(void)
 {
-    const storage_port_status_t mounted = mount_with(-EIO, STORAGE_PORT_IMAGE_POLICY);
+    first_mount_answers(-EIO);
+    const storage_port_status_t mounted =
+        crux_framework_storage_port_mount(STORAGE_PORT_IMAGE_POLICY);
 
 #ifdef CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP
     CHECK(mounted == STORAGE_PORT_ERR_MOUNT && formats == 0);
