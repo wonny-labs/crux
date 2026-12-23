@@ -90,7 +90,7 @@ The server finishes a close within about a second, whether or not the client clo
 | Connection | Close | Why |
 | --- | --- | --- |
 | Logged in | The queued output, the disconnect message and a FIN go out as before. After 1 s, a reset ends a connection that the client has not closed. | The client may still be reading a command's last output or an SFTP answer. 1 s is the shortest wait that `SO_LINGER` can express, and leaves room to send a lost packet again. **A client that needs longer than 1 s to acknowledge the last output loses the rest of it.** |
-| Not logged in, or refused | Reset at once. A refused client has had 500 ms to read the refusal. The disconnect message goes out before the reset. A client misses it if that packet is lost, or if its TCP drops unread data at a reset. | Nothing that a session wrote is at stake. |
+| Not logged in, or refused | Reset at once. A refused client has had 500 ms to read the refusal. The disconnect message goes out before the reset. A client misses it if that packet or one before it is lost, or if its TCP drops unread data at a reset. | Nothing that a session wrote is at stake. |
 | Any, when the server stops | Reset at once. Clients that nobody has accepted yet are reset too. | `stop` does not wait for a client, except for the rest of a 1 s close that has begun. |
 
 - **With Zephyr's default TIME_WAIT the 1 s close always takes the whole second and ends with a reset**, also when the client closes at once: the connection then waits in TIME_WAIT for `CONFIG_NET_TCP_TIME_WAIT_DELAY`, 1500 ms by default, which is longer. The client has everything by then.

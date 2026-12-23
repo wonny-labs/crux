@@ -329,7 +329,8 @@ call of MCUboot or a direct write to flash, so a review still has to. The
 
 **Behaviour:**
 
-- **Start.** The agent starts after the security events and before the command line. When it cannot start, the device
+- **Start.** The agent starts after the security events and before the command line. With the health check it starts also
+  when the device services failed, because it tells whether the image is on trial. When it cannot start, the device
   runs on, the log says so, and the commands answer that the agent is not ready.
 - **Roles.** A role with `access.manage` gets `update.install` and `update.read`; a role with `status.read` gets
   `update.read` only.

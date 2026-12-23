@@ -1034,7 +1034,7 @@ D1 to D21 are decided, except D9, whose direction is decided and whose work star
 | Operator | A person who uses device management after an Access login; an authorised operator holds an account that permits the action; the [glossary](../../glossary.md#people-and-board-procedures) uses the word for a person at a bench | These pages |
 | Operator stop, operator start | An application stop or start that an operator requests through device management | These pages |
 | Operator reset | A reset that an operator requests, including the framework's resets on an operator command (safe-mode exit, factory reset); it carries the operator reset marker | These pages |
-| Planned reset | A reset that software requests through Crux Reboot after the framework has called `stop` and `safe_state`; an operator reset is one, and the update component's reset at the trial deadline is one without the marker | These pages |
+| Planned reset | A reset that software carries out after the framework has called `stop` and `safe_state`. An operator reset is one, through Crux Reboot. The update component's reset at the trial deadline is another: it does not go through Crux Reboot, whose requests need a user's session, and it carries no operator reset marker. | These pages |
 | Fault reset | A reset that the boot counter counts (section 5.1) | These pages |
 | Boot counter, safe mode | A count of consecutive fault resets; a boot mode with a recovery-oriented service set and no application | U-Boot boot count limit; common embedded usage |
 | Successful boot | A stable period in which the device is operational and the application is neither in fault nor held; it clears the boot counter (section 5.2) | These pages |

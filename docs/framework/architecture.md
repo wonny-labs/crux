@@ -118,7 +118,9 @@ name and result of each:
    the application's parameter table, the status service with the framework's and the application's items, then,
    with web management, the TLS material, sessions, web management and the listener (the services part of the
    port); then the framework's reboot thread. A refused TLS certificate (step 3) turns only web management off:
-   the services of this step and the reboot thread stay started. With `CONFIG_CRUX_FRAMEWORK_FILE_AREA` in an image
+   the services of this step and the reboot thread stay started. With
+   `CONFIG_CRUX_FRAMEWORK_UPDATE_HEALTH_CONFIRM`, the update agent and the reboot thread also start when step 3 or
+   the services of this step failed, so that an image on trial can go back. With `CONFIG_CRUX_FRAMEWORK_FILE_AREA` in an image
    without SFTP or with the update commands, the step "file area" follows: the Crux File service with its one area
    (`framework/src/file_area_port.h`), before any command can use it.
 6. command line: the Crux serial console on the UART of the devicetree alias `crux-serial0`, with its login, its
@@ -134,7 +136,8 @@ name and result of each:
 10. application: unless the application is held, the activation of its task watchdog channels and its `start`; then
    startup supervision ends.
 
-A failure of steps 3 to 9 is logged and the device runs without that service.
+A failure of steps 3 to 9 is logged and the device runs without that service. The
+[health check of a new image](capabilities.md#health-check-of-a-new-image) can end that run for an image on trial.
 
 The application interface (specification section 3) is a descriptor of four entries (`init`, `start`, `stop`,
 `safe_state`) that the product's `main()` passes to the start function; the base image passes none. One framework
@@ -245,7 +248,7 @@ answer; no other thread of this repository runs.
 | application | `framework/ports/zephyr/app_zephyr.c` | 8 | `CONFIG_CRUX_FRAMEWORK_APP_THREAD_STACK`: 4096 bytes by default | Calls the application's `init`, `start` and `stop`; the base image has no application. |
 | time synchronisation | `framework/ports/zephyr/time_sync_zephyr.c`, through `crux_framework_time_sync_port_start()` | 10 | `CONFIG_CRUX_FRAMEWORK_TIME_STACK`: 8192 bytes by default | Waits 5 seconds, then queries the SNTP server once and again after every `CONFIG_CRUX_FRAMEWORK_TIME_INTERVAL_S` seconds (600 by default); the policy decides whether the answer sets the Crux Time realtime clock. |
 | storage worker | `framework/ports/zephyr/storage_worker_zephyr.c` | 10 | 2048 bytes | Runs the storage work of web management off the web threads. |
-| reboot | `framework/ports/zephyr/reboot_zephyr.c` | 12 | `CRUX_THREAD_STACK_BYTES` of Crux, the stack of the threads that save: 8192 bytes by default with the web session or the serial console, else 4096 | Carries out a planned reset through Crux Reboot. A factory reset stops SSH, saves the changed settings one last time and removes the files here. Its stack use is not measured on a target. |
+| reboot | `framework/ports/zephyr/reboot_zephyr.c` | 12 | `CRUX_THREAD_STACK_BYTES` of Crux, the stack of the threads that save: 8192 bytes by default with the web session or the serial console, else 4096 | Carries out a planned reset through Crux Reboot. A factory reset stops SSH, saves the changed settings one last time and removes the files here. With `CONFIG_CRUX_FRAMEWORK_UPDATE_HEALTH_CONFIRM` it also runs the [health check of a new image](capabilities.md#health-check-of-a-new-image) and the reset at the trial deadline, and the build refuses a stack below 8192 bytes. Its stack use is not measured on a target. |
 | web session worker, web management worker, security event drain | Crux services, started by the composition zone | 11 (`tests/framework/fixture/image/conf/base.conf`) | `CRUX_THREAD_STACK_BYTES` of Crux, 8192 by default with the web session | Verify a login (password hashing), run a configuration save, write security events to Logging. Starting values, not measured. |
 | serial console | Crux, started by `framework/compose/cli_start.c` | 11 (`CONFIG_CRUX_CLI_CONSOLE_PRIORITY`) | Crux's default | Reads the UART of `crux-serial0` and runs the login and the commands. |
 | network settings worker, not in the base image | Crux, started by `framework/src/network_settings_start.c` | 11 (`CONFIG_CRUX_NETWORK_SETTINGS_WORKER_PRIORITY`, the default with `CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS`) | `CRUX_THREAD_STACK_BYTES` of Crux | Saves a changed network address. Not measured. |
