@@ -6,7 +6,8 @@
 # the boot data reader over blinfo_lookup() (CONFIG_CRUX_IMAGE_STATE_BLINFO), which the native_sim
 # suite replaces, the flash-area counter store provider
 # (CONFIG_CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH) and the record-slot attempt record provider
-# (CONFIG_CRUX_UPDATE_AGENT_RECORD_FLASH), which no native_sim suite runs yet.
+# (CONFIG_CRUX_UPDATE_AGENT_RECORD_FLASH). It has the security counter check on and the service
+# option off, as an image for the field; the native_sim suite has both on or both off.
 # scripts/check-update-agent-headers.sh runs it.
 #
 # Zephyr itself adds bootutil's include directories to every Zephyr library when the bootloader

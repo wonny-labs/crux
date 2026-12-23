@@ -47,6 +47,9 @@ static void (*progress_hook)(crux_update_state_t, uint32_t, uint32_t);
 static medium_counter_state_t counter_state[MEDIUM_COUNTER_COPIES];
 static uint32_t counter_value[MEDIUM_COUNTER_COPIES];
 static bool counter_store_fails;
+static size_t counter_load_fault_n; /* loads until the faulty one; 0 is no fault */
+static medium_counter_state_t counter_load_fault_state;
+static uint32_t counter_load_fault_value;
 static size_t counter_store_calls;
 static size_t counter_load_calls;
 static size_t counter_corrupt_calls;
@@ -234,6 +237,7 @@ void medium_init(void)
     progress_hook = NULL;
     medium_counter_set(MEDIUM_COUNTER_OK, 1);
     counter_store_fails = false;
+    counter_load_fault_n = 0;
     counter_store_calls = 0;
     counter_load_calls = 0;
     counter_corrupt_calls = 0;
@@ -297,6 +301,7 @@ void medium_reboot(void)
     slot_erase_fails = false;
     slot_erases_before_failure = 0;
     counter_store_fails = false;
+    counter_load_fault_n = 0;
     image_state_host_fail_nth_write(0);
     for (crux_image_slot_t s = 0; s < CRUX_IMAGE_SLOT_COUNT; s++) {
         before[s] = image_state_host_slot_peek(s);
@@ -483,6 +488,14 @@ medium_counter_state_t medium_counter_copy_get(uint32_t copy, uint32_t *value)
 void medium_counter_fail_next_store(bool fails)
 {
     counter_store_fails = fails;
+}
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): declared in medium.h
+void medium_counter_fault_load(size_t n, medium_counter_state_t state, uint32_t value)
+{
+    counter_load_fault_n = n;
+    counter_load_fault_state = state;
+    counter_load_fault_value = value;
 }
 
 size_t medium_counter_store_calls(void)
@@ -692,9 +705,14 @@ crux_update_port_counter_result_t crux_update_port_counter_load(uint32_t copy, u
     if (copy >= MEDIUM_COUNTER_COPIES) {
         return CRUX_UPDATE_PORT_COUNTER_IO;
     }
-    switch (counter_state[copy]) {
+    bool faulty = false;
+    if (counter_load_fault_n != 0) {
+        counter_load_fault_n--;
+        faulty = counter_load_fault_n == 0;
+    }
+    switch (faulty ? counter_load_fault_state : counter_state[copy]) {
     case MEDIUM_COUNTER_OK:
-        *value = counter_value[copy];
+        *value = faulty ? counter_load_fault_value : counter_value[copy];
         return CRUX_UPDATE_PORT_COUNTER_OK;
     case MEDIUM_COUNTER_EMPTY:
         return CRUX_UPDATE_PORT_COUNTER_EMPTY;

@@ -36,12 +36,17 @@ add_test(NAME UpdateAgent.power_cut.keep COMMAND update_agent_power_cut keep)
 set_tests_properties(UpdateAgent.gates UpdateAgent.table UpdateAgent.power_cut
     UpdateAgent.power_cut.keep UpdateAgent.negative UpdateAgent.counter_off PROPERTIES TIMEOUT 60)
 
-# The core with the security counter check built in (CRUX_UPDATE_AGENT_COUNTER), and the suites
-# that run over it: the counter suite, and the power-cut table with the check on. Each links its
-# own copy of the medium, because the medium library above links the default core.
+# The core with the security counter check and the service functions built in
+# (CRUX_UPDATE_AGENT_COUNTER, CRUX_UPDATE_AGENT_SERVICE), and the suites that run over it: the
+# counter suite, and the power-cut table with the check on. Each links its own copy of the medium,
+# because the medium library above links the default core. The suites that call the service functions
+# get the definition of crux::update_agent_service here, because they link a core of their own. The
+# fuzz targets below build the check without the service functions, as an image for the field does,
+# and tests/build/test_update_agent_service.py checks the real target and both options.
 add_library(update_agent_core_counter STATIC ${CRUX_UPDATE_AGENT_CORE_SOURCES})
 target_include_directories(update_agent_core_counter PRIVATE ${UPDATE_AGENT_DIR}/src)
-target_compile_definitions(update_agent_core_counter PRIVATE CRUX_UPDATE_AGENT_COUNTER=1)
+target_compile_definitions(update_agent_core_counter PRIVATE CRUX_UPDATE_AGENT_COUNTER=1
+    CRUX_UPDATE_AGENT_SERVICE=1)
 target_link_libraries(update_agent_core_counter PUBLIC crux_update_agent_api crux_image_state_core)
 target_compile_options(update_agent_core_counter PRIVATE -Wall -Wextra -Wpedantic -Werror)
 
@@ -55,6 +60,7 @@ foreach(suite IN ITEMS counter power_cut)
     target_link_libraries(${target} PRIVATE update_agent_core_counter Threads::Threads)
     target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Werror)
 endforeach()
+target_compile_definitions(update_agent_counter_counter_on PRIVATE CRUX_UPDATE_AGENT_SERVICE=1)
 add_test(NAME UpdateAgent.counter COMMAND update_agent_counter_counter_on)
 add_test(NAME UpdateAgent.power_cut.counter_on COMMAND update_agent_power_cut_counter_on)
 add_test(NAME UpdateAgent.power_cut.counter_on.keep COMMAND update_agent_power_cut_counter_on keep)
@@ -68,7 +74,8 @@ set_tests_properties(UpdateAgent.counter UpdateAgent.power_cut.counter_on
 # provisioned suite runs over both; the counter recovery suite runs over every counter core.
 foreach(variant IN ITEMS provisioned manufacturing)
     set(core update_agent_core_counter_${variant})
-    set(definitions CRUX_UPDATE_AGENT_COUNTER=1 CRUX_UPDATE_AGENT_COUNTER_PROVISIONED=1)
+    set(definitions CRUX_UPDATE_AGENT_COUNTER=1 CRUX_UPDATE_AGENT_COUNTER_PROVISIONED=1
+        CRUX_UPDATE_AGENT_SERVICE=1)
     if(variant STREQUAL "manufacturing")
         list(APPEND definitions CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING=1)
     endif()
@@ -83,11 +90,12 @@ foreach(variant IN ITEMS counter_on provisioned manufacturing)
     if(variant STREQUAL "counter_on")
         set(core update_agent_core_counter)
         set(suites counter_recovery)
-        set(definitions CRUX_UPDATE_AGENT_COUNTER=1)
+        set(definitions CRUX_UPDATE_AGENT_COUNTER=1 CRUX_UPDATE_AGENT_SERVICE=1)
     else()
         set(core update_agent_core_counter_${variant})
         set(suites counter_provisioned counter_recovery)
-        set(definitions CRUX_UPDATE_AGENT_COUNTER=1 CRUX_UPDATE_AGENT_COUNTER_PROVISIONED=1)
+        set(definitions CRUX_UPDATE_AGENT_COUNTER=1 CRUX_UPDATE_AGENT_COUNTER_PROVISIONED=1
+            CRUX_UPDATE_AGENT_SERVICE=1)
         if(variant STREQUAL "manufacturing")
             list(APPEND definitions CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING=1)
         endif()
@@ -240,7 +248,15 @@ add_test(NAME UpdateAgent.nodiscard
         -DIMAGE_STATE_INCLUDE_DIR=${UPDATE_AGENT_IMAGE_STATE_DIR}/include
         -DPROBE=${CMAKE_CURRENT_LIST_DIR}/probe/nodiscard_probe.c
         -P ${CMAKE_CURRENT_LIST_DIR}/check_nodiscard.cmake)
-set_tests_properties(UpdateAgent.nodiscard PROPERTIES TIMEOUT 60)
+add_test(NAME UpdateAgent.service_nodiscard
+    COMMAND ${CMAKE_COMMAND} -DC_COMPILER=${CMAKE_C_COMPILER}
+        -DINCLUDE_DIR=${UPDATE_AGENT_DIR}/include
+        -DIMAGE_STATE_INCLUDE_DIR=${UPDATE_AGENT_IMAGE_STATE_DIR}/include
+        -DPROBE=${CMAKE_CURRENT_LIST_DIR}/probe/service_nodiscard_probe.c
+        -DDEFINITION=CRUX_UPDATE_AGENT_SERVICE=1
+        -DFUNCTIONS=crux_update_counter_provision,crux_update_counter_recovery_check,crux_update_counter_recovery_finish
+        -P ${CMAKE_CURRENT_LIST_DIR}/check_nodiscard.cmake)
+set_tests_properties(UpdateAgent.nodiscard UpdateAgent.service_nodiscard PROPERTIES TIMEOUT 60)
 
 add_test(NAME UpdateAgent.boundary
     COMMAND ${CMAKE_COMMAND} -DCOMPONENT_DIR=${UPDATE_AGENT_DIR}
