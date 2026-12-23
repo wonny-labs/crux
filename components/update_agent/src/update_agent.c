@@ -326,6 +326,17 @@ static bool geometry_ok(const crux_update_port_slot_geometry_t *geo)
            geo->sector_size % geo->write_block == 0;
 }
 
+/* Whether a source is longer than the 32-bit lengths of the image format can say. */
+static bool source_too_long(size_t size)
+{
+#if SIZE_MAX > UINT32_MAX
+    return size > UINT32_MAX;
+#else
+    (void)size; /* size_t cannot hold more */
+    return false;
+#endif
+}
+
 /* G1, G2, G3 and G4 on the header and the two metadata information headers. */
 static crux_update_result_t check_layout(const crux_update_source_t *source, attempt_t *a,
                                          uint8_t fields[UPDATE_IMAGE_HEADER_FIELDS_SIZE])
@@ -333,7 +344,7 @@ static crux_update_result_t check_layout(const crux_update_source_t *source, att
     if (source->size < UPDATE_IMAGE_HEADER_FIELDS_SIZE) {
         return CRUX_UPDATE_ERR_FORMAT;
     }
-    if ((uint64_t)source->size > UINT32_MAX) {
+    if (source_too_long(source->size)) {
         return CRUX_UPDATE_ERR_LENGTH;
     }
     if (!source->read(source->context, 0, fields, UPDATE_IMAGE_HEADER_FIELDS_SIZE)) {
@@ -1369,7 +1380,7 @@ recovery_check_locked(const crux_update_recovery_request_t *request,
         return CRUX_UPDATE_RECOVERY_NOT_NEEDED; /* erasing a valid copy could only lower it */
     }
     verified_image_t image = {0};
-    if (release == NULL || release->read == NULL || (uint64_t)release->size > UINT32_MAX ||
+    if (release == NULL || release->read == NULL || source_too_long(release->size) ||
         !verified_counter(source_read, release, &image) || image.total != release->size) {
         return CRUX_UPDATE_RECOVERY_IMAGE; /* service programs exactly what was verified */
     }
