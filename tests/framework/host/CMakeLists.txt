@@ -169,6 +169,11 @@ foreach(image alone ssh_sftp ssh_sftp_update)
     target_compile_definitions(crux_framework_file_area_${image}_test PRIVATE
         CONFIG_CRUX_FRAMEWORK_FILE_AREA=1 CONFIG_CRUX_FRAMEWORK_SFTP_FILE_MAX_BYTES=2048
         CONFIG_CRUX_FRAMEWORK_SFTP_AREA_MAX_BYTES=8192 CONFIG_CRUX_FRAMEWORK_SFTP_MAX_ENTRIES=3)
+    foreach(scenario area_not_opened area_not_read area_not_closed area_not_read_or_closed area_full
+            area_without_an_end area_not_bound)
+        add_test(NAME file_area_${image}_${scenario}
+            COMMAND crux_framework_file_area_${image}_test ${scenario})
+    endforeach()
 endforeach()
 foreach(image ssh_sftp ssh_sftp_update ssh)
     target_sources(crux_framework_file_area_${image}_test PRIVATE ../../../framework/compose/ssh_start.c)

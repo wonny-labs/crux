@@ -20,6 +20,7 @@
 #include <zephyr/sys/util.h>
 
 #include <redfs.h>
+#include <redvolume.h>
 
 #define CRUX_RED_FIRST_SECTOR CONFIG_CRUX_FS_RELIANCE_EDGE_SECTOR_OFFSET
 /* 0: up to the end of the disk, which only a volume without an entry may be. */
@@ -33,7 +34,9 @@ static const char *crux_red_disk;
 static uint32_t crux_red_sectors;
 
 /* With a crux,fstab,reliance-edge entry the volume is on the disk of the crux,flash-disk device
- * that holds its partition, and that device has to have accepted its layout at start. */
+ * that holds its partition, and that device has to have accepted its layout at start. The volume
+ * table of the file system (redconf.c) must leave the offset at 0: this file adds the start of the
+ * partition, and a second offset would move the volume inside the partition. */
 static int crux_red_disk_check(const char *disk_name)
 {
 #if DT_HAS_COMPAT_STATUS_OKAY(crux_fstab_reliance_edge)
@@ -41,6 +44,9 @@ static int crux_red_disk_check(const char *disk_name)
     DT_GPARENT(DT_PHANDLE(DT_COMPAT_GET_ANY_STATUS_OKAY(crux_fstab_reliance_edge), partition))
     BUILD_ASSERT(CRUX_RED_SECTORS != 0, "the partition of the Reliance Edge volume is empty");
     if (strcmp(disk_name, DT_PROP(CRUX_RED_FLASH_DISK, disk_name)) != 0) {
+        return -EINVAL;
+    }
+    if (gaRedVolConf[0].ullSectorOffset != 0U) {
         return -EINVAL;
     }
     if (!device_is_ready(DEVICE_DT_GET(CRUX_RED_FLASH_DISK))) {
