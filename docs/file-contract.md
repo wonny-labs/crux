@@ -359,21 +359,24 @@ The build refuses:
 
 | What | Why |
 | --- | --- |
-| Two enabled partitions of the device that overlap | The volume, an image slot or a record of the update agent would be destroyed |
-| An enabled `zephyr,fstab,fatfs` entry on the disk of the device, or with a volume number as its name | FAT takes the disk and not a partition. FAT on another disk is accepted by the driver |
+| Two enabled partitions of the device that overlap, or a partition with subpartitions | The volume, an image slot or a record of the update agent would be destroyed. Subpartitions are not compared |
+| Two enabled `crux,flash-disk` devices with the same `disk-name` | Each device compares only its own partitions |
+| An enabled `zephyr,fstab,fatfs` entry on the disk of the device, with a volume number as its name, or without a volume name | FAT takes the disk and not a partition. FatFs reads the text before the first colon of the mount point as the volume (`/MMC:`, `/MMC:/sub`, `/0:`), and takes volume 0 when there is no colon (`/data`). FAT on another disk by its name (`/SD:`) is accepted by the driver |
+| An enabled `zephyr,fstab,ext2` entry with the `disk-name` of the device | ext2 takes the disk and not a partition |
 | FatFs, LittleFS on a block device or another File selection in the image with this provider | They take a whole disk, or are another provider |
 | `CONFIG_CRUX_FLASH_DISK_READ_ONLY`, `CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE` | The volume needs writes and erases |
 | A `prog-size` other than the `erase-block-size` of the device | See below |
 | A `cache-size` above `CONFIG_FS_LITTLEFS_CACHE_SIZE` without `CONFIG_FS_LITTLEFS_FC_HEAP_SIZE` | Opening a file would fail at run time |
 
-The first two checks belong to the `crux,flash-disk` driver, so they hold in every image with the device, whatever its file systems are.
-They cannot see a volume that C code mounts without a devicetree entry.
+The first four checks belong to the `crux,flash-disk` driver, so they hold in every image with the device, whatever its file systems are.
+They cannot see a FAT or ext2 volume that C code mounts without a devicetree entry.
 
 **Why one page for `prog-size`.** LittleFS appends records to a block. With a smaller size, a page that already holds an acknowledged record is written again for the next one, and a power cut that damages the whole page would lose the older record.
 Each open file and the volume need more RAM for it: `cache-size` bytes for a file, twice that for the volume.
 That an eMMC damages a whole page is an assumption, not a measurement.
 
 No physical-board result exists for this selection. The scenario `tests/framework/persistent_volume` runs it against an eMMC model.
+It cuts the power at each write and flush command of one upload and one removal, always between two commands and from one start state of the volume.
 
 ## Recipes for consumers
 

@@ -73,6 +73,8 @@ static bool switch_error;
 static struct fault op_faults[3];
 static struct fault command_fault;
 static uint8_t command_fault_opcode;
+static uint32_t commands_to_cut; /* write and flush commands up to the cut, 0 for no cut */
+static bool power_lost;
 static bool reject_next_switch;
 static bool busy_held;
 static uint32_t busy_polls;
@@ -347,12 +349,30 @@ static bool fault_applies(struct fault *fault)
     return true;
 }
 
+/* Whether the power is off for this request, a write or flush of which may be the one that is cut.
+ */
+static bool power_cut_applies(const struct fault *op_fault)
+{
+    const bool changes_medium =
+        op_fault == &op_faults[EMMC_SIM_OP_WRITE] || op_fault == &op_faults[EMMC_SIM_OP_FLUSH];
+
+    if (changes_medium && commands_to_cut != 0U && --commands_to_cut == 0U) {
+        power_lost = true;
+    }
+    return power_lost;
+}
+
 /* As imx_usdhc.c does, a failed transfer is tried retries + 1 times within one request. */
 static int emmc_sim_request(const struct device *dev, struct sdhc_command *cmd,
                             struct sdhc_data *data)
 {
     ARG_UNUSED(dev);
     struct fault *op_fault = count_request(cmd, data);
+
+    if (power_cut_applies(op_fault)) {
+        return -EIO;
+    }
+
     bool op_fails = fault_applies(op_fault);
     bool command_fails = cmd->opcode == command_fault_opcode && fault_applies(&command_fault);
 
@@ -385,7 +405,7 @@ static int emmc_sim_get_card_present(const struct device *dev)
 static int emmc_sim_card_busy(const struct device *dev)
 {
     ARG_UNUSED(dev);
-    return busy_held || consume(&busy_polls);
+    return !power_lost && (busy_held || consume(&busy_polls));
 }
 
 static int emmc_sim_get_host_props(const struct device *dev, struct sdhc_host_props *props)
@@ -485,8 +505,21 @@ void emmc_sim_clear_faults(void)
     switch_error = false;
 }
 
-void emmc_sim_power_cut(void)
+void emmc_sim_cut_power_at(uint32_t nth)
 {
+    __ASSERT(nth >= 1U, "nth is 1-based");
+    commands_to_cut = nth;
+}
+
+bool emmc_sim_power_is_off(void)
+{
+    return power_lost;
+}
+
+void emmc_sim_power_on(void)
+{
+    commands_to_cut = 0;
+    power_lost = false;
     memset(dirty, 0, sizeof(dirty));
     emmc_sim_clear_faults();
 }
@@ -513,6 +546,18 @@ int emmc_sim_read_persistent(uint32_t sector, void *out, uint32_t count)
         return -EINVAL;
     }
     memcpy(out, &persistent[sector * SECTOR_SIZE], count * SECTOR_SIZE);
+    return 0;
+}
+
+int emmc_sim_write_persistent(uint32_t sector, const void *in, uint32_t count)
+{
+    if (sector >= SECTORS || count > SECTORS - sector) {
+        return -EINVAL;
+    }
+    for (uint32_t i = 0; i < count; i++) {
+        atomic_clear_bit(dirty, sector + i);
+    }
+    persist(sector, in, count);
     return 0;
 }
 

@@ -1,16 +1,22 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
-/* A power cut at every write and at every cache flush of an upload and of a removal, on the volume
- * that the framework mounted and through Crux File, as the file area uses it. After each cut the
- * volume mounts again without a format (the devicetree entry has no-format), a file from before is
- * intact, an acknowledged call took effect, an interrupted upload is absent, empty or complete, and
+/* A power cut at each write and flush command of one upload and of one removal, and right after
+ * each, on the volume that the framework mounted and through Crux File, as the file area uses it.
+ * After each cut the volume mounts again without a format (the devicetree entry has no-format), a
+ * file from before is intact, an acknowledged call took effect, an interrupted upload is absent,
+ * empty or complete, an interrupted removal leaves the whole file or none, a new upload works, and
  * no byte outside the volume's partition has changed.
  *
- * A cut is modelled in one process: from the chosen command on every command of its kind fails,
- * then the model drops what its cache holds, and the volume is mounted again.
+ * Every pass starts from the same bytes on the medium, so it issues the same commands. A pass
+ * without a cut counts them, and then each one is cut in a pass of its own, which checks that its
+ * cut was reached. From the cut on no command of any kind runs, so what the code still does cannot
+ * change the medium. Then the volume is unmounted, the power comes back without what the cache
+ * held, and the volume is mounted again, all in one process.
  *
- * What this scenario cannot show: a page that a cut leaves damaged (the model writes a command
- * whole or not at all), what a real eMMC does, anything on a board, or timing. */
+ * What this scenario cannot show: a cut inside a command, which could leave a damaged page; cached
+ * data that a device wrote on its own before the cut; other start states of the volume, such as a
+ * full one or one whose metadata LittleFS moves; what a real eMMC does, anything on a board, or
+ * timing. */
 
 #include "volume_disk.h"
 
@@ -21,20 +27,15 @@
 #include <crux/app.h>
 #include <crux/file.h>
 #include <emmc_sim.h>
-#include <zephyr/sys/util.h>
 #include <zephyr/ztest.h>
 
 #define BEFORE "before.bin"
 #define UPLOAD "update.bin"
 #define UPLOAD_SIZE (3u * 4096u + 100u)
-/* More commands than the longer of the two calls needs. */
-#define CUTS_MAX 400u
 
 static uint8_t image[UPLOAD_SIZE];
 static uint8_t found[UPLOAD_SIZE + 1u];
 static uint32_t outside;
-
-static const enum emmc_sim_op cut_ops[] = {EMMC_SIM_OP_WRITE, EMMC_SIM_OP_FLUSH};
 
 ZTEST_SUITE(persistent_volume, NULL, NULL, NULL, NULL, NULL);
 
@@ -85,21 +86,65 @@ static bool removal(void)
     return crux_file_remove_at(AREA_ROOT, UPLOAD) == CRUX_FILE_OK;
 }
 
-/* Cut the power at the nth command of a kind during a call, and mount again. True when the call was
- * acknowledged. */
-static bool cut(bool (*call)(void), enum emmc_sim_op op, uint32_t nth)
+/* Make the call on the saved volume, with the power cut at its nth write or flush command, or never
+ * for 0. Returns the number of these commands that the call issued. */
+static uint32_t call_from_the_start(bool (*call)(void), uint32_t nth, bool *acknowledged)
 {
-    emmc_sim_fail(op, nth, UINT32_MAX);
+    struct emmc_sim_stats stats;
 
-    const bool acknowledged = call();
-
-    emmc_sim_power_cut();
     zassert_ok(fs_unmount(volume()));
+    disk_restore_volume();
+    zassert_ok(fs_mount(volume()));
+    emmc_sim_reset_stats();
+    if (nth != 0u) {
+        emmc_sim_cut_power_at(nth);
+    }
+    *acknowledged = call();
+    emmc_sim_get_stats(&stats);
+    return stats.writes + stats.flush_commands;
+}
+
+/* The power goes off: the volume is unmounted, what the cache held is lost, and it mounts again.
+ * Returns the size of the upload, or -1 when it is absent. */
+static int size_after_power_on(uint32_t nth)
+{
+    zassert_ok(fs_unmount(volume()));
+    emmc_sim_power_on();
     zassert_ok(fs_mount(volume()), "the volume does not mount after cut %u", (unsigned int)nth);
-    zassert_equal(size_of(BEFORE), (int)sizeof image, "the file from before the cut is damaged");
+    zassert_equal(size_of(BEFORE), (int)sizeof image, "cut %u damaged the file from before",
+                  (unsigned int)nth);
     zassert_equal(disk_digest_outside_volume(), outside, "cut %u wrote outside the volume",
                   (unsigned int)nth);
-    return acknowledged;
+    return size_of(UPLOAD);
+}
+
+/* Cut the power right after the call (cut 0), then at each of its write and flush commands. The
+ * call leaves the upload with the size done; a cut call leaves it with one of the sizes in left. */
+static void cut_everywhere(bool (*call)(void), int done, const int left[3])
+{
+    bool acknowledged = false;
+
+    zassert_ok(fs_unmount(volume()));
+    disk_save_volume();
+    zassert_ok(fs_mount(volume()));
+
+    const uint32_t commands = call_from_the_start(call, 0u, &acknowledged);
+
+    zassert_true(acknowledged, "the call fails without a cut");
+    zassert_true(commands > 1u, "the call wrote nothing");
+    zassert_equal(size_after_power_on(0u), done, "an acknowledged call was lost");
+    for (uint32_t nth = 1u; nth <= commands; nth++) {
+        (void)call_from_the_start(call, nth, &acknowledged);
+        zassert_true(emmc_sim_power_is_off(), "command %u of %u was not reached", (unsigned int)nth,
+                     (unsigned int)commands);
+        zassert_false(acknowledged, "a call was acknowledged after cut %u", (unsigned int)nth);
+
+        const int size = size_after_power_on(nth);
+
+        zassert_true(size == left[0] || size == left[1] || size == left[2], "cut %u left %d bytes",
+                     (unsigned int)nth, size);
+        zassert_true(upload(), "the upload after cut %u failed", (unsigned int)nth);
+    }
 }
 
 ZTEST(persistent_volume, test_01_the_framework_mounts_a_prepared_volume)
@@ -118,48 +163,16 @@ ZTEST(persistent_volume, test_01_the_framework_mounts_a_prepared_volume)
 
 ZTEST(persistent_volume, test_02_a_cut_upload_is_absent_empty_or_complete)
 {
-    for (size_t i = 0; i < ARRAY_SIZE(cut_ops); i++) {
-        uint32_t cuts = 0u;
-        bool acknowledged = false;
+    static const int left[] = {-1, 0, (int)sizeof image};
 
-        while (!acknowledged) {
-            zassert_true(cuts < CUTS_MAX, "the upload never succeeded");
-            cuts++;
-            acknowledged = cut(upload, cut_ops[i], cuts);
-
-            const int size = size_of(UPLOAD);
-
-            zassert_true(size == (int)sizeof image || (!acknowledged && size <= 0),
-                         "cut %u left %d bytes, acknowledged %d", (unsigned int)cuts, size,
-                         (int)acknowledged);
-            if (size >= 0) {
-                zassert_true(removal());
-            }
-        }
-        /* The last pass had no fault; the others were cut. */
-        zassert_true(cuts > 4u, "only %u passes: the fault did not reach the upload",
-                     (unsigned int)cuts);
-    }
+    zassert_equal(size_of(UPLOAD), -1);
+    cut_everywhere(upload, (int)sizeof image, left);
 }
 
 ZTEST(persistent_volume, test_03_a_cut_removal_leaves_the_whole_file_or_none)
 {
-    for (size_t i = 0; i < ARRAY_SIZE(cut_ops); i++) {
-        uint32_t cuts = 0u;
-        bool acknowledged = false;
+    static const int left[] = {-1, -1, (int)sizeof image};
 
-        while (!acknowledged) {
-            zassert_true(cuts < CUTS_MAX, "the removal never succeeded");
-            zassert_true(put(UPLOAD));
-            cuts++;
-            acknowledged = cut(removal, cut_ops[i], cuts);
-
-            const int size = size_of(UPLOAD);
-
-            zassert_true(size == -1 || (!acknowledged && size == (int)sizeof image),
-                         "cut %u left %d bytes, acknowledged %d", (unsigned int)cuts, size,
-                         (int)acknowledged);
-        }
-        zassert_true(cuts > 1u, "the fault did not reach the removal");
-    }
+    zassert_true(upload());
+    cut_everywhere(removal, -1, left);
 }

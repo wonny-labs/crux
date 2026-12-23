@@ -72,6 +72,18 @@ uint32_t disk_digest_volume(void)
     return digest(2166136261u, VOLUME_START, VOLUME_END);
 }
 
+static uint8_t saved[DT_REG_SIZE(PARTITION)];
+
+void disk_save_volume(void)
+{
+    zassert_ok(emmc_sim_read_persistent(VOLUME_START / SECTOR, saved, sizeof saved / SECTOR));
+}
+
+void disk_restore_volume(void)
+{
+    zassert_ok(emmc_sim_write_persistent(VOLUME_START / SECTOR, saved, sizeof saved / SECTOR));
+}
+
 const char *volume_log(void)
 {
     static char text[16384];

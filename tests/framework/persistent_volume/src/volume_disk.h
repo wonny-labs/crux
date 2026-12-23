@@ -27,6 +27,10 @@ void disk_fill_outside_volume(void);
 uint32_t disk_digest_outside_volume(void);
 uint32_t disk_digest_volume(void);
 
+/* Keep a copy of the volume's bytes, and put it back. The volume is not mounted during either. */
+void disk_save_volume(void);
+void disk_restore_volume(void);
+
 /* Everything that Crux Logging has written so far. */
 const char *volume_log(void);
 
