@@ -391,6 +391,8 @@ leave nothing to boot. An image without an application has no stable period and 
   keeps a good one.
 - An `update confirm` that hangs longer than `CONFIG_CRUX_FRAMEWORK_UPDATE_STALL_S` does not stop the reset at the deadline.
   If it still ends before the reset, the device restarts all the same, and the bootloader keeps the confirmed image.
+  This restart is the first fault reset of the image, so it does not reach the default safe mode threshold of 3
+  (`CONFIG_CRUX_FRAMEWORK_SAFE_MODE_THRESHOLD`).
 - A hang before the framework starts its watchdog is not caught, unless the bootloader starts one.
 - When the update agent cannot start, the framework does not know whether the image is on trial. It says so in the log and
   neither confirms nor resets.

@@ -495,7 +495,7 @@ The agent acts for no session, so the record names nobody. The counter value is 
 
 The record repeats at each boot until the image is confirmed or `update acknowledge` clears the outcome.
 
-**The health check of a new image** in a framework image ([capabilities](framework/capabilities.md#health-check-of-a-new-image), `framework/src/update_trial.c`) also acts for no session, so its records name nobody: `update.confirmed` with `OK` and no subject when it confirms the image; `update.failed` with `FAILED` and `confirm` when the confirmation could not be written, once in a boot; and `update.failed` with `FAILED` and `not_healthy` when the image is not healthy at the trial deadline, once in a boot. A reset normally follows `not_healthy`, and the next start records `update.outcome` with `reverted`.
+**The health check of a new image** in a framework image ([capabilities](framework/capabilities.md#health-check-of-a-new-image), `framework/src/update_trial.c`) also acts for no session, so its records name nobody: `update.confirmed` with `OK` and no subject when it confirms the image; `update.failed` with `FAILED` and `confirm` when the confirmation could not be written, once in a boot; and `update.failed` with `FAILED` and `not_healthy` when the image is not healthy at the trial deadline, once in a boot. A reset normally follows `not_healthy`, and the next start records `update.outcome` with `reverted`. The image can still be kept after `not_healthy`: when a hung `update confirm` ends just before that reset, or when no confirmed previous image exists. No `reverted` follows then.
 
 ### From the update commands
 
