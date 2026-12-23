@@ -87,10 +87,10 @@ static storage_port_status_t format_and_prepare(void)
 }
 #endif
 
-/* The result of the last first mount, for crux_framework_storage_port_mount_error(). */
+/* The result of the last first mount, for crux_framework_storage_port_last_error(). */
 static int mount_error;
 
-int crux_framework_storage_port_mount_error(void)
+int crux_framework_storage_port_last_error(void)
 {
     return mount_error;
 }

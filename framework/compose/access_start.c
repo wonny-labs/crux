@@ -380,7 +380,7 @@ management_port_status_t crux_framework_mgmt_port_core_start(const management_po
             (void)snprintf(text, sizeof text,
                            "storage volume not mounted (error %d), not formatted: restart first, "
                            "prepare only if it stays",
-                           crux_framework_storage_port_mount_error());
+                           crux_framework_storage_port_last_error());
             note(CRUX_LOG_ERROR, text);
         }
         return failed_storage("medium");

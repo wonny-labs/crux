@@ -69,7 +69,7 @@ storage_port_status_t crux_framework_storage_port_mount(storage_port_policy_t po
 /* The file system's error (a negative errno value) of the last crux_framework_storage_port_mount(),
  * before any format, or 0 when the volume mounted. It tells a volume that could not be read (-EIO),
  * which may mount after a restart, from a volume that is blank or damaged. */
-int crux_framework_storage_port_mount_error(void);
+int crux_framework_storage_port_last_error(void);
 
 /* Bind the directory "files" of the mounted volume as File's root. */
 storage_port_status_t crux_framework_storage_port_bind(void);

@@ -116,11 +116,11 @@ static void the_keep_policy_formats_nothing(void)
 static void a_failed_mount_keeps_its_error(void)
 {
     CHECK(mount_with(-EIO, STORAGE_PORT_KEEP_VOLUME) == STORAGE_PORT_ERR_MOUNT);
-    CHECK(crux_framework_storage_port_mount_error() == -EIO);
+    CHECK(crux_framework_storage_port_last_error() == -EIO);
     CHECK(mount_with(-EFAULT, STORAGE_PORT_KEEP_VOLUME) == STORAGE_PORT_ERR_MOUNT);
-    CHECK(crux_framework_storage_port_mount_error() == -EFAULT);
+    CHECK(crux_framework_storage_port_last_error() == -EFAULT);
     CHECK(mount_with(0, STORAGE_PORT_KEEP_VOLUME) == STORAGE_PORT_OK);
-    CHECK(crux_framework_storage_port_mount_error() == 0);
+    CHECK(crux_framework_storage_port_last_error() == 0);
 }
 
 #ifdef CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP

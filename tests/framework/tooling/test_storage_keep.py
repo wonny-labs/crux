@@ -65,7 +65,7 @@ class Start(unittest.TestCase):
     def test_the_log_gives_the_error_and_a_restart_before_the_preparation(self):
         # Preparing the device deletes the volume, and a read error may be gone after a restart.
         code = c_code(read("framework/compose/access_start.c"))
-        texts = re.findall(r'"(storage volume not mounted[^;]*?)",\s*crux_framework_storage_port_mount_error\(\)', code)
+        texts = re.findall(r'"(storage volume not mounted[^;]*?)",\s*crux_framework_storage_port_last_error\(\)', code)
         self.assertEqual(1, len(texts))
         text = re.sub(r'"\s*"', "", texts[0])
         self.assertIn("(error %d)", text)
