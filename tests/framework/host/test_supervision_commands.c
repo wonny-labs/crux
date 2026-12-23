@@ -2,7 +2,8 @@
 
 /* The framework's commands that ask Crux Reboot for a restart (framework/compose/
  * supervision_start.c): what a factory reset asks for and answers, and what the restart waits for.
- * Crux Reboot, the command line and the framework behind them are fakes. */
+ * Crux Reboot, the command line and the framework behind them are fakes. CMakeLists.txt builds the
+ * test for an image without SFTP and for one that serves it, whose help texts differ. */
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -117,17 +118,40 @@ const reboot_policy_port_t *crux_framework_reboot_policy_port(void)
 
 /* --- the tests --- */
 
-static crux_cli_result_t run(const char *name)
+static const crux_cli_command_t *command_named(const char *name)
 {
     for (size_t index = 0u; index < SUPERVISION_COMMAND_COUNT; index++) {
-        const crux_cli_command_t *command = &crux_framework_supervision_commands[index];
-
-        if (strcmp(command->name, name) == 0) {
-            return command->handler(NULL, 0u, NULL, command->context);
+        if (strcmp(crux_framework_supervision_commands[index].name, name) == 0) {
+            return &crux_framework_supervision_commands[index];
         }
     }
-    CHECK(false);
-    return CRUX_CLI_ERR_FAILED;
+    return NULL;
+}
+
+static crux_cli_result_t run(const char *name)
+{
+    const crux_cli_command_t *command = command_named(name);
+
+    CHECK(command != NULL);
+    return command != NULL ? command->handler(NULL, 0u, NULL, command->context)
+                           : CRUX_CLI_ERR_FAILED;
+}
+
+/* The help names SFTP only in an image that serves it. */
+static void test_the_help_of_a_factory_reset_fits_the_image(void)
+{
+    const crux_cli_command_t *command = command_named("factory reset");
+
+    CHECK(command != NULL);
+    if (command != NULL) {
+#if defined(CONFIG_CRUX_FRAMEWORK_SSH) && defined(CONFIG_CRUX_SSH_SFTP)
+        CHECK(strcmp(command->summary, "Remove application data, SFTP files and settings, "
+                                       "erase accounts, restart") == 0);
+#else
+        CHECK(strcmp(command->summary, "Remove application data, uploaded files and settings, "
+                                       "erase accounts, restart") == 0);
+#endif
+    }
 }
 
 static void reset(crux_reboot_result_t request, crux_cli_result_t write)
@@ -209,6 +233,7 @@ static void test_a_restart_waits_for_a_save_of_the_network_settings(void)
 
 int main(void)
 {
+    test_the_help_of_a_factory_reset_fits_the_image();
     test_an_accepted_factory_reset_says_so();
     test_a_lost_answer_fails_the_command();
     test_a_refused_factory_reset_never_answers_that_a_restart_follows();

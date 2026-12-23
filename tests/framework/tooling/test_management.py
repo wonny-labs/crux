@@ -582,9 +582,11 @@ class ManagementBuildFiles(unittest.TestCase):
                     # Configuration saving (gap C22), with a Settings File selection only.
                     "crux::configuration_zephyr",
                     # Approved behaviour change (SSH and SFTP work package): the SSH start, under
-                    # the framework's SSH symbol, with the File service of SFTP
-                    # (test_framework_ssh.py).
-                    "crux::ssh_zephyr", "crux::file_service",
+                    # the framework's SSH symbol (test_framework_ssh.py).
+                    "crux::ssh_zephyr",
+                    # Approved behaviour change (the file area without SSH): the File service, under
+                    # the framework's file area symbol (test_framework_file_area.py).
+                    "crux::file_service",
                     # Approved behaviour change (network settings in the framework): the save that
                     # a restart waits for, under the framework's network settings symbol.
                     "crux::network_settings"}
@@ -596,7 +598,8 @@ class ManagementBuildFiles(unittest.TestCase):
     # Approved behaviour change (delivery stage 2, specification section 5.1): the framework starts Crux
     # Reboot with its own callback policy. The assertion that no build file names reboot becomes: only
     # the composition zone names it, by linking crux::reboot under the framework's reboot symbol, and
-    # the network settings only in their own block of that file. The file service is named only in the file area block below.
+    # the network settings only in their own block of that file. The file service is named only in the
+    # file area block below.
     def test_no_build_file_names_a_reboot_network_or_file_service_symbol_or_route(self):
         reboot_block = ("    if(CONFIG_CRUX_FRAMEWORK_REBOOT)\n"
                         "        target_link_libraries(crux_framework_compose PRIVATE crux::reboot)\n"

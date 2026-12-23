@@ -233,6 +233,7 @@ The command line stays available because it is the operator's path to install or
 
 Known deviation (project-specific workaround; no external source), which no delivery stage removes: the code starts the command line (step 9) before time synchronisation (step 8), each with its own deadline and failure result (`framework/src/framework.c`, table `steps`).
 With `CONFIG_CRUX_FRAMEWORK_SSH`, the SSH transport of step 9 is a separate step, `ssh`, with the deadline `CONFIG_CRUX_FRAMEWORK_DEADLINE_SSH_MS`.
+With `CONFIG_CRUX_FRAMEWORK_FILE_AREA`, the `ssh` step starts the [file area](../capabilities.md#file-area) in an image with SFTP; in any other image a separate step, `file area`, starts it before the command line, with the deadline `CONFIG_CRUX_FRAMEWORK_DEADLINE_MANAGEMENT_MS`.
 
 ```mermaid
 sequenceDiagram
@@ -427,7 +428,7 @@ Outputs keep a safe state during and across a reset only through the board's har
 
 - **Boot counter**: counts consecutive fault resets and saturates at its maximum instead of wrapping.
 - **Safe mode entry**: after N consecutive fault resets (Kconfig, default 3) the next boot enters safe mode; a prepared device without its device identity, or whose identity's presence is not established, also boots in safe mode (section 5.5).
-- **Safe-mode service set**: a recovery-oriented service set of network, storage, credential store, Access, configuration service (which web management needs), status, web management when the device identity exists, the serial command line, SSH and SFTP in an image with `CONFIG_CRUX_FRAMEWORK_SSH` (except when a required device identity is missing or not established) and logging, plus the reset cause and last-fault record; no application, no time synchronisation and no other optional service.
+- **Safe-mode service set**: a recovery-oriented service set of network, storage, credential store, Access, configuration service (which web management needs), status, web management when the device identity exists, the serial command line, SSH and SFTP in an image with `CONFIG_CRUX_FRAMEWORK_SSH` (except when a required device identity is missing or not established), the file area in an image without SFTP that has `CONFIG_CRUX_FRAMEWORK_FILE_AREA`, and logging, plus the reset cause and last-fault record; no application, no time synchronisation and no other optional service.
 - **Successful boot**: the device is operational and the application state is neither fault nor held, both without interruption for the stable period (Kconfig); the period starts when both conditions hold and starts again when either ends, so the counter does not clear while the application is in fault or held.
 - **Counter reset**: a successful boot clears the counter, an authorised operator command clears it, or a different image boots; a fault reset after the counter cleared counts from one.
 - **Safe-mode exit**: an authorised operator command clears the counter and resets into a normal boot; a different image also boots normally.

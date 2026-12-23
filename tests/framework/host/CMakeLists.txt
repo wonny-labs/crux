@@ -196,12 +196,15 @@ add_test(NAME network_settings_start COMMAND crux_framework_network_settings_sta
 # pass of the reboot thread and a second thread that types, with a fake lock and fake reboot ports.
 add_executable(crux_framework_supervision_commands_test test_supervision_commands.c supervision_fakes.c
     ../../../framework/compose/supervision_start.c)
+add_executable(crux_framework_supervision_commands_sftp_test test_supervision_commands.c
+    supervision_fakes.c ../../../framework/compose/supervision_start.c)
 add_executable(crux_framework_factory_reset_test test_factory_reset.c supervision_fakes.c
     ../../config_service/fake_lock.c
     ../../../framework/compose/supervision_start.c ../../../framework/src/factory_reset.c
     ../../../framework/src/reboot_policy.c ../../../components/configuration/src/configuration_text.c
     ../../../components/reboot/src/reboot.c)
-foreach(target crux_framework_supervision_commands_test crux_framework_factory_reset_test)
+foreach(target crux_framework_supervision_commands_test
+        crux_framework_supervision_commands_sftp_test crux_framework_factory_reset_test)
     target_include_directories(${target} PRIVATE ../../../framework/src
         ../../../framework/compose ../../../components/access/include ../../../components/base/include
         ../../../components/cli/include ../../../components/config_service/include
@@ -218,7 +221,10 @@ target_include_directories(crux_framework_factory_reset_test PRIVATE ../../../co
     ../../../components/sync/include ../../../components/thread/include
     ../../../components/time/include)
 target_link_libraries(crux_framework_factory_reset_test PRIVATE Threads::Threads)
+target_compile_definitions(crux_framework_supervision_commands_sftp_test PRIVATE
+    CONFIG_CRUX_FRAMEWORK_SSH=1 CONFIG_CRUX_SSH_SFTP=1)
 add_test(NAME supervision_commands COMMAND crux_framework_supervision_commands_test)
+add_test(NAME supervision_commands_sftp COMMAND crux_framework_supervision_commands_sftp_test)
 add_test(NAME factory_reset COMMAND crux_framework_factory_reset_test)
 
 # The end of saving before a factory reset, over Crux's own configuration service with a fake lock and

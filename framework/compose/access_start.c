@@ -63,11 +63,14 @@
 #include <zephyr/fs/fs.h>
 
 #define LOG_TAG "mgmt"
-/* The log line when the root of the file area cannot be bound: what the image loses. */
-#ifdef CONFIG_CRUX_SSH_SFTP
+/* The log lines when the root of the file area cannot be bound, and when a factory reset cannot
+ * empty it. */
+#ifdef FILE_AREA_PORT_SFTP
 #define FILE_AREA_NOT_BOUND "sftp root not bound: sftp is not available"
+#define FILE_AREA_NOT_REMOVED "factory reset: the SFTP files could not be removed"
 #else
 #define FILE_AREA_NOT_BOUND "file area not bound: it is not available"
+#define FILE_AREA_NOT_REMOVED "factory reset: the uploaded files could not be removed"
 #endif
 /* The roles that the copy into the Crux type holds. The product has two. */
 #define ROLES_MAX 4u
@@ -262,7 +265,7 @@ management_port_status_t crux_framework_mgmt_port_factory_reset(void)
     }
     /* The files of the file area, such as those sent over SFTP, go with the application data. */
     if (!crux_framework_root_reset(STORAGE_PORT_FILES_ROOT)) {
-        note(CRUX_LOG_ERROR, "factory reset: the SFTP files could not be removed");
+        note(CRUX_LOG_ERROR, FILE_AREA_NOT_REMOVED);
         return MANAGEMENT_PORT_ERR_STORAGE;
     }
 #ifdef CONFIG_SETTINGS_FILE

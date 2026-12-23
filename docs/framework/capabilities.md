@@ -247,7 +247,14 @@ SFTP may turn it on for commands of the product that read and write files; it ne
 product does not call `crux_file_service_start()` itself.
 
 - **Start.** With SFTP the `ssh` step starts the area. Without SFTP the step `file area` starts it before the command
-  line, also in safe mode. A refused start leaves the device running without the area.
+  line, also in safe mode. A refused start leaves the device running without the area. With health supervision, a
+  start that passes its deadline resets the device, as at every other step:
+  `CONFIG_CRUX_FRAMEWORK_DEADLINE_MANAGEMENT_MS` without SFTP, `CONFIG_CRUX_FRAMEWORK_DEADLINE_SSH_MS` with it
+  (default 60 s each). Without SFTP, a start that hangs at every boot therefore keeps the serial console out of reach,
+  as a hang of the step `storage access` does.
+- **State after the start.** `phase file area ok`, or a started SSH server, does not prove that the area is usable. When
+  the start could not list or clean the directory, no log line says so, and every operation on the area answers
+  `CRUX_FILE_SERVICE_ERR_IO` until the next reset. The File service has no public call that shows this at the start.
 - **Roles.** A role with `access.manage`, such as the administrator, reads and writes the area (`file.read`,
   `file.write`); a role with `status.read`, such as the read-only role, reads it. A product may grant these
   permissions to any role itself, in its policy; otherwise any other role has no access to the area.

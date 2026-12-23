@@ -141,10 +141,11 @@ config CRUX_FRAMEWORK_FILE_AREA
 	  file.read and writable with file.write. The framework adds these permissions to two
 	  kinds of role only: a role with access.manage gets both, a role with status.read gets
 	  file.read. A product may grant them to any role itself, in its policy. A factory reset
-	  removes every entry below the area's directory, subdirectories included; an image with
-	  Access but without the area does so too when an earlier image left the directory on the
-	  volume. An entry that cannot be removed, or a directory that cannot be read, such as a
-	  file named "sftp", makes the factory reset fail before the accounts are erased.
+	  removes every entry below the area's directory, subdirectories included, up to 1024
+	  files and directories together; an image with Access but without the area does so too
+	  when an earlier image left the directory on the volume. More entries, an entry that
+	  cannot be removed, or a directory that cannot be read, such as a file named "sftp",
+	  make the factory reset fail before the accounts are erased.
 
 config CRUX_FRAMEWORK_SFTP_AREA_MAX_BYTES
 	int "Size limit of the file area, in bytes"

@@ -266,9 +266,11 @@ class NativeSimScenario(unittest.TestCase):
     def framework_command_entries(self):
         """(name, access, path) of every CRUX_CLI_COMMAND in the framework's sources."""
         entries = []
+        # The summary: a string literal, which more literals and macros may continue.
+        summary = r'"(?:[^"\\]|\\.)*"(?:\s*(?:"(?:[^"\\]|\\.)*"|[A-Z_]+))*'
         for path in sorted((ROOT / "framework").rglob("*.c")):
             code = code_of(path.read_text())
-            for match in re.finditer(r'CRUX_CLI_COMMAND\(\s*"([^"]+)"\s*,\s*"(?:[^"\\]|\\.)*"\s*,\s*'
+            for match in re.finditer(r'CRUX_CLI_COMMAND\(\s*"([^"]+)"\s*,\s*' + summary + r'\s*,\s*'
                                      r"([A-Z_]+(?:\(\s*[A-Z_]+\s*\))?)", code):
                 entries.append((match.group(1), match.group(2), path.relative_to(ROOT).as_posix()))
         return entries

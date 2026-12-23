@@ -33,8 +33,9 @@
  *   file area       with CONFIG_CRUX_FRAMEWORK_FILE_AREA, in an image whose SSH step does not start
  *                   it for SFTP: the Crux File service with its one area (file_area_port.h). It
  *                   needs the services part, and comes before the command line because no operation
- *                   of the File service may run before its start returned. It also runs in safe
- *                   mode.
+ *                   of the File service may run before its start returned. So a start that hangs
+ *                   at every boot keeps the serial console out of reach, as one of the step storage
+ *                   access does. It also runs in safe mode.
  *   command line (9)  the command tables of the image's modules to the Crux registry, with the
  *                   guard of the application commands, then the Crux serial console on the UART of
  *                   the alias crux-serial0, with its first-account setup.
@@ -104,10 +105,11 @@
 #endif
 
 /* The step "file area" starts the area, except in an image whose SSH step does so for SFTP. */
-#if defined(CONFIG_CRUX_FRAMEWORK_FILE_AREA) &&                                                    \
-    !(defined(CONFIG_CRUX_FRAMEWORK_SSH) && defined(CONFIG_CRUX_SSH_SFTP))
-#define FILE_AREA_STEP 1
+#ifdef CONFIG_CRUX_FRAMEWORK_FILE_AREA
 #include "file_area_port.h"
+#ifndef FILE_AREA_PORT_SFTP
+#define FILE_AREA_STEP 1
+#endif
 #endif
 
 #ifdef CONFIG_CRUX_FRAMEWORK_SSH

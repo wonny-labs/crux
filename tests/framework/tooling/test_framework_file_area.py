@@ -10,6 +10,8 @@ in test_framework_ssh.py.
 
 import os
 import pathlib
+import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -123,14 +125,68 @@ class Start(unittest.TestCase):
         self.assertTrue(guarded(self.table, step, "FILE_AREA_STEP"))
         self.assertGreater(step, self.table.index('{{"device services",'))
         self.assertLess(step, self.table.index('{{"command line",'))
-        self.assertRegex(self.code, r"#if defined\(CONFIG_CRUX_FRAMEWORK_FILE_AREA\) && +\\\s*"
-                                    r"!\(defined\(CONFIG_CRUX_FRAMEWORK_SSH\) && "
-                                    r"defined\(CONFIG_CRUX_SSH_SFTP\)\)\s*#define FILE_AREA_STEP")
+        # SftpTexts evaluates FILE_AREA_PORT_SFTP for each combination of the two SSH symbols.
+        self.assertRegex(self.code, r"#ifdef CONFIG_CRUX_FRAMEWORK_FILE_AREA\n"
+                                    r'#include "file_area_port.h"\n'
+                                    r"#ifndef FILE_AREA_PORT_SFTP\n#define FILE_AREA_STEP 1\n")
 
     def test_the_step_needs_the_services(self):
         phase = function_body(self.code, "static int phase_file_area(void)")
         self.assertLess(phase.index("!management_services_started"),
                         phase.index("crux_framework_file_area_port_start()"))
+
+
+class SftpTexts(unittest.TestCase):
+    """The texts for the operator say SFTP only in an image that the framework serves SFTP from:
+    Crux's CONFIG_CRUX_SSH_SFTP alone does not start the server."""
+
+    SSH = "CONFIG_CRUX_FRAMEWORK_SSH"
+    SFTP = "CONFIG_CRUX_SSH_SFTP"
+    SFTP_TEXTS = ("sftp root not bound: sftp is not available",
+                  "factory reset: the SFTP files could not be removed")
+    OTHER_TEXTS = ("file area not bound: it is not available",
+                   "factory reset: the uploaded files could not be removed")
+
+    def texts(self, *symbols):
+        """The two messages of access_start.c, as the C preprocessor chooses them."""
+        source = read("framework/compose/access_start.c")
+        choice = re.search(r"^#ifdef FILE_AREA_PORT_SFTP\n.*?^#endif$", source, re.DOTALL | re.MULTILINE)
+        self.assertIsNotNone(choice, "access_start.c chooses its texts by FILE_AREA_PORT_SFTP")
+        program = (f'#include "{ROOT / "framework/src/file_area_port.h"}"\n{choice.group(0)}\n'
+                   "FILE_AREA_NOT_BOUND\nFILE_AREA_NOT_REMOVED\n")
+        done = subprocess.run(["cc", "-E", "-P", *(f"-D{symbol}=1" for symbol in symbols), "-"],
+                              input=program, capture_output=True, text=True, check=True)
+        return tuple(re.findall(r'"([^"]*)"', done.stdout))
+
+    def test_sftp_is_named_only_when_the_framework_serves_it(self):
+        self.assertEqual(self.SFTP_TEXTS, self.texts(self.SSH, self.SFTP))
+        for symbols in ((), (self.SSH,), (self.SFTP,)):
+            with self.subTest(symbols=symbols):
+                self.assertEqual(self.OTHER_TEXTS, self.texts(*symbols))
+
+    def test_both_texts_are_logged(self):
+        code = c_code(read("framework/compose/access_start.c"))
+        for name in ("FILE_AREA_NOT_BOUND", "FILE_AREA_NOT_REMOVED"):
+            self.assertIn(f"note(CRUX_LOG_ERROR, {name});", code)
+
+
+class AdapterInclude(unittest.TestCase):
+    """crux::access keeps the adapter header private, so a scenario that includes it adds the
+    folder itself. Only a Zephyr build shows a missing one."""
+
+    def test_a_scenario_that_includes_the_adapter_header_adds_its_folder(self):
+        users = [path for path in sorted((ROOT / "tests/framework").glob("*/src/*.c"))
+                 if "<crux_access_adapter.h>" in path.read_text()]
+        self.assertIn("test_file_area.c", [path.name for path in users])
+        for path in users:
+            with self.subTest(source=path.name):
+                cmake = cmake_code((path.parents[1] / "CMakeLists.txt").read_text())
+                # In a file with a branch for each scenario, the branch of this source.
+                branch = [part for part in re.split(r"\n(?:else)?if\(CRUX_SERIAL_ONLY", cmake)
+                          if f"src/{path.name}" in part]
+                self.assertEqual(1, len(branch))
+                self.assertIn('target_include_directories(app PRIVATE '
+                              '"${ZEPHYR_CRUX_MODULE_DIR}/components/access/adapter")', branch[0])
 
 
 class Scenario(unittest.TestCase):
