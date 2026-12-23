@@ -6,8 +6,10 @@
 #include <stdbool.h>
 
 /* Names the disk that the block device service uses. Called by mount and mkfs, while no volume is
- * mounted; the string must outlive the mount. */
-void crux_red_bdev_select(const char *disk_name);
+ * mounted; the string must outlive the mount. Returns 0; -EINVAL for a disk that the devicetree
+ * does not allow for this volume; or -ENODEV when the flash disk that holds the partition of the
+ * volume did not start. After an error the volume cannot be opened. */
+int crux_red_bdev_select(const char *disk_name);
 
 /* Gives the calling thread a task slot, or finds the one it has. False when all slots belong to
  * other threads: the adapter then refuses the call, and Reliance Edge is not called. */

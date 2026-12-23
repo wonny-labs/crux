@@ -146,6 +146,10 @@ which needs the run-test requirements installed above.
 | `storage_port` | `crux.framework.native_sim.storage_port.no_format`, `.store_root_refused` |
 | `time_sync` | `crux.framework.native_sim.time_sync` |
 
+The scenarios of a volume on Reliance Edge are in `tests/native/framework_reliance_volume` and run from
+`scripts/test-storage-emmc.sh` ([test suites](../../tests/suites.md#emmc-simulator-on-native_sim)), because
+the framework's workspace does not fetch that file system.
+
 What a scenario can and cannot show is stated in the header of its test source. The `base` job runs the command
 above as one step and its later steps build for the board. Read the checks of a commit on GitHub for the real
 outcome.

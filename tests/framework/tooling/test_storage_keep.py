@@ -21,6 +21,7 @@ from test_board_neutral_zephyr import KCONFIGLIB  # noqa: E402
 
 KEEP = "CRUX_FRAMEWORK_STORAGE_KEEP"
 PROVIDER = "CRUX_FILE_LITTLEFS_FLASH_DISK"
+RELIANCE_EDGE = "CRUX_FILE_RELIANCE_EDGE"
 FACTS = ("CRUX_TIME", "CRUX_LOGGING", "MULTITHREADING", "CRUX_ACCESS", "CRUX_CONFIG_SERVICE",
          "CRUX_MGMT_STATUS", "CRUX_SYSTEM", "FILE_SYSTEM")
 SCENARIO = "tests/framework/persistent_volume"
@@ -34,7 +35,7 @@ class KconfigEvaluation(unittest.TestCase):
     def value(self, **settings):
         with tempfile.TemporaryDirectory() as directory:
             stub = pathlib.Path(directory) / "Kconfig"
-            stub.write_text("".join(f'config {name}\n\tbool "{name}"\n' for name in FACTS + (PROVIDER,)) +
+            stub.write_text("".join(f'config {name}\n\tbool "{name}"\n' for name in FACTS + (PROVIDER, RELIANCE_EDGE)) +
                             f'source "{ROOT / "framework/Kconfig"}"\n')
             kconf = KCONFIGLIB.Kconfig(str(stub), warn=False)
         for name in FACTS + ("CRUX_FRAMEWORK",):
@@ -46,10 +47,12 @@ class KconfigEvaluation(unittest.TestCase):
     def test_an_image_without_a_persistent_provider_formats_as_before(self):
         self.assertEqual("n", self.value())
 
-    def test_the_flash_disk_provider_keeps_the_volume_unless_the_image_says_otherwise(self):
-        self.assertEqual("y", self.value(**{PROVIDER: "y"}))
-        # The image that prepares a device.
-        self.assertEqual("n", self.value(**{PROVIDER: "y", KEEP: "n"}))
+    def test_a_persistent_provider_keeps_the_volume_unless_the_image_says_otherwise(self):
+        for provider in (PROVIDER, RELIANCE_EDGE):
+            with self.subTest(provider):
+                self.assertEqual("y", self.value(**{provider: "y"}))
+                # The image that prepares a device.
+                self.assertEqual("n", self.value(**{provider: "y", KEEP: "n"}))
 
     def test_an_image_with_another_file_system_can_keep_its_volume(self):
         self.assertEqual("y", self.value(**{KEEP: "y"}))
@@ -92,7 +95,8 @@ class Build(unittest.TestCase):
 
     def test_an_image_that_keeps_the_volume_builds_with_safe_entries(self):
         for settings in ((), ("STAND_IN_SECOND_ON=other_partition",), ("STAND_IN_FATFS=1",),
-                         ("CONFIG_FS_FATFS_MOUNT_MKFS=1",)):
+                         ("STAND_IN_RELIANCE_EDGE=1",), ("CONFIG_FS_FATFS_MOUNT_MKFS=1",),
+                         ("STAND_IN_RELIANCE_EDGE=1", "CONFIG_FS_FATFS_MOUNT_MKFS=1")):
             with self.subTest(settings):
                 code, output = self.compile(f"CONFIG_{KEEP}=1", *settings)
                 self.assertEqual(0, code, output)

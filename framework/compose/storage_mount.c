@@ -5,8 +5,9 @@
  * to Crux File. It implements the port that framework/src declares, with the composition interface
  * that Crux publishes for this (<crux/file_zephyr.h>) and the Zephyr headers on the zone's
  * allow-list in docs/framework/composition-zone.md. The volume is the devicetree entry labelled
- * crux_framework_storage, a "zephyr,fstab,fatfs" node or a "zephyr,fstab,littlefs" node on a flash
- * partition, so Zephyr itself declares the file system object and this file needs no vendor or file
+ * crux_framework_storage: a "zephyr,fstab,fatfs" node, a "zephyr,fstab,littlefs" node on a flash
+ * partition, or a "crux,fstab,reliance-edge" node on a partition of a crux,flash-disk device. The
+ * file system's own binding declares the file system object, so this file needs no vendor or file
  * system library header.
  */
 
@@ -60,7 +61,8 @@ _Static_assert(DT_PROP(STORAGE_NODE, no_format),
         DT_NODE_PATH(node) " is on the partition of the volume that "                              \
                            "CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP keeps");
 DT_FOREACH_STATUS_OKAY(zephyr_fstab_littlefs, NOT_ON_THE_VOLUME)
-#elif defined(CONFIG_FS_FATFS_MOUNT_MKFS)
+#elif !DT_NODE_HAS_COMPAT(STORAGE_NODE, crux_fstab_reliance_edge) &&                               \
+    defined(CONFIG_FS_FATFS_MOUNT_MKFS)
 /* The FAT mount formats a disk without a file system, and the devicetree entry cannot forbid it. */
 #error "CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP excludes CONFIG_FS_FATFS_MOUNT_MKFS for a FAT volume"
 #endif
@@ -68,8 +70,7 @@ DT_FOREACH_STATUS_OKAY(zephyr_fstab_littlefs, NOT_ON_THE_VOLUME)
 
 /* The framework of an image that keeps the volume has no call that could format it. */
 #if defined(CONFIG_FILE_SYSTEM_MKFS) && !defined(CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP)
-/* Format the volume and create the directory that File uses. The disk is the mount point
- * without its leading slash, as the file system library names it. */
+/* Format the volume and create the directory that File uses. */
 static storage_port_status_t format_and_prepare(void)
 {
     char path[PATH_CAPACITY];
@@ -80,7 +81,15 @@ static storage_port_status_t format_and_prepare(void)
     if (fs_mkfs(volume()->type, (uintptr_t)volume()->storage_dev, volume()->fs_data, 0) != 0) {
         return STORAGE_PORT_ERR_FORMAT;
     }
+#elif DT_NODE_HAS_COMPAT(STORAGE_NODE, crux_fstab_reliance_edge)
+    /* Reliance Edge: the device is the name of the disk, and the adapter stays inside the partition
+     * of the entry. */
+    if (fs_mkfs(volume()->type, (uintptr_t)volume()->storage_dev, NULL, 0) != 0) {
+        return STORAGE_PORT_ERR_FORMAT;
+    }
 #else
+    /* FAT: the disk is the mount point without its leading slash, as the file system library names
+     * it. */
     if (fs_mkfs(volume()->type, (uintptr_t)(volume()->mnt_point + 1), NULL, 0) != 0) {
         return STORAGE_PORT_ERR_FORMAT;
     }

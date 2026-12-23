@@ -1,0 +1,75 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* The devicetree of tests/framework/persistent_volume/app.overlay with a volume of 4 MiB on Reliance
+ * Edge: one eMMC, on the model of tests/support/emmc_sim, with two image slots, the two metadata
+ * partitions of the update agent and the framework's volume, each on a partition of its own of the
+ * crux,flash-disk device. A product on eMMC has the same nodes with its own offsets. */
+/ {
+    chosen { zephyr,log-uart = &logging_uarts; };
+    logging_uarts: logging-uarts {
+        compatible = "zephyr,log-uart";
+        uarts = <&logging_test>;
+    };
+    logging_test: logging-test {
+        compatible = "zephyr,uart-emul";
+        current-speed = <115200>;
+        rx-fifo-size = <16>;
+        tx-fifo-size = <16384>;
+        status = "okay";
+    };
+
+    emmc_sim0: emmc_sim {
+        compatible = "crux,emmc-sim";
+        status = "okay";
+
+        mmc {
+            compatible = "zephyr,mmc-disk";
+            disk-name = "MMC";
+            bus-width = <4>;
+            status = "okay";
+        };
+    };
+
+    mmcflash: flash_disk {
+        compatible = "crux,flash-disk";
+        disk-name = "MMC";
+        write-block-size = <512>;
+        erase-block-size = <4096>;
+        status = "okay";
+
+        partitions {
+            compatible = "fixed-partitions";
+            #address-cells = <1>;
+            #size-cells = <1>;
+
+            emmc_slot0: partition@0 {
+                label = "emmc-slot-0";
+                reg = <0x00000000 0x00010000>;
+            };
+            emmc_slot1: partition@10000 {
+                label = "emmc-slot-1";
+                reg = <0x00010000 0x00010000>;
+            };
+            crux_update_counter_partition: partition@20000 {
+                label = "crux-update-counter";
+                reg = <0x00020000 0x00004000>;
+            };
+            crux_update_record_partition: partition@24000 {
+                label = "crux-update-record";
+                reg = <0x00024000 0x00004000>;
+            };
+            volume_partition: partition@28000 {
+                label = "crux-framework-storage";
+                reg = <0x00028000 0x00400000>;
+            };
+        };
+    };
+
+    fstab {
+        compatible = "zephyr,fstab";
+        crux_framework_storage: crux-framework-storage {
+            compatible = "crux,fstab,reliance-edge";
+            mount-point = "/data";
+            partition = <&volume_partition>;
+        };
+    };
+};
