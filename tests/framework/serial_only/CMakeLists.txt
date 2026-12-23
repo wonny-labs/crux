@@ -6,7 +6,7 @@
 # a product does; with web management off the function adds nothing.
 #
 # CRUX_SERIAL_ONLY_SCENARIO, set by testcase.yaml, picks the test source: empty for the serial command
-# line, status_refused for a services part that refuses after the configuration service took the
+# line, file_area for the file area without SSH (src/test_file_area.c), status_refused for a services part that refuses after the configuration service took the
 # application's parameters (src/test_status_refused.c).
 
 cmake_minimum_required(VERSION 3.20.0)
@@ -36,6 +36,14 @@ if(CRUX_SERIAL_ONLY_SCENARIO STREQUAL "status_refused")
     # src/test_status_refused.c, which refuses. GNU ld's --wrap, as the application scenario wraps
     # the TLS start.
     target_link_options(app PUBLIC -Wl,--wrap=crux_mgmt_status_start)
+elseif(CRUX_SERIAL_ONLY_SCENARIO STREQUAL "file_area")
+    if(NOT CONFIG_CRUX_FRAMEWORK_FILE_AREA OR CONFIG_CRUX_FRAMEWORK_SSH)
+        message(FATAL_ERROR "The file_area scenario needs the file area and no SSH")
+    endif()
+    target_sources(app PRIVATE src/test_file_area.c ../common/scenario.c)
+    target_include_directories(app PRIVATE ../common)
+    # crux::access and crux::file_service: the logins and the transfers of the test.
+    target_link_libraries(app PRIVATE crux::framework crux::access crux::file_service)
 elseif(NOT CRUX_SERIAL_ONLY_SCENARIO)
     target_sources(app PRIVATE src/test_serial_only.c)
     target_link_libraries(app PRIVATE crux::framework)

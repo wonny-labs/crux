@@ -133,9 +133,10 @@ class PortAndZone(unittest.TestCase):
         # application interface (specification section 4.1): the management step is split around the
         # application's init (step 5), and the start prerequisites (step 11) come before step 12.
         # SSH, in an image on the Wolf profile, comes right after the command line, whose registry
-        # it needs (test_framework_ssh.py).
+        # it needs (test_framework_ssh.py). The file area, in an image whose SSH step does not start
+        # it, comes before the command line, whose commands may use it (test_framework_file_area.py).
         self.assertEqual(["clock", "supervisor", "storage access", "app init", "web management",
-                          "command line", "ssh", "time synchronisation", "start prerequisites",
+                          "file area", "command line", "ssh", "time synchronisation", "start prerequisites",
                           "application"],
                          names)
 

@@ -8,6 +8,13 @@ common:
 tests:
   crux.framework.native_sim.serial_only:
     timeout: 300
+  # The file area without SSH: a step of its own starts it, and the roles have its permissions.
+  crux.framework.native_sim.serial_only.file_area:
+    timeout: 300
+    extra_args:
+      - CRUX_SERIAL_ONLY_SCENARIO=file_area
+      - CONFIG_CRUX_FILE_SERVICE=y
+      - CONFIG_CRUX_FRAMEWORK_FILE_AREA=y
   # The status service refuses after the configuration service took the application's parameter;
   # the application's start then fails, and the framework withdraws the parameter.
   crux.framework.native_sim.serial_only.status_refused:

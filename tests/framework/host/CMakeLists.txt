@@ -146,6 +146,39 @@ target_compile_definitions(crux_framework_cli_start_ssh_test PRIVATE CONFIG_CRUX
 target_compile_definitions(crux_framework_cli_start_ssh_commands_test PRIVATE CONFIG_CRUX_SSH_CLI=1
     CONFIG_CRUX_FRAMEWORK_APP_COMMANDS_SSH=1)
 
+# The start of the file area, against fakes of the File service, the SSH server and Logging: an image
+# with the area and no SSH, one whose SSH step starts the area for SFTP, and one with SSH and no SFTP.
+# The headers of the services are the real ones. Each scenario is a run of its own, because the start
+# runs once.
+foreach(image alone ssh_sftp ssh)
+    set(target crux_framework_file_area_${image}_test)
+    add_executable(${target} test_file_area_start.c)
+    target_include_directories(${target} PRIVATE ../../../framework/src
+        ../../../components/access/include ../../../components/base/include
+        ../../../components/file/include ../../../components/file_service/include
+        ../../../components/logging/include ../../../components/ssh/ports/zephyr/include)
+    target_compile_definitions(${target} PRIVATE CONFIG_CRUX_LOG_TEXT_MAX=128)
+    target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    foreach(scenario started area_refused)
+        add_test(NAME file_area_${image}_${scenario} COMMAND ${target} ${scenario})
+    endforeach()
+endforeach()
+foreach(image alone ssh_sftp)
+    target_sources(crux_framework_file_area_${image}_test PRIVATE
+        ../../../framework/compose/file_area_start.c)
+    target_compile_definitions(crux_framework_file_area_${image}_test PRIVATE
+        CONFIG_CRUX_FRAMEWORK_FILE_AREA=1 CONFIG_CRUX_FRAMEWORK_SFTP_FILE_MAX_BYTES=2048
+        CONFIG_CRUX_FRAMEWORK_SFTP_AREA_MAX_BYTES=8192 CONFIG_CRUX_FRAMEWORK_SFTP_MAX_ENTRIES=3)
+endforeach()
+foreach(image ssh_sftp ssh)
+    target_sources(crux_framework_file_area_${image}_test PRIVATE ../../../framework/compose/ssh_start.c)
+    target_compile_definitions(crux_framework_file_area_${image}_test PRIVATE
+        CONFIG_CRUX_FRAMEWORK_SSH=1 CONFIG_CRUX_SSH_PORT=22)
+    add_test(NAME file_area_${image}_server_refused
+        COMMAND crux_framework_file_area_${image}_test server_refused)
+endforeach()
+target_compile_definitions(crux_framework_file_area_ssh_sftp_test PRIVATE CONFIG_CRUX_SSH_SFTP=1)
+
 # The framework's part of the network settings, over Crux's own address rules and against a fake
 # settings service.
 add_executable(crux_framework_network_settings_start_test test_network_settings_start.c

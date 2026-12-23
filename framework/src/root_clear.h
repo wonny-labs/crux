@@ -3,7 +3,7 @@
 #define ROOT_CLEAR_H
 
 /*
- * The factory reset of one root's directory: the application data root ("app") and the SFTP area's
+ * The factory reset of one root's directory: the application data root ("app") and the file area's
  * root ("sftp"). Plain C over the storage port's two native reset calls (storage_port.h), so that a
  * host test can run it against a fake port. The composition zone calls it (access_start.c).
  */

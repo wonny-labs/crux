@@ -596,17 +596,18 @@ class ManagementBuildFiles(unittest.TestCase):
     # Approved behaviour change (delivery stage 2, specification section 5.1): the framework starts Crux
     # Reboot with its own callback policy. The assertion that no build file names reboot becomes: only
     # the composition zone names it, by linking crux::reboot under the framework's reboot symbol, and
-    # the network settings only in their own block of that file. The file service is named only in the SFTP block below.
+    # the network settings only in their own block of that file. The file service is named only in the file area block below.
     def test_no_build_file_names_a_reboot_network_or_file_service_symbol_or_route(self):
         reboot_block = ("    if(CONFIG_CRUX_FRAMEWORK_REBOOT)\n"
                         "        target_link_libraries(crux_framework_compose PRIVATE crux::reboot)\n"
                         "    endif()")
-        # Approved behaviour change (SSH and SFTP work package): the SSH start links the File
-        # service of SFTP, under Crux's SFTP symbol inside the framework's SSH block, and only there.
-        sftp_block = ("    if(CONFIG_CRUX_SSH_SFTP)\n"
-                      "        target_link_libraries(crux_framework_compose PRIVATE crux::file_service"
-                      " crux::file)\n"
-                      "    endif()")
+        # Approved behaviour change (the file area without SSH): the file area links the File
+        # service, under the framework's own symbol, and only there.
+        file_area_block = ("if(CONFIG_CRUX_FRAMEWORK_FILE_AREA)\n"
+                           "    target_sources(crux_framework_compose PRIVATE file_area_start.c)\n"
+                           "    target_link_libraries(crux_framework_compose PRIVATE crux::file_service"
+                           " crux::file)\n"
+                           "endif()")
         network_block = ("    if(CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS)\n"
                          "        target_link_libraries(crux_framework_compose PRIVATE crux::network_settings)\n"
                          "    endif()")
@@ -615,8 +616,8 @@ class ManagementBuildFiles(unittest.TestCase):
             if path == self.COMPOSE_CMAKE:
                 self.assertEqual(1, text.count(reboot_block), path.name)
                 text = text.replace(reboot_block, "")
-                self.assertEqual(1, text.count(sftp_block), path.name)
-                text = text.replace(sftp_block, "")
+                self.assertEqual(1, text.count(file_area_block), path.name)
+                text = text.replace(file_area_block, "")
                 self.assertEqual(1, text.count(network_block), path.name)
                 text = text.replace(network_block, "")
             for word in ("reboot", "REBOOT", "network_settings", "NETWORK_SETTINGS", "file_service",
@@ -821,9 +822,9 @@ class ManagementSources(unittest.TestCase):
         # that makes the provider ready.
         "<crux/configuration_zephyr.h>",
         '"../src/management_port.h"', '"../src/storage_port.h"', "<crux/access.h>",
-        # The names of the SFTP file permissions that an image with SFTP adds to the roles: a port
-        # header of framework/src, plain C with no include.
-        '"../src/ssh_port.h"',
+        # The names of the file permissions that an image with the file area adds to the roles: a
+        # port header of framework/src, plain C with no include.
+        '"../src/file_area_port.h"',
         # The factory reset's emptying of the two data directories: portable code of framework/src
         # over the storage port, tested on the host (test_root_clear.c).
         '"../src/root_clear.h"',

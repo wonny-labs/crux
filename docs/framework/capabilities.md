@@ -200,8 +200,8 @@ The command answers `restart requested`. The reset then runs before the restart,
 `factory reset done result=0` or `factory reset failed, repeat it result=...`. After a successful reset, type
 `!setup` at the login prompt.
 
-It removes every entry below the application data root and below the SFTP area (after it stops SSH, which ends
-every SSH and SFTP session), in every image with Access, then the settings file, and then erases the accounts.
+It removes every entry below the application data root and below the [file area](#file-area) (after it stops SSH,
+which ends every SSH and SFTP session), in every image with Access, then the settings file, and then erases the accounts.
 The address of the device goes back to [the default one](#network-address).
 Before it removes anything it waits for a save that is running, saves the changes that nobody had saved, and ends
 saving until the restart; the settings file that it then removes holds them. Open console and
@@ -239,15 +239,34 @@ cycle clears it.
 3. Type `factory reset`. After a reset from safe mode, the device boots in safe mode again.
 4. Type `!setup`, log in, and type `recovery exit` (only needed in safe mode).
 
+## File area
+
+`CONFIG_CRUX_FRAMEWORK_FILE_AREA` starts the Crux File service with one area, `files`, on the directory `sftp` of the
+framework's volume (`framework/compose/file_area_start.c`). An image that serves SFTP always has it. An image without
+SFTP may turn it on for commands of the product that read and write files; it needs `CONFIG_CRUX_FILE_SERVICE`, and the
+product does not call `crux_file_service_start()` itself.
+
+- **Start.** With SFTP the `ssh` step starts the area. Without SFTP the step `file area` starts it before the command
+  line, also in safe mode. A refused start leaves the device running without the area.
+- **Roles.** A role with `access.manage`, such as the administrator, reads and writes the area (`file.read`,
+  `file.write`); a role with `status.read`, such as the read-only role, reads it. A product may grant these
+  permissions to any role itself, in its policy; otherwise any other role has no access to the area.
+- **Limits.** `CONFIG_CRUX_FRAMEWORK_SFTP_AREA_MAX_BYTES` (default 4 MiB),
+  `CONFIG_CRUX_FRAMEWORK_SFTP_FILE_MAX_BYTES` (default 2 MiB) and `CONFIG_CRUX_FRAMEWORK_SFTP_MAX_ENTRIES`
+  (default 16 files), with or without SFTP.
+
+A [factory reset](#factory-reset) empties the area. It does not wait for a product command that uses the area on an open
+console session: such a command can leave a file there or make the reset fail.
+
 ## SSH and SFTP
 
 `CONFIG_CRUX_FRAMEWORK_SSH` (on by default when Crux's `CONFIG_CRUX_SSH` is on) adds SSH and SFTP. Only the Wolf
 profile can carry it, so an image with SSH has no web management, and wolfSSL, wolfPSA and wolfSSH are
 GPL-3.0-or-later or commercial. A product builds it as [the template says](../../templates/product/README.md#serve-ssh-and-sftp).
 
-- **Start.** The `ssh` step follows the command line step: with SFTP it starts the Crux File service with one area,
-  `files`, and then the server on `CONFIG_CRUX_SSH_PORT` (default 22); the other settings are the `CONFIG_CRUX_SSH_*`
-  symbols (`framework/compose/ssh_start.c`). It also starts in safe mode. A refused start logs
+- **Start.** The `ssh` step follows the command line step: with SFTP it starts the [file area](#file-area), and
+  then the server on `CONFIG_CRUX_SSH_PORT` (default 22); the other settings are the `CONFIG_CRUX_SSH_*` symbols
+  (`framework/compose/ssh_start.c`). It also starts in safe mode. A refused start logs
   `ssh start refused at ...` and leaves the device running without SSH. The SSH threads have no task watchdog channel.
 - **Host key.** The device's, from the credential store, made at the first start; the log shows its public
   fingerprint. A factory reset keeps it.
@@ -256,13 +275,8 @@ GPL-3.0-or-later or commercial. A product builds it as [the template says](../..
   pinned Zephyr no image has both.
 - **Commands.** An SSH session has the built-in commands of Crux and, with [network settings](#network-address), `network show` and `network set`. The framework's own commands (the table above) run
   on the serial console only. A product command runs over SSH only with `CONFIG_CRUX_FRAMEWORK_APP_COMMANDS_SSH`.
-- **Roles.** A role with `access.manage`, such as the administrator, reads and writes the area (`file.read`,
-  `file.write`); a role with `status.read`, such as the read-only role, reads it. A product may grant these
-  permissions to any role itself, in its policy; otherwise any other role has no access to the area.
-- **Area limits.** `CONFIG_CRUX_FRAMEWORK_SFTP_AREA_MAX_BYTES` (default 4 MiB),
-  `CONFIG_CRUX_FRAMEWORK_SFTP_FILE_MAX_BYTES` (default 2 MiB) and `CONFIG_CRUX_FRAMEWORK_SFTP_MAX_ENTRIES`
-  (default 16 files). The area has no subdirectories over SFTP, and a path of 256 bytes or more ends the
-  connection ([SFTP design](../sftp-design.md)).
+- **Files.** SFTP serves the [file area](#file-area), with its roles and limits. The area has no subdirectories over
+  SFTP, and a path of 256 bytes or more ends the connection ([SFTP design](../sftp-design.md)).
 
 The scenario `tests/framework/ssh` runs SSH on `native_sim`; no CI job runs it. Status:
 [readiness table](../component-readiness.md#readiness-table).
