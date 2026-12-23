@@ -85,14 +85,16 @@ stateDiagram-v2
 
 ### How a connection closes
 
-A connection that the server closes leaves Zephyr's TCP within about a second, even if its client keeps its own side open. Without a limit of its own, Zephyr keeps the network context of a client that does not answer for [about 23 s](networking-contract.md#tuning-and-limits-for-products). The provider sets `SO_LINGER` just before each close:
+The server finishes a close within about a second, whether or not the client closes its side. With an ordinary close, Zephyr would wait for the client for [up to about 23 s](networking-contract.md#tuning-and-limits-for-products). The provider sets `SO_LINGER` just before each close:
 
 | Connection | Close | Why |
 | --- | --- | --- |
-| Logged in | The queued output, the disconnect message and a FIN go out as before. After 1 s, a reset ends a connection that the client has not closed. | The client may still be reading a command's last output or an SFTP answer. 1 s is the shortest wait that `SO_LINGER` can express, and leaves room to send a lost packet again. |
-| Not logged in, or refused | Reset at once. A refused client has had 500 ms to read the refusal. The disconnect message is sent before the reset, but a client on a bad connection can miss it. | Nothing that a session wrote is at stake. |
+| Logged in | The queued output, the disconnect message and a FIN go out as before. After 1 s, a reset ends a connection that the client has not closed. | The client may still be reading a command's last output or an SFTP answer. 1 s is the shortest wait that `SO_LINGER` can express, and leaves room to send a lost packet again. **A client that needs longer than 1 s to acknowledge the last output loses the rest of it.** |
+| Not logged in, or refused | Reset at once. A refused client has had 500 ms to read the refusal. The disconnect message goes out before the reset. A client misses it if that packet is lost, or if its TCP drops unread data at a reset. | Nothing that a session wrote is at stake. |
 | Any, when the server stops | Reset at once. Clients that nobody has accepted yet are reset too. | `stop` does not wait for a client, except for the rest of a 1 s close that has begun. |
 
+- **With Zephyr's default TIME_WAIT the 1 s close always takes the whole second and ends with a reset**, also when the client closes at once: the connection then waits in TIME_WAIT for `CONFIG_NET_TCP_TIME_WAIT_DELAY`, 1500 ms by default, which is longer. The client has everything by then.
+- The provider sets `TCP_NODELAY` on each connection. Otherwise Nagle's algorithm holds a short last message, such as the disconnect after the last failed login, until the client has acknowledged the one before it, and the reset drops it. `TCP_NODELAY` is *standard* (RFC 9293 section 3.7.4), and Zephyr supports it (`tcp.c`, v4.5.0 and v4.4.2).
 - The worker waits in this close, and its slot is free when the close ends. A new client takes another free slot at once. **If there is none, it waits for this one, up to 1 s**, and nobody is asked to end for it.
 - `CONFIG_CRUX_SSH` selects `CONFIG_NET_CONTEXT_LINGER`. **An image that builds the provider without `CONFIG_CRUX_SSH` sets it itself.** On Zephyr v4.5.0 the provider does not compile without it, because Zephyr would then ignore `SO_LINGER` and report success.
 - Zephyr v4.4.2 has no such option, so there every close is an ordinary one and Zephyr's own limit applies.
@@ -127,7 +129,7 @@ flowchart TB
 - The listener only asks. The connection's own worker ends it, and a login that succeeds first keeps the slot. The listener then looks again, for 2 s in all, and refuses the client after that.
 - **While it waits, the listener accepts nobody else**, so one new client can hold up the others for up to 2 s. They wait in the TCP backlog, which has `CRUX_SSH_WOLF_CONNECTIONS_MAX` places. A worker that waits for its client answers within 50 ms, so only a long callback or key operation, or a [close that waits for its client](#how-a-connection-closes), makes the wait long.
 - **A password check can take longer than 2 s** on a target, where its time is [not measured](access-contract.md#bounds). If it is the connection that was asked to end, the new client is refused after 2 s and the request stays. A login that then succeeds keeps the slot. One that fails ends the connection, and the user has to connect again. The refused client can then find that slot free. Withdrawing the request was rejected: a connection that is always being checked could then keep its slot until `auth_timeout_ms`.
-- A client that is ended gets a disconnect message, then a reset. No event reports it, as for a refusal.
+- A client that is ended is sent a disconnect message, then a [reset](#how-a-connection-closes). No event reports it, as for a refusal.
 - `Ssh.admission` holds the rule on the Host, over every state of up to four slots and against clients that reconnect without a pause. The cases on wolfSSH are in `openssh_test.py`: see [Results](#results).
 
 ### What it gives, and what remains
@@ -218,7 +220,7 @@ west build -p auto -b native_sim/native/64 -d build/ssh-closes <crux>/tests/zeph
 build/ssh-closes/zephyr/zephyr.exe -testargs closes
 ```
 
-`src/close_cases.c` plays clients that do not answer a close, and counts the network contexts of the server's port. It covers refused clients, the login limit, clients that reconnect without a pause, the end of a session, a lost last packet, a command's output, the next client and `stop`.
+`src/close_cases.c` plays clients that do not answer a close, and counts the network contexts of the server's port. It covers refused clients, the login limit, the last failed login, clients that connect one after another, the end of a session, a lost last packet, a command's output, the next client and `stop`.
 
 ## Wire checks
 
