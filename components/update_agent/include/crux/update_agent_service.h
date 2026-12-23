@@ -72,8 +72,8 @@ CRUX_UPDATE_NODISCARD crux_update_result_t crux_update_counter_provision(void);
  * that this list does not name.
  */
 typedef enum {
-    /** Check: the release image may be programmed. Finish: the stored minimum is at or above the
-        minimum of the request. */
+    /** Check: the release image may be programmed. Finish: each copy read back holds at least the
+        value that the store should now hold, itself at or above the minimum of the request. */
     CRUX_UPDATE_COUNTER_RECOVERY_OK = 0,
     /** No minimum: nothing is read, written or reset. The unit needs service recovery with a
         minimum from outside the unit, or quarantine. */
@@ -95,7 +95,8 @@ typedef enum {
         @c stored is NULL. Only the second cause passes by itself and is worth a retry. */
     CRUX_UPDATE_COUNTER_RECOVERY_NOT_READY = 6,
     /** Finish: a copy could not be read or written, no copy is valid and one that was not erased
-        fails its integrity check, or a copy read back is below the minimum. */
+        fails its integrity check, or a copy read back is not valid or is below the value that the
+        store should now hold. */
     CRUX_UPDATE_COUNTER_RECOVERY_FAILED = 7
 } crux_update_counter_recovery_result_t;
 
@@ -135,7 +136,9 @@ CRUX_UPDATE_NODISCARD crux_update_counter_recovery_result_t crux_update_counter_
 /**
  * Second step of the counter recovery, after the reset: verifies the running image, compares its
  * security counter with the minimum of the request, writes the counter into both copies as
- * crux_update_counter_provision() does, and reads both copies back.
+ * crux_update_counter_provision() does, and reads both copies back. Each must hold at least the
+ * value that the store should now hold: the higher of the valid copies found and the running
+ * image's counter. A store that reports a write as done but returns less gives FAILED.
  *
  * @param request The facts of the service session. NULL counts as a request without a minimum.
  * @param[out] stored Receives the stored minimum read back, only with

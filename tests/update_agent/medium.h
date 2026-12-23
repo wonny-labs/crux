@@ -148,6 +148,11 @@ void medium_counter_copy_set(uint32_t copy, medium_counter_state_t state, uint32
 medium_counter_state_t medium_counter_copy_get(uint32_t copy, uint32_t *value);
 /** The next store fails with an I/O error and changes nothing (not a power cut). */
 void medium_counter_fail_next_store(bool fails);
+/**
+ * The @p n-th load of a copy from now (1 is the next) reports @p state, and @p value when that is
+ * OK, instead of what the copy holds. Once; the copies are unchanged. 0 disarms it.
+ */
+void medium_counter_fault_load(size_t n, medium_counter_state_t state, uint32_t value);
 /** Store calls and load calls (one per copy) since medium_init(), across reboots. */
 size_t medium_counter_store_calls(void);
 size_t medium_counter_load_calls(void);

@@ -4,7 +4,7 @@
  * Host: (1) the service brings a minimum M from evidence outside the unit; (2) the device checks
  * the release image against M before any write, and the service programs it into the running slot
  * with a confirmed trailer; (3) the service erases both copies of the store; (4) after a reset the
- * device provisions the store from the release image, reads it back and compares it with M.
+ * device compares the release image with M, provisions the store from it and reads the store back.
  * Without M the route writes nothing, resets nothing and reports "service recovery or quarantine";
  * an authenticated service session does not supply M.
  *
@@ -78,7 +78,7 @@ typedef enum {
     STEP_PROGRAM, /* service: the release image into the running slot, confirmed trailer */
     STEP_ERASE_0, /* service: erase copy 0 of the store */
     STEP_ERASE_1, /* service: erase copy 1 */
-    STEP_FINISH,  /* device: provisioning, read back, compare with M (agent operations) */
+    STEP_FINISH,  /* device: compare with M, provisioning, read back (agent operations) */
     STEP_NONE
 } step_t;
 
@@ -411,6 +411,69 @@ static void refusals(void)
     CHECK_INT(0, medium_op_count());
 }
 
+/* The unit after the service steps: the release image runs, confirmed, and the store is erased. */
+static void unit_ready_to_finish(void)
+{
+    unit_with_unusable_store(MEDIUM_COUNTER_EMPTY);
+    release_size = build_counter(release, (counter_image_t){.minor = 3, .counter = 8});
+    medium_slot_load(running_slot_now(), release, release_size, true);
+    reboot_and_start();
+}
+
+/*
+ * The finish loads both copies, writes them and loads both again. A fault in that second pair
+ * gives FAILED and leaves *stored alone, although every write reported success.
+ */
+static void read_back(void)
+{
+    const crux_update_counter_recovery_request_t r = request(true, true, MINIMUM);
+    const uint32_t untouched = 0xA5A5A5A5u;
+    uint32_t value = 0;
+
+    for (uint32_t copy = 0; copy < MEDIUM_COUNTER_COPIES; copy++) {
+        const size_t faulty_load = MEDIUM_COUNTER_COPIES + copy + 1u;
+
+        CASE(copy == 0 ? "recovery: copy 0 cannot be read back: FAILED, stored untouched"
+                       : "recovery: copy 1 cannot be read back: FAILED, stored untouched");
+        unit_ready_to_finish();
+        size_t loads = medium_counter_load_calls();
+        medium_counter_fault_load(faulty_load, MEDIUM_COUNTER_IO, 0);
+        value = untouched;
+        CHECK_INT(CRUX_UPDATE_COUNTER_RECOVERY_FAILED,
+                  crux_update_counter_recovery_finish(&r, &value));
+        CHECK_INT(untouched, value);
+        CHECK_INT(loads + faulty_load, medium_counter_load_calls());
+        CHECK_INT(MEDIUM_COUNTER_COPIES, medium_counter_store_calls());
+
+        CASE(copy == 0 ? "recovery: copy 0 reads back M, below the value written: FAILED"
+                       : "recovery: copy 1 reads back M, below the value written: FAILED");
+        unit_ready_to_finish();
+        loads = medium_counter_load_calls();
+        medium_counter_fault_load(faulty_load, MEDIUM_COUNTER_OK, MINIMUM);
+        value = untouched;
+        CHECK_INT(CRUX_UPDATE_COUNTER_RECOVERY_FAILED,
+                  crux_update_counter_recovery_finish(&r, &value));
+        CHECK_INT(untouched, value);
+        CHECK_INT(loads + faulty_load, medium_counter_load_calls());
+        CHECK_INT(MEDIUM_COUNTER_COPIES, medium_counter_store_calls());
+        CHECK_INT(CRUX_UPDATE_COUNTER_RECOVERY_OK, crux_update_counter_recovery_finish(&r, &value));
+        CHECK_INT(8, value);
+
+        /* The store should then hold 12, the valid copy, and not the running counter 8. */
+        CASE(copy == 0 ? "recovery: copy 0 reads back below the higher valid copy: FAILED"
+                       : "recovery: copy 1 reads back below the higher valid copy: FAILED");
+        unit_ready_to_finish();
+        medium_counter_copy_set(0, MEDIUM_COUNTER_OK, 12);
+        medium_counter_fault_load(faulty_load, MEDIUM_COUNTER_OK, 8);
+        value = untouched;
+        CHECK_INT(CRUX_UPDATE_COUNTER_RECOVERY_FAILED,
+                  crux_update_counter_recovery_finish(&r, &value));
+        CHECK_INT(untouched, value);
+        CHECK_INT(CRUX_UPDATE_COUNTER_RECOVERY_OK, crux_update_counter_recovery_finish(&r, &value));
+        CHECK_INT(12, value);
+    }
+}
+
 /*
  * recovery_e: a cut at every write and erase of the route, service steps and device steps, in
  * every mode. After the cut and the next boot: either the state before the route, or a store at or
@@ -516,6 +579,7 @@ int main(void)
     with_minimum();
     without_minimum();
     refusals();
+    read_back();
     cut_sweep();
     return harness_finish("UpdateAgent.counter_recovery");
 }

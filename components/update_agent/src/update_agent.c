@@ -1441,15 +1441,20 @@ recovery_finish_locked(const crux_update_counter_recovery_request_t *request, ui
     if (v.running < request->minimum) {
         return CRUX_UPDATE_COUNTER_RECOVERY_BELOW_MINIMUM;
     }
-    if (counter_write_due(&v) && !counter_write(&v)) {
+    uint32_t target = 0;
+    if (!counter_target(&v, &target) || (counter_write_due(&v) && !counter_write(&v))) {
         return CRUX_UPDATE_COUNTER_RECOVERY_FAILED;
     }
-    /* Read both copies back: each must hold a valid value at or above M. */
+    /*
+     * Read both copies back: each must hold a valid value at or above the target, the higher of the
+     * valid copies found and the running counter. The target is at or above M, checked above. A
+     * provider that reports a write as done but returns less fails here.
+     */
     uint32_t lowest = 0;
     for (uint32_t c = 0; c < CRUX_UPDATE_PORT_COUNTER_COPIES; c++) {
         uint32_t value = 0;
         if (crux_update_port_counter_load(c, &value) != CRUX_UPDATE_PORT_COUNTER_OK ||
-            value < request->minimum) {
+            value < target) {
             return CRUX_UPDATE_COUNTER_RECOVERY_FAILED;
         }
         lowest = c == 0 || value < lowest ? value : lowest;
