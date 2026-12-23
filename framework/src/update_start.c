@@ -178,7 +178,7 @@ void crux_framework_update_reset_release(void)
     over_stall = false;
 }
 
-bool crux_framework_update_refuses_factory_reset(void)
+bool crux_framework_update_refuses_erase(void)
 {
     if (over_stall) {
         say(CRUX_LOG_ERROR, "factory reset: an update hangs, nothing was removed; repeat the "

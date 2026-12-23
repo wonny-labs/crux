@@ -71,6 +71,6 @@ void crux_framework_update_reset_release(void);
 /* On the reboot thread, in the planned reset of a factory reset: true when the restart goes on over
  * an operation of the agent that has stalled. The factory reset must then erase nothing, because
  * the stop of SSH would wait for the session of that operation. The log says so. */
-bool crux_framework_update_refuses_factory_reset(void);
+bool crux_framework_update_refuses_erase(void);
 
 #endif

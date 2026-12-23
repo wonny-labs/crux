@@ -1675,7 +1675,7 @@ void crux_framework_control_refused_late(const char *reason)
 static management_port_status_t factory_reset(void)
 {
 #ifdef CONFIG_CRUX_FRAMEWORK_UPDATE
-    if (crux_framework_update_refuses_factory_reset()) {
+    if (crux_framework_update_refuses_erase()) {
         return MANAGEMENT_PORT_ERR_STEP_FAILED;
     }
 #endif

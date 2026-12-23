@@ -130,7 +130,7 @@ static bool restart_allowed(void)
 
 static void planned_reset(void)
 {
-    if (device.factory_reset && !crux_framework_update_refuses_factory_reset()) {
+    if (device.factory_reset && !crux_framework_update_refuses_erase()) {
         device.erased++;
     }
     once(&device.at_planned_reset);
