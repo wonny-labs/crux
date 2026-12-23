@@ -393,7 +393,7 @@ SIGNER_ID = shared.seq(ISSUER, shared.integer(b"\x07"))
 
 
 def cms(version=1, digests=(SHA256,), after_content=(), after_signers=(), signer_version=1, signer=SIGNER_ID,
-        after_signature=(), tail=b""):
+        after_signature=(), content_tag=0x06, tail=b""):
     """A CMS SignedData in the one form that the verifier reads (RFC 5652 sections 5.1 and 5.3). The options
     change a field, or add elements where the RFC allows an optional field."""
     der, seq, integer = shared.der, shared.seq, shared.integer
@@ -402,7 +402,7 @@ def cms(version=1, digests=(SHA256,), after_content=(), after_signers=(), signer
     info = seq(integer(bytes([signer_version])), signer, seq(SHA256), der(0xA0, b"".join(attributes)),
                seq(shared.RSA_OID), der(0x04, b"\x22" * 384), *after_signature)
     signed = seq(integer(bytes([version])), der(0x31, b"".join(seq(item) for item in digests)),
-                 seq(der(0x06, verifier.OID_DATA)), *after_content, der(0x31, info), *after_signers)
+                 seq(der(content_tag, verifier.OID_DATA)), *after_content, der(0x31, info), *after_signers)
     return seq(der(0x06, verifier.OID_SIGNED_DATA), der(0xA0, signed)) + tail
 
 
@@ -515,6 +515,13 @@ class BytesAfterTheCsfCommands(FailLine):
             with self.subTest(case=name):
                 with self.assertRaisesRegex(verifier.Refused, phrase):
                     verifier.parse_cms(cms(**options))
+
+    def test_a_content_type_that_is_not_an_object_identifier_is_refused(self):
+        """RFC 5652 section 5.2: eContentType is an OBJECT IDENTIFIER. No signature covers its tag."""
+        for tag in (0x04, 0x0C, 0x80, 0x86):
+            with self.subTest(tag=hex(tag)):
+                with self.assertRaisesRegex(verifier.Refused, "signed content type is not id-data"):
+                    verifier.parse_cms(cms(content_tag=tag))
 
     def test_the_signer_identifier_must_name_the_verifying_certificate(self):
         der, seq, integer = shared.der, shared.seq, shared.integer

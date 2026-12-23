@@ -254,7 +254,7 @@ def check_order(commands, unlock_srk_revocation=False):
         last = "Install Key, Authenticate Data and Unlock" if unlock_srk_revocation else \
             "Install Key and Authenticate Data"
         raise Refused(f"the CSF commands are not exactly Install SRK, Install CSFK, Authenticate CSF, {last} "
-                      "in this order: found " + ", ".join(COMMAND_NAMES[tag] for tag in tags))
+                      "in this order: found " + (", ".join(COMMAND_NAMES[tag] for tag in tags) or "none"))
 
 
 def check_fields(commands):
@@ -436,7 +436,7 @@ def parse_cms(der):
     if len(digests) != 1 or _algorithm(der, digests[0], "digest algorithm") != OID_SHA256:
         raise Refused("the CMS digest algorithms are not SHA-256 alone")
     encapsulated = _children(der, _expect(signed[2], 0x30, "encapsulated content"))
-    if not encapsulated or _content(der, encapsulated[0]) != OID_DATA:
+    if not encapsulated or encapsulated[0][0] != 0x06 or _content(der, encapsulated[0]) != OID_DATA:
         raise Refused("the signed content type is not id-data")
     if len(encapsulated) != 1:
         raise Refused("the CMS signature carries its content; HAB signatures are detached")
