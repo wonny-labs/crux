@@ -23,14 +23,17 @@ The source labels follow [specification section 1](framework-spec.md#1-scope-and
 | Device identity: TLS key and certificate | Crux credential store | Confidentiality of the key, integrity |
 | Configuration: framework and application parameters | Settings file on the volume in an image with a Settings File selection, which the framework makes ready (C22); in RAM only in an image without one, such as the FatFs board images (C4) | Integrity |
 | Application data | Application data root on the volume | Defined by the product |
+| Uploaded files, signed images included (an image with the file area) | [File area](../capabilities.md#file-area): directory `sftp` on the volume | Integrity; confidentiality as the product defines |
 | Security events | Crux RAM ring and the log; storage when persisted (L1) | Integrity, availability |
 | Retained record and boot counter | Retained on-chip RAM | Integrity |
 | Firmware image and its state | Image slots; Crux secure boot work | Integrity, authenticity |
+| Update attempt record: slot, version and whether the test boot was requested (an image with the update commands) | [Partition of its own](../../update-agent-contract.md#zephyr-providers), outside every file system volume | Integrity, availability |
 | Device function and outputs | Application; output safe state | Availability |
 | Wall time | Crux Time, set from SNTP | Integrity |
 
 Data minimisation (MIN1): the framework stores only the assets above.
 The personal data among them are account names and the source network addresses in security events.
+The product assesses what its uploaded files hold.
 
 ## 3. Interfaces
 
