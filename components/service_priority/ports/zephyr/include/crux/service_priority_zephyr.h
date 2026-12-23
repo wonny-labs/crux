@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 #ifndef CRUX_SERVICE_PRIORITY_ZEPHYR_H
 #define CRUX_SERVICE_PRIORITY_ZEPHYR_H
 
@@ -23,6 +24,12 @@
  * not report here. A report shows that the thread passed through its loop; it does not show that
  * the service did what it should.
  *
+ * CRUX_SERVICE_THREAD_UPDATE is not a thread. A call of the update agent reports it from its
+ * caller's thread, between two sector operations and once when the call begins its work. It is
+ * silent whenever no such call runs, so do not give it a watchdog channel that must always be fed.
+ * With CONFIG_CRUX_UPDATE_AGENT_MANAGEMENT, a call that a serial command made also reports
+ * CRUX_SERVICE_THREAD_CLI_CONSOLE, because the console thread is inside that call.
+ *
  * The intended use is one task watchdog channel per started thread, fed from the function. See
  * docs/composition-interfaces.md and the supervision recipe it links.
  */
@@ -33,7 +40,8 @@
 extern "C" {
 #endif
 
-/** The Crux service threads. The values are stable within a release and start at zero. */
+/** The Crux service threads, and one activity that runs on its caller's thread. The values are
+ * stable within a release and start at zero. */
 typedef enum {
     CRUX_SERVICE_THREAD_SECURITY_EVENT_DRAIN,    /**< crux_security_event_start() */
     CRUX_SERVICE_THREAD_REBOOT_WORKER,           /**< crux_reboot_start_worker() */
@@ -41,13 +49,14 @@ typedef enum {
     CRUX_SERVICE_THREAD_WEB_SESSION_WORKER,      /**< crux_web_session_start_worker() */
     CRUX_SERVICE_THREAD_WEB_MANAGEMENT_WORKER,   /**< crux_web_management_start_worker() */
     CRUX_SERVICE_THREAD_CLI_CONSOLE,             /**< crux_cli_serial_start() */
+    CRUX_SERVICE_THREAD_UPDATE,                  /**< A call of the update agent, not a thread. */
     CRUX_SERVICE_THREAD_COUNT                    /**< The number of identifiers, not a thread. */
 } crux_service_thread_t;
 
 /**
  * A progress report. Called on the reporting thread, possibly on several threads at once.
  * It must return quickly: no wait, no lock that a Crux service may hold, and no call into a Crux
- * service. Feeding a task watchdog channel is the intended work.
+ * service, the update agent included. Feeding a task watchdog channel is the intended work.
  * @param thread The thread that passed through its loop.
  * @param context The registered context, unchanged.
  */

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* The progress hook of the Crux service threads on the Host: one registration per boot, a report
  * per call with the thread's identifier and the context, nothing before a registration or for an
  * unknown identifier, and reports from several threads while the registration lands. */
@@ -90,7 +91,8 @@ static void identifiers_are_stable(void)
     CHECK(CRUX_SERVICE_THREAD_WEB_SESSION_WORKER == 3);
     CHECK(CRUX_SERVICE_THREAD_WEB_MANAGEMENT_WORKER == 4);
     CHECK(CRUX_SERVICE_THREAD_CLI_CONSOLE == 5);
-    CHECK(CRUX_SERVICE_THREAD_COUNT == 6);
+    CHECK(CRUX_SERVICE_THREAD_UPDATE == 6);
+    CHECK(CRUX_SERVICE_THREAD_COUNT == 7);
 }
 
 #define REPORTERS 4
