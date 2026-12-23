@@ -6,7 +6,6 @@
  * counts the contexts of the server's port. Zephyr's client TCP answers a FIN by itself, so a
  * packet filter takes its answer away, as from a client that keeps its socket open.
  */
-#define _GNU_SOURCE /* memmem() */
 #include "crux_ssh_callbacks.h"
 #include "crux_ssh_wolf_provider.h"
 #include "test_support.h"
@@ -238,11 +237,23 @@ static void reset_all(void)
     k_sleep(K_SECONDS(30)); /* Every timer of the stack has run out, whatever the case left. */
 }
 
+/* Zephyr's minimal C library has no memmem(). */
+static bool contains(const uint8_t *data, size_t length, const char *text)
+{
+    const size_t size = strlen(text);
+
+    for (size_t at = 0; at + size <= length; ++at) {
+        if (memcmp(&data[at], text, size) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /* ---- Cases ---- */
 
 static void case_refused_clients(void)
 {
-    static const char refusal[] = "too many connections";
     uint8_t text[128];
     ssize_t length;
 
@@ -254,8 +265,7 @@ static void case_refused_clients(void)
     k_msleep(50);
     /* The first has the slot. The last is still held, and has its message. */
     length = zsock_recv(raw_clients[5], text, sizeof(text), ZSOCK_MSG_DONTWAIT);
-    CHECK(length > (ssize_t)sizeof(refusal) &&
-          memmem(text, (size_t)MAX(length, 0), refusal, sizeof(refusal) - 1u) != NULL);
+    CHECK(length > 0 && contains(text, (size_t)length, "too many connections"));
     CHECK(server_contexts() <= 3);
     CHECK(time_until_contexts(1, REFUSAL_HOLD_MS + SETTLE_MS) >= 0);
 }
