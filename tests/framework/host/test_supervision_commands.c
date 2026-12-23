@@ -289,6 +289,9 @@ static void test_the_reports_of_the_update_agent_reach_the_interlock(void)
 {
     reset(CRUX_REBOOT_OK, CRUX_CLI_OK);
     CHECK(crux_framework_compose_progress_start() == 0 && fake.progress != NULL);
+    if (fake.progress == NULL) {
+        return;
+    }
     fake.progress(CRUX_SERVICE_THREAD_UPDATE, NULL);
     CHECK(fake.update_reports == 1 && fake.thread_reports == 0);
     fake.progress(CRUX_SERVICE_THREAD_CLI_CONSOLE, NULL);

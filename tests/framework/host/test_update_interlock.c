@@ -202,6 +202,7 @@ static bool refused(void)
     return ask() == CRUX_REBOOT_ERR_REFUSED && strcmp(device.reason, "an update is running") == 0;
 }
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the medium fixes this signature.
 static void on_progress(crux_update_state_t phase, uint32_t done, uint32_t total)
 {
     (void)phase;
@@ -434,7 +435,7 @@ static void an_update_that_has_not_reported_yet_is_no_stall(void)
     CASE("an update that has not reported yet does not look stalled by an old report");
     setup();
     CHECK_INT(CRUX_UPDATE_OK, crux_update_begin(&source));
-    device.now_ms += 10u * STALL_MS;
+    device.now_ms += (uint64_t)10u * STALL_MS;
     CHECK_INT(CRUX_REBOOT_OK, ask());
     CHECK_INT(CRUX_UPDATE_OK, crux_update_reset_prepare());
     pass();
@@ -462,7 +463,7 @@ static void nothing_reported_is_no_stall(void)
     crux_framework_update_start(&medium_config, 0u);
     crux_framework_update_progress();
     CHECK_INT(CRUX_UPDATE_OK, crux_update_reset_prepare());
-    device.now_ms += 1000u * STALL_MS;
+    device.now_ms += (uint64_t)1000u * STALL_MS;
     CHECK(refused());
     crux_update_reset_abandon();
 }
