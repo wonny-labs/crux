@@ -338,8 +338,9 @@ direct write to flash, so a review still has to. The
   thread (`CONFIG_CRUX_FRAMEWORK_SERVICE_RELOAD_MS`, default 20 s) resets the device earlier.
 
 **The build stops** when a needed option is missing (it names the option), when
-`CONFIG_CRUX_UPDATE_AGENT_MANAGEMENT` is set without this one, when the header size is 0, when product code calls the
-agent, and when a FAT volume of the devicetree is on the disk of a slot or of an update agent partition.
+`CONFIG_CRUX_UPDATE_AGENT_MANAGEMENT` is set without this one, when the header size is 0, and when product code calls
+the agent. For slots on a disk, the driver of the flash disk refuses
+[volumes that can cover a partition](../file-contract.md#littlefs-on-a-flash-disk-partition).
 
 **Evidence.** The scenario `tests/framework/update` installs, starts and confirms a signed image from the serial console
 on `native_sim`, with a hand model of the bootloader. [`tests/board_images/framework_update`](../../tests/board_images/framework_update/README.md)

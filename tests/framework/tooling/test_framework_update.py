@@ -83,45 +83,16 @@ functions = {"dt_chosen_reg_addr_hex": (address, 1, 1)}
 
 @unittest.skipUnless(shutil.which("cmake"), "cmake is needed")
 class Refusals(unittest.TestCase):
-    """framework/cmake/update.cmake, run by CMake itself, with stand-ins of Zephyr's devicetree functions."""
+    """framework/cmake/update.cmake, run by CMake itself."""
 
     NEEDED = ("CRUX_FRAMEWORK_ACCESS", "CRUX_FILE_SERVICE", "CRUX_CLI_CONSOLE", "CRUX_FRAMEWORK_CLI_SERIAL",
               "CRUX_FRAMEWORK_SUPERVISION", "CRUX_FRAMEWORK_REBOOT", "CRUX_UPDATE_AGENT",
               "CRUX_UPDATE_AGENT_MANAGEMENT")
     GOOD = {**{name: "y" for name in (SWITCH, AREA, *NEEDED)}, HEADER: "0x200"}
-    # The slots, the record and a volume's partition of an eMMC, and a disk of its own for the volume.
-    EMMC = "/soc/mmc/disk/flash"
-    LABELS = {"slot1_partition": f"{EMMC}/partitions/partition@200000",
-              "crux_update_record_partition": f"{EMMC}/partitions/partition@1200000"}
-    STAND_INS = """
-function(dt_nodelabel var)
-  set(${var} "${label_${ARGV2}}" PARENT_SCOPE)
-endfunction()
-function(dt_comp_path var)
-  set(${var} ${paths_${ARGV2}} PARENT_SCOPE)
-endfunction()
-function(dt_node_has_status var)
-  set(${var} "${enabled_${ARGV2}}" PARENT_SCOPE)
-endfunction()
-function(dt_prop var)
-  set(${var} "${value_${ARGV2}_${ARGV4}}" PARENT_SCOPE)
-endfunction()
-"""
 
-    def run_check(self, volumes=(), labels=None, flash_enabled=True, volume_enabled=True, disk="MMC", **changed):
-        lines = [self.STAND_INS]
-        lines += [f'set(CONFIG_{name} "{value}")' for name, value in {**self.GOOD, **changed}.items()
-                  if value is not None]
-        for name, path in (self.LABELS if labels is None else labels).items():
-            lines.append(f'set("label_{name}" "{path}")')
-        lines += [f'set("paths_crux,flash-disk" "{self.EMMC}")',
-                  f'set("enabled_{self.EMMC}" {"TRUE" if flash_enabled else "FALSE"})',
-                  f'set("value_{self.EMMC}_disk-name" "{disk}")']
-        paths = [f"/fstab/volume{index}" for index in range(len(volumes))]
-        lines.append(f'set("paths_zephyr,fstab,fatfs" "{";".join(paths)}")')
-        for path, mount in zip(paths, volumes):
-            lines += [f'set("enabled_{path}" {"TRUE" if volume_enabled else "FALSE"})',
-                      f'set("value_{path}_mount-point" "{mount}")']
+    def run_check(self, **changed):
+        lines = [f'set(CONFIG_{name} "{value}")' for name, value in {**self.GOOD, **changed}.items()
+                 if value is not None]
         lines += [f'include("{CHECK.as_posix()}")', "crux_framework_update_check()"]
         with tempfile.TemporaryDirectory() as folder:
             script = pathlib.Path(folder) / "check.cmake"
@@ -163,24 +134,6 @@ endfunction()
         for zero in ("0", "0x0", "0x0000"):
             with self.subTest(size=zero):
                 self.refused(f"CONFIG_{HEADER}", "CONFIG_BOOTLOADER_MCUBOOT", **{HEADER: zero})
-
-    def test_a_fat_volume_on_the_disk_of_an_update_partition_is_refused(self):
-        # FatFs takes the text before the first colon, in any case, as a disk name or a volume number, and
-        # volume 0 for a mount point without a colon.
-        for mount in ("/MMC:", "/mmc:/sub", "/0:", "/data"):
-            with self.subTest(mount=mount):
-                self.refused("/fstab/volume1", mount, "slot1_partition", volumes=("/RAM:", mount))
-        for label, path in self.LABELS.items():
-            with self.subTest(label=label):
-                self.refused(label, volumes=("/MMC:",), labels={label: path})
-
-    def test_a_fat_volume_elsewhere_passes(self):
-        self.assertEqual((0, ""), self.run_check(volumes=("/SD:", "/RAM:/MMC:", "/MMC2:")))
-        self.assertEqual((0, ""), self.run_check(volumes=("/MMC:",), volume_enabled=False))
-        self.assertEqual((0, ""), self.run_check(volumes=("/MMC:",), flash_enabled=False))
-        # The slots are on another device, whose path only begins with the same text.
-        self.assertEqual((0, ""), self.run_check(
-            volumes=("/MMC:",), labels={"slot1_partition": f"{self.EMMC}2/partitions/partition@0"}))
 
     def test_the_framework_always_runs_the_check(self):
         text = cmake_code(read("framework/CMakeLists.txt"))
