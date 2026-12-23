@@ -123,9 +123,11 @@ static void check_upload(crux_access_session_t session)
     zassert_equal(crux_file_service_close(&transfer), CRUX_FILE_SERVICE_OK);
 }
 
-ZTEST_SUITE(reliance_volume_services, NULL, NULL, NULL, NULL, NULL);
+/* The suite has the name of the shared cases, because Twister expects the names that it finds in
+ * this folder from every scenario of the folder. */
+ZTEST_SUITE(persistent_volume, NULL, NULL, NULL, NULL, NULL);
 
-ZTEST(reliance_volume_services, test_01_the_framework_mounts_the_volume_itself)
+ZTEST(persistent_volume, test_01_the_framework_mounts_the_volume_itself)
 {
     for (size_t i = 0; i < sizeof image; i++) {
         image[i] = (uint8_t)(i * 31u + i / 251u + 1u);
@@ -146,7 +148,7 @@ ZTEST(reliance_volume_services, test_01_the_framework_mounts_the_volume_itself)
     TC_PRINT("start on a volume that %s\n", second_start ? "an earlier run left" : "is new");
 }
 
-ZTEST(reliance_volume_services, test_02_an_account_and_an_upload_are_stored)
+ZTEST(persistent_volume, test_02_an_account_and_an_upload_are_stored)
 {
     if (second_start) {
         ztest_test_skip();
@@ -167,7 +169,7 @@ ZTEST(reliance_volume_services, test_02_an_account_and_an_upload_are_stored)
     crux_access_logout(&session);
 }
 
-ZTEST(reliance_volume_services, test_03_the_account_and_the_upload_survive_a_restart)
+ZTEST(persistent_volume, test_03_the_account_and_the_upload_survive_a_restart)
 {
     if (!second_start) {
         ztest_test_skip();
@@ -220,7 +222,7 @@ static void fill_the_volume(void)
 
 /* A full volume must not lock out the people who can empty it, and a change of the accounts either
  * takes effect or answers an error and changes nothing. */
-ZTEST(reliance_volume_services, test_04_a_full_volume_keeps_the_accounts)
+ZTEST(persistent_volume, test_04_a_full_volume_keeps_the_accounts)
 {
     if (second_start) {
         ztest_test_skip();
@@ -258,7 +260,7 @@ ZTEST(reliance_volume_services, test_04_a_full_volume_keeps_the_accounts)
 
 /* The factory reset empties a root with these calls. Another listing of the volume stays open
  * meanwhile, as the listing of an SFTP client does. */
-ZTEST(reliance_volume_services, test_05_the_calls_of_a_factory_reset_empty_the_file_area)
+ZTEST(persistent_volume, test_05_the_calls_of_a_factory_reset_empty_the_file_area)
 {
     char name[64];
     bool directory = false;
@@ -294,7 +296,7 @@ ZTEST(reliance_volume_services, test_05_the_calls_of_a_factory_reset_empty_the_f
     crux_access_logout(&session);
 }
 
-ZTEST(reliance_volume_services, test_06_the_threads_that_use_the_volume_are_counted)
+ZTEST(persistent_volume, test_06_the_threads_that_use_the_volume_are_counted)
 {
     for (size_t i = 0; i < user_count; i++) {
         TC_PRINT("thread %zu of the volume: %s\n", i + 1u, k_thread_name_get(users[i]));
