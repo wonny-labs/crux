@@ -38,7 +38,7 @@ from pathlib import Path
 FUNCTIONS = (
     "crux_update_start", "crux_update_begin", "crux_update_cancel", "crux_update_confirm",
     "crux_update_acknowledge", "crux_update_reset_prepare", "crux_update_reset_abandon",
-    "crux_update_status_get", "crux_update_source_memory",
+    "crux_update_status_get", "crux_update_source_memory", "crux_update_previous_verify",
     "crux_image_confirm", "crux_image_request_test",
 )
 CRUX_SOURCE_FOLDERS = ("components", "framework")

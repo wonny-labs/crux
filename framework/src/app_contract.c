@@ -47,6 +47,7 @@ void crux_framework_contract_init(app_contract_t *contract, const app_entries_t 
     atomic_init(&contract->fault_reported, false);
     atomic_init(&contract->fault_latched, false);
     atomic_init(&contract->stopping, false);
+    atomic_init(&contract->starts, 0u);
     contract->hold = APP_HOLD_NONE;
     contract->capacity =
         capacity < APP_CONTRACT_CHANNELS_MAX ? capacity : APP_CONTRACT_CHANNELS_MAX;
@@ -274,6 +275,8 @@ app_run_t crux_framework_contract_start(app_contract_t *contract,
     if (contract->entries.start(contract->entries.argument) != 0) {
         return start_failed(contract, ending);
     }
+    /* Before the state says running (crux_framework_contract_starts()). */
+    (void)atomic_fetch_add(&contract->starts, 1u);
     advance(contract, operator? APP_EVENT_OPERATOR_START : APP_EVENT_START_OK, ending);
     /* Last, once the state says running: until here a command that writes was refused. */
     atomic_store(&contract->stopping, false);
@@ -354,6 +357,11 @@ app_command_conditions_t crux_framework_contract_conditions(const app_contract_t
 app_state_t crux_framework_contract_state(const app_contract_t *contract)
 {
     return contract != NULL ? state_of(contract) : APP_ABSENT;
+}
+
+unsigned crux_framework_contract_starts(const app_contract_t *contract)
+{
+    return contract != NULL ? atomic_load(&contract->starts) : 0u;
 }
 
 app_hold_t crux_framework_contract_hold(const app_contract_t *contract)

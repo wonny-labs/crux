@@ -4,9 +4,8 @@
 
 /*
  * The port of the image state (specification section 6.1), implemented by the update component
- * over Crux's image state contract. Crux has a Zephyr provider of that contract (gap C10), but the
- * framework does not use it yet: no image implements this port and no image builds image_trial.c;
- * the host tests implement it with a fake (tests/framework/host/test_image_trial.c).
+ * over Crux's image state contract (gap C10). update_trial.c implements it over the update agent;
+ * the host test of the trial implements it with a fake (tests/framework/host/test_image_trial.c).
  *
  * The partition layout, the image format and the confirmation call come from Crux's secure boot
  * work; this port names none of them. With MCUboot, a test image that is not confirmed is reverted
@@ -23,11 +22,22 @@ typedef enum {
     IMAGE_STATE_TEST,        /* the running image is a test image that is not confirmed yet */
 } image_state_t;
 
+/* Whether the boot loader has an image to return to. */
+typedef enum {
+    IMAGE_RETURN_UNKNOWN = 0, /* it cannot be found out now: ask again later */
+    IMAGE_RETURN_POSSIBLE,    /* a confirmed image whose content was verified in this boot */
+    IMAGE_RETURN_IMPOSSIBLE,  /* no such image, or it could not be read or verified */
+} image_return_t;
+
 /* The state of the running image. */
 image_state_t crux_framework_image_port_read(void);
 
 /* Confirm the running image, so that the boot loader keeps it. False when it failed. */
 bool crux_framework_image_port_confirm(void);
+
+/* The first call that finds a confirmed image reads and verifies all of it, so it can block for
+ * long. A reset is requested only when a return is possible. */
+image_return_t crux_framework_image_port_can_return(void);
 
 /*
  * Request a planned reset, at which the boot loader reverts the test image. The reset carries no

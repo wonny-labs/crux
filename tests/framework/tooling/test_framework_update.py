@@ -2,7 +2,8 @@
 """Checks of the update commands in a framework image, CRUX_FRAMEWORK_UPDATE of framework/Kconfig.
 
 The switch starts Crux's update agent, grants the permissions of its commands and holds the interlock
-with a restart. Kconfig only warns about an option whose dependency is missing, so the switch has none,
+with a restart. CRUX_FRAMEWORK_UPDATE_HEALTH_CONFIRM adds the health check that confirms a new image or
+lets the bootloader return to the previous one (test_update_trial.c). Kconfig only warns about an option whose dependency is missing, so the switch has none,
 and framework/cmake/update.cmake stops the build. The host tests test_update_start.c and
 test_update_interlock.c run the framework's part, test_check_update_callers.py the check of product
 code, and scripts/framework/check-update-image.sh builds and runs an image.
@@ -25,6 +26,9 @@ SWITCH = "CRUX_FRAMEWORK_UPDATE"
 HEADER = "CRUX_FRAMEWORK_UPDATE_HEADER_SIZE"
 LOAD = "CRUX_FRAMEWORK_UPDATE_LOAD_ADDRESS"
 STALL = "CRUX_FRAMEWORK_UPDATE_STALL_S"
+HEALTH = "CRUX_FRAMEWORK_UPDATE_HEALTH_CONFIRM"
+DEADLINE = "CRUX_FRAMEWORK_UPDATE_TRIAL_DEADLINE_S"
+STABLE = "CRUX_FRAMEWORK_STABLE_PERIOD_S"
 CHECK = ROOT / "framework/cmake/update.cmake"
 
 
@@ -60,8 +64,9 @@ functions = {"dt_chosen_reg_addr_hex": (address, 1, 1)}
         values = self.kconf("CRUX_FILE_SERVICE")
         self.assertEqual("n", values[SWITCH])
         self.assertEqual("n", values[AREA])
-        for name in (HEADER, LOAD, STALL):
+        for name in (HEADER, LOAD, STALL, DEADLINE):
             self.assertEqual("", values[name], name)
+        self.assertEqual("n", values[HEALTH])
 
     def test_the_switch_stays_on_without_what_it_needs(self):
         # Only an option that stays on lets the build say what is missing.
@@ -79,6 +84,17 @@ functions = {"dt_chosen_reg_addr_hex": (address, 1, 1)}
         self.assertEqual(0x400, int(values[HEADER], 16))
         self.assertEqual(0x80000000, int(values[LOAD], 16))
         self.assertEqual("60", values[STALL])
+
+    def test_the_health_check_is_on_with_the_update_commands(self):
+        values = self.kconf(SWITCH)
+        self.assertEqual("y", values[HEALTH])
+        # Longer than the default stable period, 300 s, so that a healthy application can pass.
+        self.assertEqual("900", values[DEADLINE])
+
+    def test_without_the_health_check_there_is_no_deadline(self):
+        values = self.kconf(SWITCH, **{HEALTH: "n"})
+        self.assertEqual("n", values[HEALTH])
+        self.assertEqual("", values[DEADLINE])
 
 
 @unittest.skipUnless(shutil.which("cmake"), "cmake is needed")
@@ -135,6 +151,25 @@ class Refusals(unittest.TestCase):
             with self.subTest(size=zero):
                 self.refused(f"CONFIG_{HEADER}", "CONFIG_BOOTLOADER_MCUBOOT", **{HEADER: zero})
 
+    def test_a_deadline_that_no_application_can_meet_is_refused(self):
+        for deadline in ("299", "300"):
+            with self.subTest(deadline=deadline):
+                self.refused(f"CONFIG_{DEADLINE}", f"CONFIG_{STABLE}",
+                             **{HEALTH: "y", DEADLINE: deadline, STABLE: "300"})
+        self.assertEqual((0, ""), self.run_check(**{HEALTH: "y", DEADLINE: "301", STABLE: "300"}))
+        self.assertEqual((0, ""), self.run_check(**{STABLE: "3600"}))  # without the check, no deadline
+
+    def test_time_synchronisation_as_a_condition_is_refused(self):
+        # Its health is never "healthy" (framework.c, phase_time_sync()), so every new image would go back.
+        times = {DEADLINE: "900", STABLE: "300"}
+        for name in ("CRUX_FRAMEWORK_PREREQUISITE_TIME", "CRUX_FRAMEWORK_DEPENDENCY_TIME"):
+            with self.subTest(option=name):
+                self.refused(f"CONFIG_{name}", f"CONFIG_{HEALTH}", **{HEALTH: "y", name: "y", **times})
+                self.assertEqual((0, ""), self.run_check(**{name: "y"}))
+        phase = function_body(c_code(read("framework/src/framework.c")), "static int phase_time_sync(void)")
+        self.assertIn("set_health(SERVICE_TIME, result == 0 ? SERVICE_DEGRADED : SERVICE_FAILED);", phase)
+        self.assertEqual(1, c_code(read("framework/src/framework.c")).count("set_health(SERVICE_TIME"))
+
     def test_the_framework_always_runs_the_check(self):
         text = cmake_code(read("framework/CMakeLists.txt"))
         call = text.index("crux_framework_update_check()")
@@ -151,10 +186,12 @@ class Start(unittest.TestCase):
     def test_the_agent_starts_after_the_events_and_refuses_nothing(self):
         hook = function_body(self.code, "static int start_after_events(void)")
         self.assertLess(hook.index("crux_framework_compose_reboot_start()"),
-                        hook.index("crux_framework_update_start("))
-        self.assertIn(f"CONFIG_{HEADER}", hook)
-        self.assertIn(f"CONFIG_{LOAD}", hook)
-        self.assertIn(f"CONFIG_{STALL} * 1000u", hook)
+                        hook.index("start_update_agent("))
+        start = function_body(self.code, "static void start_update_agent(void)")
+        self.assertIn("crux_framework_update_start(", start)
+        self.assertIn(f"CONFIG_{HEADER}", start)
+        self.assertIn(f"CONFIG_{LOAD}", start)
+        self.assertIn(f"CONFIG_{STALL} * 1000u", start)
         # A failure of the agent stays in its own module: the call gives nothing back.
         self.assertIn("\nvoid crux_framework_update_start(", read("framework/src/update_start.h"))
 
@@ -186,6 +223,87 @@ class Start(unittest.TestCase):
         for later in ("application_present()", "crux_framework_ssh_port_stop()",
                       "crux_framework_mgmt_port_factory_reset()"):
             self.assertLess(asked, reset.index(later), later)
+
+
+class HealthCheck(unittest.TestCase):
+    """The parts of the health check that no host test runs: framework.c and the reboot thread."""
+
+    def setUp(self):
+        self.code = c_code(read("framework/src/framework.c"))
+        self.thread = c_code(read("framework/ports/zephyr/reboot_zephyr.c"))
+
+    def test_a_boot_whose_services_failed_is_checked_too(self):
+        # Such an image is the one that must be reverted, so neither the agent nor the thread may wait
+        # for the services.
+        phase = function_body(self.code, "static int phase_management(void)")
+        end = phase[phase.index("set_health(SERVICE_CONFIGURATION"):]
+        self.assertRegex(end, r"#ifdef CONFIG_CRUX_FRAMEWORK_UPDATE_HEALTH_CONFIRM\n\s*start_update_agent\(\);\n#endif")
+        self.assertRegex(end, r"if \(management_services_started \|\| HEALTH_CONFIRM\) \{\n"
+                              r"\s*\(void\)crux_framework_reboot_port_start\(\);")
+        self.assertLess(end.index("start_update_agent()"), end.index("crux_framework_reboot_port_start()"))
+        hook = function_body(self.code, "static int start_after_events(void)")
+        self.assertIn("start_update_agent();", hook)
+
+    def test_the_agent_starts_once(self):
+        start = function_body(self.code, "static void start_update_agent(void)")
+        self.assertIn("static bool tried;", start)
+        self.assertRegex(start, r"\n\s*if \(tried\) \{\n\s*return;\n\s*\}\n\s*tried = true;")
+
+    def test_the_file_area_and_ssh_count(self):
+        # They bring the next update, and they have no health entry.
+        for phase, call in (("static int phase_file_area(void)", "crux_framework_file_area_port_start()"),
+                            ("static int phase_ssh(void)", "crux_framework_ssh_port_start()")):
+            with self.subTest(phase=phase):
+                self.assertIn(call, function_body(self.code, phase))
+        steps = self.code[self.code.index("static const startup_step_t steps[]"):]
+        for step in ("file area", "ssh"):
+            self.assertRegex(steps, r'\{"%s", \w+, false\}' % step)
+        report = function_body(self.code, "static void report(const char *name, int result)")
+        self.assertIn("strcmp(name, STEP_FILE_AREA) == 0 || strcmp(name, STEP_SSH) == 0", report)
+        self.assertIn("atomic_store(&fw.management_step_failed, true)", report)
+
+    def test_the_run_of_the_application_is_read_after_its_state(self):
+        # The contract counts a start before its state says running (app_contract.c), so this order
+        # never shows a new run with the number of the old one.
+        health = function_body(self.code, "void crux_framework_control_image_health(")
+        self.assertLess(health.index("inputs->application = crux_framework_contract_state(&fw.app);"),
+                        health.index("inputs->application_starts = crux_framework_contract_starts(&fw.app);"))
+        start = function_body(c_code(read("framework/src/app_contract.c")),
+                              "app_run_t crux_framework_contract_start(")
+        self.assertLess(start.index("atomic_fetch_add(&contract->starts, 1u)"),
+                        start.index("APP_EVENT_OPERATOR_START : APP_EVENT_START_OK"))
+
+    def test_a_fault_and_a_stop_are_read_last(self):
+        # One that begins while the other inputs are read still counts.
+        health = function_body(self.code, "void crux_framework_control_image_health(")
+        last = health.index("crux_framework_contract_conditions(&fw.app, false)")
+        self.assertLess(health.index("crux_framework_contract_starts(&fw.app)"), last)
+        self.assertLess(health.index("inputs->health[service]"), last)
+        self.assertIn("inputs->fault_latched = now.fault_latched;", health[last:])
+        self.assertIn("inputs->application_stopping = now.stopping;", health[last:])
+
+    def test_the_read_of_an_image_feeds_the_reboot_thread(self):
+        progress = function_body(self.thread, "void crux_framework_reboot_port_progress(void)")
+        self.assertRegex(progress, r"if \(k_current_get\(\) == &reboot_thread\) \{\s*"
+                                   r"crux_framework_supv_port_feed_channel\(channel\);\s*\}")
+
+    def test_the_reboot_thread_has_the_stack_of_a_signature_check(self):
+        floor = self.thread[self.thread.index("#ifdef CONFIG_CRUX_FRAMEWORK_UPDATE_HEALTH_CONFIRM\n"
+                                              "#define REBOOT_STACK_FLOOR_BYTES"):]
+        self.assertEqual(["8192", "4096"], re.findall(r"#define REBOOT_STACK_FLOOR_BYTES (\d+)", floor))
+
+    def test_the_check_runs_on_the_reboot_thread_between_two_feeds(self):
+        loop = function_body(self.thread, "static void reboot_run(")
+        check = loop.index("crux_framework_update_trial_pass()")
+        self.assertLess(loop.index("crux_framework_reboot_policy_pass(&port)"), check)
+        # Its own feed before it: the pass may have used the whole reload time.
+        self.assertIn("crux_framework_supv_port_feed_channel(channel);",
+                      loop[loop.index("crux_framework_reboot_policy_pass(&port)"):check])
+        # A reset that did not happen opens the operator requests again.
+        self.assertLess(check, loop.index("crux_framework_control_reset_abandoned()"))
+        users = {path.name for path in sorted((ROOT / "framework").rglob("*.c"))
+                 if "crux_framework_update_trial_pass()" in c_code(path.read_text())}
+        self.assertEqual({"reboot_zephyr.c"}, users)
 
 
 class BoardBuild(unittest.TestCase):

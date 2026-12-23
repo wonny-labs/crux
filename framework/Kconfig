@@ -245,6 +245,29 @@ config CRUX_FRAMEWORK_UPDATE_STALL_S
 	  does. It must be longer than the slowest single flash operation of the board. A starting
 	  value, not measured on a board.
 
+config CRUX_FRAMEWORK_UPDATE_HEALTH_CONFIRM
+	bool "Confirm a new image only after a health check"
+	default y
+	help
+	  An image that boots on trial is confirmed when the device state is operational, the start
+	  prerequisites are healthy, device management with the file area and SSH has started, and the
+	  application has run for CRUX_FRAMEWORK_STABLE_PERIOD_S. When it is not healthy at the trial
+	  deadline, the device restarts and the bootloader returns to the previous image. The device
+	  does not restart when it has no confirmed previous image, or when that image cannot be read
+	  or its signature does not verify. The command update confirm still confirms at once. Without this option only that command confirms, and an image on trial runs
+	  until the next reset. docs/framework/capabilities.md has the rules and the limits.
+
+config CRUX_FRAMEWORK_UPDATE_TRIAL_DEADLINE_S
+	int "Trial deadline: seconds from the start of the boot to a healthy new image"
+	default 900
+	range 60 172800
+	depends on CRUX_FRAMEWORK_UPDATE_HEALTH_CONFIRM
+	help
+	  The build stops when it is not longer than CRUX_FRAMEWORK_STABLE_PERIOD_S. Leave time for
+	  the start of the device. The start does not wait for a start prerequisite: one that is
+	  not healthy then holds the application, whatever the deadline. A starting value, not
+	  measured on a board.
+
 endif # CRUX_FRAMEWORK_UPDATE
 
 config CRUX_FRAMEWORK_TIME_SYNC

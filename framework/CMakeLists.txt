@@ -199,10 +199,15 @@ if(CONFIG_CRUX_FRAMEWORK)
                 "${crux_framework_root}/framework/ports/zephyr/reboot_zephyr.c")
             zephyr_library_link_libraries(crux::reboot)
         endif()
-        # The update agent: its start and its interlock with a restart.
+        # The update agent: its start and its interlock with a restart, and the health check of a new image.
         if(CONFIG_CRUX_FRAMEWORK_UPDATE)
             zephyr_library_sources("${crux_framework_root}/framework/src/update_start.c")
             zephyr_library_link_libraries(crux::update_agent)
+            if(CONFIG_CRUX_FRAMEWORK_UPDATE_HEALTH_CONFIRM)
+                zephyr_library_sources(
+                    "${crux_framework_root}/framework/src/image_trial.c"
+                    "${crux_framework_root}/framework/src/update_trial.c")
+            endif()
         endif()
         if(CONFIG_CRUX_FRAMEWORK_FAULT_INJECTION)
             if(NOT CONFIG_BOARD_NATIVE_SIM)

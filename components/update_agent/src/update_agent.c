@@ -17,15 +17,16 @@
  * provisioning in a manufacturing build, write an empty store, and nothing writes a damaged one.
  * See docs/update-agent-contract.md.
  *
- * Locking. One try-lock serialises start, begin, confirm and acknowledge: a caller that finds it
- * taken gets CRUX_UPDATE_ERR_BUSY at once, a bounded wait of zero, so that a higher-priority thread
- * never spins on a preempted holder. The state is written only under that lock, so there is one
- * writer at a time. The status snapshot is published with a sequence counter (a seqlock) whose
- * fields are atomics: the reader never blocks the writer, and it retries a few times before it
- * reports CRUX_UPDATE_ERR_BUSY. Cancel changes one atomic word from "running" to "cancel requested"
- * in a single compare-and-exchange, and the writer polls that word between two sector operations.
- * The check and the request are therefore one step: a cancel reaches the attempt that runs at that
- * instant or is refused, and it never reaches an attempt that begins after the call returns.
+ * Locking. One try-lock serialises start, begin, confirm, acknowledge and the check of the previous
+ * image: a caller that finds it taken gets CRUX_UPDATE_ERR_BUSY at once, a bounded wait of zero, so
+ * that a higher-priority thread never spins on a preempted holder. The state is written only under
+ * that lock, so there is one writer at a time. The status snapshot is published with a sequence
+ * counter (a seqlock) whose fields are atomics: the reader never blocks the writer, and it retries
+ * a few times before it reports CRUX_UPDATE_ERR_BUSY. Cancel changes one atomic word from "running"
+ * to "cancel requested" in a single compare-and-exchange, and the writer polls that word between
+ * two sector operations. The check and the request are therefore one step: a cancel reaches the
+ * attempt that runs at that instant or is refused, and it never reaches an attempt that begins
+ * after the call returns.
  *
  * Restart. crux_update_reset_prepare() takes the same lock and keeps it, so that no call can start
  * before the reset. A flag records that the lock is held for a restart: only then does
@@ -456,7 +457,6 @@ static crux_update_result_t check_layout(const crux_update_source_t *source, att
     return CRUX_UPDATE_OK;
 }
 
-#if defined(CRUX_UPDATE_AGENT_COUNTER)
 /* Copies into @p area the part of [start, start + size) that @p n bytes read at @p offset hold. */
 /* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): a window, then a chunk, in that order */
 static void copy_window(uint8_t *area, uint32_t start, uint32_t size, const uint8_t *data,
@@ -469,6 +469,7 @@ static void copy_window(uint8_t *area, uint32_t start, uint32_t size, const uint
     }
 }
 
+#if defined(CRUX_UPDATE_AGENT_COUNTER)
 /* The copy's information header: the protected magic and the declared total, or no area. */
 static bool protected_copy_ok(uint16_t protected_total)
 {
@@ -537,9 +538,13 @@ static crux_update_result_t hash_pass(const crux_update_source_t *source, attemp
     return CRUX_UPDATE_OK;
 }
 
-/* G6 and G7 on a copied unprotected metadata area of @p total bytes and the image's digest. */
-static crux_update_result_t check_metadata(uint16_t total,
-                                           const uint8_t digest[CRUX_UPDATE_DIGEST_SIZE])
+/*
+ * G6 and G7 on a copied unprotected metadata area of @p total bytes and the image's digest. With
+ * @p bootable also the key-hash entry: MCUboot takes the key from it and skips a signature entry
+ * that no such entry precedes (image_validate.c), so it refuses an image without a good one.
+ */
+static crux_update_result_t
+check_metadata(uint16_t total, const uint8_t digest[CRUX_UPDATE_DIGEST_SIZE], bool bootable)
 {
     const uint8_t *value = NULL;
     uint16_t length = 0;
@@ -555,7 +560,19 @@ static crux_update_result_t check_metadata(uint16_t total,
     if (found < 0) {
         return CRUX_UPDATE_ERR_FORMAT;
     }
-    if (found == 0 || !crux_update_port_signature_verify(digest, value, length)) {
+    if (found == 0) {
+        return CRUX_UPDATE_ERR_SIGNATURE;
+    }
+    const uint8_t *key_hash = NULL;
+    if (bootable) {
+        uint16_t key_hash_length = 0;
+        found = update_image_tlv_find(tlv_area, total, UPDATE_IMAGE_TLV_KEYHASH, &key_hash,
+                                      &key_hash_length);
+        if (found != 1 || key_hash_length != CRUX_UPDATE_DIGEST_SIZE || key_hash > value) {
+            return CRUX_UPDATE_ERR_SIGNATURE;
+        }
+    }
+    if (!crux_update_port_signature_verify(digest, value, length, key_hash)) {
         return CRUX_UPDATE_ERR_SIGNATURE; /* G7, required (W5) */
     }
     return CRUX_UPDATE_OK;
@@ -563,7 +580,96 @@ static crux_update_result_t check_metadata(uint16_t total,
 
 static crux_update_result_t check_integrity(const attempt_t *a)
 {
-    return check_metadata(a->tlv_total, a->image_digest);
+    return check_metadata(a->tlv_total, a->image_digest, false);
+}
+
+/* Reads of a whole image, from its first byte: the running or the inactive slot, or a release
+ * image's source. */
+typedef bool (*image_read_t)(const void *context, uint32_t offset, void *data, uint32_t length);
+
+/* What image_verifies() reads from an image that verifies. */
+typedef struct {
+    uint32_t total;           /* the image's size, metadata included */
+    uint16_t protected_total; /* the protected area's; protected_area holds a copy with G8 only */
+} verified_image_t;
+
+/*
+ * Verifies an image as G6 and G7 verify a candidate, over @p read: the layout, the SHA-256 and the
+ * signature. The pass uses the image hash context, the chunk and the metadata copies, so it runs
+ * under the lock and finishes before a candidate pass begins. @p bootable: see check_metadata().
+ */
+static bool image_verifies(image_read_t read, const void *context, bool bootable,
+                           verified_image_t *image)
+{
+    uint8_t fields[UPDATE_IMAGE_HEADER_FIELDS_SIZE];
+    if (!read(context, 0, fields, sizeof(fields))) {
+        return false;
+    }
+    update_image_header_t h;
+    update_image_header_read(fields, &h);
+    if (h.magic != UPDATE_IMAGE_MAGIC || h.header_size < UPDATE_IMAGE_HEADER_FIELDS_SIZE) {
+        return false;
+    }
+#if defined(CRUX_UPDATE_AGENT_COUNTER)
+    if (h.protect_tlv_size > TLV_AREA_MAX) {
+        return false; /* the pass copies the area for the counter entry */
+    }
+#endif
+    const uint64_t protected_start = (uint64_t)h.header_size + h.image_size;
+    const uint64_t tlv_start = protected_start + h.protect_tlv_size;
+    uint8_t info[UPDATE_IMAGE_TLV_INFO_SIZE];
+    uint16_t magic = 0;
+    uint16_t tlv_total = 0;
+    if (tlv_start + UPDATE_IMAGE_TLV_INFO_SIZE > UINT32_MAX ||
+        !read(context, (uint32_t)tlv_start, info, sizeof(info))) {
+        return false;
+    }
+    update_image_tlv_info_read(info, &magic, &tlv_total);
+    if (magic != UPDATE_IMAGE_TLV_INFO_MAGIC || tlv_total < UPDATE_IMAGE_TLV_INFO_SIZE ||
+        tlv_total > TLV_AREA_MAX || tlv_start + tlv_total > UINT32_MAX) {
+        return false;
+    }
+    const uint32_t total = (uint32_t)(tlv_start + tlv_total);
+    if (!crux_update_port_hash_begin(CRUX_UPDATE_HASH_IMAGE)) {
+        return false;
+    }
+    for (uint32_t offset = 0; offset < total;) {
+        const uint32_t n = min_u32(STEP_MIN, total - offset);
+        if (!read(context, offset, chunk, n)) {
+            return false;
+        }
+        if (offset == 0 && memcmp(chunk, fields, sizeof(fields)) != 0) {
+            return false; /* the header changed while it was read */
+        }
+        if (offset < tlv_start &&
+            !crux_update_port_hash_update(CRUX_UPDATE_HASH_IMAGE, chunk,
+                                          min_u32(n, (uint32_t)tlv_start - offset))) {
+            return false;
+        }
+#if defined(CRUX_UPDATE_AGENT_COUNTER)
+        copy_window(protected_area, (uint32_t)protected_start, h.protect_tlv_size, chunk, offset,
+                    n);
+#endif
+        copy_window(tlv_area, (uint32_t)tlv_start, tlv_total, chunk, offset, n);
+        offset += n;
+        progress_alive();
+    }
+    uint8_t digest[CRUX_UPDATE_DIGEST_SIZE];
+    if (!crux_update_port_hash_finish(CRUX_UPDATE_HASH_IMAGE, digest)) {
+        return false;
+    }
+    update_image_tlv_info_read(tlv_area, &magic, &tlv_total);
+    if (magic != UPDATE_IMAGE_TLV_INFO_MAGIC || (uint64_t)tlv_start + tlv_total != total) {
+        return false; /* the metadata changed while it was read */
+    }
+#if defined(CRUX_UPDATE_AGENT_COUNTER)
+    if (!protected_copy_ok(h.protect_tlv_size)) {
+        return false; /* the protected area changed while it was read */
+    }
+#endif
+    image->total = total;
+    image->protected_total = h.protect_tlv_size;
+    return check_metadata(tlv_total, digest, bootable) == CRUX_UPDATE_OK;
 }
 
 #if defined(CRUX_UPDATE_AGENT_COUNTER)
@@ -606,82 +712,15 @@ static crux_update_result_t check_counter(const attempt_t *a)
     return CRUX_UPDATE_OK;
 }
 
-/* Reads of a whole image, from its first byte: the running slot, or a release image's source. */
-typedef bool (*image_read_t)(const void *context, uint32_t offset, void *data, uint32_t length);
-
-/* What verified_counter() reads from an image that verifies. */
-typedef struct {
-    uint32_t counter; /* the security counter entry */
-    uint32_t total;   /* the image's size, metadata included */
-} verified_image_t;
-
 /*
- * Verifies an image as G6 and G7 verify a candidate, over @p read, and reads its security counter.
- * True only when it verifies and carries a well-formed entry; then @p image holds the counter and
- * the image's size. The pass uses the image hash context, the chunk and both metadata copies, so
- * it runs under the lock and finishes before a candidate pass begins.
+ * Verifies an image (image_verifies()) and reads its security counter. True only when it verifies
+ * and carries a well-formed entry; then @p image holds what the pass read.
  */
-static bool verified_counter(image_read_t read, const void *context, verified_image_t *image)
+static bool verified_counter(image_read_t read, const void *context, verified_image_t *image,
+                             uint32_t *counter)
 {
-    uint8_t fields[UPDATE_IMAGE_HEADER_FIELDS_SIZE];
-    if (!read(context, 0, fields, sizeof(fields))) {
-        return false;
-    }
-    update_image_header_t h;
-    update_image_header_read(fields, &h);
-    if (h.magic != UPDATE_IMAGE_MAGIC || h.header_size < UPDATE_IMAGE_HEADER_FIELDS_SIZE ||
-        h.protect_tlv_size > TLV_AREA_MAX) {
-        return false;
-    }
-    const uint64_t protected_start = (uint64_t)h.header_size + h.image_size;
-    const uint64_t tlv_start = protected_start + h.protect_tlv_size;
-    uint8_t info[UPDATE_IMAGE_TLV_INFO_SIZE];
-    uint16_t magic = 0;
-    uint16_t tlv_total = 0;
-    if (tlv_start + UPDATE_IMAGE_TLV_INFO_SIZE > UINT32_MAX ||
-        !read(context, (uint32_t)tlv_start, info, sizeof(info))) {
-        return false;
-    }
-    update_image_tlv_info_read(info, &magic, &tlv_total);
-    if (magic != UPDATE_IMAGE_TLV_INFO_MAGIC || tlv_total < UPDATE_IMAGE_TLV_INFO_SIZE ||
-        tlv_total > TLV_AREA_MAX || tlv_start + tlv_total > UINT32_MAX) {
-        return false;
-    }
-    const uint32_t total = (uint32_t)(tlv_start + tlv_total);
-    if (!crux_update_port_hash_begin(CRUX_UPDATE_HASH_IMAGE)) {
-        return false;
-    }
-    for (uint32_t offset = 0; offset < total;) {
-        const uint32_t n = min_u32(STEP_MIN, total - offset);
-        if (!read(context, offset, chunk, n)) {
-            return false;
-        }
-        if (offset == 0 && memcmp(chunk, fields, sizeof(fields)) != 0) {
-            return false; /* the header changed while it was read */
-        }
-        if (offset < tlv_start &&
-            !crux_update_port_hash_update(CRUX_UPDATE_HASH_IMAGE, chunk,
-                                          min_u32(n, (uint32_t)tlv_start - offset))) {
-            return false;
-        }
-        copy_window(protected_area, (uint32_t)protected_start, h.protect_tlv_size, chunk, offset,
-                    n);
-        copy_window(tlv_area, (uint32_t)tlv_start, tlv_total, chunk, offset, n);
-        offset += n;
-        progress_alive();
-    }
-    uint8_t digest[CRUX_UPDATE_DIGEST_SIZE];
-    if (!crux_update_port_hash_finish(CRUX_UPDATE_HASH_IMAGE, digest)) {
-        return false;
-    }
-    update_image_tlv_info_read(tlv_area, &magic, &tlv_total);
-    if (magic != UPDATE_IMAGE_TLV_INFO_MAGIC || (uint64_t)tlv_start + tlv_total != total ||
-        !protected_copy_ok(h.protect_tlv_size)) {
-        return false; /* the metadata changed while it was read */
-    }
-    image->total = total;
-    return check_metadata(tlv_total, digest) == CRUX_UPDATE_OK &&
-           counter_entry(h.protect_tlv_size, &image->counter) == CRUX_UPDATE_OK;
+    return image_verifies(read, context, false, image) &&
+           counter_entry(image->protected_total, counter) == CRUX_UPDATE_OK;
 }
 
 static bool running_read(const void *context, uint32_t offset, void *data, uint32_t length)
@@ -694,11 +733,7 @@ static bool running_read(const void *context, uint32_t offset, void *data, uint3
 static bool running_counter(uint32_t *counter)
 {
     verified_image_t image = {0};
-    if (!verified_counter(running_read, NULL, &image)) {
-        return false;
-    }
-    *counter = image.counter;
-    return true;
+    return verified_counter(running_read, NULL, &image, counter);
 }
 
 /*
@@ -1283,6 +1318,39 @@ crux_update_result_t crux_update_acknowledge(void)
     return result;
 }
 
+/* ---- the previous image, before a reset that returns to it ---- */
+
+static bool slot_read(const void *context, uint32_t offset, void *data, uint32_t length)
+{
+    return crux_update_port_slot_read(*(const crux_image_slot_t *)context, offset, data, length);
+}
+
+static crux_update_result_t previous_verify_locked(void)
+{
+    if (agent.state == CRUX_UPDATE_STATE_NOT_STARTED ||
+        agent.state == CRUX_UPDATE_STATE_UNAVAILABLE) {
+        return CRUX_UPDATE_ERR_NOT_READY;
+    }
+    if (agent.state != CRUX_UPDATE_STATE_TESTING) {
+        return CRUX_UPDATE_ERR_STATE; /* the inactive slot holds no image to return to */
+    }
+    verified_image_t image = {0};
+    progress_alive();
+    return image_verifies(slot_read, &agent.boot.inactive_slot, true, &image)
+               ? CRUX_UPDATE_OK
+               : CRUX_UPDATE_ERR_VERIFY;
+}
+
+crux_update_result_t crux_update_previous_verify(void)
+{
+    if (!lock_take()) {
+        return CRUX_UPDATE_ERR_BUSY;
+    }
+    crux_update_result_t result = previous_verify_locked();
+    lock_give();
+    return result;
+}
+
 /* ---- status and the memory source ---- */
 
 crux_update_result_t crux_update_status_get(crux_update_status_t *status)
@@ -1436,11 +1504,12 @@ recovery_check_locked(const crux_update_counter_recovery_request_t *request,
         return CRUX_UPDATE_COUNTER_RECOVERY_NOT_NEEDED;
     }
     verified_image_t image = {0};
+    uint32_t counter = 0;
     if (release == NULL || release->read == NULL || source_too_long(release->size) ||
-        !verified_counter(source_read, release, &image) || image.total != release->size) {
+        !verified_counter(source_read, release, &image, &counter) || image.total != release->size) {
         return CRUX_UPDATE_COUNTER_RECOVERY_IMAGE; /* service programs exactly what was verified */
     }
-    if (image.counter < request->minimum) {
+    if (counter < request->minimum) {
         return CRUX_UPDATE_COUNTER_RECOVERY_BELOW_MINIMUM;
     }
     return CRUX_UPDATE_COUNTER_RECOVERY_OK;

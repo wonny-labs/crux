@@ -251,7 +251,7 @@ static void test_an_incomplete_port_refuses(void)
 /* The rule of an update that runs (update_start.h): a log of what the policy called, in order. */
 static struct {
     const char *refusal; /* what the rule answers, or NULL */
-    char calls[64];
+    char calls[128];
     const char *late;
 } update;
 
@@ -279,9 +279,16 @@ static void refused_late(const char *reason)
     update.late = reason;
 }
 
+/* The trial reset below asks this; a confirmation can end while the application stops. */
+static bool still_wanted;
+static bool confirmed_during_the_stop;
+
 static void planned_reset_after_the_rule(void)
 {
     called("planned");
+    if (confirmed_during_the_stop) {
+        still_wanted = false;
+    }
 }
 
 static void request_ended_after_the_release(void)
@@ -370,6 +377,88 @@ static void test_a_part_of_the_update_rule_is_an_incomplete_port(void)
     CHECK(strcmp(update.calls, "") == 0);
 }
 
+/* --- the reset that ends a trial (update_trial.h) --- */
+
+static void settle(void)
+{
+    called("settle");
+}
+
+static bool wanted(void)
+{
+    called("wanted");
+    return still_wanted;
+}
+
+static void kept(void)
+{
+    called("kept");
+}
+
+static void device_reset(void)
+{
+    called("reset");
+}
+
+static const reboot_trial_reset_t trial_reset = {settle, wanted, kept, device_reset};
+
+static bool reset_answers(const reboot_policy_port_t *used, const char *expected)
+{
+    const char *reason = crux_framework_reboot_policy_trial_reset(used, &trial_reset);
+
+    return reason != NULL && strcmp(reason, expected) == 0;
+}
+
+/* No operator asked for this reset, so it has no marker and counts as a fault reset. */
+static void test_a_trial_reset_has_the_steps_of_a_restart_and_no_marker(void)
+{
+    reset_update(NULL);
+    still_wanted = true;
+    CHECK(reset_answers(&update_port, "The reset did not happen"));
+    CHECK(strcmp(update.calls, "first settle last wanted planned wanted reset release ") == 0);
+    CHECK(fake.marker_writes == 0);
+}
+
+/* An operator confirmed the image while the reset waited. */
+static void test_a_trial_reset_that_is_no_longer_wanted_stops_nothing(void)
+{
+    reset_update(NULL);
+    still_wanted = false;
+    CHECK(reset_answers(&update_port, "The image is no longer on trial"));
+    CHECK(strcmp(update.calls, "first settle last wanted release ") == 0);
+}
+
+/* The agent was not reserved, because an operation hung in it, and that operation was a
+ * confirmation that went on while the application stopped. The restart is then no return to the
+ * previous image: it says so, waits for the records of the command, and starts the stopped
+ * application again. */
+static void test_a_confirmation_during_the_planned_stop_is_seen(void)
+{
+    reset_update(NULL);
+    still_wanted = true;
+    confirmed_during_the_stop = true;
+    CHECK(reset_answers(&update_port, "The reset did not happen"));
+    CHECK(strcmp(update.calls,
+                 "first settle last wanted planned wanted kept settle reset release ") == 0);
+    confirmed_during_the_stop = false;
+}
+
+static void test_a_refused_trial_reset_stops_nothing(void)
+{
+    reset_update("an update is running");
+    still_wanted = true;
+    CHECK(reset_answers(&update_port, "an update is running"));
+    CHECK(strcmp(update.calls, "first ") == 0);
+
+    reset_update(NULL);
+    fake.allowed = false;
+    CHECK(reset_answers(&update_port, "Application startup has not ended"));
+    CHECK(strcmp(update.calls, "") == 0);
+
+    CHECK(reset_answers(NULL, "The restart policy is not complete"));
+    CHECK(reset_answers(&port, "The restart policy is not complete")); /* no update agent */
+}
+
 int main(void)
 {
     test_the_last_check_plans_the_reset_and_then_writes_the_marker();
@@ -387,6 +476,10 @@ int main(void)
     test_an_update_refuses_the_last_check();
     test_a_refusal_gives_its_reason();
     test_a_part_of_the_update_rule_is_an_incomplete_port();
+    test_a_trial_reset_has_the_steps_of_a_restart_and_no_marker();
+    test_a_trial_reset_that_is_no_longer_wanted_stops_nothing();
+    test_a_confirmation_during_the_planned_stop_is_seen();
+    test_a_refused_trial_reset_stops_nothing();
     printf("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

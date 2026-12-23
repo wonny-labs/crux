@@ -114,7 +114,7 @@ CTest runs the update agent's Host suites (`ctest --preset host-debug -R '^Updat
 
 `scripts/test-update-agent-native.sh` runs the agent on `native_sim` over its Zephyr providers and the real MCUboot bootutil library, including an image signed with a foreign ECDSA key, the change of the image signing key to the standby key and sampled power cuts on the flash simulator. A second configuration (`emmc.overlay`) puts the slots on the eMMC model through the `crux,flash-disk` driver at a write block of 512, keeps the attempt record on the flash simulator, and runs the same cases without the power cuts. It adds a case that checks the 512-byte write block, that `BOOT_MAX_ALIGN` covers it, and that the staged header block reads back.
 
-`scripts/framework/check-update-image.sh native-sim` runs `tests/framework/update`, the update commands in a framework image: an operator installs and confirms a signed image on the serial console over two restarts of the simulated process, and a second build shows that product code that calls the agent is refused. A hand model stands in for the bootloader.
+`scripts/framework/check-update-image.sh native-sim` runs `tests/framework/update`, the update commands in a framework image: over six restarts of the simulated process, an operator installs and confirms a signed image on the serial console, a second image is reverted at the trial deadline, and the framework confirms it once it is healthy (the result of the part with the second image is recorded in the pull request that adds it); a second build shows that product code that calls the agent is refused. A hand model stands in for the bootloader.
 
 ## Execution and the periodic scenario
 

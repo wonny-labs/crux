@@ -428,6 +428,8 @@ static void test_operator_stop_and_start(void)
     CHECK(crux_framework_contract_state(&contract) == APP_RUNNING);
     crux_framework_contract_feed(&contract, 0u);
     CHECK(port.last_fed == 12);
+    /* Each successful start is a new run, for a reader that saw neither the stop nor the start. */
+    CHECK(crux_framework_contract_starts(&contract) == 2u);
     /* A second operator start while running is not a start. */
     CHECK(crux_framework_contract_start(&contract, &go, true) == APP_RUN_NOT_NOW);
 }
@@ -444,6 +446,8 @@ static void test_operator_start_checks_the_prerequisites(void)
     CHECK(crux_framework_contract_stop(&contract, APP_STOP_OPERATOR) == APP_STOPPED_OK);
     trace_clear();
     CHECK(crux_framework_contract_start(&contract, &unhealthy, true) == APP_RUN_HELD);
+    CHECK(crux_framework_contract_starts(&contract) == 1u);
+    CHECK(crux_framework_contract_starts(NULL) == 0u);
     CHECK(strcmp(trace, "") == 0);
     CHECK(crux_framework_contract_state(&contract) == APP_STOPPED);
 }

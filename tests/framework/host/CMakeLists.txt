@@ -263,6 +263,39 @@ target_include_directories(crux_framework_update_interlock_test PRIVATE
     ../../../components/thread/include ../../../components/time/include)
 target_compile_options(crux_framework_update_interlock_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
 add_test(NAME update_interlock COMMAND crux_framework_update_interlock_test)
+# The health check of a new image, over the update agent's own core, the framework's interlock and its
+# trial reset, with the same Host fakes.
+add_executable(crux_framework_update_trial_test test_update_trial.c
+    ../../../framework/src/image_trial.c ../../../framework/src/update_trial.c
+    ../../../framework/src/update_start.c ../../../framework/src/reboot_policy.c
+    ../../../framework/src/management_policy.c ../../config_service/fake_lock.c
+    ../../update_agent/harness.c ../../update_agent/medium.c
+    ../../../components/image_state/ports/host/image_state_host.c
+    ../../../components/image_state/src/image_state.c
+    ../../../components/image_state/src/image_state_pure.c
+    ../../../components/image_state/src/image_state_slot.c
+    ../../../components/update_agent/src/update_agent.c
+    ../../../components/update_agent/src/update_agent_attempt_store.c
+    ../../../components/update_agent/src/update_agent_counter_store.c
+    ../../../components/update_agent/src/update_agent_der.c
+    ../../../components/update_agent/src/update_agent_image.c
+    ../../../components/update_agent/src/update_agent_keys.c
+    ../../../components/update_agent/src/update_agent_record_codec.c
+    ../../../components/time/src/time_types.c)
+# components/image_state/src comes before framework/src: both have an image_state_port.h, and the fakes
+# need the component's.
+target_include_directories(crux_framework_update_trial_test PRIVATE
+    ../../../components/image_state/src ../../../components/image_state/ports/host
+    ../../../framework/src ../../update_agent ../../config_service
+    ../../../components/image_state/include
+    ../../../components/update_agent/src ../../../components/update_agent/include
+    ../../../components/access/include ../../../components/base/include
+    ../../../components/configuration/include ../../../components/logging/include
+    ../../../components/security_event/include ../../../components/sync/include
+    ../../../components/thread/include ../../../components/time/include)
+target_compile_options(crux_framework_update_trial_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+target_link_libraries(crux_framework_update_trial_test PRIVATE Threads::Threads)
+add_test(NAME update_trial COMMAND crux_framework_update_trial_test)
 
 # The framework's commands that ask for a restart, against fakes of Crux Reboot and the command line.
 # The factory reset from the command to the reset: the same commands with Crux's own reboot service, the
@@ -330,8 +363,7 @@ foreach(scenario RANGE 11)
 endforeach()
 
 # The health verdict and the trial deadline of a test image (criterion 25, delivery stage 4), against
-# a fake image state port in the test. ISO C only; no image builds image_trial.c yet, because the
-# framework does not use Crux's Zephyr image state provider (gap C10).
+# a fake image state port in the test. ISO C only; update_trial above runs it over the update agent.
 add_executable(crux_framework_image_trial_test test_image_trial.c ../../../framework/src/image_trial.c)
 target_include_directories(crux_framework_image_trial_test PRIVATE ../../../framework/src)
 target_compile_options(crux_framework_image_trial_test PRIVATE -Wall -Wextra -Wpedantic -Werror)

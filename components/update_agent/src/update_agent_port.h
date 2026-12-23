@@ -59,7 +59,10 @@ bool crux_update_port_record_clear(void);
 /*
  * Verify port: SHA-256 in two independent contexts and the signature check over a digest. The
  * public key is the provider's composition input. The signature is the value of the image's
- * ECDSA signature entry as the image carries it.
+ * ECDSA signature entry as the image carries it. @p key_hash is NULL, and then any trusted key may
+ * have made the signature, or it is the value of the image's key-hash entry: then the key that made
+ * the signature must also have this SHA-256, taken over its DER SubjectPublicKeyInfo as MCUboot
+ * does (bootutil_find_key()).
  */
 #define CRUX_UPDATE_DIGEST_SIZE 32u
 
@@ -74,7 +77,8 @@ bool crux_update_port_hash_update(crux_update_hash_context_t context, const void
 bool crux_update_port_hash_finish(crux_update_hash_context_t context,
                                   uint8_t digest[CRUX_UPDATE_DIGEST_SIZE]);
 bool crux_update_port_signature_verify(const uint8_t digest[CRUX_UPDATE_DIGEST_SIZE],
-                                       const uint8_t *signature, size_t signature_length);
+                                       const uint8_t *signature, size_t signature_length,
+                                       const uint8_t *key_hash);
 
 /*
  * Security counter ports, used only when the core is built with CRUX_UPDATE_AGENT_COUNTER
@@ -129,9 +133,10 @@ void crux_update_port_counter_corrupt(bool recovered, uint32_t value);
  * Progress port: shows that the call that holds the agent's lock goes on, so that a supervisor can
  * feed a watchdog. A refused call does not report. The agent calls it
  *
- * - once when a begin, a confirm or an acknowledge starts its work;
+ * - once when a begin, a confirm, an acknowledge or a check of the previous image starts its work;
  * - between two sector operations, with the bytes of the phase;
- * - at every step of a read of a whole image for the security counter check.
+ * - at every step of a read of a whole image, for the security counter check or of the previous
+ *   image.
  *
  * In the first and the last case @p total is 0, there is no byte count, and @p phase is the state
  * before the call. It may call crux_update_cancel(). It must not call any other function of the

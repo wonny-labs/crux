@@ -1,16 +1,23 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
 /* The update commands of a framework image on native_sim, as an operator uses them on the serial
- * console. One test, three starts of the simulated process; the flash simulator keeps the slots,
+ * console. One test, seven starts of the simulated process; the flash simulator keeps the slots,
  * the attempt record and the volume in a file of the host.
  *
  *   1. Version 1.0.0 runs. The administrator uploads two images. The read-only account sees the
  *      status and no other update command. An image of an untrusted key is refused; the other one
  *      is staged, and the restart command is accepted.
  *   2. The bootloader model starts version 1.1.0 on trial. The framework records the outcome as a
- *      security event, and the administrator confirms the image and restarts.
+ *      security event. A service reads as failed, so the framework does not confirm the image; the
+ *      administrator confirms it and restarts.
  *   3. Version 1.1.0 runs again. The status shows the outcome, confirmed, until the administrator
- *      acknowledges it. A confirmed outcome is no security event at a start.
+ *      acknowledges it. A confirmed outcome is no security event at a start. The administrator
+ *      installs version 1.3.0.
+ *   4. Version 1.3.0 runs on trial with a failed service and nobody confirms it. At the trial
+ *      deadline the framework resets the device.
+ *   5. Version 1.1.0 runs again: the update was reverted. The administrator installs it once more.
+ *   6. Version 1.3.0 is healthy, and the framework confirms it with no command.
+ *   7. Version 1.3.0 stays.
  *
  * What this scenario cannot show: a real bootloader (a hand model selects the slot, and the
  * scenario supplies the boot data), a restart that is refused during an update (one console cannot
@@ -24,6 +31,7 @@
 #include <crux/access.h>
 #include <crux/app.h>
 #include <crux/file_service.h>
+#include <crux/framework_test.h>
 #include <crux_access_adapter.h>
 
 #include <stdbool.h>
@@ -49,11 +57,14 @@
 #define AREA "files"
 #define UPDATE_FILE "update.bin"
 #define FOREIGN_FILE "foreign.bin"
+#define NEXT_FILE "next.bin"
 #define WRITE_BYTES 512u
 
 #define LOG_POLLS 200
 #define LOG_POLL_MS 10
 #define RESTART_WAIT_S 30
+/* Longer than a supervisor period and a pass of the reboot thread, which checks the image. */
+#define CHECK_WAIT_S 5
 
 /* --- the log --- */
 
@@ -153,7 +164,7 @@ static void upload(crux_access_session_t session, const char *name, product_imag
     zassert_equal(crux_file_service_commit(session, &transfer), CRUX_FILE_SERVICE_OK, "%s", name);
 }
 
-/* --- the three starts --- */
+/* --- the seven starts --- */
 
 static void start_framework(void)
 {
@@ -206,16 +217,27 @@ static void first_start(void)
     restart();
 }
 
-static void trial_start(void)
+/* The image starts on trial. A service that is not healthy keeps it from being confirmed. */
+static void start_on_trial(bool healthy)
 {
+    if (!healthy) {
+        zassert_ok(crux_framework_inject(CRUX_FRAMEWORK_FAULT_SERVICE_DOWN, "configuration"));
+    }
     model_boot();
     start_framework();
     zassert_true(log_shows("update.outcome"), "%s", log_text);
     zassert_true(log_shows("the running image is on trial"), "%s", log_text);
+}
 
+static void trial_start(void)
+{
+    start_on_trial(false);
+    /* The check looks first: it leaves the image alone, and the command then ends it. */
+    k_sleep(K_SECONDS(CHECK_WAIT_S));
     console_login(USER, PASSWORD);
     command("update status", "outcome: testing");
     command("update confirm", "running image confirmed");
+    zassert_true(log_shows("the running image was confirmed by a command"), "%s", log_text);
     restart();
 }
 
@@ -223,12 +245,61 @@ static void confirmed_start(void)
 {
     model_boot();
     start_framework();
+
+    crux_access_session_t session = access_login();
+
+    upload(session, NEXT_FILE, product_next_image());
+    crux_access_logout(&session);
+
     console_login(USER, PASSWORD);
     command("update status", "outcome: confirmed");
     zassert_false(log_shows("update.outcome"), "%s", log_text);
     command("update acknowledge", "outcome acknowledged");
     zassert_true(log_shows("update.acknowledged"), "%s", log_text);
     command("update status", "state: idle");
+    command("update apply " AREA " " NEXT_FILE, "image checked and staged");
+    restart();
+}
+
+static void unhealthy_start(void)
+{
+    start_on_trial(false);
+    k_sleep(K_SECONDS(CONFIG_CRUX_FRAMEWORK_UPDATE_TRIAL_DEADLINE_S + RESTART_WAIT_S));
+    read_log();
+    zassert_unreachable("no reset at the trial deadline: %s", log_text);
+}
+
+static void reverted_start(void)
+{
+    model_boot();
+    start_framework();
+    zassert_true(log_shows("the last update was reverted"), "%s", log_text);
+
+    console_login(USER, PASSWORD);
+    command("update status", "outcome: reverted");
+    command("update acknowledge", "outcome acknowledged");
+    command("update apply " AREA " " NEXT_FILE, "image checked and staged");
+    restart();
+}
+
+static void healthy_start(void)
+{
+    start_on_trial(true);
+    k_sleep(K_SECONDS(CHECK_WAIT_S));
+    zassert_true(log_shows("the running image is healthy: confirmed"), "%s", log_text);
+    zassert_true(log_shows("update.confirmed"), "%s", log_text);
+
+    console_login(USER, PASSWORD);
+    command("update status", "outcome: confirmed");
+    restart();
+}
+
+static void last_start(void)
+{
+    model_boot();
+    start_framework();
+    console_login(USER, PASSWORD);
+    command("update status", "outcome: confirmed");
 }
 
 ZTEST_SUITE(update, NULL, NULL, NULL, NULL, NULL);
@@ -247,6 +318,18 @@ ZTEST(update, test_an_operator_installs_and_confirms_an_image)
         break;
     case 3:
         confirmed_start();
+        break;
+    case 4:
+        unhealthy_start();
+        break;
+    case 5:
+        reverted_start();
+        break;
+    case 6:
+        healthy_start();
+        break;
+    case 7:
+        last_start();
         break;
     default:
         zassert_unreachable("start %d", start);

@@ -322,9 +322,12 @@ static const uint32_t dependencies = 0u
 
 /* Step names, as the log and the last-fault record name them. The record keeps the first 15 bytes
  * (BOOT_NAME_SIZE), so the names of the application's steps and calls fit in 15. */
-/* The table below spells its names out; these two are the same texts, for hook_skipped(). */
+/* The table below spells its names out; these are the same texts, for hook_skipped() and report().
+ */
 #define STEP_APPLICATION_INIT "app init"
 #define STEP_PREREQUISITES "start prerequisites"
+#define STEP_FILE_AREA "file area"
+#define STEP_SSH "ssh"
 #define CALL_STOP "app stop"
 #define CALL_OPERATOR_START "app start"
 
@@ -352,6 +355,7 @@ static struct {
     atomic_bool startup_done;
     atomic_int state;
     atomic_int health[SERVICE_COUNT];
+    atomic_bool management_step_failed; /* the file area or SSH, which have no health entry */
     boot_stability_t stability;
     crux_framework_device_state_t logged;
     /* The application. */
@@ -1069,6 +1073,31 @@ static const network_defaults_t network_defaults = {
 };
 #endif
 
+#ifdef CONFIG_CRUX_FRAMEWORK_UPDATE
+/* Start the update agent, once in a boot. */
+static void start_update_agent(void)
+{
+    static bool tried;
+    static const crux_update_config_t update = {
+        .header_size = CONFIG_CRUX_FRAMEWORK_UPDATE_HEADER_SIZE,
+        .load_address = CONFIG_CRUX_FRAMEWORK_UPDATE_LOAD_ADDRESS,
+    };
+
+    if (tried) {
+        return;
+    }
+    tried = true;
+    crux_framework_update_start(&update, (uint32_t)CONFIG_CRUX_FRAMEWORK_UPDATE_STALL_S * 1000u);
+}
+#endif
+
+/* True when a new image has the health check (update_trial.h). */
+#ifdef CONFIG_CRUX_FRAMEWORK_UPDATE_HEALTH_CONFIRM
+#define HEALTH_CONFIRM true
+#else
+#define HEALTH_CONFIRM false
+#endif
+
 #if defined(CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS) || defined(CONFIG_CRUX_FRAMEWORK_UPDATE)
 /* The hook of the services part once the security events run: Crux Reboot, then the network
  * settings service with its worker, then the update agent. A network settings service that does not
@@ -1087,12 +1116,7 @@ static int start_after_events(void)
     }
 #endif
 #ifdef CONFIG_CRUX_FRAMEWORK_UPDATE
-    static const crux_update_config_t update = {
-        .header_size = CONFIG_CRUX_FRAMEWORK_UPDATE_HEADER_SIZE,
-        .load_address = CONFIG_CRUX_FRAMEWORK_UPDATE_LOAD_ADDRESS,
-    };
-
-    crux_framework_update_start(&update, (uint32_t)CONFIG_CRUX_FRAMEWORK_UPDATE_STALL_S * 1000u);
+    start_update_agent();
 #endif
     return result;
 }
@@ -1290,8 +1314,13 @@ static int phase_management(void)
     set_health(SERVICE_WEB, status == MANAGEMENT_PORT_OK ? SERVICE_HEALTHY : SERVICE_FAILED);
 #endif
 #endif
+#ifdef CONFIG_CRUX_FRAMEWORK_UPDATE_HEALTH_CONFIRM
+    /* When the services did not start, neither did the agent. It tells whether the image is on
+     * trial, and an image that breaks the services is one that must go back. */
+    start_update_agent();
+#endif
 #ifdef CONFIG_CRUX_FRAMEWORK_REBOOT
-    if (management_services_started) {
+    if (management_services_started || HEALTH_CONFIRM) {
         (void)crux_framework_reboot_port_start();
     }
 #endif
@@ -1449,6 +1478,11 @@ static void report(const char *name, int result)
     } else {
         (void)snprintf(text, sizeof text, "phase %s failed result=%d", name, result);
         say(CRUX_LOG_ERROR, text);
+#ifdef CONFIG_CRUX_FRAMEWORK_SUPERVISION
+        if (strcmp(name, STEP_FILE_AREA) == 0 || strcmp(name, STEP_SSH) == 0) {
+            atomic_store(&fw.management_step_failed, true);
+        }
+#endif
     }
 }
 
@@ -1659,6 +1693,27 @@ void crux_framework_control_refused_late(const char *reason)
 
     (void)snprintf(text, sizeof text, "restart refused before the reset: %s", reason);
     say(CRUX_LOG_WARN, text);
+}
+
+void crux_framework_control_image_health(image_health_inputs_t *inputs)
+{
+    *inputs = (image_health_inputs_t){
+        .device = (crux_framework_device_state_t)atomic_load(&fw.state),
+        .prerequisites = prerequisites,
+        .configuration_compatible = health_of(SERVICE_CONFIGURATION) == SERVICE_HEALTHY,
+        .management_step_failed = atomic_load(&fw.management_step_failed),
+    };
+    /* In this order, so that a run that began in between has its own number. */
+    inputs->application = crux_framework_contract_state(&fw.app);
+    inputs->application_starts = crux_framework_contract_starts(&fw.app);
+    for (int service = 0; service < SERVICE_COUNT; service++) {
+        inputs->health[service] = health_of(service);
+    }
+    /* Last, so that a fault or a stop that begins while the rest is read still counts. */
+    const app_command_conditions_t now = crux_framework_contract_conditions(&fw.app, false);
+
+    inputs->fault_latched = now.fault_latched;
+    inputs->application_stopping = now.stopping;
 }
 #endif
 

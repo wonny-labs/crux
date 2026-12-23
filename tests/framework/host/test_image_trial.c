@@ -41,12 +41,14 @@ static struct {
     int resets;
     bool confirm_fails;
     bool reset_fails;
+    image_return_t can_return;
 } fake;
 
 static void fake_reset(image_state_t state)
 {
     memset(&fake, 0, sizeof fake);
     fake.state = state;
+    fake.can_return = IMAGE_RETURN_POSSIBLE;
 }
 
 image_state_t crux_framework_image_port_read(void)
@@ -69,6 +71,11 @@ bool crux_framework_image_port_request_reset(void)
 {
     fake.resets++;
     return !fake.reset_fails;
+}
+
+image_return_t crux_framework_image_port_can_return(void)
+{
+    return fake.can_return;
 }
 
 /* --- helpers --- */
@@ -230,6 +237,21 @@ static void test_an_operator_stop_after_a_healthy_verdict_keeps_it_not_healthy(v
     CHECK(!crux_framework_image_trial_verdict(&trial, &inputs, STABLE_MS + 1u));
 }
 
+/* The application stops and starts between two polls: both see it running. */
+static void test_a_restart_between_two_polls_starts_the_stable_period_again(void)
+{
+    image_trial_t trial = trial_new();
+    image_health_inputs_t inputs = healthy();
+
+    inputs.application_starts = 1u;
+    CHECK(!crux_framework_image_trial_verdict(&trial, &inputs, 0u));
+    CHECK(!crux_framework_image_trial_verdict(&trial, &inputs, STABLE_MS - 500u));
+    inputs.application_starts = 2u;
+    CHECK(!crux_framework_image_trial_verdict(&trial, &inputs, STABLE_MS));
+    CHECK(!crux_framework_image_trial_verdict(&trial, &inputs, 2u * STABLE_MS - 1u));
+    CHECK(crux_framework_image_trial_verdict(&trial, &inputs, 2u * STABLE_MS));
+}
+
 static void test_the_verdict_refuses_a_null_argument(void)
 {
     image_trial_t trial = trial_new();
@@ -242,6 +264,63 @@ static void test_the_verdict_refuses_a_null_argument(void)
     CHECK(!crux_framework_image_trial_init(&trial, NULL));
     CHECK(crux_framework_image_trial_poll(NULL, &inputs, 0u) == IMAGE_TRIAL_NONE);
     CHECK(crux_framework_image_trial_poll(&trial, NULL, 0u) == IMAGE_TRIAL_NONE);
+}
+
+/* The file area and SSH have no health entry, and they are the path of the next update. */
+static void test_a_management_step_that_failed_keeps_the_verdict_not_healthy(void)
+{
+    image_trial_t trial = trial_new();
+    image_health_inputs_t inputs = healthy();
+
+    inputs.management_step_failed = true;
+    CHECK(!crux_framework_image_trial_verdict(&trial, &inputs, 0u));
+    CHECK(!crux_framework_image_trial_verdict(&trial, &inputs, STABLE_MS));
+    inputs.management_step_failed = false;
+    CHECK(crux_framework_image_trial_verdict(&trial, &inputs, STABLE_MS));
+}
+
+static bool unmet(const image_trial_t *trial, const image_health_inputs_t *inputs, uint64_t now_ms,
+                  const char *expected)
+{
+    const char *found = crux_framework_image_trial_unmet(trial, inputs, now_ms);
+
+    return expected == NULL ? found == NULL : found != NULL && strcmp(found, expected) == 0;
+}
+
+/* The log names what kept the image from being healthy. */
+static void test_the_first_unmet_condition_has_a_name(void)
+{
+    image_trial_t trial = trial_new();
+    image_health_inputs_t inputs = healthy();
+
+    (void)crux_framework_image_trial_verdict(&trial, &inputs, 1000u);
+    CHECK(unmet(&trial, &inputs, 1000u + STABLE_MS, NULL));
+    CHECK(unmet(&trial, &inputs, 1000u + STABLE_MS - 1u, "application"));
+
+    inputs.application_stopping = true;
+    CHECK(unmet(&trial, &inputs, 1000u + STABLE_MS, "application stopping"));
+    inputs.configuration_compatible = false;
+    CHECK(unmet(&trial, &inputs, 1000u + STABLE_MS, "configuration"));
+    inputs.management_step_failed = true;
+    CHECK(unmet(&trial, &inputs, 1000u + STABLE_MS, "device management"));
+    inputs.management_step_failed = false;
+    inputs.health[SERVICE_WEB] = SERVICE_FAILED;
+    CHECK(unmet(&trial, &inputs, 1000u + STABLE_MS, "device management"));
+    inputs.prerequisites = BIT(SERVICE_STORAGE);
+    inputs.health[SERVICE_STORAGE] = SERVICE_FAILED;
+    CHECK(unmet(&trial, &inputs, 1000u + STABLE_MS, "start prerequisite"));
+    inputs.device = CRUX_FRAMEWORK_DEVICE_DEGRADED;
+    CHECK(unmet(&trial, &inputs, 1000u + STABLE_MS, "device state"));
+    inputs.fault_latched = true;
+    CHECK(unmet(&trial, &inputs, 1000u + STABLE_MS, "latched fault"));
+
+    /* It only looks: asking does not start the stable period. */
+    trial = trial_new();
+    inputs = healthy();
+    CHECK(unmet(&trial, &inputs, 0u, "application"));
+    CHECK(unmet(&trial, &inputs, STABLE_MS * 2u, "application"));
+    CHECK(unmet(NULL, &inputs, 0u, "device state"));
+    CHECK(unmet(&trial, NULL, 0u, "device state"));
 }
 
 /* --- the trial with the port --- */
@@ -293,6 +372,44 @@ static void test_a_verdict_not_healthy_by_the_deadline_requests_a_planned_reset(
     CHECK(fake.confirms == 0);
 }
 
+/* The supervisor stops feeding and the device state keeps its last value, so only the latch tells
+ * that the watchdog is about to reset the image. */
+static void test_a_latched_fault_confirms_nothing(void)
+{
+    image_trial_t trial = trial_new();
+    image_health_inputs_t inputs = healthy();
+
+    fake_reset(IMAGE_STATE_TEST);
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, 0u) == IMAGE_TRIAL_WAITING);
+    inputs.fault_latched = true;
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, STABLE_MS) == IMAGE_TRIAL_WAITING);
+    CHECK(fake.confirms == 0);
+
+    /* Without an application there is no stable period, and the latch counts all the same. */
+    trial = trial_new();
+    fake_reset(IMAGE_STATE_TEST);
+    inputs.application = APP_ABSENT;
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, 0u) == IMAGE_TRIAL_WAITING);
+    CHECK(fake.confirms == 0);
+}
+
+/* The application's state stays running until its stop has returned. */
+static void test_a_stop_in_progress_confirms_nothing(void)
+{
+    image_trial_t trial = trial_new();
+    image_health_inputs_t inputs = healthy();
+
+    fake_reset(IMAGE_STATE_TEST);
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, 0u) == IMAGE_TRIAL_WAITING);
+    inputs.application_stopping = true;
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, STABLE_MS) == IMAGE_TRIAL_WAITING);
+    CHECK(fake.confirms == 0);
+    inputs.application = APP_FAULT;
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, STABLE_MS + 500u) ==
+          IMAGE_TRIAL_WAITING);
+    CHECK(fake.confirms == 0);
+}
+
 static void test_a_healthy_verdict_at_the_deadline_confirms(void)
 {
     image_trial_t trial = trial_new();
@@ -303,6 +420,107 @@ static void test_a_healthy_verdict_at_the_deadline_confirms(void)
           IMAGE_TRIAL_WAITING);
     CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS) == IMAGE_TRIAL_CONFIRMED);
     CHECK(fake.resets == 0);
+}
+
+/* The reboot thread was busy across the deadline: nobody saw a healthy image in time. */
+static void test_a_first_healthy_verdict_after_the_deadline_confirms_nothing(void)
+{
+    image_trial_t trial = trial_new();
+    image_health_inputs_t inputs = healthy();
+
+    fake_reset(IMAGE_STATE_TEST);
+    inputs.device = CRUX_FRAMEWORK_DEVICE_DEGRADED;
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, 0u) == IMAGE_TRIAL_WAITING);
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS - 1u) ==
+          IMAGE_TRIAL_WAITING);
+    inputs.device = CRUX_FRAMEWORK_DEVICE_OPERATIONAL;
+    fake.reset_fails = true;
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS + 1u) ==
+          IMAGE_TRIAL_WAITING);
+    CHECK(fake.confirms == 0);
+    CHECK(fake.resets == 1);
+
+    /* A reset that has to wait changes nothing about that. */
+    fake.reset_fails = false;
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS + 1000u) ==
+          IMAGE_TRIAL_RESET_REQUESTED);
+    CHECK(fake.confirms == 0);
+    CHECK(fake.resets == 2);
+}
+
+/* Healthy in time, but not confirmed then: a later try may confirm while the image stays healthy.
+ */
+static void test_an_image_that_was_healthy_in_time_is_confirmed_later(void)
+{
+    image_trial_t trial = trial_new();
+    image_health_inputs_t inputs = healthy();
+
+    fake_reset(IMAGE_STATE_TEST);
+    fake.confirm_fails = true;
+    fake.reset_fails = true;
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, 0u) == IMAGE_TRIAL_WAITING);
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS - 1u) ==
+          IMAGE_TRIAL_WAITING);
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS + 1u) ==
+          IMAGE_TRIAL_WAITING);
+    CHECK(fake.confirms == 2);
+    fake.confirm_fails = false;
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS + 2u) ==
+          IMAGE_TRIAL_CONFIRMED);
+
+    /* Once it was unhealthy after the deadline, it is too late. */
+    trial = trial_new();
+    fake_reset(IMAGE_STATE_TEST);
+    fake.confirm_fails = true;
+    fake.reset_fails = true;
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, 0u) == IMAGE_TRIAL_WAITING);
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS) == IMAGE_TRIAL_WAITING);
+    inputs.device = CRUX_FRAMEWORK_DEVICE_DEGRADED;
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS + 1u) ==
+          IMAGE_TRIAL_WAITING);
+    inputs.device = CRUX_FRAMEWORK_DEVICE_OPERATIONAL;
+    fake.confirm_fails = false;
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS + 2u) ==
+          IMAGE_TRIAL_WAITING);
+    CHECK(fake.confirms == 1);
+}
+
+/* The previous image could not be looked at yet, so a late image is not confirmed on a guess. */
+static void test_a_late_healthy_image_waits_while_the_return_is_not_known(void)
+{
+    image_trial_t trial = trial_new();
+    image_health_inputs_t inputs = healthy();
+
+    fake_reset(IMAGE_STATE_TEST);
+    fake.reset_fails = true;
+    fake.can_return = IMAGE_RETURN_UNKNOWN;
+    inputs.application = APP_ABSENT;
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS + 1u) ==
+          IMAGE_TRIAL_WAITING);
+    CHECK(fake.confirms == 0);
+    fake.can_return = IMAGE_RETURN_IMPOSSIBLE;
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS + 501u) ==
+          IMAGE_TRIAL_CONFIRMED);
+    CHECK(fake.confirms == 1);
+}
+
+/* With nothing to return to there is no reset, so a late healthy verdict is worth a confirmation.
+ */
+static void test_a_late_healthy_image_with_nothing_to_return_to_is_confirmed(void)
+{
+    image_trial_t trial = trial_new();
+    image_health_inputs_t inputs = healthy();
+
+    fake_reset(IMAGE_STATE_TEST);
+    fake.can_return = IMAGE_RETURN_IMPOSSIBLE;
+    fake.reset_fails = true;
+    inputs.application = APP_ABSENT;
+    inputs.device = CRUX_FRAMEWORK_DEVICE_DEGRADED;
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS) == IMAGE_TRIAL_WAITING);
+    CHECK(fake.confirms == 0);
+    inputs.device = CRUX_FRAMEWORK_DEVICE_OPERATIONAL;
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS + 1u) ==
+          IMAGE_TRIAL_CONFIRMED);
 }
 
 static void test_an_operator_stopped_application_runs_into_the_deadline(void)
@@ -445,10 +663,19 @@ int main(void)
     test_the_base_image_needs_no_stable_period();
     test_an_operator_stop_restarts_the_stable_period();
     test_an_operator_stop_after_a_healthy_verdict_keeps_it_not_healthy();
+    test_a_restart_between_two_polls_starts_the_stable_period_again();
     test_the_verdict_refuses_a_null_argument();
+    test_a_management_step_that_failed_keeps_the_verdict_not_healthy();
+    test_the_first_unmet_condition_has_a_name();
     test_a_healthy_verdict_leads_to_confirmation();
     test_a_verdict_not_healthy_by_the_deadline_requests_a_planned_reset();
+    test_a_latched_fault_confirms_nothing();
+    test_a_stop_in_progress_confirms_nothing();
     test_a_healthy_verdict_at_the_deadline_confirms();
+    test_a_first_healthy_verdict_after_the_deadline_confirms_nothing();
+    test_an_image_that_was_healthy_in_time_is_confirmed_later();
+    test_a_late_healthy_image_waits_while_the_return_is_not_known();
+    test_a_late_healthy_image_with_nothing_to_return_to_is_confirmed();
     test_an_operator_stopped_application_runs_into_the_deadline();
     test_a_build_without_web_management_is_confirmed_on_the_same_conditions();
     test_a_confirmed_image_or_an_unknown_state_has_no_trial();

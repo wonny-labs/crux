@@ -5,6 +5,8 @@
 #include <stdatomic.h>
 #include <stddef.h>
 
+#define INCOMPLETE "The restart policy is not complete"
+
 /* True from a marker write on the reboot thread until that thread clears it after the call. */
 static atomic_bool marker_left;
 /* True while the reboot thread is in work_once(). Only that thread writes or reads it. */
@@ -25,7 +27,7 @@ static bool port_complete(const reboot_policy_port_t *port)
 static const char *refusal(const reboot_policy_port_t *port, bool last)
 {
     if (!port_complete(port)) {
-        return "The restart policy is not complete";
+        return INCOMPLETE;
     }
     if (!port->restart_allowed()) {
         return "Application startup has not ended";
@@ -79,4 +81,37 @@ void crux_framework_reboot_policy_pass(const reboot_policy_port_t *port)
     if (ended) {
         port->request_ended();
     }
+}
+
+const char *crux_framework_reboot_policy_trial_reset(const reboot_policy_port_t *port,
+                                                     const reboot_trial_reset_t *trial)
+{
+    if (!port_complete(port) || port->reset_reserve == NULL) {
+        return INCOMPLETE;
+    }
+    const char *refused = refusal(port, false);
+
+    if (refused != NULL) {
+        return refused;
+    }
+    trial->settle();
+    refused = refusal(port, true);
+    if (refused == NULL && !trial->wanted()) {
+        refused = "The image is no longer on trial";
+    }
+    if (refused == NULL) {
+        port->planned_reset();
+        /* The answer stays true while the agent is reserved. Over an operation that hangs it is not
+         * reserved, and a confirmation can go on during the stop. The restart is then harmless,
+         * because the bootloader keeps a confirmed image, and it starts the application again. The
+         * same holds for a confirmation that ends after this question. */
+        if (!trial->wanted()) {
+            trial->kept();
+            trial->settle();
+        }
+        trial->reset();
+        refused = "The reset did not happen";
+    }
+    port->reset_release();
+    return refused;
 }

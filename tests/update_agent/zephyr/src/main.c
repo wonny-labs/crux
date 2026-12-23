@@ -182,6 +182,43 @@ ZTEST(update_agent_native, test_request_then_confirm)
     zassert_equal(status().state, CRUX_UPDATE_STATE_IDLE, "not IDLE after acknowledge");
 }
 
+/* The check of the previous image over the flash and the PSA Crypto providers. */
+ZTEST(update_agent_native, test_previous_image_is_verified)
+{
+    zassert_equal(crux_update_previous_verify(), CRUX_UPDATE_ERR_STATE, "accepted in IDLE");
+    zassert_equal(begin(candidate, candidate_size), CRUX_UPDATE_OK, "begin failed");
+    reboot();
+    zassert_equal(status().state, CRUX_UPDATE_STATE_TESTING, "not TESTING after the reset");
+
+    const uint32_t digest = model_slot_digest(0);
+    size_t reports = composition_progress_calls();
+    zassert_equal(crux_update_previous_verify(), CRUX_UPDATE_OK, "the old image was refused");
+    zassert_true(composition_progress_calls() > reports + 1u, "no report during the read");
+    zassert_equal(model_slot_digest(0), digest, "the check changed the slot");
+
+    memcpy(other, running_image, running_size);
+    other[SUITE_HEADER_SIZE] ^= 0x01u;
+    model_install_confirmed(0, other, running_size);
+    zassert_equal(crux_update_previous_verify(), CRUX_UPDATE_ERR_VERIFY, "a changed body byte");
+
+    /* The key-hash entry follows the metadata header and the SHA-256 entry. Byte 10 of the image
+     * header holds the size of the protected area. */
+    memcpy(other, running_image, running_size);
+    const size_t key_hash = SUITE_HEADER_SIZE + SUITE_BODY_SIZE + other[10] + 4u + 36u;
+    zassert_equal(other[key_hash], 0x01u, "not the key-hash entry");
+    other[key_hash + 4u] ^= 0x01u;
+    model_install_confirmed(0, other, running_size);
+    zassert_equal(crux_update_previous_verify(), CRUX_UPDATE_ERR_VERIFY, "a changed key hash");
+
+    /* An image of the standby key carries the hash of that key. */
+    const size_t size = image_build_signed(other, sizeof(other), 1, 0, 0, IMAGE_SIGNER_STANDBY,
+                                           IS_ENABLED(CONFIG_CRUX_UPDATE_AGENT_COUNTER), 1u);
+    model_install_confirmed(0, other, size);
+    zassert_equal(crux_update_previous_verify(), CRUX_UPDATE_OK, "the standby key's image");
+    zassert_equal(status().state, CRUX_UPDATE_STATE_TESTING, "the check ended the trial");
+    zassert_equal(crux_update_confirm(), CRUX_UPDATE_OK, "confirm failed");
+}
+
 /* A test boot that is not confirmed reverts at the next reset (PC13, case 7). */
 ZTEST(update_agent_native, test_request_then_revert)
 {
@@ -362,6 +399,8 @@ ZTEST(update_agent_native, test_key_change_release_is_confirmed)
     composition_set_standby(COMPOSITION_STANDBY_PRESENT);
 
     start_key_change();
+    /* The release trusts the new key only, so it cannot vouch for the old image. */
+    zassert_equal(crux_update_previous_verify(), CRUX_UPDATE_ERR_VERIFY, "the retired key");
     finish_key_change();
 }
 

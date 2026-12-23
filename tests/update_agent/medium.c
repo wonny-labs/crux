@@ -58,6 +58,7 @@ static size_t counter_corrupt_calls;
 static bool counter_corrupt_recovered;
 static uint32_t counter_corrupt_value;
 static bool running_read_fails;
+static bool slot_read_fails;
 static size_t running_read_calls;
 
 /* ---- fake digest: four FNV-1a lanes, streaming ---- */
@@ -248,6 +249,7 @@ void medium_init(void)
     counter_corrupt_recovered = false;
     counter_corrupt_value = 0;
     running_read_fails = false;
+    slot_read_fails = false;
     running_read_calls = 0;
 
     static uint8_t image[MEDIUM_IMAGE_MAX];
@@ -532,6 +534,11 @@ void medium_running_read_fails(bool fails)
     running_read_fails = fails;
 }
 
+void medium_fail_slot_reads(bool fails)
+{
+    slot_read_fails = fails;
+}
+
 size_t medium_running_read_calls(void)
 {
     return running_read_calls;
@@ -640,7 +647,7 @@ bool crux_update_port_slot_read(crux_image_slot_t slot, uint32_t offset, void *d
                                 uint32_t length)
 {
     quiet_call();
-    if (slot >= CRUX_IMAGE_SLOT_COUNT || offset + length > MEDIUM_SLOT_SIZE) {
+    if (slot_read_fails || slot >= CRUX_IMAGE_SLOT_COUNT || offset + length > MEDIUM_SLOT_SIZE) {
         return false;
     }
     memcpy(data, &bytes[slot][offset], length);
@@ -708,14 +715,19 @@ bool crux_update_port_hash_finish(crux_update_hash_context_t context,
     return true;
 }
 
+/* Stands for the SHA-256 of the trusted key, which selects the key in the bootloader. */
+static const uint8_t trusted_key_hash[CRUX_UPDATE_DIGEST_SIZE] = {0x4b};
+
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the private port fixes this signature
 bool crux_update_port_signature_verify(const uint8_t digest[CRUX_UPDATE_DIGEST_SIZE],
-                                       const uint8_t *signature, size_t signature_length)
+                                       const uint8_t *signature, size_t signature_length,
+                                       const uint8_t *key_hash)
 {
     uint8_t expected[FAKE_SIGNATURE_SIZE];
     fake_signature(digest, expected);
     return signature_length == FAKE_SIGNATURE_SIZE &&
-           memcmp(signature, expected, FAKE_SIGNATURE_SIZE) == 0;
+           memcmp(signature, expected, FAKE_SIGNATURE_SIZE) == 0 &&
+           (key_hash == NULL || memcmp(key_hash, trusted_key_hash, sizeof(trusted_key_hash)) == 0);
 }
 
 crux_update_port_counter_result_t crux_update_port_counter_load(uint32_t copy, uint32_t *value)
@@ -814,9 +826,11 @@ medium_image_spec_t medium_image_default(uint8_t major, uint8_t minor, uint16_t 
                                  true,
                                  1,
                                  MEDIUM_COUNTER_ENTRY_PROTECTED,
-                                 0};
+                                 0,
+                                 MEDIUM_KEY_HASH_ENTRY_PRESENT};
 }
 
+#define TLV_KEYHASH 0x01u
 #define TLV_SEC_CNT 0x50u
 #define TLV_EXTRA 0x60u /* a protected entry of another type, for size tests */
 
@@ -905,8 +919,15 @@ size_t medium_image_build(const medium_image_spec_t *spec, uint8_t *out, size_t 
 
     size_t info = at;
     at += 4u;
-    static const uint8_t key_hash[CRUX_UPDATE_DIGEST_SIZE] = {0x4b};
-    at += put_tlv(&out[at], 0x01u, key_hash, sizeof(key_hash));
+    if (spec->key_hash_entry == MEDIUM_KEY_HASH_ENTRY_SHORT) {
+        at += put_tlv(&out[at], TLV_KEYHASH, trusted_key_hash, sizeof(trusted_key_hash) - 1u);
+    } else if (spec->key_hash_entry != MEDIUM_KEY_HASH_ENTRY_NONE &&
+               spec->key_hash_entry != MEDIUM_KEY_HASH_ENTRY_LAST) {
+        at += put_tlv(&out[at], TLV_KEYHASH, trusted_key_hash, sizeof(trusted_key_hash));
+    }
+    if (spec->key_hash_entry == MEDIUM_KEY_HASH_ENTRY_DUPLICATE) {
+        at += put_tlv(&out[at], TLV_KEYHASH, trusted_key_hash, sizeof(trusted_key_hash));
+    }
     if (spec->sha256) {
         at += put_tlv(&out[at], 0x10u, digest, sizeof(digest));
     }
@@ -914,6 +935,9 @@ size_t medium_image_build(const medium_image_spec_t *spec, uint8_t *out, size_t 
         uint8_t signature[FAKE_SIGNATURE_SIZE];
         fake_signature(digest, signature);
         at += put_tlv(&out[at], 0x22u, signature, sizeof(signature));
+    }
+    if (spec->key_hash_entry == MEDIUM_KEY_HASH_ENTRY_LAST) {
+        at += put_tlv(&out[at], TLV_KEYHASH, trusted_key_hash, sizeof(trusted_key_hash));
     }
     if (spec->counter_entry == MEDIUM_COUNTER_ENTRY_UNPROTECTED) {
         at += put_tlv(&out[at], TLV_SEC_CNT, counter, sizeof(counter));

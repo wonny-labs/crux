@@ -3,8 +3,8 @@
 cmake_minimum_required(VERSION 3.28)
 
 # Runs the C compiler on probe/nodiscard_probe.c with -Werror=unused-result. The probe ignores the
-# results of crux_update_begin() and crux_update_reset_prepare(), so the compile must fail, and the
-# output must name the attribute: a header that does not compile, or a typo in the probe, would fail
+# results of crux_update_begin(), crux_update_reset_prepare() and crux_update_previous_verify(), so
+# the compile must fail, and the output must name the attribute: a header that does not compile, or a typo in the probe, would fail
 # it too. The service header's probe (probe/service_nodiscard_probe.c) ignores the result of each
 # function in FUNCTIONS, and the output must name each of them in an error for an ignored result.
 #
@@ -20,7 +20,7 @@ if(DEFINED DEFINITION)
     set(definition "-D${DEFINITION}")
 endif()
 if(NOT DEFINED FUNCTIONS)
-    set(FUNCTIONS crux_update_begin,crux_update_reset_prepare)
+    set(FUNCTIONS crux_update_begin,crux_update_reset_prepare,crux_update_previous_verify)
 endif()
 string(REPLACE "," ";" functions "${FUNCTIONS}")
 execute_process(

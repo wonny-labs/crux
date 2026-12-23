@@ -45,30 +45,55 @@ static bool management_started(const image_health_inputs_t *inputs)
             return false;
         }
     }
-    return true;
+    return !inputs->management_step_failed;
 }
 
-/* Tracks the run of the application and answers whether it meets its condition now. */
-static bool application_stable(image_trial_t *trial, const image_health_inputs_t *inputs,
-                               uint64_t now_ms)
+/* Follow the run of the application, so that a stop starts its stable period again, also one that
+ * no poll saw. */
+static void track_application(image_trial_t *trial, const image_health_inputs_t *inputs,
+                              uint64_t now_ms)
 {
-    app_state_t application = inputs->application;
-
-    if (application == APP_ABSENT) {
+    if (inputs->application != APP_RUNNING) {
         trial->running = false;
-        return true;
-    }
-    if (application != APP_RUNNING) {
-        trial->running = false;
-        return false;
-    }
-    if (!trial->running) {
+    } else if (!trial->running || trial->run != inputs->application_starts) {
         trial->running = true;
+        trial->run = inputs->application_starts;
         trial->running_since = now_ms;
     }
+}
+
+static bool application_stable(const image_trial_t *trial, app_state_t application, uint64_t now_ms)
+{
+    if (application == APP_ABSENT) {
+        return true;
+    }
     /* A clock that reads earlier than the start of the run counts as no time passed. */
-    return now_ms >= trial->running_since &&
+    return application == APP_RUNNING && trial->running && now_ms >= trial->running_since &&
            now_ms - trial->running_since >= trial->config.stable_period_ms;
+}
+
+const char *crux_framework_image_trial_unmet(const image_trial_t *trial,
+                                             const image_health_inputs_t *inputs, uint64_t now_ms)
+{
+    if (inputs != NULL && inputs->fault_latched) {
+        return "latched fault";
+    }
+    if (trial == NULL || inputs == NULL || inputs->device != CRUX_FRAMEWORK_DEVICE_OPERATIONAL) {
+        return "device state";
+    }
+    if (!prerequisites_healthy(inputs)) {
+        return "start prerequisite";
+    }
+    if (!management_started(inputs)) {
+        return "device management";
+    }
+    if (!inputs->configuration_compatible) {
+        return "configuration";
+    }
+    if (inputs->application_stopping) {
+        return "application stopping";
+    }
+    return application_stable(trial, inputs->application, now_ms) ? NULL : "application";
 }
 
 bool crux_framework_image_trial_verdict(image_trial_t *trial, const image_health_inputs_t *inputs,
@@ -77,12 +102,25 @@ bool crux_framework_image_trial_verdict(image_trial_t *trial, const image_health
     if (trial == NULL || inputs == NULL) {
         return false;
     }
-    /* The application's run is tracked first, so that every poll sees a stop. */
-    bool stable = application_stable(trial, inputs, now_ms);
+    /* First, so that every poll sees a stop of the application. */
+    track_application(trial, inputs, now_ms);
+    return crux_framework_image_trial_unmet(trial, inputs, now_ms) == NULL;
+}
 
-    return stable && inputs->device == CRUX_FRAMEWORK_DEVICE_OPERATIONAL &&
-           prerequisites_healthy(inputs) && management_started(inputs) &&
-           inputs->configuration_compatible;
+/* The verdict of this poll and, from the deadline on, whether the image was not healthy in time. An
+ * image that was healthy at the deadline, or at the last poll before it, and that is healthy now,
+ * was in time. */
+static bool poll_verdict(image_trial_t *trial, const image_health_inputs_t *inputs, uint64_t now_ms)
+{
+    const bool healthy_before = trial->healthy;
+    const bool healthy = crux_framework_image_trial_verdict(trial, inputs, now_ms);
+
+    trial->healthy = healthy;
+    if (now_ms >= trial->config.deadline_ms &&
+        !(healthy && (healthy_before || now_ms == trial->config.deadline_ms))) {
+        trial->deadline_missed = true;
+    }
+    return healthy;
 }
 
 image_trial_phase_t crux_framework_image_trial_poll(image_trial_t *trial,
@@ -100,7 +138,12 @@ image_trial_phase_t crux_framework_image_trial_poll(image_trial_t *trial,
     if (trial->phase != IMAGE_TRIAL_WAITING) {
         return trial->phase;
     }
-    if (crux_framework_image_trial_verdict(trial, inputs, now_ms) &&
+    const bool healthy = poll_verdict(trial, inputs, now_ms);
+
+    /* Too late counts unless there is certainly no image to return to. */
+    if (healthy &&
+        (!trial->deadline_missed ||
+         crux_framework_image_port_can_return() == IMAGE_RETURN_IMPOSSIBLE) &&
         crux_framework_image_port_confirm()) {
         trial->phase = IMAGE_TRIAL_CONFIRMED;
     } else if (now_ms >= trial->config.deadline_ms && crux_framework_image_port_request_reset()) {

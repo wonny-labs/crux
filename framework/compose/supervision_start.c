@@ -523,8 +523,9 @@ static void on_progress(crux_service_thread_t thread, void *context)
 #ifdef CONFIG_CRUX_FRAMEWORK_UPDATE
     case CRUX_SERVICE_THREAD_UPDATE:
         /* Not a thread, so it has no channel: a call of the update agent, for the interlock with a
-         * restart (update_start.h). */
+         * restart (update_start.h). On the reboot thread it also feeds that thread. */
         crux_framework_update_progress();
+        crux_framework_reboot_port_progress();
         break;
 #endif
     default:

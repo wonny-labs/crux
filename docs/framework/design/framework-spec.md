@@ -531,18 +531,24 @@ MCUboot reverts a test image that is not confirmed only when the device next res
 
 - **Health verdict** (framework): a test image is healthy when, during its trial, all of these hold, not uptime alone:
   - the device is operational;
-  - every start prerequisite is healthy and every device management service that the build includes has started;
-  - the application, when present, has been running for the stable period; an application that an operator stopped does not meet this condition until it has run again for the stable period;
-  - the configuration loaded with a compatible version (section 5.4).
+  - every start prerequisite is healthy and every device management service that the build includes has started, the file area and SSH included, because the next update arrives through them;
+  - the application, when present, has been running for the stable period; an application that stopped, also for a moment, does not meet this condition until it has run again for the stable period;
+  - the configuration loaded with a compatible version (section 5.4). The configuration service replaces a stored value of an incompatible schema with the default and reports nothing more, so an image uses the start of that service;
+  - no fault is latched and no stop of the application is in progress.
 - **No reset history condition**: the verdict looks at the current boot only, because MCUboot reverts an unconfirmed test image at its first reset, so a test image that resets for any reason is reverted before a verdict can confirm it.
 - **Confirmation** (update component): when the verdict is healthy, the update component confirms the image through Crux's image state contract ([C10](framework-platform-gaps.md#c10-image-state)).
 - **Trial deadline** (update component, on the framework's verdict): when the verdict is not healthy by the trial deadline (Kconfig, counted on the monotonic clock from the start of the boot), the update component requests a planned reset, and the boot loader reverts the image at that reset; the configuration rules after a rollback are in section 5.4.
   This planned reset carries no operator reset marker, so it counts as a fault reset, which has no effect because the reverted image clears the counter (section 5.1).
+  A verdict that is healthy for the first time after the deadline is too late and confirms nothing.
+  Before that reset the update component reads the whole previous image and checks its digest and signature, before the application stops.
+  Without a confirmed previous image that verifies there is no such reset, because the boot loader could be left with nothing to boot; the check goes on and a later healthy verdict still confirms the image.
+- **Operator confirmation**: an administrator can confirm the image with `update confirm` before the verdict, which ends the trial.
+- **In an image**: `CONFIG_CRUX_FRAMEWORK_UPDATE_HEALTH_CONFIRM` ([capabilities](../capabilities.md#health-check-of-a-new-image)); the update component is Crux's update agent with `framework/src/update_trial.c`.
 - **Anti-rollback** (U1): the update component refuses to request a test boot of an image whose security counter is below the running image's. Anti-rollback is an application-side check only.
   The counter's storage comes from Crux's secure boot work ([C16](framework-platform-gaps.md#c16-security-counter)), and the release manifest carries the counter (`extensions.security_counter` in `docs/schemas/release-manifest.schema.json`).
 - **Update transport** (D17): open, decided with Crux's secure boot work at product readiness.
-- **State:** no image has the health verdict, the confirmation on it or the trial deadline.
-  An image with `CONFIG_CRUX_FRAMEWORK_UPDATE` (Experimental, off by default) has the [update commands](../capabilities.md#update-commands): an operator installs an image and confirms it. The option does not decide D17.
+- **State:** an image with `CONFIG_CRUX_FRAMEWORK_UPDATE` (Experimental, off by default) has the [update commands](../capabilities.md#update-commands), with which an operator installs an image, and by default the health verdict, the confirmation on it and the trial deadline.
+  They are tested on the host and on `native_sim` with a model of the bootloader, not on a board and not with a real bootloader. The option does not decide D17.
 
 The verdict needs no particular device management service: a build without web management is confirmed on the same conditions.
 
@@ -695,7 +701,7 @@ The last column names the decision or constraint that defines the option.
 | Safe-mode threshold N | 1 to a small maximum | 3 | Section 5.2 | D4 |
 | Stable period | seconds, 1 to 86400 (`CONFIG_CRUX_FRAMEWORK_STABLE_PERIOD_S`) | 300 | Clears the boot counter (section 5.2) | D4 |
 | Startup step deadlines | milliseconds per step, including `init`, `start` and `stop` | from board measurement | Section 4.1 | Reference configuration |
-| Image trial deadline | seconds | open, decided at implementation | Section 6.1 | D7 |
+| Image trial deadline | seconds, 60 to 172800 (`CONFIG_CRUX_FRAMEWORK_UPDATE_TRIAL_DEADLINE_S`) | 900, not measured | Section 6.1; the build refuses one that is not longer than the stable period | D7 |
 | TLS identity at boot | off, on | off | On only in development and reference builds; a product build refuses it (section 5.5) | D11 |
 | Leave out a device management service | per service | all built | Least functionality | IEC 62443-4-2 CR 7.7 (not read), as direction |
 | Network settings | on, off | on with the symbols that it needs | `CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS`; it needs `CONFIG_CRUX_NETWORK_SETTINGS`, a Settings File selection and a static address, and the build refuses a listener bound to another address (section 5.4) | IEC 62443-4-2 CR 7.7 (not read), as direction |
@@ -929,7 +935,7 @@ Framework Complete adds:
 |---|---|---|
 | 12 | R7 | A `native_sim` scenario saves a parameter on LittleFS, restarts on a file-backed disk and reads it back. |
 | 24 | R7 | Storage full: a `native_sim` scenario on LittleFS in which the application data root reaches its size limit: a file write answers an error, a parameter save and a credential save still succeed, and the status service shows storage degraded. |
-| 25 | D7 | Unconfirmed image timeout: host tests of the health verdict and the trial deadline with a fake image state port: a verdict that is not healthy by the deadline requests a planned reset, a healthy verdict leads to confirmation, an application that an operator stopped keeps the verdict not healthy, and a build without web management is confirmed on the same conditions. |
+| 25 | D7 | Unconfirmed image timeout: host tests of the health verdict and the trial deadline with a fake image state port: a verdict that is not healthy by the deadline requests a planned reset, a healthy verdict leads to confirmation, one that comes only after the deadline does not, an application that an operator stopped keeps the verdict not healthy, and a build without web management is confirmed on the same conditions. |
 | 32 | F1, R7 | Settings File sources: a build test of an image with configuration saving lists the sources that the build compiles for the Settings File backend and fails when one is under Crux's `tests/` path ([C5](framework-platform-gaps.md#c5-settings-file-sources-under-a-crux-tests-path)). |
 | 33 | R1, R2 | Crux service thread supervision: the framework registers one Crux progress function, each started Crux service thread has its own task watchdog channel fed from it, and a `native_sim` scenario in which one started Crux service thread stops reporting shows the expiry recorded, the supervisor stops feeding, and the image restarts; host tests show that a thread that is not started has no active channel ([C8](framework-platform-gaps.md#c8-crux-service-threads-and-supervision)). |
 | 42 | SEC8 | Factory reset scope: a `native_sim` scenario on LittleFS runs a factory reset and shows that the accounts, the settings file, the files of the application data root and the persisted security events are gone and that first-account setup is open after the reset; a power cut injected before the credential erase leaves the accounts in place, and the repeated reset completes, and a session without `access.manage` is refused; the boot after the factory reset reports the stored certificate, and the device identity is kept ([C9](framework-platform-gaps.md#c9-access-and-an-unusable-store)). |
@@ -967,7 +973,7 @@ The interim state of C17 waits for the framework to adopt a Crux change that is 
 | The serial console uses a second UART | C6 | Yes; the shared UART is a build option |
 | SSH only on the Wolf profile, without web management in the same image | C7 | Yes; both are build options |
 | Crux makes a missing device identity at boot in a build without the option that requires an existing identity | C9 | Yes; refusing a missing identity in a product build belongs to Product Ready (RDY4) |
-| The images are prepared for MCUboot, with no health-gated confirmation | C10 | Yes; confirmation on the board belongs to Product Ready |
+| The images are prepared for MCUboot; only an image with the update commands has the health-gated confirmation | C10 | Yes; confirmation on the board belongs to Product Ready |
 | Security events reach the log only | [C17](framework-platform-gaps.md#c17-security-event-persistence) | No |
 | Web management has no request rate limit | [C18](framework-platform-gaps.md#c18-request-rate-limit) | Yes; criterion 45 belongs to Product Ready (project-specific workaround; no external source) |
 | Nothing enforces the image security counter | [C16](framework-platform-gaps.md#c16-security-counter) | Yes; anti-rollback belongs to Product Ready |

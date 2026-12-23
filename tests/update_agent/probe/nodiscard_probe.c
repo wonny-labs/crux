@@ -9,4 +9,5 @@ void update_agent_nodiscard_probe(const crux_update_source_t *source)
 {
     crux_update_begin(source);
     crux_update_reset_prepare();
+    crux_update_previous_verify();
 }

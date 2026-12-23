@@ -13,6 +13,12 @@
  * (specification section 5.1). The policy call on this thread includes the planned stop of the
  * application and a factory reset, so the reload period adds the longest wait for each.
  *
+ * With CONFIG_CRUX_FRAMEWORK_UPDATE_HEALTH_CONFIRM the thread also runs the health check of a new
+ * image after each pass (update_trial.h), on a feed of its own: the confirmation writes flash, and
+ * the reset at the trial deadline waits, stops the application and resets the device. Before that
+ * reset it reads a whole image, for which the progress reports of the update agent feed the
+ * channel.
+ *
  * Status: built in CI for the board and run on native_sim; never run on a board.
  */
 
@@ -26,6 +32,15 @@
 #include "../../src/supervisor_port.h"
 #ifdef CONFIG_CRUX_FRAMEWORK_UPDATE
 #include "../../src/update_start.h"
+#endif
+#ifdef CONFIG_CRUX_FRAMEWORK_UPDATE_HEALTH_CONFIRM
+#include "../../src/update_trial.h"
+#ifdef CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS
+#include "../../src/network_settings_start.h"
+#endif
+
+#include <crux/security_event.h>
+#include <crux/system.h>
 #endif
 
 #include <crux/reboot.h>
@@ -43,11 +58,17 @@
 #define REBOOT_STACK_BYTES CONFIG_CRUX_THREAD_STACK_BYTES
 /* The symbol goes down to 1024. By reading, the buffers and frames of Crux and the framework take
  * about 1.7 KB on this path, before the settings back end, the file system and the disk driver, so
- * the floor is the smallest default of the symbol. */
+ * the floor is the smallest default of the symbol. The health check of a new image also verifies an
+ * ECDSA signature here, as "update apply" does on the console thread, so its floor is the default
+ * of an image with that console. */
+#ifdef CONFIG_CRUX_FRAMEWORK_UPDATE_HEALTH_CONFIRM
+#define REBOOT_STACK_FLOOR_BYTES 8192
+#else
 #define REBOOT_STACK_FLOOR_BYTES 4096
+#endif
 BUILD_ASSERT(REBOOT_STACK_BYTES >= REBOOT_STACK_FLOOR_BYTES,
-             "CONFIG_CRUX_THREAD_STACK_BYTES is too small for a factory reset, which saves the "
-             "configuration on the reboot thread");
+             "CONFIG_CRUX_THREAD_STACK_BYTES is too small for the reboot thread, which saves the "
+             "configuration in a factory reset and verifies an image in the health check");
 /* The pause between two calls when no request waits. */
 #define REBOOT_IDLE_MS 500
 /* Longer than one call of crux_reboot_work_once() at Crux's defaults (17 s) plus its polls. The
@@ -80,6 +101,8 @@ BUILD_ASSERT(REBOOT_STACK_BYTES >= REBOOT_STACK_FLOOR_BYTES,
 static K_THREAD_STACK_DEFINE(reboot_stack, REBOOT_STACK_BYTES);
 static struct k_thread reboot_thread;
 static bool started;
+/* The watchdog channel of the thread, which alone writes it and feeds it. */
+static int channel = -1;
 
 static bool on_reboot_thread(void)
 {
@@ -148,12 +171,71 @@ const reboot_policy_port_t *crux_framework_reboot_policy_port(void)
     return &port;
 }
 
+#ifdef CONFIG_CRUX_FRAMEWORK_UPDATE_HEALTH_CONFIRM
+/* The wait before the reset that ends a trial, as long as Crux Reboot's own settle wait. */
+#define TRIAL_SETTLE_MS 15000u
+#define TRIAL_SETTLE_STEP_MS 100u
+
+static bool trial_waits(void)
+{
+    crux_security_event_stats_t events;
+
+#ifdef CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS
+    if (crux_framework_network_save_pending(NULL)) {
+        return true;
+    }
+#endif
+    /* The records without a result yet, as Crux Reboot counts them. The counts wrap. */
+    return crux_security_event_get_stats(&events) == CRUX_OK &&
+           (int32_t)(events.emitted - events.delivered - events.log_errors) > 0;
+}
+
+/* Best effort. What still waits at the end is cut by the reset, as by a power loss: a save that can
+ * never finish must not keep an image that is not healthy. */
+static void trial_settle(void)
+{
+    for (uint32_t waited = 0u; waited < TRIAL_SETTLE_MS && trial_waits();
+         waited += TRIAL_SETTLE_STEP_MS) {
+        k_msleep(TRIAL_SETTLE_STEP_MS);
+    }
+}
+
+static void trial_device_reset(void)
+{
+    (void)crux_system_reset();
+}
+
+static const char *trial_reset(void)
+{
+    static const reboot_trial_reset_t trial = {
+        .settle = trial_settle,
+        .wanted = crux_framework_update_trial_wanted,
+        .kept = crux_framework_update_trial_kept,
+        .reset = trial_device_reset,
+    };
+
+    return crux_framework_reboot_policy_trial_reset(&port, &trial);
+}
+
+static void trial_start(void)
+{
+    static const image_trial_config_t config = {
+        .deadline_ms = (uint64_t)CONFIG_CRUX_FRAMEWORK_UPDATE_TRIAL_DEADLINE_S * 1000u,
+        .stable_period_ms = (uint64_t)CONFIG_CRUX_FRAMEWORK_STABLE_PERIOD_S * 1000u,
+    };
+    static const update_trial_port_t trial = {crux_framework_control_image_health,
+                                              crux_framework_supv_port_uptime_ms, trial_reset};
+
+    crux_framework_update_trial_start(&config, &trial);
+}
+#endif
+
 static void reboot_run(void *unused0, void *unused1, void *unused2)
 {
     ARG_UNUSED(unused0);
     ARG_UNUSED(unused1);
     ARG_UNUSED(unused2);
-    const int channel = crux_framework_supv_port_add_channel("reboot", REBOOT_RELOAD_MS);
+    channel = crux_framework_supv_port_add_channel("reboot", REBOOT_RELOAD_MS);
 
     for (;;) {
         crux_framework_supv_port_feed_channel(channel);
@@ -163,8 +245,19 @@ static void reboot_run(void *unused0, void *unused1, void *unused2)
         k_msleep(REBOOT_IDLE_MS);
         crux_framework_supv_port_feed_channel(channel);
         crux_framework_reboot_policy_pass(&port);
+#ifdef CONFIG_CRUX_FRAMEWORK_UPDATE_HEALTH_CONFIRM
+        crux_framework_supv_port_feed_channel(channel);
+        crux_framework_update_trial_pass();
+#endif
         /* The pass returned, so no reset happened. */
         crux_framework_control_reset_abandoned();
+    }
+}
+
+void crux_framework_reboot_port_progress(void)
+{
+    if (k_current_get() == &reboot_thread) {
+        crux_framework_supv_port_feed_channel(channel);
     }
 }
 
@@ -174,6 +267,9 @@ int crux_framework_reboot_port_start(void)
         return -1;
     }
     started = true;
+#ifdef CONFIG_CRUX_FRAMEWORK_UPDATE_HEALTH_CONFIRM
+    trial_start();
+#endif
     (void)k_thread_create(&reboot_thread, reboot_stack, K_THREAD_STACK_SIZEOF(reboot_stack),
                           reboot_run, NULL, NULL, NULL, K_PRIO_PREEMPT(REBOOT_PRIORITY), 0,
                           K_NO_WAIT);

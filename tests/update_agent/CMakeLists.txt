@@ -23,7 +23,7 @@ target_include_directories(update_agent_test_medium PUBLIC ${CMAKE_CURRENT_LIST_
 target_link_libraries(update_agent_test_medium PUBLIC crux::update_agent)
 target_compile_options(update_agent_test_medium PRIVATE -Wall -Wextra -Wpedantic -Werror)
 
-foreach(suite IN ITEMS gates table power_cut negative counter_off reset_interlock)
+foreach(suite IN ITEMS gates table power_cut negative counter_off reset_interlock previous)
     add_executable(update_agent_${suite} test_${suite}.c)
     target_link_libraries(update_agent_${suite} PRIVATE update_agent_test_medium Threads::Threads)
     target_compile_options(update_agent_${suite} PRIVATE -Wall -Wextra -Wpedantic -Werror)
@@ -35,7 +35,7 @@ target_compile_definitions(update_agent_table PRIVATE _POSIX_C_SOURCE=200809L)
 add_test(NAME UpdateAgent.power_cut.keep COMMAND update_agent_power_cut keep)
 set_tests_properties(UpdateAgent.gates UpdateAgent.table UpdateAgent.power_cut
     UpdateAgent.power_cut.keep UpdateAgent.negative UpdateAgent.counter_off
-    UpdateAgent.reset_interlock PROPERTIES TIMEOUT 60)
+    UpdateAgent.reset_interlock UpdateAgent.previous PROPERTIES TIMEOUT 60)
 
 # The core with the security counter check and the service functions built in
 # (CRUX_UPDATE_AGENT_COUNTER, CRUX_UPDATE_AGENT_SERVICE), and the suites that run over it: the
@@ -51,7 +51,7 @@ target_compile_definitions(update_agent_core_counter PRIVATE CRUX_UPDATE_AGENT_C
 target_link_libraries(update_agent_core_counter PUBLIC crux_update_agent_api crux_image_state_core)
 target_compile_options(update_agent_core_counter PRIVATE -Wall -Wextra -Wpedantic -Werror)
 
-foreach(suite IN ITEMS counter power_cut reset_interlock)
+foreach(suite IN ITEMS counter power_cut reset_interlock previous)
     set(target update_agent_${suite}_counter_on)
     add_executable(${target} test_${suite}.c harness.c medium.c
         $<TARGET_OBJECTS:crux_image_state_host>)
@@ -69,9 +69,10 @@ add_test(NAME UpdateAgent.power_cut.counter_on COMMAND update_agent_power_cut_co
 add_test(NAME UpdateAgent.power_cut.counter_on.keep COMMAND update_agent_power_cut_counter_on keep)
 add_test(NAME UpdateAgent.reset_interlock.counter_on
     COMMAND update_agent_reset_interlock_counter_on)
+add_test(NAME UpdateAgent.previous.counter_on COMMAND update_agent_previous_counter_on)
 set_tests_properties(UpdateAgent.counter UpdateAgent.power_cut.counter_on
     UpdateAgent.power_cut.counter_on.keep UpdateAgent.reset_interlock.counter_on
-    PROPERTIES TIMEOUT 60)
+    UpdateAgent.previous.counter_on PROPERTIES TIMEOUT 60)
 
 # The core with the counter check and the provisioned-product option
 # (CRUX_UPDATE_AGENT_COUNTER_PROVISIONED): an empty or damaged store refuses every update, and

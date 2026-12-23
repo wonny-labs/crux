@@ -59,6 +59,7 @@ static struct {
 #ifdef CONFIG_CRUX_FRAMEWORK_UPDATE
     crux_service_progress_t progress;
     int update_reports;
+    int reboot_reports;
     int thread_reports;
 #endif
 } fake;
@@ -149,6 +150,11 @@ void crux_framework_progress_report(service_thread_t thread)
 void crux_framework_update_progress(void)
 {
     fake.update_reports++;
+}
+
+void crux_framework_reboot_port_progress(void)
+{
+    fake.reboot_reports++;
 }
 #endif
 
@@ -294,8 +300,11 @@ static void test_the_reports_of_the_update_agent_reach_the_interlock(void)
     }
     fake.progress(CRUX_SERVICE_THREAD_UPDATE, NULL);
     CHECK(fake.update_reports == 1 && fake.thread_reports == 0);
+    /* The check of the previous image and a confirmation run on the reboot thread. */
+    CHECK(fake.reboot_reports == 1);
     fake.progress(CRUX_SERVICE_THREAD_CLI_CONSOLE, NULL);
     CHECK(fake.update_reports == 1 && fake.thread_reports == 1);
+    CHECK(fake.reboot_reports == 1);
 }
 #endif
 

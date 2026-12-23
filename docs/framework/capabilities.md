@@ -306,7 +306,8 @@ The scenario `tests/framework/ssh` runs SSH on `native_sim`; no CI job runs it. 
 
 `CONFIG_CRUX_FRAMEWORK_UPDATE` (Experimental, off by default, not in the base image) gives an image the
 [update commands](../update-agent-contract.md#update-commands): an operator installs a signed image from the
-[file area](#file-area), restarts, and confirms it (`framework/src/update_start.c`). Without
+[file area](#file-area) and restarts (`framework/src/update_start.c`). The framework then confirms the image after a
+[health check](#health-check-of-a-new-image), or an operator confirms it. Without
 `CONFIG_CRUX_UPDATE_AGENT_COUNTER`, rollback protection is not enabled and the update agent reads no security counter.
 
 **What the product supplies:**
@@ -333,8 +334,8 @@ call of MCUboot or a direct write to flash, so a review still has to. The
 - **Roles.** A role with `access.manage` gets `update.install` and `update.read`; a role with `status.read` gets
   `update.read` only.
 - **Outcome.** While an update is on trial, or after one that did not stay, each boot writes a warning to the log and
-  records the security event [`update.outcome`](../security-event-contract.md#from-the-update-agent-port), until
-  `update confirm` or `update acknowledge`.
+  records the security event [`update.outcome`](../security-event-contract.md#from-the-update-agent-port), until the
+  image is confirmed or `update acknowledge` clears the outcome.
 - **Restart.** `reboot` and `factory reset` answer `restart refused: an update is running` while `update apply`,
   `confirm` or `acknowledge` works. The same rule is applied again just before the reset. A refusal there is in the log
   only (`restart refused before the reset: ...`). From that second check to the reset, the update commands answer `busy`.
@@ -345,19 +346,85 @@ call of MCUboot or a direct write to flash, so a review still has to. The
   thread (`CONFIG_CRUX_FRAMEWORK_SERVICE_RELOAD_MS`, default 20 s) resets the device earlier.
 
 **The build stops** when a needed option is missing (it names the option), when
-`CONFIG_CRUX_UPDATE_AGENT_MANAGEMENT` is set without this one, when the header size is 0, and when product code calls
-the agent. For slots on a disk, the driver of the flash disk refuses
+`CONFIG_CRUX_UPDATE_AGENT_MANAGEMENT` is set without this one, when the header size is 0, when the trial deadline is not
+longer than the stable period, when time synchronisation is a start prerequisite or a runtime dependency and the health
+check is on (its health is never `healthy`, so every update would go back), and when product code calls the agent. For slots on a disk, the driver of the flash disk refuses
 [volumes that can cover a partition](../file-contract.md#littlefs-on-a-flash-disk-partition).
 
-**Evidence.** The scenario `tests/framework/update` installs, starts, confirms and acknowledges a signed image from
-the serial console on `native_sim`, with a hand model of the bootloader.
+**Evidence.** The scenario `tests/framework/update` is for `native_sim`, with a hand model of the bootloader. An operator
+installs, confirms and acknowledges a signed image from the serial console. A second image goes back at the trial
+deadline, and is confirmed by the framework once it is healthy. The result of the part with the second
+image is recorded in the pull request that adds it.
 [`tests/board_images/framework_update`](../../tests/board_images/framework_update/README.md) is an example of the product's part for the RT1060-EVKB, build only. No run covers a board, a real bootloader or an
 upload over SFTP.
+
+### Health check of a new image
+
+With `CONFIG_CRUX_FRAMEWORK_UPDATE_HEALTH_CONFIRM` (on by default with the update commands) an image that starts on trial
+is confirmed only when it is healthy (`framework/src/update_trial.c`,
+[specification section 6.1](design/framework-spec.md#61-update-d7)).
+
+**An image is healthy** when all of these hold at one moment:
+
+- the device state is `operational`
+- every start prerequisite of the product is healthy
+- web management, the command line, the file area and SSH have started, each where the image has it
+- the configuration service has started
+- the application, where there is one, has run without interruption for `CONFIG_CRUX_FRAMEWORK_STABLE_PERIOD_S`, and no
+  stop of it is in progress
+- no fault is latched, after which the watchdog resets the device
+
+The product adds its own conditions through its start prerequisites, its runtime dependencies, the result of its `start`
+and `crux_app_report_fault()`.
+
+| When | What happens |
+| --- | --- |
+| The image is healthy | The framework confirms it: `update.confirmed`, with no user |
+| An operator uses `update confirm` first | The image is confirmed, and the check ends |
+| The image is not healthy `CONFIG_CRUX_FRAMEWORK_UPDATE_TRIAL_DEADLINE_S` after the start of the boot | The log names the first unmet condition, `update.failed` has the subject `not_healthy`, the application stops, and the device resets. The bootloader returns to the previous image |
+| The same, before the application stops | The framework reads the whole previous image and checks its SHA-256 and its signature, once in a boot |
+| The same, and the image becomes healthy before the reset | It is too late: the image is not confirmed, and the reset follows |
+| The image is not healthy in time, but there is no confirmed previous image | The log and the event only: a reset could leave nothing to boot. The check goes on, and a later healthy image is still confirmed |
+| The image is not healthy in time, but the previous image cannot be read or does not verify | The same, with one more `update.failed`, subject `previous_image` |
+| The image is not healthy in time, but another operation holds the update agent | No reset and no confirmation. The framework tries again every 10 s |
+| The device resets before the confirmation, for any reason | The bootloader returns to the previous image, when that one is confirmed. Without one it can be left with nothing to boot |
+
+An image without an application has no stable period and is confirmed as soon as it is operational.
+
+**Limits:**
+
+- A power cut before the confirmation takes back a good update. With an application and the defaults that is at least the
+  first 5 minutes.
+- The start checks the start prerequisites once and does not wait for them. One that becomes healthy later, such as a
+  network link, leaves the application held, and the update goes back at the deadline, unless an operator starts the
+  application in time or uses `update confirm`.
+- Only the reset at the trial deadline checks the previous image. A restart by an operator, a watchdog reset or a power
+  cut does not.
+- The check of the previous image uses the keys that the running image trusts, and the bootloader uses its own. A release
+  that does not trust the key of the previous image does not go back to it at the deadline
+  ([trusted keys](../update-agent-contract.md#trusted-keys)).
+- While the framework reads the previous image, `update confirm` answers `busy` and a restart is refused. The time for a
+  large image is not measured.
+- When the network is a start prerequisite or a runtime dependency, an unplugged cable takes back a good update. When it
+  is not, an image whose network does not work is confirmed.
+- When web management is in the image and its TLS certificate is refused, no new image is healthy. `update confirm` then
+  keeps a good one.
+- An `update confirm` that hangs before the previous image was checked keeps the device running: there is no reset at the
+  deadline. When it hangs after that check, the reset follows after `CONFIG_CRUX_FRAMEWORK_UPDATE_STALL_S`. If it still ends before the reset, the device restarts all the same, and the bootloader keeps the confirmed image.
+  This restart is the first fault reset of the image, so it does not reach the default safe mode threshold of 3
+  (`CONFIG_CRUX_FRAMEWORK_SAFE_MODE_THRESHOLD`).
+- A hang before the framework starts its watchdog is not caught, unless the bootloader starts one.
+- When the update agent cannot start, the framework does not know whether the image is on trial. It says so in the log and
+  neither confirms nor resets.
+- The defaults, a stable period of 300 s and a deadline of 900 s, are starting values. Neither they nor the stack use of
+  a confirmation on the reboot thread are measured on a board.
+
+To confirm by hand only, as on a bench, turn the option off. An image on trial then runs until the next reset.
 
 ## Limits of the image
 
 The board record of the base image covers only boot log lines across resets ([roadmap](roadmap.md#what-has-run-on-a-board)).
-No image calls the health verdict and trial deadline, so there is no
-health-gated image confirmation (gap C10).
+It has no update commands, so nothing in it confirms an image; the
+[health check of a new image](#health-check-of-a-new-image) comes with them.
 Security events do not persist across a reset: the framework does not use Crux's security event file store
 ([gap C17](design/framework-platform-gaps.md#c17-security-event-persistence)).

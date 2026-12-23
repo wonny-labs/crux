@@ -11,6 +11,11 @@
  */
 int crux_framework_reboot_port_start(void);
 
+/* A progress report of the update agent. On the reboot thread it feeds the watchdog channel of that
+ * thread, because the read of a whole image there can take longer than its reload period. On any
+ * other thread it does nothing. It takes no lock and never waits. */
+void crux_framework_reboot_port_progress(void);
+
 /* What a thread of device management needs to ask this thread for a factory reset. */
 const factory_reset_port_t *crux_framework_reboot_port_factory_reset(void);
 

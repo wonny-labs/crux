@@ -23,7 +23,7 @@
 #define SUITE_HEADER_SIZE 0x200u
 #define SUITE_LOAD_ADDRESS 0x80000000u
 #define SUITE_BODY_SIZE 6000u
-#define SUITE_IMAGE_MAX (SUITE_HEADER_SIZE + SUITE_BODY_SIZE + 160u)
+#define SUITE_IMAGE_MAX (SUITE_HEADER_SIZE + SUITE_BODY_SIZE + 200u)
 
 extern const crux_update_config_t suite_config;
 
