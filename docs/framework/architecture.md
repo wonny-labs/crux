@@ -21,7 +21,7 @@ It adds no interface to a Crux component; its own public headers are a framework
 
 The framework builds two images of `tests/framework/fixture/image/`, each for the board and in CI:
 
-- `base`: the image with every framework service and no application ([definition](../glossary.md#framework-and-build-configurations)).
+- `base`: the image with web management, the serial command line, time synchronisation and health supervision, and no application ([definition](../glossary.md#framework-and-build-configurations)).
 - `minimal`: a build check of Crux and Zephyr alone, the first build a new board must pass ([definition](../glossary.md#framework-and-build-configurations)).
 
 The base image is `tests/framework/fixture/image/` with the fragment `tests/framework/fixture/image/conf/base.conf` and the board overlays `net.overlay`,

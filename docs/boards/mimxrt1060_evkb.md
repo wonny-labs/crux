@@ -11,7 +11,7 @@ Any operation on the board, such as connecting a probe, a reset or a download, n
 | `-b` target | `mimxrt1060_evk@B//qspi` |
 | Build directory key | `mimxrt1060_evk_B_qspi`, the target with each run of other characters replaced by `_` (see [Debug builds of other applications](#debug-builds-of-other-applications)) |
 | SoC and memory | i.MX RT1062 (Cortex-M7), standard 8 MiB QSPI NOR boot flash, a microSD slot and no eMMC. The target assumes no HyperFlash rework |
-| Zephyr board guide | [`mimxrt1060_evk`](https://github.com/zephyrproject-rtos/zephyr/blob/v4.4.0/boards/nxp/mimxrt1060_evk/doc/index.rst) (Zephyr v4.4.0) |
+| Zephyr board guide | [`mimxrt1060_evk`](https://github.com/zephyrproject-rtos/zephyr/blob/v4.5.0/boards/nxp/mimxrt1060_evk/doc/index.rst) (Zephyr v4.5.0) |
 
 Check the revision on the board's silkscreen. A DAPLink volume named `RT1060-EVK` does not identify the revision or the flash ([baseline](../baseline.md#hardware-and-range-assessment)).
 

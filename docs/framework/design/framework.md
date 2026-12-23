@@ -12,7 +12,7 @@ The [threat model](framework-threat-model.md) holds the assets, interfaces and t
 
 - A **product** is a firmware repository outside this repository that imports `crux`, which holds the framework, and adds an application.
 - An **application** is the product code that joins the framework: the product's own control software or a third-party application runtime.
-- The **base image** is the one image that this repository builds: every framework service and no application.
+- The **base image** is the one image that this repository builds: web management, the serial command line, time synchronisation and health supervision, and no application.
 - The **application template** is a folder of this repository that a product team copies once to start a product repository: `main()`, configuration, board files, a west manifest and tests, with no framework logic ([specification section 7.5](framework-spec.md#75-application-template-d20)).
 - The application creates its own threads with Zephyr and calls Crux's public APIs directly.
 
@@ -99,7 +99,7 @@ Integration order:
 
 1. Copy the application template, or create the product workspace from the manifest, and turn the module on.
 2. Add the board files with the devicetree roles.
-3. Build the product with no descriptor: every framework service runs, as in the base image, and device management answers.
+3. Build the product with no descriptor: the framework services that the image selects run, as in the base image, and device management answers.
 4. Add the application's descriptor and its entries.
 5. Select the start prerequisites, the runtime dependencies, the safe-mode threshold and the deadlines.
 6. Prepare the device: the volume and the device identity ([specification section 5.5](framework-spec.md#55-device-preparation-d11)).
@@ -108,7 +108,7 @@ The application template's `main()` is the code example of the application inter
 
 ## Base image
 
-The base image is the framework with no application: the base image's `main()` calls the start function with no descriptor, and every framework service runs.
+The base image is the framework with no application: the base image's `main()` calls the start function with no descriptor, and the framework services that the image selects run.
 A test-only fixture application under `tests/` exercises the application interface in a contract test; a product starts from the application template instead.
 
 ## Application states

@@ -220,7 +220,7 @@ What exists today:
 | Image | What it is | Source |
 | --- | --- | --- |
 | Template application | The application of the [application template](../templates/product/README.md) and the single maintained starter image of a product ([ADR-0032](decisions/0032-one-repository-for-crux-and-its-framework.md) M2): framework based, with `src/main.c` and `src/app.c`. The [Core product sample](../samples/core_product/README.md) shows a product without the framework | `templates/product/app/` |
-| Framework base image | The framework with every service and no application, and the `minimal` build check | `tests/framework/fixture/image/`, a test fixture. Its convergence into the template application ([ADR-0032](decisions/0032-one-repository-for-crux-and-its-framework.md) follow-up 3) is open |
+| Framework base image | The framework with web management, the serial command line, time synchronisation and health supervision, and no application, and the `minimal` build check | `tests/framework/fixture/image/`, a test fixture. Its convergence into the template application ([ADR-0032](decisions/0032-one-repository-for-crux-and-its-framework.md) follow-up 3) is open |
 | Accepted normal board image | The restore image of the board test tooling | `tests/board_images/integration_probe` |
 | Integrated management image | A `native_sim` image of the management services ([integrated image](ssh-integrated-image.md)) | `tests/native/management_ssh` |
 

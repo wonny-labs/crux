@@ -3,7 +3,7 @@
 This page is the reference for how the services of the base image behave: what each does, its policy and settings, and
 its limits.
 It also lists the build configurations and the code to read.
-The base image (`base`) is the image with every framework service and no application.
+The base image (`base`) is the image with web management, the serial command line, time synchronisation and health supervision, and no application.
 
 The base image runs the framework from the Zephyr module, started by `crux_framework_start()` of
 `<crux/framework.h>`, with no application (`tests/framework/fixture/image/src/main.c` passes none). A product does not build `base`: it

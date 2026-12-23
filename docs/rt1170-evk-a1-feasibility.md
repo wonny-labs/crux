@@ -111,8 +111,8 @@ west workspace root when Crux is a sibling worktree; the usual `dirname(repo)`
 default only applies when Crux is nested directly in that workspace.
 
 `scripts/test-integration-probe-rt1170.sh` contains this build, and the Zephyr GitHub workflow
-runs it (check `rt1170-cross-build`) and uploads the generated configuration, DTS, logs
-and compile commands. A focused Host-side composition test checks the target
+runs it (check `rt1170-cross-build`) and uploads the generated configuration, DTS, map,
+ELF, binary, logs and compile commands. A focused Host-side composition test checks the target
 and guards against explicit or automatically discovered RT1170 application
 overlays replacing the upstream Rev A defaults.
 
