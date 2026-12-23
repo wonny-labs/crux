@@ -41,7 +41,7 @@ A product that uses the framework imports Crux the same way: [`templates/product
 | `tf-psa-crypto` | `765af96a20a2b408474dcd950372ba9af4d26b62` (TF-PSA-Crypto 1.1.1) | Crux's `west.yml`, group `crux-secure-management` | The PSA Crypto implementation that Mbed TLS 4 uses; fetched with `mbedtls` | Apache-2.0 or GPL-2.0-or-later, at the user's choice, as its `LICENSE` states |
 | `mcuboot` | `d7a6b3d9f4e3c3781c27bf7b6c401fff9c6d4b46` (2.5.2, from Zephyr's `v4.5-branch`) | Crux's `west.yml`, group `crux-boot`, off | Not used by the framework | Apache-2.0 |
 | `segger` | `50892fdbcf2f570e67baa72b8894a66b16946f72` | Crux's `west.yml`, group `crux-rtt`, off | Not used by the framework | A BSD-style licence stated in the source file headers |
-| `reliance-edge` | `6706984258c5bb61c778fe8ca2edd04b559efb78` (v3.0) | Crux's `west.yml`, group `crux-reliance`, off | Not used by the framework | GPLv2 for the open-source edition |
+| `reliance-edge` | `6706984258c5bb61c778fe8ca2edd04b559efb78` (v3.0) | Crux's `west.yml`, group `crux-reliance`, off | The volume of an image that selects `CONFIG_CRUX_FILE_RELIANCE_EDGE`. No image of the framework's own jobs does; two test images outside them link it ([test suites](../../tests/suites.md#emmc-simulator-on-native_sim)) | GPLv2 for the open-source edition |
 
 Every revision is Crux's: change it in Crux's `west.yml` under Crux's rules, and this table with it. picolibc's entry in `west-framework.yml` must stay equal to Crux's; `west crux-pins` reports a difference as `MISMATCH`, and `tests/framework/tooling/test_ci_tiers.py` compares the two entries.
 
@@ -52,7 +52,7 @@ The Crux manifest defines five optional groups and filters all of them out. The 
 | Group | What it would fetch | Why it stays off |
 |---|---|---|
 | `crux-secure-management` | With the blocklist, the Mbed TLS modules only. In the Crux manifest the group also holds wolfSSL, wolfSSH and wolfPSA, which are available under GPL or commercial terms | The wolf projects are not under the Apache-2.0 terms of this repository and stay out by the name blocklist. The base image needs the Mbed TLS modules, so the jobs that build it switch the group on in their own runner, after `scripts/framework/check_mbed_only.py` has checked the resolved project list |
-| `crux-reliance` | The Reliance Edge file system | Source under GPLv2, left off by the same decision |
+| `crux-reliance` | The Reliance Edge file system | Source under GPLv2, left off by the same decision. An image that links it is a test image: it is not distributed, and CI does not upload it |
 | `crux-boot` | MCUboot (`mcuboot`), Apache-2.0 | The framework has no boot capability and does not enable it |
 | `crux-rtt` | The SEGGER RTT sources (`segger`) | Crux uses RTT for development images only and refuses it in any image without `CONFIG_CRUX_DEVELOPMENT_IMAGE`; no image of the framework uses RTT |
 | `crux-framework-test` | picolibc | Off for every Core-only workspace; the framework's workspace lists picolibc itself |

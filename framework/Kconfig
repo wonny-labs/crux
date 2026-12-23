@@ -33,7 +33,7 @@ config CRUX_FRAMEWORK_ACCESS
 
 config CRUX_FRAMEWORK_STORAGE_KEEP
 	bool "Keep a volume that does not mount"
-	default y if CRUX_FILE_LITTLEFS_FLASH_DISK
+	default y if CRUX_FILE_LITTLEFS_FLASH_DISK || CRUX_FILE_RELIANCE_EDGE
 	depends on CRUX_FRAMEWORK_ACCESS
 	help
 	  For a volume on a persistent medium, with any file system: the framework never formats it. A
@@ -45,7 +45,9 @@ config CRUX_FRAMEWORK_STORAGE_KEEP
 
 	  Zephyr's own mounts can format too, so the build refuses a LittleFS entry without the
 	  property no-format, a second LittleFS entry on the partition of the volume, and
-	  FS_FATFS_MOUNT_MKFS with a FAT volume. It does not see a mount that C code sets up.
+	  FS_FATFS_MOUNT_MKFS with a FAT volume. It does not see a mount that C code sets up. A mount of
+	  Reliance Edge never formats, and with this option its formatter
+	  (CRUX_FS_RELIANCE_EDGE_FORMAT) is not available outside native_sim.
 
 	  The volume is made while the device is prepared, by a tool or by an image with this option
 	  off and FILE_SYSTEM_MKFS on. That image formats the volume when its first mount fails, also

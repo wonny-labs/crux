@@ -12,6 +12,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
+#include <zephyr/devicetree.h>
 #include <zephyr/fs/fs_sys.h>
 #include <zephyr/init.h>
 #include <zephyr/kernel.h>
@@ -34,9 +35,47 @@ BUILD_ASSERT(MAX_FILE_NAME >= REDCONF_NAME_MAX,
 #if REDCONF_API_POSIX != 1 || REDCONF_READ_ONLY != 0
 #error "The adapter needs the read-write POSIX-like Reliance Edge API"
 #endif
-/* Without an automatic transaction on fsync, a sync commits nothing and still reports success. */
+/* Without an automatic transaction on fsync, a sync commits nothing and still reports success. The
+ * same holds for the others: a caller takes the success of a create, a rename, a removal or a close
+ * to mean that a power cut no longer undoes it. */
 #if (REDCONF_TRANSACT_DEFAULT & RED_TRANSACT_FSYNC) == 0
 #error "REDCONF_TRANSACT_DEFAULT must include RED_TRANSACT_FSYNC"
+#endif
+#if (REDCONF_TRANSACT_DEFAULT & RED_TRANSACT_CLOSE) == 0
+#error "REDCONF_TRANSACT_DEFAULT must include RED_TRANSACT_CLOSE"
+#endif
+#if (REDCONF_TRANSACT_DEFAULT & RED_TRANSACT_CREAT) == 0
+#error "REDCONF_TRANSACT_DEFAULT must include RED_TRANSACT_CREAT"
+#endif
+#if (REDCONF_TRANSACT_DEFAULT & RED_TRANSACT_MKDIR) == 0
+#error "REDCONF_TRANSACT_DEFAULT must include RED_TRANSACT_MKDIR"
+#endif
+#if (REDCONF_TRANSACT_DEFAULT & RED_TRANSACT_RENAME) == 0
+#error "REDCONF_TRANSACT_DEFAULT must include RED_TRANSACT_RENAME"
+#endif
+#if (REDCONF_TRANSACT_DEFAULT & RED_TRANSACT_UNLINK) == 0
+#error "REDCONF_TRANSACT_DEFAULT must include RED_TRANSACT_UNLINK"
+#endif
+/* A settings file is replaced by a rename over the old one. */
+#if REDCONF_API_POSIX_RENAME != 1
+#error "The adapter needs REDCONF_API_POSIX_RENAME"
+#endif
+#if REDCONF_RENAME_ATOMIC != 1
+#error "REDCONF_RENAME_ATOMIC must be 1, or a rename refuses an existing destination"
+#endif
+/* The file system keeps two copies of its root record, each in a block of its own. A block smaller
+ * than the unit that a power cut can damage would let one cut reach both copies. */
+#if REDCONF_BLOCK_SIZE < 4096
+#error "REDCONF_BLOCK_SIZE must be at least 4096"
+#endif
+#if DT_HAS_COMPAT_STATUS_OKAY(crux_fstab_reliance_edge)
+BUILD_ASSERT(
+    REDCONF_BLOCK_SIZE %
+            DT_PROP(DT_GPARENT(DT_PHANDLE(DT_COMPAT_GET_ANY_STATUS_OKAY(crux_fstab_reliance_edge),
+                                          partition)),
+                    erase_block_size) ==
+        0U,
+    "REDCONF_BLOCK_SIZE must be a multiple of the erase-block-size of the flash disk");
 #endif
 /* Block buffers go straight to the disk, so they must satisfy the SD host's DMA alignment. */
 #if defined(CONFIG_SDHC) && (REDCONF_BUFFER_ALIGNMENT < CONFIG_SDHC_BUFFER_ALIGNMENT)
@@ -59,8 +98,9 @@ struct crux_red_file {
 /* Directories take no slot, so a full table means that Reliance Edge is out of handles too. */
 static struct crux_red_file crux_red_files[REDCONF_HANDLE_COUNT];
 
-/* Protects the mount state, the initialisation flag and the slot table. Reliance Edge takes its own
- * mutex inside each call, never the other way round. */
+/* Protects the mount state, the initialisation flag, the slot table and the numbers of Reliance
+ * Edge's descriptors. Reliance Edge takes its own mutex inside each call, never the other way
+ * round. */
 static K_MUTEX_DEFINE(crux_red_state_lock);
 static bool crux_red_initialised;
 static const struct fs_mount_t *crux_red_mounted;
@@ -281,16 +321,24 @@ static int crux_red_close(struct fs_file_t *zfp)
     if (slot->dirty && red_fsync(slot->fd) != 0) {
         rc = crux_red_error();
     }
-    if (red_close(slot->fd) != 0 && rc == 0) {
-        rc = crux_red_error();
-    }
-    if (spare) {
-        crux_red_spare_release();
-    }
+    /* The lock keeps an open in another thread from getting the number of this descriptor between
+     * the two closes below. */
     crux_red_lock();
+    if (red_close(slot->fd) != 0) {
+        if (rc == 0) {
+            rc = crux_red_error();
+        }
+        /* A close whose own commit failed can leave the descriptor open, and an open descriptor
+         * keeps the volume mounted. The failed commit has made the volume read-only, so a second
+         * close has nothing to commit. If the first one did release it, this one is refused. */
+        (void)red_close(slot->fd);
+    }
     slot->fd = CRUX_RED_FD_FREE;
     slot->dirty = false;
     crux_red_unlock();
+    if (spare) {
+        crux_red_spare_release();
+    }
     zfp->filep = NULL;
     return rc;
 }
@@ -410,14 +458,19 @@ static int crux_red_sync(struct fs_file_t *zfp)
 
 static int crux_red_opendir(struct fs_dir_t *zdp, const char *path)
 {
-    CRUX_RED_ENTER();
-    REDDIR *dir = red_opendir(crux_red_path(zdp->mp, path));
+    int rc = 0;
 
+    CRUX_RED_ENTER();
+    /* A directory takes a descriptor of the same table as a file: see crux_red_close. */
+    crux_red_lock();
+    REDDIR *dir = red_opendir(crux_red_path(zdp->mp, path));
     if (dir == NULL) {
-        return crux_red_error();
+        rc = crux_red_error();
+    } else {
+        zdp->dirp = dir;
     }
-    zdp->dirp = dir;
-    return 0;
+    crux_red_unlock();
+    return rc;
 }
 
 static int crux_red_readdir(struct fs_dir_t *zdp, struct fs_dirent *entry)
@@ -463,11 +516,13 @@ static int crux_red_mount(struct fs_mount_t *mountp)
     } else {
         rc = crux_red_ready();
         if (rc == 0) {
+            rc = crux_red_bdev_select((const char *)mountp->storage_dev);
+        }
+        if (rc == 0) {
             uint32_t flags = 0;
             if ((mountp->flags & FS_MOUNT_FLAG_READ_ONLY) != 0) {
                 flags |= RED_MOUNT_READONLY;
             }
-            crux_red_bdev_select((const char *)mountp->storage_dev);
             if (red_mount2(CRUX_RED_VOLUME, flags) == 0) {
                 crux_red_mounted = mountp;
             } else {
@@ -571,10 +626,10 @@ static int crux_red_mkfs(uintptr_t dev_id, void *cfg, int flags)
     } else {
         rc = crux_red_ready();
         if (rc == 0) {
-            crux_red_bdev_select((const char *)dev_id);
-            if (red_format(CRUX_RED_VOLUME) != 0) {
-                rc = crux_red_error();
-            }
+            rc = crux_red_bdev_select((const char *)dev_id);
+        }
+        if (rc == 0 && red_format(CRUX_RED_VOLUME) != 0) {
+            rc = crux_red_error();
         }
     }
     crux_red_unlock();

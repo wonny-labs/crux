@@ -149,6 +149,10 @@ which needs the run-test requirements installed above.
 The scenario `update` needs MCUboot and has no Twister entry. `scripts/framework/check-update-image.sh native-sim`,
 the command of the check `update-image-native-sim`, fetches MCUboot, builds the scenario and runs it.
 
+The scenarios of a volume on Reliance Edge are in `tests/native/framework_reliance_volume` and run from
+`scripts/test-storage-emmc.sh` ([test suites](../../tests/suites.md#emmc-simulator-on-native_sim)), because
+the framework's workspace does not fetch that file system.
+
 What a scenario can and cannot show is stated in the header of its test source. The `base` job runs the command
 above as one step and its later steps build for the board. Read the checks of a commit on GitHub for the real
 outcome.

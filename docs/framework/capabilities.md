@@ -257,7 +257,9 @@ product does not call `crux_file_service_start()` itself.
 - **Medium.** On a volume that keeps its data (`CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP`), an upload that the area
   acknowledged survives a restart, and a volume that does not mount is not formatted: the steps `storage access` and
   `file area` fail, and nobody can log in
-  ([specification, section 5.4](design/framework-spec.md#54-storage-and-configuration)).
+  ([specification, section 5.4](design/framework-spec.md#54-storage-and-configuration)). Such a volume is a
+  partition beside the image slots, on LittleFS or on Reliance Edge
+  ([File contract](../file-contract.md#reliance-edge-on-a-flash-disk-partition)).
 - **State after the start.** `phase file area ok`, or a started SSH server, does not prove that the area is usable. When
   the directory could not be bound, the log says so and every operation on the area answers
   `CRUX_FILE_SERVICE_ERR_NOT_READY`. When it was bound but the start could not list or clean it, no log line says so,

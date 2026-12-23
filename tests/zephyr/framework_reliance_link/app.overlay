@@ -1,0 +1,70 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* The volume of the framework on an eMMC, for a link check. The RT1060-EVKB has no eMMC: this swaps the
+ * microSD disk on uSDHC1 for a four-bit MMC disk, as samples/boards/nxp/mimxrt1060_evk/emmc_file does. The
+ * partitions are an example: two image slots, the two metadata partitions of the update agent and a volume
+ * of 64 MiB. It does not describe any board, and the image must not be flashed. */
+/ {
+    aliases {
+        crux-watchdog0 = &wdog0;
+    };
+
+    mmcflash: flash_disk {
+        compatible = "crux,flash-disk";
+        disk-name = "MMC";
+        write-block-size = <512>;
+        erase-block-size = <4096>;
+        status = "okay";
+
+        partitions {
+            compatible = "fixed-partitions";
+            #address-cells = <1>;
+            #size-cells = <1>;
+
+            emmc_slot0: partition@0 {
+                label = "emmc-slot-0";
+                reg = <0x00000000 0x01000000>;
+            };
+            emmc_slot1: partition@1000000 {
+                label = "emmc-slot-1";
+                reg = <0x01000000 0x01000000>;
+            };
+            crux_update_counter_partition: partition@2000000 {
+                label = "crux-update-counter";
+                reg = <0x02000000 0x00004000>;
+            };
+            crux_update_record_partition: partition@2004000 {
+                label = "crux-update-record";
+                reg = <0x02004000 0x00004000>;
+            };
+            volume_partition: partition@2008000 {
+                label = "crux-framework-storage";
+                reg = <0x02008000 0x04000000>;
+            };
+        };
+    };
+
+    fstab {
+        compatible = "zephyr,fstab";
+        crux_framework_storage: crux-framework-storage {
+            compatible = "crux,fstab,reliance-edge";
+            mount-point = "/data";
+            partition = <&volume_partition>;
+        };
+    };
+};
+
+&wdog0 {
+    status = "okay";
+};
+
+&usdhc1 {
+    /delete-property/ cd-gpios;
+    /delete-node/ sdmmc;
+
+    mmc {
+        compatible = "zephyr,mmc-disk";
+        disk-name = "MMC";
+        bus-width = <4>;
+        status = "okay";
+    };
+};
