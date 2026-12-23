@@ -500,10 +500,10 @@ config CRUX_UPDATE_AGENT_COUNTER_PROVISIONED
 	  Experimental (docs/update-agent-contract.md, gate G8). For a product whose manufacturing
 	  provisions the counter store. When both copies read empty, or no copy is valid and one
 	  fails its integrity check, the update agent refuses every update with COUNTER_IO even when
-	  the running image verifies, still reports a failed integrity check as the security event
-	  update.counter_corrupt, and does not rebuild the store from the running image. Provisioning
-	  also refuses an empty store with COUNTER_IO, because it would rebuild the floor from the
-	  running image with no minimum, unless the image is a manufacturing build
+	  the running image verifies, still reports a failed integrity check
+	  (CRUX_UPDATE_AGENT_COUNTER_REPORT), and does not rebuild the store from the running image.
+	  Provisioning also refuses an empty store with COUNTER_IO, because it would rebuild the
+	  floor from the running image with no minimum, unless the image is a manufacturing build
 	  (CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING). Outside such a build only the service counter
 	  recovery writes an emptied store, against a minimum from outside the unit. Off by default:
 	  the default falls back to the running image's verified counter.

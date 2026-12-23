@@ -25,8 +25,9 @@
  * the service did what it should.
  *
  * CRUX_SERVICE_THREAD_UPDATE is not a thread. A call of the update agent reports it from its
- * caller's thread, between two sector operations and once when the call begins its work. It is
- * silent whenever no such call runs, so do not give it a watchdog channel that must always be fed.
+ * caller's thread. It reports once when the call begins its work, between two sector operations,
+ * and at every step of a read of a whole image for the security counter check. It is silent
+ * whenever no such call runs, so do not give it a watchdog channel that must always be fed.
  * With CONFIG_CRUX_UPDATE_AGENT_MANAGEMENT, a call that a serial command made also reports
  * CRUX_SERVICE_THREAD_CLI_CONSOLE, because the console thread is inside that call.
  *
