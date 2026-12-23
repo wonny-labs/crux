@@ -1314,7 +1314,12 @@ def case_request_after_lost_plain_answer_closes():
                                   ("405 to a head, then its body", encode("PUT", "/api/v1/status", length),
                                    b"{}" + bare),
                                   ("405", encode("PUT", "/api/v1/status", cookie), bare),
-                                  ("426", encode("GET", "/x", {**cookie, **UPGRADE}), bare)):
+                                  ("426", encode("GET", "/x", {**cookie, **UPGRADE}), bare),
+                                  ("426 to a head, then its body", encode("GET", "/x", {**length, **UPGRADE}),
+                                   b"{}" + bare),
+                                  # The parser stops after an upgrade's head, so the next one waits in the buffer.
+                                  ("426, in one read with half the next head",
+                                   encode("GET", "/x", {**cookie, **UPGRADE}) + bare[:-9], bare[-9:])):
         client = Client()
         try:
             expect_closed_without_an_answer(client, following, lose_plain_answer(client, lost))
@@ -1326,13 +1331,20 @@ def case_request_after_lost_plain_answer_closes():
 
 def case_lost_plain_answer_goes_out_without_another_request():
     """Line ends and the rest of a body start no request. The server sends the lost answer again, and the
-    connection goes on."""
-    for lost, rest in ((encode("GET", "/x"), b"\r\n"), (encode("POST", "/x", {"Content-Length": "2"}), b"{}")):
+    connection goes on. What arrived with the lost request must not be read twice, whatever it looks like."""
+    inner = b"{}GET /api/v1/status HTTP/1.1\r\n\r\n"
+    for lost, rest in ((encode("GET", "/x"), b"\r\n"),
+                       (encode("POST", "/x", body=b"{}"), b"\r\n"),
+                       (encode("POST", "/x", {"Content-Length": "2"}), b"{}"),
+                       (encode("POST", "/x", {"Content-Length": "4"}, b"{}"), b"{}"),
+                       (encode("POST", "/x", {"Content-Length": str(len(inner) + 2)}, inner), b"{}")):
         client = Client()
         lose_plain_answer(client, lost)
         client.send(rest)
-        check(client.read_exact(len(PLAIN_404)) == PLAIN_404, f"the lost answer after {rest!r}")
-        check(client.request("GET", "/api/v1/status", {"Cookie": ADMIN}).status == 200, f"kept after {rest!r}")
+        what = f"after {lost[-40:]!r}, then {rest!r}"
+        answer = client.read_exact(len(PLAIN_404))
+        check(answer == PLAIN_404, f"{answer!r} is not the lost answer {what}")
+        check(client.request("GET", "/api/v1/status", {"Cookie": ADMIN}).status == 200, f"kept {what}")
         client.close()
 
 

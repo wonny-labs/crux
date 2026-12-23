@@ -23,11 +23,11 @@ SOURCES = {
     # Zephyr v4.5.0, the pin of west.yml.
     "db56e2d173caed14e3b5e463b2a3e98bf40944ad6aab1a95f789b9ed04dabb9b": (
         PATCHES / "http-header-deadline.patch",
-        "d63abdbf86017d7e812a993adc3e000e09c4f2acf6a36fdc94ab4f0d80fdce59"),
+        "9145991e8ffea8905516d4757ba19be85f3e606efd45c28b11fa052842713949"),
     # Zephyr v4.4.2, the line of the wolfSSL TLS socket patch.
     "f0d0ce9123bb2b07fd512c04a8f94d8b0142e80c54894adddd83b61e0e1e5150": (
         PATCHES / "http-header-deadline-v4.4.2.patch",
-        "e19fb022dfb8f241de1c984e8a46a2f60411d970f69dc953cbc245822b32aee9"),
+        "8d17f27ec39659d730ee793d087f74a42584e5a3ffa81a5d4c232b39f132c8d8"),
 }
 RELATIVE_SOURCE = Path("subsys/net/lib/http/http_server_core.c")
 

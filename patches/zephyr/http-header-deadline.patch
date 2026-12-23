@@ -1,6 +1,6 @@
 --- a/subsys/net/lib/http/http_server_core.c
 +++ b/subsys/net/lib/http/http_server_core.c
-@@ -92,6 +92,157 @@
+@@ -92,6 +92,171 @@
  static void restore_h3_stream_state(struct http_client_ctx *client, int slot);
  static void store_h3_stream_state(struct http_client_ctx *client, int slot);
  static void close_all_sockets(struct http_server_ctx *ctx);
@@ -87,6 +87,20 @@
 +		header_phase[index].active = false;
 +		return true;
 +	}
++	if (client->server_state == HTTP_SERVER_REQUEST_STATE &&
++	    client->parser_state >= HTTP1_RECEIVED_HEADER_STATE) {
++		/* The server answers this request itself. If that answer was lost, the buffer still
++		 * holds bytes that the parser has read, and the server would read them again. Only
++		 * after the head of an upgrade does the parser stop early. What follows the body
++		 * bytes is then another request, which is not served after a lost answer.
++		 */
++		if (client->parser.upgrade != 0 && client->cursor > client->buffer &&
++		    client->data_len > (size_t)client->http1_frag_data_len) {
++			close_client_connection(client);
++			return false;
++		}
++		client->data_len = 0;
++	}
 +	if (!header_phase[index].active) {
 +		header_phase[index].active = true;
 +		header_phase[index].started_ms = now;
@@ -115,11 +129,10 @@
 + * out. The client can take the next answer for the lost one, and an Mbed TLS session still holds the
 + * lost answer and takes the next send for a repeat of it.
 + *
-+ * A copy of the parser reads the `received` new bytes, because the buffer can still hold parsed ones.
-+ * It passes line ends, which start no request, and the rest of a body, which can come in one read
-+ * with the next request while a send waits.
++ * A copy of the parser reads the new bytes. It passes line ends, which start no request, and the rest
++ * of a body, which can come in one read with the next request while a send waits.
 + */
-+static bool request_after_lost_answer(const struct http_client_ctx *client, size_t received)
++static bool request_after_lost_answer(const struct http_client_ctx *client)
 +{
 +	struct http_parser parser = client->parser;
 +	struct http_parser_settings settings;
@@ -131,8 +144,9 @@
 +	}
 +	http_parser_settings_init(&settings);
 +	settings.on_message_begin = stop_at_next_message;
-+	(void)http_parser_execute(&parser, &settings,
-+				  client->buffer + client->data_len - received, received);
++	/* Otherwise the parser stops at the end of an upgrade request. */
++	parser.upgrade = 0;
++	(void)http_parser_execute(&parser, &settings, client->buffer, client->data_len);
 +
 +	return parser.http_errno == HPE_CB_message_begin;
 +}
@@ -158,7 +172,7 @@
 
  HTTP_SERVER_CONTENT_TYPE(html, "text/html")
  HTTP_SERVER_CONTENT_TYPE(css, "text/css")
-@@ -500,6 +651,14 @@
+@@ -500,6 +665,14 @@
  		LOG_DBG("[%d] accept failed (%d)", server_fd, new_socket);
  		return new_socket;
  	}
@@ -173,7 +187,7 @@
 
  	const char * const addrstr =
  		net_sprint_addr(sa.ss_family, &net_sin((struct net_sockaddr *)&sa)->sin_addr);
-@@ -760,6 +919,7 @@
+@@ -760,6 +933,7 @@
  
  	memset(client->buffer, 0, sizeof(client->buffer));
  	memset(client->url_buffer, 0, sizeof(client->url_buffer));
@@ -181,16 +195,16 @@
  	k_work_init_delayable(&client->inactivity_timer, client_timeout);
  	http_client_timer_restart(client);
  
-@@ -1290,7 +1450,7 @@
+@@ -1290,7 +1464,7 @@
  	client->data_len += ret;
  	http_client_timer_restart(client);
  
 -	ret = handle_http_request(client);
-+	ret = request_after_lost_answer(client, ret) ? -ECONNABORTED : handle_http_request(client);
++	ret = request_after_lost_answer(client) ? -ECONNABORTED : handle_http_request(client);
  	if (ret < 0 && ret != -EAGAIN) {
  		if (ret == -ENOTCONN) {
  			LOG_DBG("Client closed connection while handling request");
-@@ -1302,6 +1462,8 @@
+@@ -1302,6 +1476,8 @@
  	} else if (client->data_len >= sizeof(client->buffer)) {
  		LOG_ERR("RX buffer too small to handle request");
  		close_client_connection(client);
@@ -199,7 +213,7 @@
  	}
  }
  
-@@ -1972,6 +2134,16 @@
+@@ -1972,6 +2148,16 @@
  	req_ctx->data = data;
  	req_ctx->data_len = len;
  
