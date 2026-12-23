@@ -375,7 +375,8 @@ and `crux_app_report_fault()`.
 | The image is healthy | The framework confirms it: `update.confirmed`, with no user |
 | An operator uses `update confirm` first | The image is confirmed, and the check ends |
 | The image is not healthy `CONFIG_CRUX_FRAMEWORK_UPDATE_TRIAL_DEADLINE_S` after the start of the boot | The log names the first unmet condition, `update.failed` has the subject `not_healthy`, the application stops, and the device resets. The bootloader returns to the previous image |
-| The same, but there is no confirmed previous image | The log and the event only: a reset could leave nothing to boot. The check goes on |
+| The same, and the image becomes healthy before the reset | It is too late: the image is not confirmed, and the reset follows |
+| The image is not healthy in time, but there is no confirmed previous image | The log and the event only: a reset could leave nothing to boot. The check goes on, and a later healthy image is still confirmed |
 | The device resets before the confirmation, for any reason | The bootloader returns to the previous image |
 
 The check before the reset reads the state of the previous image, not its content. If its flash is damaged, the reset can
@@ -389,6 +390,8 @@ leave nothing to boot. An image without an application has no stable period and 
   is not, an image whose network does not work is confirmed.
 - When web management is in the image and its TLS certificate is refused, no new image is healthy. `update confirm` then
   keeps a good one.
+- An `update confirm` that hangs longer than `CONFIG_CRUX_FRAMEWORK_UPDATE_STALL_S` does not stop the reset at the deadline.
+  If it still ends before the reset, the device restarts all the same, and the bootloader keeps the confirmed image.
 - A hang before the framework starts its watchdog is not caught, unless the bootloader starts one.
 - When the update agent cannot start, the framework does not know whether the image is on trial. It says so in the log and
   neither confirms nor resets.

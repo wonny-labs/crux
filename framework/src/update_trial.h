@@ -10,11 +10,14 @@
  * headers only (tests/framework/host/test_update_trial.c runs it over the agent's own core).
  *
  *   - Everything runs on the reboot thread. It may block in flash, it has a watchdog channel, and
- *     the restarts of operators run there too, so a confirmation and a restart do not overlap.
+ *     the restarts of operators run there too, so this confirmation and a restart do not overlap.
+ *     The update agent's interlock holds the confirmation of a command. When that one hangs beyond
+ *     the stall limit, the reset goes on over it: if it still ends, the bootloader keeps the image.
  *   - The command "update confirm" stays: an administrator who confirms the image first ends the
  *     check.
  *   - Without a confirmed previous image there is no reset, because it could leave nothing to
- *     boot. The check goes on, and a later healthy verdict still confirms.
+ *     boot. The check goes on, and a later healthy verdict still confirms. With one, an image that
+ *     is healthy only after the deadline is not confirmed.
  *   - When the agent did not start, the state of the image is not known, and nothing is confirmed
  *     or reset.
  *   - A reset for any other reason before the confirmation also returns to the previous image.
@@ -49,7 +52,9 @@ void crux_framework_update_trial_start(const image_trial_config_t *config,
 /* One pass, on the reboot thread, after the start of the update agent was tried. */
 void crux_framework_update_trial_pass(void);
 
-/* True while the update agent says that the running image is on trial (reboot_policy.h, wanted). */
+/* For the planned reset (reboot_policy.h). wanted: true while the update agent says that the
+ * running image is on trial. kept: log that the restart keeps the image. */
 bool crux_framework_update_trial_wanted(void);
+void crux_framework_update_trial_kept(void);
 
 #endif

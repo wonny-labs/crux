@@ -99,6 +99,7 @@ typedef struct {
     atomic_bool fault_latched; /* a reset follows; never cleared */
     atomic_bool stopping;      /* a stop began, and no start succeeded since */
     bool stop_failed;          /* stop returned an error: it is not called again before the reset */
+    atomic_uint starts;        /* successful starts in this boot */
     atomic_int state;          /* app_state_t */
     app_hold_t hold;           /* the reason, while held */
 } app_contract_t;
@@ -198,6 +199,10 @@ app_command_conditions_t crux_framework_contract_conditions(const app_contract_t
                                                             bool safe_mode);
 
 app_state_t crux_framework_contract_state(const app_contract_t *contract);
+/* How often a start succeeded in this boot. It counts a start before the state says running, so a
+ * reader on another thread that reads the state first and then this number notices a stop and a
+ * start between two of its looks. */
+unsigned crux_framework_contract_starts(const app_contract_t *contract);
 app_hold_t crux_framework_contract_hold(const app_contract_t *contract);
 
 /* False once the registrations have been released (and for an absent application). */

@@ -197,8 +197,12 @@ static void trial_device_reset(void)
 
 static const char *trial_reset(void)
 {
-    static const reboot_trial_reset_t trial = {trial_settle, crux_framework_update_trial_wanted,
-                                               trial_device_reset};
+    static const reboot_trial_reset_t trial = {
+        .settle = trial_settle,
+        .wanted = crux_framework_update_trial_wanted,
+        .kept = crux_framework_update_trial_kept,
+        .reset = trial_device_reset,
+    };
 
     return crux_framework_reboot_policy_trial_reset(&port, &trial);
 }

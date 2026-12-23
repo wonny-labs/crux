@@ -41,6 +41,7 @@ static struct {
     int resets;
     bool confirm_fails;
     bool reset_fails;
+    bool no_previous_image;
 } fake;
 
 static void fake_reset(image_state_t state)
@@ -69,6 +70,11 @@ bool crux_framework_image_port_request_reset(void)
 {
     fake.resets++;
     return !fake.reset_fails;
+}
+
+bool crux_framework_image_port_can_return(void)
+{
+    return !fake.no_previous_image;
 }
 
 /* --- helpers --- */
@@ -230,6 +236,21 @@ static void test_an_operator_stop_after_a_healthy_verdict_keeps_it_not_healthy(v
     CHECK(!crux_framework_image_trial_verdict(&trial, &inputs, STABLE_MS + 1u));
 }
 
+/* The application stops and starts between two polls: both see it running. */
+static void test_a_restart_between_two_polls_starts_the_stable_period_again(void)
+{
+    image_trial_t trial = trial_new();
+    image_health_inputs_t inputs = healthy();
+
+    inputs.application_starts = 1u;
+    CHECK(!crux_framework_image_trial_verdict(&trial, &inputs, 0u));
+    CHECK(!crux_framework_image_trial_verdict(&trial, &inputs, STABLE_MS - 500u));
+    inputs.application_starts = 2u;
+    CHECK(!crux_framework_image_trial_verdict(&trial, &inputs, STABLE_MS));
+    CHECK(!crux_framework_image_trial_verdict(&trial, &inputs, 2u * STABLE_MS - 1u));
+    CHECK(crux_framework_image_trial_verdict(&trial, &inputs, 2u * STABLE_MS));
+}
+
 static void test_the_verdict_refuses_a_null_argument(void)
 {
     image_trial_t trial = trial_new();
@@ -356,6 +377,88 @@ static void test_a_healthy_verdict_at_the_deadline_confirms(void)
           IMAGE_TRIAL_WAITING);
     CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS) == IMAGE_TRIAL_CONFIRMED);
     CHECK(fake.resets == 0);
+}
+
+/* The reboot thread was busy across the deadline: nobody saw a healthy image in time. */
+static void test_a_first_healthy_verdict_after_the_deadline_confirms_nothing(void)
+{
+    image_trial_t trial = trial_new();
+    image_health_inputs_t inputs = healthy();
+
+    fake_reset(IMAGE_STATE_TEST);
+    inputs.device = CRUX_FRAMEWORK_DEVICE_DEGRADED;
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, 0u) == IMAGE_TRIAL_WAITING);
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS - 1u) ==
+          IMAGE_TRIAL_WAITING);
+    inputs.device = CRUX_FRAMEWORK_DEVICE_OPERATIONAL;
+    fake.reset_fails = true;
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS + 1u) ==
+          IMAGE_TRIAL_WAITING);
+    CHECK(fake.confirms == 0);
+    CHECK(fake.resets == 1);
+
+    /* A reset that has to wait changes nothing about that. */
+    fake.reset_fails = false;
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS + 1000u) ==
+          IMAGE_TRIAL_RESET_REQUESTED);
+    CHECK(fake.confirms == 0);
+    CHECK(fake.resets == 2);
+}
+
+/* Healthy in time, but not confirmed then: a later try may confirm while the image stays healthy.
+ */
+static void test_an_image_that_was_healthy_in_time_is_confirmed_later(void)
+{
+    image_trial_t trial = trial_new();
+    image_health_inputs_t inputs = healthy();
+
+    fake_reset(IMAGE_STATE_TEST);
+    fake.confirm_fails = true;
+    fake.reset_fails = true;
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, 0u) == IMAGE_TRIAL_WAITING);
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS - 1u) ==
+          IMAGE_TRIAL_WAITING);
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS + 1u) ==
+          IMAGE_TRIAL_WAITING);
+    CHECK(fake.confirms == 2);
+    fake.confirm_fails = false;
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS + 2u) ==
+          IMAGE_TRIAL_CONFIRMED);
+
+    /* Once it was unhealthy after the deadline, it is too late. */
+    trial = trial_new();
+    fake_reset(IMAGE_STATE_TEST);
+    fake.confirm_fails = true;
+    fake.reset_fails = true;
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, 0u) == IMAGE_TRIAL_WAITING);
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS) == IMAGE_TRIAL_WAITING);
+    inputs.device = CRUX_FRAMEWORK_DEVICE_DEGRADED;
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS + 1u) ==
+          IMAGE_TRIAL_WAITING);
+    inputs.device = CRUX_FRAMEWORK_DEVICE_OPERATIONAL;
+    fake.confirm_fails = false;
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS + 2u) ==
+          IMAGE_TRIAL_WAITING);
+    CHECK(fake.confirms == 1);
+}
+
+/* With nothing to return to there is no reset, so a late healthy verdict is worth a confirmation.
+ */
+static void test_a_late_healthy_image_with_nothing_to_return_to_is_confirmed(void)
+{
+    image_trial_t trial = trial_new();
+    image_health_inputs_t inputs = healthy();
+
+    fake_reset(IMAGE_STATE_TEST);
+    fake.no_previous_image = true;
+    fake.reset_fails = true;
+    inputs.application = APP_ABSENT;
+    inputs.device = CRUX_FRAMEWORK_DEVICE_DEGRADED;
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS) == IMAGE_TRIAL_WAITING);
+    CHECK(fake.confirms == 0);
+    inputs.device = CRUX_FRAMEWORK_DEVICE_OPERATIONAL;
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS + 1u) ==
+          IMAGE_TRIAL_CONFIRMED);
 }
 
 static void test_an_operator_stopped_application_runs_into_the_deadline(void)
@@ -498,12 +601,16 @@ int main(void)
     test_the_base_image_needs_no_stable_period();
     test_an_operator_stop_restarts_the_stable_period();
     test_an_operator_stop_after_a_healthy_verdict_keeps_it_not_healthy();
+    test_a_restart_between_two_polls_starts_the_stable_period_again();
     test_the_verdict_refuses_a_null_argument();
     test_a_management_step_that_failed_keeps_the_verdict_not_healthy();
     test_the_first_unmet_condition_has_a_name();
     test_a_healthy_verdict_leads_to_confirmation();
     test_a_verdict_not_healthy_by_the_deadline_requests_a_planned_reset();
     test_a_healthy_verdict_at_the_deadline_confirms();
+    test_a_first_healthy_verdict_after_the_deadline_confirms_nothing();
+    test_an_image_that_was_healthy_in_time_is_confirmed_later();
+    test_a_late_healthy_image_with_nothing_to_return_to_is_confirmed();
     test_an_operator_stopped_application_runs_into_the_deadline();
     test_a_build_without_web_management_is_confirmed_on_the_same_conditions();
     test_a_confirmed_image_or_an_unknown_state_has_no_trial();

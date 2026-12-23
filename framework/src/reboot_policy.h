@@ -72,12 +72,15 @@ bool crux_framework_reboot_policy_allow(const reboot_policy_port_t *port, const 
  * ended without a reset. */
 void crux_framework_reboot_policy_pass(const reboot_policy_port_t *port);
 
-/* What the reset at the end of an update's trial needs besides the port. All three are set. */
+/* What the reset at the end of an update's trial needs besides the port. All four are set. */
 typedef struct {
     /* A bounded wait for the security events and the saves that are under way. */
     void (*settle)(void);
-    /* Asked with the update agent reserved: true while the running image is still on trial. */
+    /* True while the running image is still on trial. Asked before the application stops, and
+     * again after it, because an operation that hung in the agent can go on meanwhile. */
     bool (*wanted)(void);
+    /* The image was confirmed after that answer: say that the restart keeps it. */
+    void (*kept)(void);
     /* Reset the device. It returns only when that failed. */
     void (*reset)(void);
 } reboot_trial_reset_t;

@@ -28,6 +28,10 @@ image_state_t crux_framework_image_port_read(void);
 /* Confirm the running image, so that the boot loader keeps it. False when it failed. */
 bool crux_framework_image_port_confirm(void);
 
+/* True when the boot loader has a confirmed image to return to. When this is not so, or could not
+ * be read, no reset is requested. */
+bool crux_framework_image_port_can_return(void);
+
 /*
  * Request a planned reset, at which the boot loader reverts the test image. The reset carries no
  * operator reset marker, so it counts as a fault reset (section 5.1). False when the request was

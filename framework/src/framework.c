@@ -1700,10 +1700,12 @@ void crux_framework_control_image_health(image_health_inputs_t *inputs)
     *inputs = (image_health_inputs_t){
         .device = (crux_framework_device_state_t)atomic_load(&fw.state),
         .prerequisites = prerequisites,
-        .application = crux_framework_contract_state(&fw.app),
         .configuration_compatible = health_of(SERVICE_CONFIGURATION) == SERVICE_HEALTHY,
         .management_step_failed = atomic_load(&fw.management_step_failed),
     };
+    /* In this order, so that a run that began in between has its own number. */
+    inputs->application = crux_framework_contract_state(&fw.app);
+    inputs->application_starts = crux_framework_contract_starts(&fw.app);
     for (int service = 0; service < SERVICE_COUNT; service++) {
         inputs->health[service] = health_of(service);
     }

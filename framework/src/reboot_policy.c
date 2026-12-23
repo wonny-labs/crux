@@ -96,12 +96,19 @@ const char *crux_framework_reboot_policy_trial_reset(const reboot_policy_port_t 
     }
     trial->settle();
     refused = refusal(port, true);
-    /* The agent is reserved from here on, so the answer stays true until the reset. */
     if (refused == NULL && !trial->wanted()) {
         refused = "The image is no longer on trial";
     }
     if (refused == NULL) {
         port->planned_reset();
+        /* The answer stays true while the agent is reserved. Over an operation that hangs it is not
+         * reserved, and a confirmation can go on during the stop. The restart is then harmless,
+         * because the bootloader keeps a confirmed image, and it starts the application again. The
+         * same holds for a confirmation that ends after this question. */
+        if (!trial->wanted()) {
+            trial->kept();
+            trial->settle();
+        }
         trial->reset();
         refused = "The reset did not happen";
     }

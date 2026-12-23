@@ -289,6 +289,7 @@ target_include_directories(crux_framework_update_trial_test PRIVATE
     ../../../components/security_event/include ../../../components/sync/include
     ../../../components/thread/include ../../../components/time/include)
 target_compile_options(crux_framework_update_trial_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+target_link_libraries(crux_framework_update_trial_test PRIVATE Threads::Threads)
 add_test(NAME update_trial COMMAND crux_framework_update_trial_test)
 
 # The framework's commands that ask for a restart, against fakes of Crux Reboot and the command line.

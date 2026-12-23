@@ -48,13 +48,16 @@ static bool management_started(const image_health_inputs_t *inputs)
     return !inputs->management_step_failed;
 }
 
-/* Follow the run of the application, so that a stop starts its stable period again. */
-static void track_application(image_trial_t *trial, app_state_t application, uint64_t now_ms)
+/* Follow the run of the application, so that a stop starts its stable period again, also one that
+ * no poll saw. */
+static void track_application(image_trial_t *trial, const image_health_inputs_t *inputs,
+                              uint64_t now_ms)
 {
-    if (application != APP_RUNNING) {
+    if (inputs->application != APP_RUNNING) {
         trial->running = false;
-    } else if (!trial->running) {
+    } else if (!trial->running || trial->run != inputs->application_starts) {
         trial->running = true;
+        trial->run = inputs->application_starts;
         trial->running_since = now_ms;
     }
 }
@@ -94,8 +97,21 @@ bool crux_framework_image_trial_verdict(image_trial_t *trial, const image_health
         return false;
     }
     /* First, so that every poll sees a stop of the application. */
-    track_application(trial, inputs->application, now_ms);
+    track_application(trial, inputs, now_ms);
     return crux_framework_image_trial_unmet(trial, inputs, now_ms) == NULL;
+}
+
+/* From the deadline on: whether the image was not healthy in time. An image that was healthy at the
+ * deadline, or at the last poll before it, and that is healthy now, was in time. */
+static void track_deadline(image_trial_t *trial, bool healthy, uint64_t now_ms)
+{
+    const bool healthy_before = trial->healthy;
+
+    trial->healthy = healthy;
+    if (now_ms >= trial->config.deadline_ms &&
+        !(healthy && (healthy_before || now_ms == trial->config.deadline_ms))) {
+        trial->deadline_missed = true;
+    }
 }
 
 image_trial_phase_t crux_framework_image_trial_poll(image_trial_t *trial,
@@ -113,7 +129,11 @@ image_trial_phase_t crux_framework_image_trial_poll(image_trial_t *trial,
     if (trial->phase != IMAGE_TRIAL_WAITING) {
         return trial->phase;
     }
-    if (crux_framework_image_trial_verdict(trial, inputs, now_ms) &&
+    const bool healthy = crux_framework_image_trial_verdict(trial, inputs, now_ms);
+
+    track_deadline(trial, healthy, now_ms);
+    /* Too late counts only while there is an image to return to. */
+    if (healthy && (!trial->deadline_missed || !crux_framework_image_port_can_return()) &&
         crux_framework_image_port_confirm()) {
         trial->phase = IMAGE_TRIAL_CONFIRMED;
     } else if (now_ms >= trial->config.deadline_ms && crux_framework_image_port_request_reset()) {

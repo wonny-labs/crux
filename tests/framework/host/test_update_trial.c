@@ -16,6 +16,8 @@
 #include <crux/security_event.h>
 #include <crux/time.h>
 
+#include <pthread.h>
+
 #define DEADLINE_MS 900000u
 #define STABLE_MS 300000u
 #define STALL_MS 60000u
@@ -31,6 +33,8 @@ static struct {
     int resets;
     int stops;
     void (*at_settle)(void);
+    void (*at_stop)(void);
+    void (*at_health)(void);
     int confirmed_events;
     int failed_events;
     int outcome_events;
@@ -83,6 +87,9 @@ static bool restart_allowed(void)
 static void planned_reset(void)
 {
     device.stops++;
+    if (device.at_stop != NULL) {
+        device.at_stop();
+    }
 }
 
 static void marker_write(bool set)
@@ -131,7 +138,7 @@ static void device_reset(void)
 }
 
 static const reboot_trial_reset_t trial_reset = {settle, crux_framework_update_trial_wanted,
-                                                 device_reset};
+                                                 crux_framework_update_trial_kept, device_reset};
 
 static const char *reset_now(void)
 {
@@ -141,6 +148,9 @@ static const char *reset_now(void)
 static void health(image_health_inputs_t *inputs)
 {
     *inputs = device.health;
+    if (device.at_health != NULL) {
+        device.at_health();
+    }
 }
 
 static uint64_t uptime_ms(void)
@@ -349,6 +359,53 @@ static void an_operator_confirms_while_the_reset_waits(void)
     CHECK_INT(1, slot_after_a_reset());
 }
 
+static void an_operator_confirms_in_the_pass_at_the_deadline(void)
+{
+    CASE("a command that confirms within the pass at the deadline leaves no false record");
+    boot_on_trial();
+    device.now_ms = DEADLINE_MS - STABLE_MS - 500u;
+    run_to(DEADLINE_MS - 500u);
+    CHECK_INT(CRUX_UPDATE_STATE_TESTING, state_now());
+    device.at_health = confirm_by_command;
+    pass_at(DEADLINE_MS);
+    device.at_health = NULL;
+    CHECK(!logged("the running image could not be confirmed"));
+    CHECK(!logged("no return to the previous image"));
+    run_to(DEADLINE_MS * 2u);
+    CHECK_INT(0, device.resets);
+    CHECK_INT(0, device.confirmed_events + device.failed_events);
+    CHECK_INT(1, logged_times("the running image was confirmed by a command\n"));
+}
+
+static void an_image_that_is_healthy_too_late_is_reverted(void)
+{
+    CASE("an image that is first seen healthy after the deadline is not confirmed");
+    boot_on_trial();
+    device.health.application = APP_ABSENT;
+    device.health.device = CRUX_FRAMEWORK_DEVICE_DEGRADED;
+    run_to(DEADLINE_MS - 500u);
+    device.health.device = CRUX_FRAMEWORK_DEVICE_OPERATIONAL;
+    pass_at(DEADLINE_MS + 2000u);
+    CHECK_INT(0, device.confirmed_events);
+    CHECK_INT(1, device.resets);
+    CHECK_INT(1, device.failed_events);
+    CHECK(strcmp(device.subject, "not_healthy") == 0);
+    CHECK(logged("the running image became healthy only after the trial deadline\n"));
+    CHECK_INT(0, slot_after_a_reset());
+}
+
+static void a_restart_of_the_application_between_two_passes_counts(void)
+{
+    CASE("an application that restarts between two passes needs the whole stable period again");
+    boot_on_trial();
+    run_to(1000u + STABLE_MS);
+    device.health.application_starts++;
+    run_to(1000u + 2u * STABLE_MS);
+    CHECK_INT(0, device.confirmed_events);
+    run_to(1500u + 2u * STABLE_MS);
+    CHECK_INT(1, device.confirmed_events);
+}
+
 static void a_confirmation_that_fails_is_tried_again(void)
 {
     CASE("a confirmation that could not be written is recorded once and tried again");
@@ -421,6 +478,74 @@ static void a_confirmation_that_hangs_does_not_keep_the_image(void)
     CHECK(logged("an update hangs: the restart goes on over it\n"));
 }
 
+/* A command on its own thread, whose write waits until the application stops. */
+static struct {
+    pthread_t thread;
+    pthread_mutex_t lock;
+    pthread_cond_t changed;
+    bool in_write;
+    bool go_on;
+    crux_update_result_t result;
+} command = {.lock = PTHREAD_MUTEX_INITIALIZER, .changed = PTHREAD_COND_INITIALIZER};
+
+static void wait_for(const bool *flag)
+{
+    while (!*flag) {
+        (void)pthread_cond_wait(&command.changed, &command.lock);
+    }
+}
+
+static void wait_in_the_write(void)
+{
+    (void)pthread_mutex_lock(&command.lock);
+    command.in_write = true;
+    (void)pthread_cond_broadcast(&command.changed);
+    wait_for(&command.go_on);
+    (void)pthread_mutex_unlock(&command.lock);
+}
+
+static void *confirm_on_a_thread(void *argument)
+{
+    (void)argument;
+    command.result = crux_update_confirm();
+    return NULL;
+}
+
+static void the_write_goes_on(void)
+{
+    (void)pthread_mutex_lock(&command.lock);
+    command.go_on = true;
+    (void)pthread_cond_broadcast(&command.changed);
+    (void)pthread_mutex_unlock(&command.lock);
+    CHECK_INT(0, pthread_join(command.thread, NULL));
+}
+
+static void a_confirmation_that_goes_on_during_the_stop_keeps_the_image(void)
+{
+    CASE("a hung confirmation that ends while the application stops keeps the image");
+    boot_on_trial();
+    device.health.device = CRUX_FRAMEWORK_DEVICE_DEGRADED;
+    run_to(DEADLINE_MS - 1000u);
+    image_state_host_set_write_hook(wait_in_the_write);
+    CHECK_INT(0, pthread_create(&command.thread, NULL, confirm_on_a_thread, NULL));
+    (void)pthread_mutex_lock(&command.lock);
+    wait_for(&command.in_write);
+    (void)pthread_mutex_unlock(&command.lock);
+    image_state_host_set_write_hook(NULL);
+    pass_at(DEADLINE_MS);
+    CHECK_INT(0, device.resets);
+    device.at_stop = the_write_goes_on;
+    pass_at(DEADLINE_MS + STALL_MS);
+    CHECK_INT(CRUX_UPDATE_OK, command.result);
+    CHECK_INT(1, device.stops);
+    /* The restart starts the stopped application again, in the image that was confirmed. */
+    CHECK(logged("the running image was confirmed while the reset was prepared: the restart keeps "
+                 "it\n"));
+    CHECK_INT(1, device.resets);
+    CHECK_INT(1, slot_after_a_reset());
+    CHECK_INT(CRUX_UPDATE_STATE_OUTCOME, state_now());
+}
+
 static void without_a_previous_image_nothing_is_reset(void)
 {
     CASE("without a confirmed previous image the device runs on, and says so once");
@@ -477,10 +602,14 @@ int main(void)
     an_application_that_keeps_stopping_is_never_healthy();
     an_operator_confirms_first();
     an_operator_confirms_while_the_reset_waits();
+    an_operator_confirms_in_the_pass_at_the_deadline();
+    an_image_that_is_healthy_too_late_is_reverted();
+    a_restart_of_the_application_between_two_passes_counts();
     a_confirmation_that_fails_is_tried_again();
     a_confirmation_that_never_succeeds_ends_at_the_deadline();
     a_busy_agent_is_no_failure();
     a_confirmation_that_hangs_does_not_keep_the_image();
+    a_confirmation_that_goes_on_during_the_stop_keeps_the_image();
     without_a_previous_image_nothing_is_reset();
     a_refused_reset_is_tried_again();
     an_unknown_image_state_changes_nothing();

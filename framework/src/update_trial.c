@@ -67,6 +67,12 @@ bool crux_framework_update_trial_wanted(void)
            status.state == CRUX_UPDATE_STATE_TESTING;
 }
 
+void crux_framework_update_trial_kept(void)
+{
+    say(CRUX_LOG_WARN, "the running image was confirmed while the reset was prepared: the restart "
+                       "keeps it");
+}
+
 /* --- the image state port, over the update agent --- */
 
 image_state_t crux_framework_image_port_read(void)
@@ -110,8 +116,7 @@ bool crux_framework_image_port_confirm(void)
     return false;
 }
 
-/* True when the bootloader has a confirmed image to return to. */
-static bool previous_image_confirmed(void)
+bool crux_framework_image_port_can_return(void)
 {
     crux_image_boot_record_t boot;
     crux_image_slot_info_t slot;
@@ -127,6 +132,11 @@ static void say_deadline(void)
     char text[CRUX_LOG_TEXT_MAX];
 
     deadline_said = true;
+    if (unmet == NULL && trial.deadline_missed) {
+        record(CRUX_SECURITY_EVENT_ID_UPDATE_FAILED, CRUX_SECURITY_EVENT_FAILED, "not_healthy");
+        say(CRUX_LOG_ERROR, "the running image became healthy only after the trial deadline");
+        return;
+    }
     if (unmet == NULL) {
         /* The failed confirmation has its event, or the agent was busy to the end. */
         say(CRUX_LOG_ERROR, "the running image could not be confirmed until the trial deadline");
@@ -143,13 +153,15 @@ bool crux_framework_image_port_request_reset(void)
     const char *refused = "no confirmed previous image";
     char text[CRUX_LOG_TEXT_MAX];
 
-    if (now_ms < reset_at_ms) {
+    /* A command may have confirmed the image since the start of this pass. The next pass sees it.
+     */
+    if (now_ms < reset_at_ms || !crux_framework_update_trial_wanted()) {
         return false;
     }
     if (!deadline_said) {
         say_deadline();
     }
-    if (previous_image_confirmed()) {
+    if (crux_framework_image_port_can_return()) {
         refused = port->reset();
     }
     reset_at_ms = now_ms + UPDATE_TRIAL_RETRY_MS;

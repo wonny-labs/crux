@@ -251,6 +251,17 @@ class HealthCheck(unittest.TestCase):
         self.assertIn("strcmp(name, STEP_FILE_AREA) == 0 || strcmp(name, STEP_SSH) == 0", report)
         self.assertIn("atomic_store(&fw.management_step_failed, true)", report)
 
+    def test_the_run_of_the_application_is_read_after_its_state(self):
+        # The contract counts a start before its state says running (app_contract.c), so this order
+        # never shows a new run with the number of the old one.
+        health = function_body(self.code, "void crux_framework_control_image_health(")
+        self.assertLess(health.index("inputs->application = crux_framework_contract_state(&fw.app);"),
+                        health.index("inputs->application_starts = crux_framework_contract_starts(&fw.app);"))
+        start = function_body(c_code(read("framework/src/app_contract.c")),
+                              "app_run_t crux_framework_contract_start(")
+        self.assertLess(start.index("atomic_fetch_add(&contract->starts, 1u)"),
+                        start.index("APP_EVENT_OPERATOR_START : APP_EVENT_START_OK"))
+
     def test_the_check_runs_on_the_reboot_thread_between_two_feeds(self):
         loop = function_body(self.thread, "static void reboot_run(")
         check = loop.index("crux_framework_update_trial_pass()")
