@@ -704,7 +704,7 @@ config CRUX_FILE_LITTLEFS_FLASH_DISK
 	  no-format, because Zephyr's mount otherwise formats a volume it cannot read, and a
 	  prog-size of the device's erase-block-size, which the build checks. The build also refuses
 	  FatFs and LittleFS on a block device in the same image, because they take a whole disk,
-	  and partitions of the device that overlap. CONFIG_FS_LITTLEFS_NUM_FILES must cover
+	  partitions of the device that overlap, and a second device on the same disk. CONFIG_FS_LITTLEFS_NUM_FILES must cover
 	  CONFIG_CRUX_FILE_POOL_SIZE and the files that other code holds open, such as two for a
 	  Settings File save, and CONFIG_FILE_SYSTEM_MAX_FILE_NAME must be above 63. No
 	  physical-board result exists for this selection. See

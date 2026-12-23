@@ -8,10 +8,11 @@ description: |
   erase returns. A write block is one sector, and erase is emulated by writing 0xFF, so the
   device reports an erase value of 0xFF whatever an erased medium reads.
 
-  This is a prototype. The partitions must not overlap, which the build checks. A file system on
-  the same disk belongs on a partition of its own. The build refuses a zephyr,fstab,fatfs entry on
-  the disk, because FAT takes the whole disk. Any other volume that is not a partition of this
-  device must lie outside the partitions, which nothing checks here.
+  This is a prototype. The partitions must not overlap or have subpartitions, and a disk has one
+  enabled node only, which the build checks. A file system on the same disk belongs on a partition
+  of its own. The build refuses a zephyr,fstab,fatfs or zephyr,fstab,ext2 entry on the disk, because
+  they take the whole disk. Any other volume that is not a partition of this device must lie outside the partitions,
+  which nothing checks here.
 
 compatible: "crux,flash-disk"
 

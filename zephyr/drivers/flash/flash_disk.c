@@ -19,8 +19,8 @@
  *    medium, or held in the cache until a later flush. A caller treats the range as unwritten.
  *  - A write block is one 512-byte sector, and offsets and lengths that are not whole write
  *    blocks, or leave the device, are refused before any command is issued.
- *  - Partitions must start and end on a page of the layout and must not overlap, checked at build
- *    time.
+ *  - Partitions must start and end on a page of the layout, must not overlap and have no
+ *    subpartitions, and a disk has one device only, checked at build time.
  *  - CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE, for a bootloader image only, refuses every erase with
  *    -ENOTSUP and one warning, issues no command for it, and still writes. It keeps the images in
  *    place: MCUboot skips a slot that it cannot start, and only the update agent erases a slot.
@@ -331,10 +331,14 @@ static DEVICE_API(flash, flash_disk_api) = {
 #endif
 };
 
-/* A partition starts and ends on a page, so that no erase of one slot reaches the next. */
+/* A partition starts and ends on a page, so that no erase of one slot reaches the next. It has no
+ * subpartitions, which the checks below would not see. */
 #define PARTITION_ON_PAGES(node_id, page)                                                          \
     BUILD_ASSERT(DT_REG_ADDR(node_id) % (page) == 0 && DT_REG_SIZE(node_id) % (page) == 0,         \
-                 "partition " DT_NODE_PATH(node_id) " is not on pages of erase-block-size");
+                 "partition " DT_NODE_PATH(node_id) " is not on pages of erase-block-size");       \
+    BUILD_ASSERT(                                                                                  \
+        DT_CHILD_NUM_STATUS_OKAY(node_id) == 0,                                                    \
+        "partition " DT_NODE_PATH(node_id) " has subpartitions, which are not supported");
 
 #define FLASH_DISK_PARTITIONS(n)                                                                   \
     COND_CODE_1(                                                                                   \
