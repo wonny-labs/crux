@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /*
  * The scripted client that runs the conformance cases of tests/ssh on the wolfSSH provider, over a
  * real socket. TEST ONLY. It is a small SSH client on wolfCrypt, because the cases need requests

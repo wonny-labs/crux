@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /*
  * How the provider closes a connection on Zephyr's own TCP, when the client does not answer the
  * close. TEST ONLY. Both ends are in this image (native_stack.conf). A closed TCP connection keeps
@@ -5,6 +6,7 @@
  * counts the contexts of the server's port. Zephyr's client TCP answers a FIN by itself, so a
  * packet filter takes its answer away, as from a client that keeps its socket open.
  */
+#define _GNU_SOURCE /* memmem() */
 #include "crux_ssh_callbacks.h"
 #include "crux_ssh_wolf_provider.h"
 #include "test_support.h"
@@ -16,6 +18,7 @@
 #include <zephyr/net/net_pkt_filter.h>
 #include <zephyr/net/socket.h>
 
+#include <errno.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -71,7 +74,7 @@ static struct npf_rule drop_rule = {.result = NET_DROP, .nb_tests = 1, .tests = 
 
 static void count_context(struct net_context *context, void *user_data)
 {
-    if (net_sin_ptr(&context->local)->sin_port == net_htons(SERVER_PORT) &&
+    if (net_sin(&context->local)->sin_port == net_htons(SERVER_PORT) &&
         net_context_get_state(context) != NET_CONTEXT_LISTENING) {
         ++*(int *)user_data;
     }

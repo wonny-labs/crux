@@ -198,7 +198,7 @@ vendor file is edited, and the include path plays no part.
 | Setting | Where | Reaches |
 | --- | --- | --- |
 | `#undef NO_FILESYSTEM`, `WOLFSSH_USER_FILESYSTEM`, `WOLFSSH_SFTP`, `#undef WOLFSSH_ZEPHYR`, `WOLFSSH_USER_IO`, `WOLFSSH_NO_RSA`, `WOLFSSH_NO_SHA1`, `WOLFSSH_NO_AES_CBC` | [`crux_wolfssh_settings.h`](../components/ssh/ports/zephyr/crux_wolfssh_settings.h), through `CONFIG_WOLFSSH_SETTINGS_FILE` | wolfSSH only |
-| `CONFIG_WOLFSSH`, `CONFIG_WOLFSSL_CURVE25519`, `CONFIG_NET_CONTEXT_LINGER` | [`wolf-ssh.conf`](../components/ssh/ports/zephyr/wolf-ssh.conf) | The whole image |
+| `CONFIG_WOLFSSH`, `CONFIG_WOLFSSL_CURVE25519` | [`wolf-ssh.conf`](../components/ssh/ports/zephyr/wolf-ssh.conf) | The whole image |
 | `WOLFSSL_WOLFSSH`, `WOLFSSL_AES_COUNTER`, `WOLFSSL_KEY_GEN`, `WOLFSSL_ED25519_STREAMING_VERIFY` | [`wolf_ssh_settings.cmake`](../components/ssh/ports/zephyr/wolf_ssh_settings.cmake), on the module's `wolfSSL` interface target | Every translation unit |
 
 `wolfssh/settings.h` includes `CONFIG_WOLFSSH_SETTINGS_FILE` after the wolfSSL `user_settings.h`, so a `#undef` there holds

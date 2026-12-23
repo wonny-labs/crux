@@ -74,6 +74,11 @@ if [[ "$run_native" == true ]]; then
     "$output/native/zephyr/zephyr.exe" -testargs conformance | tee "$output/conformance.log"
     grep -qE '^[1-9][0-9]* cases, 0 failed$' "$output/conformance.log" ||
         fail 'The conformance cases did not all pass.'
+    # How the provider closes a connection, on Zephyr's own TCP in place of the host's sockets.
+    build "$output/closes" "$native_board" -DEXTRA_CONF_FILE=native_stack.conf
+    "$output/closes/zephyr/zephyr.exe" -testargs closes | tee "$output/closes.log"
+    grep -qE '^[1-9][0-9]* cases, 0 failed$' "$output/closes.log" ||
+        fail 'The close cases did not all pass.'
     python3 -u "$app/openssh_test.py" "$output/native/zephyr/zephyr.exe" | tee "$output/openssh.log"
     tail -n 1 "$output/openssh.log" | grep -q '^All cases passed\.$' ||
         fail 'The OpenSSH cases did not all pass.'

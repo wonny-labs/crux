@@ -94,8 +94,9 @@ A connection that the server closes leaves Zephyr's TCP within about a second, e
 | Any, when the server stops | Reset at once. Clients that nobody has accepted yet are reset too. | `stop` does not wait for a client, except for the rest of a 1 s close that has begun. |
 
 - The worker waits in this close, and its slot is free when the close ends. A new client takes another free slot at once. **If there is none, it waits for this one, up to 1 s**, and nobody is asked to end for it.
-- `CONFIG_CRUX_SSH` selects `CONFIG_NET_CONTEXT_LINGER`, and `wolf-ssh.conf` sets it for an image without that option. The provider does not compile without it, because Zephyr would then ignore `SO_LINGER` and report success.
-- `SO_LINGER` has no effect when the client's FIN has arrived and only its last acknowledgement is missing (LAST_ACK). Zephyr's own limit applies then.
+- `CONFIG_CRUX_SSH` selects `CONFIG_NET_CONTEXT_LINGER`. **An image that builds the provider without `CONFIG_CRUX_SSH` sets it itself.** On Zephyr v4.5.0 the provider does not compile without it, because Zephyr would then ignore `SO_LINGER` and report success.
+- Zephyr v4.4.2 has no such option, so there every close is an ordinary one and Zephyr's own limit applies.
+- Zephyr's own limit also applies when the client has closed first and has not acknowledged the server's FIN, and when a client does not complete the TCP handshake. `SO_LINGER` has no effect in the first case, and the provider has no socket yet in the second.
 
 `SO_LINGER` is *documented but optional* in Zephyr and lwIP, which both reset the connection when its time has passed. The reset itself is the ABORT of RFC 9293 section 3.10.5. OpenSSH closes normally and leaves the rest to its operating system. Rejected: waiting in the worker for the client's close before a reset. It sends no FIN in the meantime, so a client that waits for one sees the close later.
 
@@ -210,7 +211,7 @@ It requires at least one conformance case but does not check the count, so a run
 The OpenSSH cases cover: the host key fingerprint; password and key logins and their refusals; the attempt bound and the login delay; the algorithm lists and strict key exchange; the connection and unauthenticated time limits; room for a new client among silent and reconnecting ones; concurrent logins, floods and `stop`; rekeying; back-pressure; clean close and exit status; heap use after connections; refused forwarding; and the test stand-ins.
 Their observed results are in the [record](ssh-validation.md).
 
-**The closes have their own run**, on Zephyr's TCP over the loopback interface, because the runs above use the sockets of the host. Zephyr's driver for those (`nsos_sockets.c`, v4.5.0) refuses `SO_LINGER`, so there the provider closes normally. `scripts/test-ssh-provider.sh` does not include it. In the Dev Container, from the west workspace:
+**The closes have their own run**, on Zephyr's TCP over the loopback interface, because the runs above use the sockets of the host. Zephyr's driver for those (`nsos_sockets.c`, v4.5.0) refuses `SO_LINGER`, so there the provider closes normally. `scripts/test-ssh-provider.sh` includes it with the native cases. To run it alone in the Dev Container, from the west workspace:
 
 ```sh
 west build -p auto -b native_sim/native/64 -d build/ssh-closes <crux>/tests/zephyr/ssh_provider -- -DEXTRA_CONF_FILE=native_stack.conf

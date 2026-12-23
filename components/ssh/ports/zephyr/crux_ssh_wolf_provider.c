@@ -14,6 +14,7 @@
 
 #include <zephyr/kernel.h>
 #include <zephyr/net/socket.h>
+#include <zephyr/version.h>
 #ifdef CRUX_SSH_WOLF_TESTING
 #include <zephyr/sys/printk.h>
 #endif
@@ -42,8 +43,10 @@
 #error "The SSH workers need CONFIG_TIMESLICING and a CONFIG_TIMESLICE_SIZE above zero"
 #endif
 
-/* Without it Zephyr accepts SO_LINGER and ignores it: see close_socket(). */
-#if defined(CONFIG_NET_TCP) && !defined(CONFIG_NET_CONTEXT_LINGER)
+/* Without it Zephyr accepts SO_LINGER and ignores it: see close_socket(). Zephyr before v4.5.0 has
+ * no such option, and the closes there wait for the client. */
+#if ZEPHYR_VERSION_CODE >= ZEPHYR_VERSION(4, 5, 0) && defined(CONFIG_NET_TCP) &&                   \
+    !defined(CONFIG_NET_CONTEXT_LINGER)
 #error "The SSH provider needs CONFIG_NET_CONTEXT_LINGER"
 #endif
 
@@ -216,9 +219,13 @@ static connection_t *connection_of(crux_ssh_channel_t *channel)
  */
 static void close_socket(int socket, int limit_s)
 {
+#ifdef CONFIG_NET_CONTEXT_LINGER
     const struct net_linger linger = {.l_onoff = 1, .l_linger = limit_s};
 
     (void)zsock_setsockopt(socket, ZSOCK_SOL_SOCKET, ZSOCK_SO_LINGER, &linger, sizeof(linger));
+#else
+    ARG_UNUSED(limit_s);
+#endif
     (void)zsock_close(socket);
 }
 
@@ -996,8 +1003,9 @@ static void connection_thread(void *first, void *second, void *third)
  *
  * The client is writing its own version and key exchange by then, and a write to a closed socket
  * would reset the connection before it reads this. So the socket stays open for a moment, in one of
- * a few places, and a flood only shortens that moment for the oldest. It is not shut down for
- * writing: Zephyr does not support that, and resets on close only a connection that is not closing.
+ * a few places, and further refusals only shorten that moment for the oldest. It is not shut down
+ * for writing: Zephyr does not support that, and resets on close only a connection that is not
+ * closing.
  */
 static void refuse_connection(int socket)
 {

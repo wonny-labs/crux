@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # The wolfSSH provider on a real socket: an image for OpenSSH on the host to reach, and the conformance
 # cases of tests/ssh with a scripted client in the same image. scripts/test-ssh-provider.sh drives it.
 # Test only. The Access ports here are fakes: see src/test_access_ports.c.

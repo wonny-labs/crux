@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /*
  * The test image. With no arguments it serves SSH for scripts/test-ssh-provider.sh, with the access
  * adapter on the test ports, and stand-ins for the CLI and SFTP. With "conformance" it runs

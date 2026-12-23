@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* What the parts of this test image share. Test only. */
 #ifndef CRUX_SSH_PROVIDER_TEST_SUPPORT_H
 #define CRUX_SSH_PROVIDER_TEST_SUPPORT_H
