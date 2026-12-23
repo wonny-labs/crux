@@ -159,6 +159,17 @@ class Refusals(unittest.TestCase):
         self.assertEqual((0, ""), self.run_check(**{HEALTH: "y", DEADLINE: "301", STABLE: "300"}))
         self.assertEqual((0, ""), self.run_check(**{STABLE: "3600"}))  # without the check, no deadline
 
+    def test_time_synchronisation_as_a_condition_is_refused(self):
+        # Its health is never "healthy" (framework.c, phase_time_sync()), so every new image would go back.
+        times = {DEADLINE: "900", STABLE: "300"}
+        for name in ("CRUX_FRAMEWORK_PREREQUISITE_TIME", "CRUX_FRAMEWORK_DEPENDENCY_TIME"):
+            with self.subTest(option=name):
+                self.refused(f"CONFIG_{name}", f"CONFIG_{HEALTH}", **{HEALTH: "y", name: "y", **times})
+                self.assertEqual((0, ""), self.run_check(**{name: "y"}))
+        phase = function_body(c_code(read("framework/src/framework.c")), "static int phase_time_sync(void)")
+        self.assertIn("set_health(SERVICE_TIME, result == 0 ? SERVICE_DEGRADED : SERVICE_FAILED);", phase)
+        self.assertEqual(1, c_code(read("framework/src/framework.c")).count("set_health(SERVICE_TIME"))
+
     def test_the_framework_always_runs_the_check(self):
         text = cmake_code(read("framework/CMakeLists.txt"))
         call = text.index("crux_framework_update_check()")
@@ -261,6 +272,15 @@ class HealthCheck(unittest.TestCase):
                               "app_run_t crux_framework_contract_start(")
         self.assertLess(start.index("atomic_fetch_add(&contract->starts, 1u)"),
                         start.index("APP_EVENT_OPERATOR_START : APP_EVENT_START_OK"))
+
+    def test_a_fault_and_a_stop_are_read_last(self):
+        # One that begins while the other inputs are read still counts.
+        health = function_body(self.code, "void crux_framework_control_image_health(")
+        last = health.index("crux_framework_contract_conditions(&fw.app, false)")
+        self.assertLess(health.index("crux_framework_contract_starts(&fw.app)"), last)
+        self.assertLess(health.index("inputs->health[service]"), last)
+        self.assertIn("inputs->fault_latched = now.fault_latched;", health[last:])
+        self.assertIn("inputs->application_stopping = now.stopping;", health[last:])
 
     def test_the_check_runs_on_the_reboot_thread_between_two_feeds(self):
         loop = function_body(self.thread, "static void reboot_run(")

@@ -42,6 +42,10 @@ typedef struct {
     /* A start step of device management that has no health of its own failed: the file area or SSH,
      * through which the next update arrives. */
     bool management_step_failed;
+    /* The two states in which the image is about to reset or to stop its application, while the
+     * device state and the application's state still look healthy. */
+    bool fault_latched;        /* a hang or a failed stop: the reset follows */
+    bool application_stopping; /* a stop began, for a reported fault or an operator */
 } image_health_inputs_t;
 
 typedef enum {
@@ -74,15 +78,17 @@ bool crux_framework_image_trial_init(image_trial_t *trial, const image_trial_con
  * - the application is absent, or has been running without interruption for the stable period; a
  *   stop, by an operator or otherwise, starts the period again when the application runs again,
  *   also when no poll saw it stopped;
- * - the configuration loaded with a compatible version.
+ * - the configuration loaded with a compatible version;
+ * - no fault is latched and no stop of the application is in progress.
  * Call it on every poll, so that it sees each stop. False for a NULL argument.
  */
 bool crux_framework_image_trial_verdict(image_trial_t *trial, const image_health_inputs_t *inputs,
                                         uint64_t now_ms);
 
 /*
- * The first condition that does not hold at now_ms, for the log: "device state", "start
- * prerequisite", "device management", "configuration" or "application"; NULL when all hold. It
+ * The first condition that does not hold at now_ms, for the log: "latched fault", "device state",
+ * "start prerequisite", "device management", "configuration", "application stopping" or
+ * "application"; NULL when all hold. It
  * changes nothing, so an application whose run no verdict has seen yet is not stable. "device
  * state" for a NULL argument.
  */

@@ -533,7 +533,8 @@ MCUboot reverts a test image that is not confirmed only when the device next res
   - the device is operational;
   - every start prerequisite is healthy and every device management service that the build includes has started, the file area and SSH included, because the next update arrives through them;
   - the application, when present, has been running for the stable period; an application that stopped, also for a moment, does not meet this condition until it has run again for the stable period;
-  - the configuration loaded with a compatible version (section 5.4). The configuration service replaces a stored value of an incompatible schema with the default and reports nothing more, so an image uses the start of that service.
+  - the configuration loaded with a compatible version (section 5.4). The configuration service replaces a stored value of an incompatible schema with the default and reports nothing more, so an image uses the start of that service;
+  - no fault is latched and no stop of the application is in progress.
 - **No reset history condition**: the verdict looks at the current boot only, because MCUboot reverts an unconfirmed test image at its first reset, so a test image that resets for any reason is reverted before a verdict can confirm it.
 - **Confirmation** (update component): when the verdict is healthy, the update component confirms the image through Crux's image state contract ([C10](framework-platform-gaps.md#c10-image-state)).
 - **Trial deadline** (update component, on the framework's verdict): when the verdict is not healthy by the trial deadline (Kconfig, counted on the monotonic clock from the start of the boot), the update component requests a planned reset, and the boot loader reverts the image at that reset; the configuration rules after a rollback are in section 5.4.
@@ -545,8 +546,8 @@ MCUboot reverts a test image that is not confirmed only when the device next res
 - **Anti-rollback** (U1): the update component refuses to request a test boot of an image whose security counter is below the running image's. Anti-rollback is an application-side check only.
   The counter's storage comes from Crux's secure boot work ([C16](framework-platform-gaps.md#c16-security-counter)), and the release manifest carries the counter (`extensions.security_counter` in `docs/schemas/release-manifest.schema.json`).
 - **Update transport** (D17): open, decided with Crux's secure boot work at product readiness.
-- **State:** no image has the health verdict, the confirmation on it or the trial deadline.
-  An image with `CONFIG_CRUX_FRAMEWORK_UPDATE` (Experimental, off by default) has the [update commands](../capabilities.md#update-commands): an operator installs an image and confirms it. The option does not decide D17.
+- **State:** an image with `CONFIG_CRUX_FRAMEWORK_UPDATE` (Experimental, off by default) has the [update commands](../capabilities.md#update-commands), with which an operator installs an image, and by default the health verdict, the confirmation on it and the trial deadline.
+  They are tested on the host and on `native_sim` with a model of the bootloader, not on a board and not with a real bootloader. The option does not decide D17.
 
 The verdict needs no particular device management service: a build without web management is confirmed on the same conditions.
 

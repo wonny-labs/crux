@@ -264,8 +264,9 @@ config CRUX_FRAMEWORK_UPDATE_TRIAL_DEADLINE_S
 	depends on CRUX_FRAMEWORK_UPDATE_HEALTH_CONFIRM
 	help
 	  The build stops when it is not longer than CRUX_FRAMEWORK_STABLE_PERIOD_S. Leave time for
-	  the start of the device and for what the product's start prerequisites wait for, such as
-	  the network link. A starting value, not measured on a board.
+	  the start of the device. The start does not wait for a start prerequisite: one that is
+	  not healthy then holds the application, whatever the deadline. A starting value, not
+	  measured on a board.
 
 endif # CRUX_FRAMEWORK_UPDATE
 

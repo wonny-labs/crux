@@ -262,9 +262,13 @@ product does not call `crux_file_service_start()` itself.
   ([File contract](../file-contract.md#reliance-edge-on-a-flash-disk-partition)).
 - **State after the start.** `phase file area ok`, or a started SSH server, does not prove that the area is usable. When
   the directory could not be bound, the log says so and every operation on the area answers
-  `CRUX_FILE_SERVICE_ERR_NOT_READY`. When it was bound but the start could not list or clean it, no log line says so,
-  and every operation answers `CRUX_FILE_SERVICE_ERR_IO`. Both last until the next reset, whose start tries again. The
-  File service has no public call that shows this at the start.
+  `CRUX_FILE_SERVICE_ERR_NOT_READY`. When it was bound but the start could not list or clean it, every operation answers
+  `CRUX_FILE_SERVICE_ERR_IO`. Both last until the next reset, whose start tries again. The File service has no public
+  call that shows this at the start, so the framework lists the directory once more itself: when that fails, the log
+  says `file area not listed result=N: it may not work until a restart`, with a `crux_file_result_t`
+  (1 when the listing did not end within 1056 entries, the most that the area can hold). A failure that this second
+  listing does not meet has no log line: a clean-up that failed, an error that has gone, or a bound directory that is
+  not ready.
 - **Roles.** A role with `access.manage`, such as the administrator, reads and writes the area (`file.read`,
   `file.write`); a role with `status.read`, such as the read-only role, reads it. A product may grant these
   permissions to any role itself, in its policy; otherwise any other role has no access to the area.
@@ -343,7 +347,8 @@ call of MCUboot or a direct write to flash, so a review still has to. The
 
 **The build stops** when a needed option is missing (it names the option), when
 `CONFIG_CRUX_UPDATE_AGENT_MANAGEMENT` is set without this one, when the header size is 0, when the trial deadline is not
-longer than the stable period, and when product code calls the agent. For slots on a disk, the driver of the flash disk refuses
+longer than the stable period, when time synchronisation is a start prerequisite or a runtime dependency and the health
+check is on (its health is never `healthy`, so every update would go back), and when product code calls the agent. For slots on a disk, the driver of the flash disk refuses
 [volumes that can cover a partition](../file-contract.md#littlefs-on-a-flash-disk-partition).
 
 **Evidence.** The scenario `tests/framework/update` is for `native_sim`, with a hand model of the bootloader. An operator
@@ -365,7 +370,9 @@ is confirmed only when it is healthy (`framework/src/update_trial.c`,
 - every start prerequisite of the product is healthy
 - web management, the command line, the file area and SSH have started, each where the image has it
 - the configuration service has started
-- the application, where there is one, has run without interruption for `CONFIG_CRUX_FRAMEWORK_STABLE_PERIOD_S`
+- the application, where there is one, has run without interruption for `CONFIG_CRUX_FRAMEWORK_STABLE_PERIOD_S`, and no
+  stop of it is in progress
+- no fault is latched, after which the watchdog resets the device
 
 The product adds its own conditions through its start prerequisites, its runtime dependencies, the result of its `start`
 and `crux_app_report_fault()`.
@@ -377,7 +384,7 @@ and `crux_app_report_fault()`.
 | The image is not healthy `CONFIG_CRUX_FRAMEWORK_UPDATE_TRIAL_DEADLINE_S` after the start of the boot | The log names the first unmet condition, `update.failed` has the subject `not_healthy`, the application stops, and the device resets. The bootloader returns to the previous image |
 | The same, and the image becomes healthy before the reset | It is too late: the image is not confirmed, and the reset follows |
 | The image is not healthy in time, but there is no confirmed previous image | The log and the event only: a reset could leave nothing to boot. The check goes on, and a later healthy image is still confirmed |
-| The device resets before the confirmation, for any reason | The bootloader returns to the previous image |
+| The device resets before the confirmation, for any reason | The bootloader returns to the previous image, when that one is confirmed. Without one it can be left with nothing to boot |
 
 The check before the reset reads the state of the previous image, not its content. If its flash is damaged, the reset can
 leave nothing to boot. An image without an application has no stable period and is confirmed as soon as it is operational.
@@ -386,6 +393,9 @@ leave nothing to boot. An image without an application has no stable period and 
 
 - A power cut before the confirmation takes back a good update. With an application and the defaults that is at least the
   first 5 minutes.
+- The start checks the start prerequisites once and does not wait for them. One that becomes healthy later, such as a
+  network link, leaves the application held, and the update goes back at the deadline, unless an operator starts the
+  application in time or uses `update confirm`.
 - When the network is a start prerequisite or a runtime dependency, an unplugged cable takes back a good update. When it
   is not, an image whose network does not work is confirmed.
 - When web management is in the image and its TLS certificate is refused, no new image is healthy. `update confirm` then

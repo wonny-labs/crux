@@ -1709,6 +1709,11 @@ void crux_framework_control_image_health(image_health_inputs_t *inputs)
     for (int service = 0; service < SERVICE_COUNT; service++) {
         inputs->health[service] = health_of(service);
     }
+    /* Last, so that a fault or a stop that begins while the rest is read still counts. */
+    const app_command_conditions_t now = crux_framework_contract_conditions(&fw.app, false);
+
+    inputs->fault_latched = now.fault_latched;
+    inputs->application_stopping = now.stopping;
 }
 #endif
 

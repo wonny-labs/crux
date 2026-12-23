@@ -397,6 +397,7 @@ Use it when the volume shares an eMMC with image slots.
 The entry defines a mount object, as Zephyr's own `zephyr,fstab,...` entries do. The framework mounts the entry with the label `crux_framework_storage` by itself; an application mounts another entry with `FS_FSTAB_DECLARE_ENTRY()` and `fs_mount()`.
 The volume is exactly the partition: the adapter adds its start, and refuses a mount, a format, a read and a write outside it.
 With that label, `CONFIG_CRUX_FS_RELIANCE_EDGE_SECTOR_OFFSET` and `_SECTOR_COUNT` get their values from the partition, so leave them out of the configuration.
+In a configuration folder of your own (`CRUX_RELIANCE_EDGE_CONFIG_DIR`), leave `ullSectorOffset` in the volume table at 0: with an entry, a mount and a format refuse any other value with `-EINVAL`, before they read the disk.
 
 The build refuses:
 
@@ -412,6 +413,8 @@ The build refuses:
 | `CONFIG_FS_LITTLEFS_BLK_DEV` | LittleFS on a block device takes the whole disk |
 | A `crux,flash-disk` device and a volume without an entry whose sector range covers a partition of the device, or runs to the end of the disk | The volume would destroy the partition. Set `CONFIG_CRUX_FS_RELIANCE_EDGE_OTHER_DISK` (Experimental) when the volume is on another disk; a mount and a format then refuse the disk of the device |
 | A Reliance Edge configuration without atomic rename, without a commit on create, mkdir, rename, unlink, sync or close, or with a block size below 4096 or not a multiple of the device's `erase-block-size` | A replaced settings file, an acknowledged upload or both copies of the root record could be lost |
+
+**The build also cannot see a partition that NVS, Settings or a LittleFS mount written in C uses.** On the partition of the volume, each would overwrite the data of the other, so give each a partition of its own.
 
 **What fixes the stored format.** The block size, the name length limit, the numbers of direct and indirect pointers, the stored options such as timestamps and owners, and the sector count belong to the formatted volume.
 An image with another value does not mount the volume and writes nothing. A change therefore needs a new preparation of the device, which deletes its accounts, keys and files. Choose the size before the first device.
@@ -429,6 +432,7 @@ The file system has no checksum for file content, so a consumer that needs integ
 Open files and directories share `CONFIG_CRUX_FS_RELIANCE_EDGE_HANDLE_COUNT` handles (12 and 8). Raise both for a product with more threads or larger File pools.
 
 **Before the first product release,** the adapter tests (`tests/native/file_reliance`) and the power-cut replay (`tests/native/emmc_powercut`) must pass with the Reliance Edge source that the product is built from. CI runs them with the source of the west group only.
+If that source checks another number of option bits than the six of the west group source, set the number for the adapter tests with `-DCRUX_RELIANCE_OPTION_BITS=<1 to 8>`: one more than the highest bit that the test prints as `refused`.
 
 No physical-board result exists for this selection. `tests/native/framework_reliance_volume` runs it in the framework against an eMMC model, with the cuts of the LittleFS scenario above, and `tests/zephyr/framework_reliance_link` links it for the RT1060.
 

@@ -75,9 +75,9 @@ the physical gate is approved for the current task.
 - **A partition beside image slots.** This sample's volume takes the whole disk. On a disk that also holds image slots, use the
   devicetree entry `crux,fstab,reliance-edge`, which the framework mounts by itself
   ([File contract](file-contract.md#reliance-edge-on-a-flash-disk-partition)). The adapter adds the volume's first
-  sector itself. A replaced configuration folder therefore has to set `ullSectorOffset` to 0: the file system adds
-  another value on top, inside the volume, and does not find a volume that was formatted at its start. When it is
-  compiled, the adapter checks the commit points, the atomic rename and the block size of that folder.
+  sector itself. A replaced configuration folder therefore has to set `ullSectorOffset` to 0. With the entry, a mount
+  and a format refuse another value with `-EINVAL`. Without it, the file system adds the value on top, inside the
+  volume, and does not find a volume that was formatted at its start. When it is compiled, the adapter checks the commit points, the atomic rename and the block size of that folder.
 - **The flush option.** `CONFIG_CRUX_MMC_CACHE_FLUSH` replaces `subsys/sd/mmc.c` in the SD library with a copy
   generated from `patches/zephyr/mmc-cache-flush.patch`, so that `DISK_IOCTL_CTRL_SYNC` sends `FLUSH_CACHE` when the
   stack has turned the eMMC cache on. The Zephyr checkout is never edited, and a source whose hash differs fails the

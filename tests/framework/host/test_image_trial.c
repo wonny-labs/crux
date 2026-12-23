@@ -296,6 +296,8 @@ static void test_the_first_unmet_condition_has_a_name(void)
     CHECK(unmet(&trial, &inputs, 1000u + STABLE_MS, NULL));
     CHECK(unmet(&trial, &inputs, 1000u + STABLE_MS - 1u, "application"));
 
+    inputs.application_stopping = true;
+    CHECK(unmet(&trial, &inputs, 1000u + STABLE_MS, "application stopping"));
     inputs.configuration_compatible = false;
     CHECK(unmet(&trial, &inputs, 1000u + STABLE_MS, "configuration"));
     inputs.management_step_failed = true;
@@ -308,6 +310,8 @@ static void test_the_first_unmet_condition_has_a_name(void)
     CHECK(unmet(&trial, &inputs, 1000u + STABLE_MS, "start prerequisite"));
     inputs.device = CRUX_FRAMEWORK_DEVICE_DEGRADED;
     CHECK(unmet(&trial, &inputs, 1000u + STABLE_MS, "device state"));
+    inputs.fault_latched = true;
+    CHECK(unmet(&trial, &inputs, 1000u + STABLE_MS, "latched fault"));
 
     /* It only looks: asking does not start the stable period. */
     trial = trial_new();
@@ -364,6 +368,44 @@ static void test_a_verdict_not_healthy_by_the_deadline_requests_a_planned_reset(
     CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS + 1u) ==
           IMAGE_TRIAL_RESET_REQUESTED);
     CHECK(fake.resets == 1);
+    CHECK(fake.confirms == 0);
+}
+
+/* The supervisor stops feeding and the device state keeps its last value, so only the latch tells
+ * that the watchdog is about to reset the image. */
+static void test_a_latched_fault_confirms_nothing(void)
+{
+    image_trial_t trial = trial_new();
+    image_health_inputs_t inputs = healthy();
+
+    fake_reset(IMAGE_STATE_TEST);
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, 0u) == IMAGE_TRIAL_WAITING);
+    inputs.fault_latched = true;
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, STABLE_MS) == IMAGE_TRIAL_WAITING);
+    CHECK(fake.confirms == 0);
+
+    /* Without an application there is no stable period, and the latch counts all the same. */
+    trial = trial_new();
+    fake_reset(IMAGE_STATE_TEST);
+    inputs.application = APP_ABSENT;
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, 0u) == IMAGE_TRIAL_WAITING);
+    CHECK(fake.confirms == 0);
+}
+
+/* The application's state stays running until its stop has returned. */
+static void test_a_stop_in_progress_confirms_nothing(void)
+{
+    image_trial_t trial = trial_new();
+    image_health_inputs_t inputs = healthy();
+
+    fake_reset(IMAGE_STATE_TEST);
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, 0u) == IMAGE_TRIAL_WAITING);
+    inputs.application_stopping = true;
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, STABLE_MS) == IMAGE_TRIAL_WAITING);
+    CHECK(fake.confirms == 0);
+    inputs.application = APP_FAULT;
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, STABLE_MS + 500u) ==
+          IMAGE_TRIAL_WAITING);
     CHECK(fake.confirms == 0);
 }
 
@@ -607,6 +649,8 @@ int main(void)
     test_the_first_unmet_condition_has_a_name();
     test_a_healthy_verdict_leads_to_confirmation();
     test_a_verdict_not_healthy_by_the_deadline_requests_a_planned_reset();
+    test_a_latched_fault_confirms_nothing();
+    test_a_stop_in_progress_confirms_nothing();
     test_a_healthy_verdict_at_the_deadline_confirms();
     test_a_first_healthy_verdict_after_the_deadline_confirms_nothing();
     test_an_image_that_was_healthy_in_time_is_confirmed_later();

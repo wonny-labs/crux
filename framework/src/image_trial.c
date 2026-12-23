@@ -75,6 +75,9 @@ static bool application_stable(const image_trial_t *trial, app_state_t applicati
 const char *crux_framework_image_trial_unmet(const image_trial_t *trial,
                                              const image_health_inputs_t *inputs, uint64_t now_ms)
 {
+    if (inputs != NULL && inputs->fault_latched) {
+        return "latched fault";
+    }
     if (trial == NULL || inputs == NULL || inputs->device != CRUX_FRAMEWORK_DEVICE_OPERATIONAL) {
         return "device state";
     }
@@ -86,6 +89,9 @@ const char *crux_framework_image_trial_unmet(const image_trial_t *trial,
     }
     if (!inputs->configuration_compatible) {
         return "configuration";
+    }
+    if (inputs->application_stopping) {
+        return "application stopping";
     }
     return application_stable(trial, inputs->application, now_ms) ? NULL : "application";
 }
