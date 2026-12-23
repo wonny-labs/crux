@@ -56,6 +56,14 @@ class BlockDeviceTest(AdapterTest):
     def test_a_volume_with_an_entry_is_on_the_disk_of_its_flash_device_only(self):
         self.run_program("os_bdev.c", *volume(128, 4096), "STAND_IN_ENTRY", "STAND_IN_FLASH_DISK")
 
+    def test_a_volume_with_an_entry_never_runs_to_the_end_of_the_disk(self):
+        """Without an entry, the sector count 0 means the rest of the disk. After a partition that is more than
+        the volume: the image slots and the other partitions."""
+        arguments = (*volume(128, 0), "STAND_IN_ENTRY", "STAND_IN_FLASH_DISK")
+        result = self.compile(arguments, "-fsyntax-only", ADAPTER / "os_bdev.c")
+        self.assertNotEqual(0, result.returncode)
+        self.assertRegex(result.stderr, "error: .*partition of the Reliance Edge volume is empty")
+
     def test_a_volume_on_another_disk_is_not_mounted_from_the_disk_of_a_flash_device(self):
         self.run_program("os_bdev.c", *volume(0, 0), "STAND_IN_FLASH_DISK",
                          "CONFIG_CRUX_FS_RELIANCE_EDGE_OTHER_DISK=1")
@@ -152,6 +160,54 @@ class EntryCheckTest(flash_disk.DevicetreeCheck):
             with self.subTest(f"{name}={value}"):
                 self.assert_refused("98304 and 262144", {self.ENTRY: self.entry()},
                                     {f"CONFIG_CRUX_FS_RELIANCE_EDGE_SECTOR_{name}": value})
+
+    def test_an_empty_partition_is_refused(self):
+        """The defaults follow the partition, so the sector count is 0 too, which means the rest of the disk:
+        here the image slot after the partition."""
+        slot = "/flash/partitions/partition@3001000"
+        for size in (0, 511):
+            with self.subTest(size=size):
+                self.assert_refused("smaller than one sector", {
+                    self.ENTRY: self.entry(), slot: ("", True, {"reg": (0x3001000, 0x800000)})},
+                    {"CONFIG_CRUX_FS_RELIANCE_EDGE_SECTOR_COUNT": 0},
+                    partition=("", True, {"reg": (0x3000000, size)}))
+
+    def test_a_partition_of_the_bootloader_or_of_the_update_agent_is_refused(self):
+        """An overlap check does not see this: the volume is exactly the slot. Zephyr, MCUboot and the update
+        agent find their partitions by node label, and the image that runs is the chosen code partition."""
+        names = [f"slot{number}_partition" for number in range(16)] + [
+            "slot0_ns_partition", "slot1_ns_partition", "boot_partition", "scratch_partition",
+            "crux_update_counter_partition", "crux_update_record_partition"]
+        for name in (*(f"nodelabel_{name}" for name in names), "chosen_zephyr,code-partition"):
+            with self.subTest(name):
+                self.assert_refused("is not for a file system", {self.ENTRY: self.entry()}, {name: self.PARTITION})
+                self.assertEqual((0, ""), self.result({self.ENTRY: self.entry()}, {name: "/flash/partitions/other"}))
+
+    def test_a_partition_with_the_text_label_of_an_image_is_refused(self):
+        """For a slot whose node label is the product's own, as emmc_slot0 in this repository."""
+        def labelled(text):
+            return {"partition": ("", True, {"reg": (0x3000000, 0x8000000), "label": text})}
+        for text in ("image-0", "image-1-nonsecure", "image_def", "Image", "emmc-slot-0", "slot0", "mcuboot",
+                     "crux-update-counter", "crux-update-record"):
+            with self.subTest(text):
+                self.assert_refused("is not for a file system", {self.ENTRY: self.entry()}, **labelled(text))
+        for text in ("crux-framework-storage", "storage", "data", "images", "timeslots"):
+            with self.subTest(text):
+                self.assertEqual((0, ""), self.result({self.ENTRY: self.entry()}, **labelled(text)))
+
+    def test_a_littlefs_entry_on_the_partition_of_the_volume_is_refused(self):
+        """Its mount formats a partition that holds no LittleFS, and the volume of an image is none."""
+        def littlefs(partition, enabled=True, no_format="False"):
+            return {self.ENTRY: self.entry(), "/fstab/lfs": (
+                "zephyr,fstab,littlefs", enabled, {"partition": partition, "no-format": no_format})}
+        for no_format in ("False", "True"):
+            with self.subTest(no_format=no_format):
+                self.assert_refused("/fstab/lfs", littlefs(self.PARTITION, no_format=no_format))
+        self.assertEqual((0, ""), self.result(littlefs("/flash/partitions/other")))
+        self.assertEqual((0, ""), self.result(littlefs(self.PARTITION, enabled=False)))
+        both = {**littlefs("/flash/partitions/other"),
+                "/fstab/second": ("zephyr,fstab,littlefs", True, {"partition": self.PARTITION})}
+        self.assert_refused("/fstab/second", both)
 
     def test_littlefs_on_the_whole_disk_is_refused(self):
         self.assert_refused("CONFIG_FS_LITTLEFS_BLK_DEV", {self.ENTRY: self.entry()},

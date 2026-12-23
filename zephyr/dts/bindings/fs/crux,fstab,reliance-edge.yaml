@@ -15,9 +15,11 @@ description: |
   values in the image's configuration.
 
   The build refuses a second enabled entry, a partition that is not an enabled child of the partitions node
-  of an enabled crux,flash-disk device, the property automount, Kconfig values that differ from the
-  partition, and LittleFS on a block device in the same image. A mount never formats, so no-format changes
-  nothing.
+  of an enabled crux,flash-disk device, a partition that its node label, its label or the chosen
+  zephyr,code-partition gives to the bootloader or the update agent, a partition that an enabled
+  zephyr,fstab,littlefs entry also has, a partition smaller than one sector, the property automount, Kconfig
+  values that differ from the partition, and LittleFS on a block device in the same image. A mount never
+  formats, so no-format changes nothing.
 
   Example:
 

@@ -942,3 +942,17 @@ folded="$(tr -s '[:space:]' ' ' <"$entry_log")"
     exit 1
 }
 printf 'Reliance Edge entry: refused when the options differ from the partition\n'
+# An entry on an image slot stops it too. The options follow the partition, and no partition overlaps.
+printf '&crux_framework_storage { partition = <&emmc_slot0>; };\n' >"$entry_dir.overlay"
+if (cd "$workspace" && west build --cmake-only -p always -b native_sim/native/64 -d "$entry_dir" \
+        "$repo/tests/native/framework_reliance_volume" -- -DCRUX_RELIANCE_VOLUME_SCENARIO=blank \
+        -DEXTRA_DTC_OVERLAY_FILE="$entry_dir.overlay") >"$entry_log" 2>&1; then
+    printf 'A volume on an image slot configured\n' >&2
+    exit 1
+fi
+folded="$(tr -s '[:space:]' ' ' <"$entry_log")"
+[[ "$folded" == *'is not for a file system'* ]] || {
+    printf 'The entry check did not refuse the image slot; see %s\n' "$entry_log" >&2
+    exit 1
+}
+printf 'Reliance Edge entry: refused on an image slot\n'

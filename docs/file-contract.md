@@ -404,6 +404,9 @@ The build refuses:
 | --- | --- |
 | A second enabled entry | The adapter serves one volume |
 | A partition that is not an enabled child of the `partitions` node of an enabled `crux,flash-disk` device, or `CONFIG_CRUX_FLASH_DISK` off | Only that driver checks that the partitions do not overlap |
+| A partition of the bootloader or the update agent: the chosen `zephyr,code-partition`; the node label `slot0_partition` to `slot15_partition`, `slot0_ns_partition`, `slot1_ns_partition`, `boot_partition`, `scratch_partition`, `crux_update_counter_partition` or `crux_update_record_partition`; or a `label` with the word `image`, `slot`, `mcuboot` or `crux-update` | The volume would replace an image or the update state. **The build cannot recognise a slot that has only names of its own**, so give each slot one of these |
+| A partition that an enabled `zephyr,fstab,littlefs` entry also has | A LittleFS mount formats a partition that holds no LittleFS |
+| A partition smaller than one sector of 512 bytes | The sector count would be 0, which stands for the rest of the disk |
 | Sector values that differ from the partition | The volume would be another range than the one that the overlap check covers |
 | The property `automount` | The framework or the application mounts |
 | `CONFIG_FS_LITTLEFS_BLK_DEV` | LittleFS on a block device takes the whole disk |
@@ -414,7 +417,7 @@ The build refuses:
 An image with another value does not mount the volume and writes nothing. A change therefore needs a new preparation of the device, which deletes its accounts, keys and files. Choose the size before the first device.
 
 **Size.** Replacing an image needs room for the old and the new file together. The File service limits must allow it too (`CONFIG_CRUX_FRAMEWORK_SFTP_FILE_MAX_BYTES`, `CONFIG_CRUX_FRAMEWORK_SFTP_AREA_MAX_BYTES`).
-On a full volume the existing accounts still log in and files can be removed, and a new account is refused with a store error.
+On a full volume the existing accounts still log in and files can be removed. Creating an account there either succeeds or answers a store error and changes nothing.
 
 **When data is durable.** An upload is durable when its close returned success, and its final name when the rename returned success.
 After an error from a sync, a close or a rename, a restart shows the state before the call or the state after it.
@@ -424,6 +427,8 @@ The file system has no checksum for file content, so a consumer that needs integ
 
 **Threads and handles.** Each thread that ever uses the volume takes one of `CONFIG_CRUX_FS_RELIANCE_EDGE_TASK_COUNT` entries (16 in a framework image, 8 otherwise), and a thread beyond them gets `-ENOMEM`.
 Open files and directories share `CONFIG_CRUX_FS_RELIANCE_EDGE_HANDLE_COUNT` handles (12 and 8). Raise both for a product with more threads or larger File pools.
+
+**Before the first product release,** the adapter tests (`tests/native/file_reliance`) and the power-cut replay (`tests/native/emmc_powercut`) must pass with the Reliance Edge source that the product is built from. CI runs them with the source of the west group only.
 
 No physical-board result exists for this selection. `tests/native/framework_reliance_volume` runs it in the framework against an eMMC model, with the cuts of the LittleFS scenario above, and `tests/zephyr/framework_reliance_link` links it for the RT1060.
 

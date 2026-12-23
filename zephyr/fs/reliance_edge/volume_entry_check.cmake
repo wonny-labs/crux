@@ -38,6 +38,35 @@ elseif(crux_red_entry_count EQUAL 1)
         message(FATAL_ERROR "The partition ${crux_red_partition} of ${crux_red_entry} is not a partition of an "
             "enabled crux,flash-disk device: it has to be an enabled child of the partitions node of that device")
     endif()
+    # The overlap check cannot see a volume that is exactly a slot. MCUboot, Zephyr and the update agent find
+    # their partitions by node label, and the image that runs is the chosen code partition. A slot with a node
+    # label of its own is known only by its text label.
+    dt_chosen(crux_red_reserved PROPERTY "zephyr,code-partition")
+    foreach(crux_red_label IN ITEMS boot scratch crux_update_counter crux_update_record slot0_ns slot1_ns
+            slot0 slot1 slot2 slot3 slot4 slot5 slot6 slot7
+            slot8 slot9 slot10 slot11 slot12 slot13 slot14 slot15)
+        dt_nodelabel(crux_red_labelled NODELABEL "${crux_red_label}_partition")
+        list(APPEND crux_red_reserved ${crux_red_labelled})
+    endforeach()
+    dt_prop(crux_red_text PATH "${crux_red_partition}" PROPERTY "label")
+    string(TOLOWER "${crux_red_text}" crux_red_text)
+    if(crux_red_partition IN_LIST crux_red_reserved OR
+       crux_red_text MATCHES "(^|[^a-z])(image|slot|mcuboot|crux-update)([^a-z]|$)")
+        message(FATAL_ERROR "The partition ${crux_red_partition} of ${crux_red_entry} is not for a file system: "
+            "its node label, its label or the chosen zephyr,code-partition says that it holds an image or data of "
+            "the bootloader or the update agent. Give the volume a partition of its own")
+    endif()
+    # Whatever its no-format says: an application can pass other mount flags, and the partition is taken.
+    dt_comp_path(crux_red_littlefs_entries COMPATIBLE "zephyr,fstab,littlefs")
+    foreach(crux_red_littlefs IN LISTS crux_red_littlefs_entries)
+        dt_node_has_status(crux_red_littlefs_enabled PATH "${crux_red_littlefs}" STATUS okay)
+        dt_prop(crux_red_littlefs_partition PATH "${crux_red_littlefs}" PROPERTY "partition")
+        if(crux_red_littlefs_enabled AND crux_red_littlefs_partition STREQUAL crux_red_partition)
+            message(FATAL_ERROR "${crux_red_littlefs} and ${crux_red_entry} have the same partition "
+                "${crux_red_partition}, and a LittleFS mount formats a partition that holds no LittleFS. Give each "
+                "file system a partition of its own")
+        endif()
+    endforeach()
     dt_prop(crux_red_automount PATH "${crux_red_entry}" PROPERTY "automount")
     if(crux_red_automount)
         message(FATAL_ERROR "${crux_red_entry} has the property automount, which nothing here honours: the "
@@ -47,6 +76,10 @@ elseif(crux_red_entry_count EQUAL 1)
     dt_reg_size(crux_red_size PATH "${crux_red_partition}")
     math(EXPR crux_red_first "${crux_red_address} / 512")
     math(EXPR crux_red_count "${crux_red_size} / 512")
+    # A sector count of 0 means the rest of the disk (os_bdev.c), with whatever follows the partition.
+    if(crux_red_count EQUAL 0)
+        message(FATAL_ERROR "The partition ${crux_red_partition} of ${crux_red_entry} is smaller than one sector")
+    endif()
     if(NOT CONFIG_CRUX_FS_RELIANCE_EDGE_SECTOR_OFFSET EQUAL crux_red_first OR
        NOT CONFIG_CRUX_FS_RELIANCE_EDGE_SECTOR_COUNT EQUAL crux_red_count)
         message(FATAL_ERROR "CONFIG_CRUX_FS_RELIANCE_EDGE_SECTOR_OFFSET and _SECTOR_COUNT are "

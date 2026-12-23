@@ -22,7 +22,7 @@
 #include <redfs.h>
 
 #define CRUX_RED_FIRST_SECTOR CONFIG_CRUX_FS_RELIANCE_EDGE_SECTOR_OFFSET
-/* 0: up to the end of the disk. */
+/* 0: up to the end of the disk, which only a volume without an entry may be. */
 #define CRUX_RED_SECTORS CONFIG_CRUX_FS_RELIANCE_EDGE_SECTOR_COUNT
 /* The unit of a fixed range. */
 #define CRUX_RED_FIXED_SECTOR_SIZE 512U
@@ -39,6 +39,7 @@ static int crux_red_disk_check(const char *disk_name)
 #if DT_HAS_COMPAT_STATUS_OKAY(crux_fstab_reliance_edge)
 #define CRUX_RED_FLASH_DISK                                                                        \
     DT_GPARENT(DT_PHANDLE(DT_COMPAT_GET_ANY_STATUS_OKAY(crux_fstab_reliance_edge), partition))
+    BUILD_ASSERT(CRUX_RED_SECTORS != 0, "the partition of the Reliance Edge volume is empty");
     if (strcmp(disk_name, DT_PROP(CRUX_RED_FLASH_DISK, disk_name)) != 0) {
         return -EINVAL;
     }
