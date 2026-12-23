@@ -33,7 +33,7 @@
 
 /* A failed confirmation, and a reset that is refused or has no image to return to, is tried again
  * after this time. */
-#define UPDATE_TRIAL_RETRY_MS 10000u
+#define UPDATE_TRIAL_RETRY_MS ((uint64_t)10000u)
 
 typedef struct {
     /* What the verdict reads, now. */

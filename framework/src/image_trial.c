@@ -101,17 +101,20 @@ bool crux_framework_image_trial_verdict(image_trial_t *trial, const image_health
     return crux_framework_image_trial_unmet(trial, inputs, now_ms) == NULL;
 }
 
-/* From the deadline on: whether the image was not healthy in time. An image that was healthy at the
- * deadline, or at the last poll before it, and that is healthy now, was in time. */
-static void track_deadline(image_trial_t *trial, bool healthy, uint64_t now_ms)
+/* The verdict of this poll and, from the deadline on, whether the image was not healthy in time. An
+ * image that was healthy at the deadline, or at the last poll before it, and that is healthy now,
+ * was in time. */
+static bool poll_verdict(image_trial_t *trial, const image_health_inputs_t *inputs, uint64_t now_ms)
 {
     const bool healthy_before = trial->healthy;
+    const bool healthy = crux_framework_image_trial_verdict(trial, inputs, now_ms);
 
     trial->healthy = healthy;
     if (now_ms >= trial->config.deadline_ms &&
         !(healthy && (healthy_before || now_ms == trial->config.deadline_ms))) {
         trial->deadline_missed = true;
     }
+    return healthy;
 }
 
 image_trial_phase_t crux_framework_image_trial_poll(image_trial_t *trial,
@@ -129,9 +132,8 @@ image_trial_phase_t crux_framework_image_trial_poll(image_trial_t *trial,
     if (trial->phase != IMAGE_TRIAL_WAITING) {
         return trial->phase;
     }
-    const bool healthy = crux_framework_image_trial_verdict(trial, inputs, now_ms);
+    const bool healthy = poll_verdict(trial, inputs, now_ms);
 
-    track_deadline(trial, healthy, now_ms);
     /* Too late counts only while there is an image to return to. */
     if (healthy && (!trial->deadline_missed || !crux_framework_image_port_can_return()) &&
         crux_framework_image_port_confirm()) {

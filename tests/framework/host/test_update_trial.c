@@ -18,8 +18,8 @@
 
 #include <pthread.h>
 
-#define DEADLINE_MS 900000u
-#define STABLE_MS 300000u
+#define DEADLINE_MS ((uint64_t)900000u)
+#define STABLE_MS ((uint64_t)300000u)
 #define STALL_MS 60000u
 
 static uint8_t image[MEDIUM_IMAGE_MAX];
@@ -474,7 +474,7 @@ static void a_confirmation_that_hangs_does_not_keep_the_image(void)
     device.health.device = CRUX_FRAMEWORK_DEVICE_DEGRADED;
     run_to(DEADLINE_MS - 1000u);
     image_state_host_set_write_hook(the_deadline_passes_in_the_write);
-    (void)crux_update_confirm();
+    CHECK_INT(CRUX_UPDATE_OK, crux_update_confirm());
     CHECK(logged("an update hangs: the restart goes on over it\n"));
 }
 

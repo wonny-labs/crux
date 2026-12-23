@@ -348,8 +348,7 @@ longer than the stable period, and when product code calls the agent. For slots 
 
 **Evidence.** The scenario `tests/framework/update` is for `native_sim`, with a hand model of the bootloader. An operator
 installs, confirms and acknowledges a signed image from the serial console. A second image goes back at the trial
-deadline, and is confirmed by the framework once it is healthy. The part with the second image has not run yet; its result
-is recorded in the pull request that adds it.
+deadline, and is confirmed by the framework once it is healthy.
 [`tests/board_images/framework_update`](../../tests/board_images/framework_update/README.md) is an example of the product's part for the RT1060-EVKB, build only. No run covers a board, a real bootloader or an
 upload over SFTP.
 
