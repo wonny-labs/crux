@@ -18,7 +18,7 @@ supplies its own keys.
 ## Build
 
 On Linux, from the root of a clone in the framework's west workspace, with the group `crux-secure-management` on
-([setup](../../../docs/framework/native-setup.md)):
+([setup](../../../docs/framework/native-setup.md)) and the Zephyr SDK's folder in `ZEPHYR_SDK_INSTALL_DIR`:
 
 ```sh
 scripts/framework/check-update-image.sh board

@@ -315,8 +315,9 @@ The scenario `tests/framework/ssh` runs SSH on `native_sim`; no CI job runs it. 
 **Rule for product code.** It never calls `<crux/update_agent.h>`, and never calls `crux_image_confirm()` or
 `crux_image_request_test()`. The agent checks no permission, so such a call would let any user who reaches it change
 the firmware. The build refuses it in every framework image with the agent
-(`scripts/framework/check_update_callers.py`). The check does not see a prebuilt library, a direct call of MCUboot or a
-direct write to flash, so a review still has to. The
+(`scripts/framework/check_update_callers.py`): it reads every file of the link, prebuilt libraries included, from the
+map of GNU ld, and fails with another linker. The check does not see a call through a function of another name, a direct
+call of MCUboot or a direct write to flash, so a review still has to. The
 [service functions](../update-agent-contract.md#service-functions) are allowed.
 
 **Behaviour:**
@@ -331,9 +332,9 @@ direct write to flash, so a review still has to. The
 - **Restart.** `reboot` and `factory reset` answer `restart refused: an update is running` while `update apply`,
   `confirm` or `acknowledge` works. The same rule is applied again just before the reset. A refusal there is in the log
   only (`restart refused before the reset: ...`). From that second check to the reset, the update commands answer `busy`.
-- **Restart over an update that hangs.** After `CONFIG_CRUX_FRAMEWORK_UPDATE_STALL_S` (default 60 s, a starting value,
-  not measured) without progress a restart is allowed. It cuts the update as a power loss does, and the running image
-  stays bootable. A factory reset in that state removes nothing, because the stop of SSH would wait for the session of
+- **Restart over an update that hangs.** A restart is allowed again when the update has reported no progress for
+  `CONFIG_CRUX_FRAMEWORK_UPDATE_STALL_S` (default 60 s, a starting value, not measured). It cuts the update as a power
+  loss does, and the running image stays bootable. A factory reset in that state removes nothing, because the stop of SSH would wait for the session of
   the update; the device restarts, and the log asks to repeat it. On the serial console the watchdog of the console
   thread (`CONFIG_CRUX_FRAMEWORK_SERVICE_RELOAD_MS`, default 20 s) resets the device earlier.
 
@@ -342,9 +343,9 @@ direct write to flash, so a review still has to. The
 the agent. For slots on a disk, the driver of the flash disk refuses
 [volumes that can cover a partition](../file-contract.md#littlefs-on-a-flash-disk-partition).
 
-**Evidence.** The scenario `tests/framework/update` installs, starts and confirms a signed image from the serial console
-on `native_sim`, with a hand model of the bootloader. [`tests/board_images/framework_update`](../../tests/board_images/framework_update/README.md)
-is an example of the product's part for the RT1060-EVKB, build only. No run covers a board, a real bootloader or an
+**Evidence.** The scenario `tests/framework/update` installs, starts, confirms and acknowledges a signed image from
+the serial console on `native_sim`, with a hand model of the bootloader.
+[`tests/board_images/framework_update`](../../tests/board_images/framework_update/README.md) is an example of the product's part for the RT1060-EVKB, build only. No run covers a board, a real bootloader or an
 upload over SFTP.
 
 ## Limits of the image

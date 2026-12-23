@@ -6,17 +6,18 @@
 #   scripts/framework/check-update-image.sh board
 #
 # native-sim builds and runs the scenario tests/framework/update on native_sim/native/64: an operator
-# installs and confirms a signed image over two restarts. Then it builds the scenario with a source that
-# calls the update agent, and that build must fail. board builds the base image with the update commands
-# for the board in BOARD, checks the resolved options and the linked symbols, and prints the size. It
-# programs and runs nothing.
+# installs, confirms and acknowledges a signed image over two restarts. Then it builds the scenario with a
+# source that calls the update agent and that the compile database does not list, and that build must fail.
+# board builds the base image with the update commands for the board in BOARD, checks the resolved options
+# and the linked symbols, and prints the size. It programs and runs nothing.
 #
 # Software evidence only: no bootloader runs, and no board is used.
 #
 # Run it on Linux from a clone in the west workspace of the framework, with the group
 # crux-secure-management on (docs/framework/native-setup.md). It adds the group crux-boot to
 # manifest.group-filter for its own time, fetches the mcuboot project, and installs MCUboot's Python
-# requirements into $CRUX_PYTHON (python3 by default). The builds go to build/update-image*.
+# requirements into $CRUX_PYTHON (python3 by default). The builds go to build/update-image*. board also
+# needs the Zephyr SDK with its Arm toolchain in ZEPHYR_SDK_INSTALL_DIR.
 set -euo pipefail
 
 mode=${1:-}
@@ -26,6 +27,11 @@ if [[ $# -ne 1 || ("$mode" != native-sim && "$mode" != board) ]]; then
 fi
 if [[ "$(uname -s)" != Linux ]]; then
     printf 'Zephyr builds are configured for Linux only; reopen this repository in the Dev Container.\n' >&2
+    exit 2
+fi
+
+if [[ "$mode" == board && ! -d "${ZEPHYR_SDK_INSTALL_DIR:-}" ]]; then
+    printf 'Set ZEPHYR_SDK_INSTALL_DIR to the folder of the Zephyr SDK: the check reads the image with its nm.\n' >&2
     exit 2
 fi
 
@@ -91,7 +97,7 @@ run_native_sim() {
         printf 'The build failed, and not because of the refused call.\n' >&2
         exit 1
     fi
-    printf 'Update commands on native_sim: installed, confirmed, and a refused caller stops the build.\n'
+    printf 'Update commands on native_sim: installed, confirmed, acknowledged, and a refused caller stops the build.\n'
 }
 
 build_board() {

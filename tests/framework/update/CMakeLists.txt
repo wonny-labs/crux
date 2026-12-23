@@ -9,7 +9,8 @@
 # runs it.
 #
 # CRUX_UPDATE_SCENARIO_CALLS_AGENT=ON adds a source that calls the update agent as product code must
-# not; the build must then fail (framework/cmake/update_callers.cmake).
+# not; the build must then fail (framework/cmake/update_callers.cmake). The compile database does not
+# list the source, so the check has to find it in the link.
 
 cmake_minimum_required(VERSION 3.20.0)
 list(APPEND DTS_ROOT "${CMAKE_CURRENT_LIST_DIR}/../common")
@@ -58,7 +59,10 @@ add_dependencies(app crux_update_scenario_images)
 target_sources(app PRIVATE src/test_update.c src/product.c "${update_suite}/src/model.c"
     ../common/scenario.c ../common/retained_env.c)
 if(CRUX_UPDATE_SCENARIO_CALLS_AGENT)
-    target_sources(app PRIVATE src/refused_call.c)
+    add_library(refused_call OBJECT src/refused_call.c)
+    set_target_properties(refused_call PROPERTIES EXPORT_COMPILE_COMMANDS OFF)
+    target_link_libraries(refused_call PRIVATE zephyr_interface crux::update_agent)
+    target_sources(app PRIVATE $<TARGET_OBJECTS:refused_call>)
 endif()
 # Test-only include directories: the scenario supplies the boot data through the private port of the
 # image state, because no bootloader runs on native_sim, and logs in through the session creation of

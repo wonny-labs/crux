@@ -8,6 +8,7 @@ get_filename_component(crux_update_callers_root "${CMAKE_CURRENT_LIST_DIR}/../..
 set(crux_update_callers_check "${PYTHON_EXECUTABLE}"
     "${crux_update_callers_root}/scripts/framework/check_update_callers.py"
     --compile-commands "${CMAKE_BINARY_DIR}/compile_commands.json"
+    --map "${ZEPHYR_BINARY_DIR}/${KERNEL_MAP_NAME}"
     --crux-root "${crux_update_callers_root}")
 if(CONFIG_BUILD_OUTPUT_EXE)
     add_custom_target(crux_update_callers ALL
