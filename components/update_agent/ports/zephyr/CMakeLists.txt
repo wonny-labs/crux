@@ -56,8 +56,20 @@ if(CONFIG_CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING)
     target_compile_definitions(crux_update_agent_zephyr PRIVATE
         CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING=1)
 endif()
+if(CONFIG_CRUX_UPDATE_AGENT_SERVICE)
+    target_compile_definitions(crux_update_agent_zephyr PRIVATE CRUX_UPDATE_AGENT_SERVICE=1)
+endif()
 zephyr_append_cmake_library(crux_update_agent_zephyr)
 
 add_library(crux_update_agent INTERFACE)
 add_library(crux::update_agent ALIAS crux_update_agent)
 target_link_libraries(crux_update_agent INTERFACE crux_update_agent_api crux::image_state)
+
+# The service interface, only with its option. The header refuses to compile without the definition,
+# which only this target gives, so a consumer reaches it by naming the target and not by accident.
+if(CONFIG_CRUX_UPDATE_AGENT_SERVICE)
+    add_library(crux_update_agent_service INTERFACE)
+    add_library(crux::update_agent_service ALIAS crux_update_agent_service)
+    target_link_libraries(crux_update_agent_service INTERFACE crux_update_agent)
+    target_compile_definitions(crux_update_agent_service INTERFACE CRUX_UPDATE_AGENT_SERVICE=1)
+endif()

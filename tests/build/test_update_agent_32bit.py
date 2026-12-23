@@ -35,8 +35,11 @@ int snprintf(char *to, size_t size, const char *format, ...);
 }
 COUNTER = "-DCRUX_UPDATE_AGENT_COUNTER=1"
 PROVISIONED = "-DCRUX_UPDATE_AGENT_COUNTER_PROVISIONED=1"
-CONFIGURATIONS = ([], [COUNTER], [COUNTER, PROVISIONED],
-                  [COUNTER, PROVISIONED, "-DCRUX_UPDATE_AGENT_COUNTER_MANUFACTURING=1"])
+SERVICE = "-DCRUX_UPDATE_AGENT_SERVICE=1"
+# With and without the service functions; the manufacturing option needs them.
+CONFIGURATIONS = ([], [COUNTER], [COUNTER, SERVICE], [COUNTER, PROVISIONED],
+                  [COUNTER, PROVISIONED, SERVICE],
+                  [COUNTER, PROVISIONED, SERVICE, "-DCRUX_UPDATE_AGENT_COUNTER_MANUFACTURING=1"])
 PROBE = """#include <stddef.h>
 #ifdef __clang__
 #error "Clang under the name gcc, as on macOS"

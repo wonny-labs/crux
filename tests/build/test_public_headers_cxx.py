@@ -23,6 +23,8 @@ HEADERS = sorted([*ROOT.glob("framework/include/crux/*.h"),
 # The include roots, and the Linux ports that hold the native types some headers include.
 ROOTS = sorted({path.parents[1] for path in HEADERS}
                | {path.parent for path in ROOT.glob("components/*/ports/linux/*_native_types.h")})
+# The definition that a header's usage target gives its consumers, and that the header requires.
+DEFINITIONS = {"update_agent_service.h": ["-DCRUX_UPDATE_AGENT_SERVICE=1"]}
 # Headers that include native Zephyr headers, which a host compiler cannot read.
 NATIVE = re.compile(r"#\s*include\s*<(zephyr|wolf|mbedtls|psa)/")
 
@@ -35,11 +37,11 @@ def declared_functions(text):
     return sorted(set(re.findall(r"\b(crux_\w+)\s*\((?!\s*\*)[^;{}]*\)\s*;", code)))
 
 
-def compile_cxx(source):
+def compile_cxx(source, definitions=()):
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "tu.cpp"
         path.write_text(source)
-        command = [CXX, *FLAGS, *[arg for root in ROOTS for arg in ("-I", str(root))],
+        command = [CXX, *FLAGS, *definitions, *[arg for root in ROOTS for arg in ("-I", str(root))],
                    "-fsyntax-only", str(path)]
         return subprocess.run(command, capture_output=True, text=True)
 
@@ -59,7 +61,8 @@ class PublicHeadersFromCxx(unittest.TestCase):
             include = header.relative_to(header.parents[1]).as_posix()
             redeclared = "".join(f'extern "C" decltype({name}) {name};\n' for name in functions)
             with self.subTest(header=header.relative_to(ROOT).as_posix()):
-                result = compile_cxx(f"#include <{include}>\n{redeclared}")
+                result = compile_cxx(f"#include <{include}>\n{redeclared}",
+                                     DEFINITIONS.get(header.name, ()))
                 self.assertEqual(result.returncode, 0, result.stderr)
             checked += 1
         self.assertGreater(checked, 0)

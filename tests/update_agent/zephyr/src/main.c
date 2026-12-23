@@ -32,6 +32,9 @@
 #endif
 
 #include <bootutil/bootutil_public.h>
+#if defined(CONFIG_CRUX_UPDATE_AGENT_COUNTER)
+#include <crux/update_agent_service.h>
+#endif
 #include <string.h>
 #include <zephyr/drivers/flash.h>
 #include <zephyr/kvss/nvs.h>

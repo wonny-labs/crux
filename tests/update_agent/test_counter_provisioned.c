@@ -12,6 +12,8 @@
 #include "common.h"
 #include "update_agent_port.h"
 
+#include <crux/update_agent_service.h>
+
 static uint8_t image[MEDIUM_IMAGE_MAX];
 static uint8_t running[MEDIUM_IMAGE_MAX];
 
