@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # The update commands of a framework image on native_sim (CONFIG_CRUX_FRAMEWORK_UPDATE), on the serial
-# console and the Mbed profile, over two restarts. The framework is the Zephyr module of this
+# console and the Mbed profile, over six restarts. The framework is the Zephyr module of this
 # repository, turned on in prj.conf, and this file names no source of it.
 #
 # There is no testcase.yaml: the scenario needs MCUboot (the west group crux-boot), which the job that
@@ -31,12 +31,13 @@ endif()
 set(repo "${CMAKE_CURRENT_LIST_DIR}/../../..")
 set(update_suite "${repo}/tests/update_agent/zephyr")
 
-# Three images, signed while the scenario builds, each with a throwaway key of its own: the running
-# one, the update, whose public key the scenario trusts, and one of a key that it does not trust.
+# Four images, signed while the scenario builds, each with a throwaway key of its own: the running
+# one, two updates, whose public keys are the scenario's active and standby key, and one of a key that it
+# does not trust.
 # The slot size is that of native_sim's slots; the header size and the load address are in prj.conf.
 set(images "${CMAKE_CURRENT_BINARY_DIR}/images")
 set(image_files)
-foreach(image IN ITEMS running:1.0.0 update:1.1.0 foreign:1.2.0)
+foreach(image IN ITEMS running:1.0.0 update:1.1.0 foreign:1.2.0 next:1.3.0)
     string(REPLACE ":" ";" image "${image}")
     list(GET image 0 name)
     list(GET image 1 version)

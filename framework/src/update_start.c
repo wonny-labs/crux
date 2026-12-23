@@ -71,7 +71,7 @@ static void report_outcome(void)
     }
     if (status.state == CRUX_UPDATE_STATE_TESTING) {
         record_outcome(CRUX_SECURITY_EVENT_OK, "testing");
-        say(CRUX_LOG_WARN, "the running image is on trial: without update confirm the next reset "
+        say(CRUX_LOG_WARN, "the running image is on trial: until it is confirmed the next reset "
                            "returns to the previous one");
     } else if (status.state == CRUX_UPDATE_STATE_OUTCOME &&
                status.outcome == CRUX_IMAGE_OUTCOME_NOT_BOOTED) {

@@ -45,30 +45,46 @@ static bool management_started(const image_health_inputs_t *inputs)
             return false;
         }
     }
-    return true;
+    return !inputs->management_step_failed;
 }
 
-/* Tracks the run of the application and answers whether it meets its condition now. */
-static bool application_stable(image_trial_t *trial, const image_health_inputs_t *inputs,
-                               uint64_t now_ms)
+/* Follow the run of the application, so that a stop starts its stable period again. */
+static void track_application(image_trial_t *trial, app_state_t application, uint64_t now_ms)
 {
-    app_state_t application = inputs->application;
-
-    if (application == APP_ABSENT) {
-        trial->running = false;
-        return true;
-    }
     if (application != APP_RUNNING) {
         trial->running = false;
-        return false;
-    }
-    if (!trial->running) {
+    } else if (!trial->running) {
         trial->running = true;
         trial->running_since = now_ms;
     }
+}
+
+static bool application_stable(const image_trial_t *trial, app_state_t application, uint64_t now_ms)
+{
+    if (application == APP_ABSENT) {
+        return true;
+    }
     /* A clock that reads earlier than the start of the run counts as no time passed. */
-    return now_ms >= trial->running_since &&
+    return application == APP_RUNNING && trial->running && now_ms >= trial->running_since &&
            now_ms - trial->running_since >= trial->config.stable_period_ms;
+}
+
+const char *crux_framework_image_trial_unmet(const image_trial_t *trial,
+                                             const image_health_inputs_t *inputs, uint64_t now_ms)
+{
+    if (trial == NULL || inputs == NULL || inputs->device != CRUX_FRAMEWORK_DEVICE_OPERATIONAL) {
+        return "device state";
+    }
+    if (!prerequisites_healthy(inputs)) {
+        return "start prerequisite";
+    }
+    if (!management_started(inputs)) {
+        return "device management";
+    }
+    if (!inputs->configuration_compatible) {
+        return "configuration";
+    }
+    return application_stable(trial, inputs->application, now_ms) ? NULL : "application";
 }
 
 bool crux_framework_image_trial_verdict(image_trial_t *trial, const image_health_inputs_t *inputs,
@@ -77,12 +93,9 @@ bool crux_framework_image_trial_verdict(image_trial_t *trial, const image_health
     if (trial == NULL || inputs == NULL) {
         return false;
     }
-    /* The application's run is tracked first, so that every poll sees a stop. */
-    bool stable = application_stable(trial, inputs, now_ms);
-
-    return stable && inputs->device == CRUX_FRAMEWORK_DEVICE_OPERATIONAL &&
-           prerequisites_healthy(inputs) && management_started(inputs) &&
-           inputs->configuration_compatible;
+    /* First, so that every poll sees a stop of the application. */
+    track_application(trial, inputs->application, now_ms);
+    return crux_framework_image_trial_unmet(trial, inputs, now_ms) == NULL;
 }
 
 image_trial_phase_t crux_framework_image_trial_poll(image_trial_t *trial,

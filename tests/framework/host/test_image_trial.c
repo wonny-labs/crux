@@ -244,6 +244,59 @@ static void test_the_verdict_refuses_a_null_argument(void)
     CHECK(crux_framework_image_trial_poll(&trial, NULL, 0u) == IMAGE_TRIAL_NONE);
 }
 
+/* The file area and SSH have no health entry, and they are the path of the next update. */
+static void test_a_management_step_that_failed_keeps_the_verdict_not_healthy(void)
+{
+    image_trial_t trial = trial_new();
+    image_health_inputs_t inputs = healthy();
+
+    inputs.management_step_failed = true;
+    CHECK(!crux_framework_image_trial_verdict(&trial, &inputs, 0u));
+    CHECK(!crux_framework_image_trial_verdict(&trial, &inputs, STABLE_MS));
+    inputs.management_step_failed = false;
+    CHECK(crux_framework_image_trial_verdict(&trial, &inputs, STABLE_MS));
+}
+
+static bool unmet(const image_trial_t *trial, const image_health_inputs_t *inputs, uint64_t now_ms,
+                  const char *expected)
+{
+    const char *found = crux_framework_image_trial_unmet(trial, inputs, now_ms);
+
+    return expected == NULL ? found == NULL : found != NULL && strcmp(found, expected) == 0;
+}
+
+/* The log names what kept the image from being healthy. */
+static void test_the_first_unmet_condition_has_a_name(void)
+{
+    image_trial_t trial = trial_new();
+    image_health_inputs_t inputs = healthy();
+
+    (void)crux_framework_image_trial_verdict(&trial, &inputs, 1000u);
+    CHECK(unmet(&trial, &inputs, 1000u + STABLE_MS, NULL));
+    CHECK(unmet(&trial, &inputs, 1000u + STABLE_MS - 1u, "application"));
+
+    inputs.configuration_compatible = false;
+    CHECK(unmet(&trial, &inputs, 1000u + STABLE_MS, "configuration"));
+    inputs.management_step_failed = true;
+    CHECK(unmet(&trial, &inputs, 1000u + STABLE_MS, "device management"));
+    inputs.management_step_failed = false;
+    inputs.health[SERVICE_WEB] = SERVICE_FAILED;
+    CHECK(unmet(&trial, &inputs, 1000u + STABLE_MS, "device management"));
+    inputs.prerequisites = BIT(SERVICE_STORAGE);
+    inputs.health[SERVICE_STORAGE] = SERVICE_FAILED;
+    CHECK(unmet(&trial, &inputs, 1000u + STABLE_MS, "start prerequisite"));
+    inputs.device = CRUX_FRAMEWORK_DEVICE_DEGRADED;
+    CHECK(unmet(&trial, &inputs, 1000u + STABLE_MS, "device state"));
+
+    /* It only looks: asking does not start the stable period. */
+    trial = trial_new();
+    inputs = healthy();
+    CHECK(unmet(&trial, &inputs, 0u, "application"));
+    CHECK(unmet(&trial, &inputs, STABLE_MS * 2u, "application"));
+    CHECK(unmet(NULL, &inputs, 0u, "device state"));
+    CHECK(unmet(&trial, NULL, 0u, "device state"));
+}
+
 /* --- the trial with the port --- */
 
 static void test_a_healthy_verdict_leads_to_confirmation(void)
@@ -446,6 +499,8 @@ int main(void)
     test_an_operator_stop_restarts_the_stable_period();
     test_an_operator_stop_after_a_healthy_verdict_keeps_it_not_healthy();
     test_the_verdict_refuses_a_null_argument();
+    test_a_management_step_that_failed_keeps_the_verdict_not_healthy();
+    test_the_first_unmet_condition_has_a_name();
     test_a_healthy_verdict_leads_to_confirmation();
     test_a_verdict_not_healthy_by_the_deadline_requests_a_planned_reset();
     test_a_healthy_verdict_at_the_deadline_confirms();

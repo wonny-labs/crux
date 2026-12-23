@@ -13,6 +13,7 @@
 #include <stdbool.h>
 
 #include "app_commands.h"
+#include "image_trial.h"
 
 typedef enum {
     FRAMEWORK_CONTROL_REQUESTED = 0,  /* posted to the application thread */
@@ -69,5 +70,13 @@ void crux_framework_control_restart_ended(void);
  * goes to the log.
  */
 void crux_framework_control_refused_late(const char *reason);
+
+/*
+ * What the health verdict of a new image reads, now, for the reboot thread (update_trial.h). It
+ * reads atomics and the state of the application and never waits. The configuration counts as
+ * compatible once its service has started: Crux replaces a stored value of an incompatible schema
+ * with the default (specification section 5.4) and reports nothing more.
+ */
+void crux_framework_control_image_health(image_health_inputs_t *inputs);
 
 #endif

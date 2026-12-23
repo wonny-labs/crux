@@ -1,0 +1,488 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* The health check of a new image (framework/src/update_trial.h) over the update agent's own core,
+ * the framework's interlock and its trial reset. The slots, the attempt record and the bootloader
+ * are the Host fakes of tests/update_agent, so a "reverted" here is the bootloader model's. The
+ * clock, the health, the log and the events are fakes of this file. The reset of the device returns
+ * here, and a case that needs the next boot calls medium_reboot(). */
+
+#include "common.h"
+
+#include "reboot_policy.h"
+#include "update_start.h"
+#include "update_trial.h"
+
+#include <crux/logging.h>
+#include <crux/security_event.h>
+#include <crux/time.h>
+
+#define DEADLINE_MS 900000u
+#define STABLE_MS 300000u
+#define STALL_MS 60000u
+
+static uint8_t image[MEDIUM_IMAGE_MAX];
+static medium_source_t source_state;
+static crux_update_source_t source;
+
+static struct {
+    uint64_t now_ms;
+    image_health_inputs_t health;
+    bool startup_ended;
+    int resets;
+    int stops;
+    void (*at_settle)(void);
+    int confirmed_events;
+    int failed_events;
+    int outcome_events;
+    bool event_named_somebody;
+    char subject[32];
+    char logged[2048];
+} device;
+
+/* --- fakes --- */
+
+crux_status_t crux_monotonic_now(crux_monotonic_time_t *out)
+{
+    out->private_ns = (int64_t)(device.now_ms * 1000000u);
+    return CRUX_OK;
+}
+
+void crux_security_event_emit(const crux_security_event_t *event)
+{
+    device.confirmed_events += event->id == CRUX_SECURITY_EVENT_ID_UPDATE_CONFIRMED ? 1 : 0;
+    device.failed_events += event->id == CRUX_SECURITY_EVENT_ID_UPDATE_FAILED ? 1 : 0;
+    device.outcome_events += event->id == CRUX_SECURITY_EVENT_ID_UPDATE_OUTCOME ? 1 : 0;
+    device.event_named_somebody = event->user != NULL || event->source_length != 0u;
+    (void)snprintf(device.subject, sizeof device.subject, "%s",
+                   event->subject != NULL ? event->subject : "");
+}
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the contract fixes this signature.
+crux_status_t crux_log_write(crux_log_level_t level, const char *tag, const char *text)
+{
+    const size_t length = strlen(device.logged);
+
+    (void)level;
+    (void)tag;
+    (void)snprintf(&device.logged[length], sizeof device.logged - length, "%s\n", text);
+    return CRUX_OK;
+}
+
+/* --- the reboot thread, as framework/ports/zephyr/reboot_zephyr.c and framework.c have it --- */
+
+static bool on_reboot_thread(void)
+{
+    return true;
+}
+
+static bool restart_allowed(void)
+{
+    return device.startup_ended;
+}
+
+static void planned_reset(void)
+{
+    device.stops++;
+}
+
+static void marker_write(bool set)
+{
+    (void)set;
+    CHECK(false); /* a trial reset carries no operator reset marker */
+}
+
+static void nothing(void)
+{
+}
+
+static bool no_work(void)
+{
+    return false;
+}
+
+static void refused_late(const char *reason)
+{
+    (void)reason;
+}
+
+static const reboot_policy_port_t policy = {
+    .on_reboot_thread = on_reboot_thread,
+    .restart_allowed = restart_allowed,
+    .planned_reset = planned_reset,
+    .marker_write = marker_write,
+    .serve_requests = nothing,
+    .work_once = no_work,
+    .request_ended = nothing,
+    .reset_reserve = crux_framework_update_reset_reserve,
+    .reset_release = crux_framework_update_reset_release,
+    .refused_late = refused_late,
+};
+
+static void settle(void)
+{
+    if (device.at_settle != NULL) {
+        device.at_settle();
+    }
+}
+
+static void device_reset(void)
+{
+    device.resets++;
+}
+
+static const reboot_trial_reset_t trial_reset = {settle, crux_framework_update_trial_wanted,
+                                                 device_reset};
+
+static const char *reset_now(void)
+{
+    return crux_framework_reboot_policy_trial_reset(&policy, &trial_reset);
+}
+
+static void health(image_health_inputs_t *inputs)
+{
+    *inputs = device.health;
+}
+
+static uint64_t uptime_ms(void)
+{
+    return device.now_ms;
+}
+
+/* --- the cases --- */
+
+static bool logged(const char *text)
+{
+    return strstr(device.logged, text) != NULL;
+}
+
+static int logged_times(const char *text)
+{
+    int times = 0;
+
+    for (const char *at = strstr(device.logged, text); at != NULL; at = strstr(at + 1, text)) {
+        times++;
+    }
+    return times;
+}
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the medium fixes this signature.
+static void on_progress(crux_update_state_t phase, uint32_t done, uint32_t total)
+{
+    (void)phase;
+    (void)done;
+    (void)total;
+    crux_framework_update_progress();
+}
+
+/* A boot whose services and application are healthy from the first pass on. */
+static void boot(void)
+{
+    static const image_trial_config_t config = {DEADLINE_MS, STABLE_MS};
+    static const update_trial_port_t port = {health, uptime_ms, reset_now};
+
+    memset(&device, 0, sizeof device);
+    device.now_ms = 1000u;
+    device.startup_ended = true;
+    device.health.device = CRUX_FRAMEWORK_DEVICE_OPERATIONAL;
+    device.health.application = APP_RUNNING;
+    device.health.configuration_compatible = true;
+    for (int service = 0; service < SERVICE_COUNT; service++) {
+        device.health.health[service] = SERVICE_HEALTHY;
+    }
+    medium_set_progress_hook(on_progress);
+    crux_framework_update_start(&medium_config, STALL_MS);
+    crux_framework_update_trial_start(&config, &port);
+}
+
+/* 1.0.0 is confirmed in slot 0; 1.1.0 is installed and boots on trial from slot 1. */
+static void boot_on_trial(void)
+{
+    medium_init();
+    boot();
+    source = medium_source(&source_state, image, build_image(image, 1, 1, 0));
+    CHECK_INT(CRUX_UPDATE_OK, crux_update_begin(&source));
+    medium_reboot();
+    boot();
+    CHECK_INT(CRUX_UPDATE_STATE_TESTING, state_now());
+    CHECK_INT(1, running_slot_now());
+    device.outcome_events = 0;
+}
+
+static void pass_at(uint64_t now_ms)
+{
+    device.now_ms = now_ms;
+    crux_framework_update_trial_pass();
+}
+
+/* The passes of the reboot thread, twice a second. */
+static void run_to(uint64_t now_ms)
+{
+    while (device.now_ms + 500u < now_ms) {
+        pass_at(device.now_ms + 500u);
+    }
+    pass_at(now_ms);
+}
+
+static crux_image_slot_t slot_after_a_reset(void)
+{
+    medium_reboot();
+    boot();
+    return running_slot_now();
+}
+
+static void a_healthy_image_is_confirmed_once(void)
+{
+    CASE("an image that stays healthy for the stable period is confirmed, once and by nobody");
+    boot_on_trial();
+    run_to(1500u + STABLE_MS - 1u);
+    CHECK_INT(CRUX_UPDATE_STATE_TESTING, state_now());
+    CHECK_INT(0, device.confirmed_events);
+    run_to(1500u + STABLE_MS);
+    CHECK_INT(CRUX_UPDATE_STATE_OUTCOME, state_now());
+    CHECK_INT(1, device.confirmed_events);
+    CHECK(!device.event_named_somebody);
+    CHECK(logged("the running image is healthy: confirmed\n"));
+
+    CASE("after it nothing more happens, also when the health is lost at the deadline");
+    device.health.device = CRUX_FRAMEWORK_DEVICE_DEGRADED;
+    run_to(DEADLINE_MS * 2u);
+    CHECK_INT(1, device.confirmed_events);
+    CHECK_INT(0, device.failed_events);
+    CHECK_INT(0, device.resets);
+
+    CASE("and the image stays after a reset");
+    CHECK_INT(1, slot_after_a_reset());
+    CHECK_INT(CRUX_UPDATE_STATE_OUTCOME, state_now());
+}
+
+static void a_confirmed_image_is_left_alone(void)
+{
+    CASE("a confirmed image has no deadline, however unhealthy it is");
+    medium_init();
+    boot();
+    memset(device.logged, 0, sizeof device.logged);
+    device.health.device = CRUX_FRAMEWORK_DEVICE_RECOVERY;
+    run_to(DEADLINE_MS * 2u);
+    CHECK_INT(0, device.resets);
+    CHECK_INT(0, device.confirmed_events + device.failed_events);
+    CHECK(strcmp(device.logged, "") == 0);
+}
+
+static void an_unhealthy_image_is_reverted_at_the_deadline(void)
+{
+    CASE("an image that is not healthy at the deadline ends in one planned reset");
+    boot_on_trial();
+    device.health.device = CRUX_FRAMEWORK_DEVICE_DEGRADED;
+    run_to(DEADLINE_MS - 1u);
+    CHECK_INT(0, device.resets);
+    CHECK_INT(0, device.failed_events);
+    run_to(DEADLINE_MS);
+    CHECK_INT(1, device.resets);
+    CHECK_INT(1, device.stops);
+    CHECK_INT(1, device.failed_events);
+    CHECK(strcmp(device.subject, "not_healthy") == 0);
+    CHECK(!device.event_named_somebody);
+    CHECK(logged("the running image is not healthy at the trial deadline: device state\n"));
+
+    CASE("a reset that did not happen is tried again, and the event is not repeated");
+    run_to(DEADLINE_MS + UPDATE_TRIAL_RETRY_MS - 1u);
+    CHECK_INT(1, device.resets);
+    run_to(DEADLINE_MS + UPDATE_TRIAL_RETRY_MS);
+    CHECK_INT(2, device.resets);
+    CHECK_INT(1, device.failed_events);
+    CHECK_INT(1, logged_times("The reset did not happen"));
+
+    CASE("the reset returns to the previous image, and the next start records it");
+    CHECK_INT(0, slot_after_a_reset());
+    CHECK_INT(1, device.outcome_events);
+    CHECK(strcmp(device.subject, "reverted") == 0);
+    run_to(DEADLINE_MS * 2u);
+    CHECK_INT(0, device.resets);
+}
+
+static void an_application_that_keeps_stopping_is_never_healthy(void)
+{
+    CASE("an application that stops within each stable period reverts the image");
+    boot_on_trial();
+    while (device.now_ms + STABLE_MS < DEADLINE_MS) {
+        run_to(device.now_ms + STABLE_MS - 1000u);
+        device.health.application = APP_FAULT;
+        pass_at(device.now_ms + 500u);
+        device.health.application = APP_RUNNING;
+    }
+    run_to(DEADLINE_MS);
+    CHECK_INT(0, device.confirmed_events);
+    CHECK_INT(1, device.resets);
+    CHECK(logged("not healthy at the trial deadline: application\n"));
+}
+
+static void an_operator_confirms_first(void)
+{
+    CASE("an operator who confirms first ends the check");
+    boot_on_trial();
+    device.health.device = CRUX_FRAMEWORK_DEVICE_DEGRADED;
+    run_to(STABLE_MS);
+    CHECK_INT(CRUX_UPDATE_OK, crux_update_confirm());
+    run_to(DEADLINE_MS * 2u);
+    CHECK_INT(0, device.resets);
+    CHECK_INT(0, device.confirmed_events + device.failed_events);
+    CHECK_INT(1, logged_times("the running image was confirmed by a command\n"));
+}
+
+static void confirm_by_command(void)
+{
+    CHECK_INT(CRUX_UPDATE_OK, crux_update_confirm());
+}
+
+static void an_operator_confirms_while_the_reset_waits(void)
+{
+    CASE("an operator who confirms while the reset waits keeps the image and the application");
+    boot_on_trial();
+    device.health.device = CRUX_FRAMEWORK_DEVICE_DEGRADED;
+    device.at_settle = confirm_by_command;
+    run_to(DEADLINE_MS);
+    CHECK_INT(0, device.resets);
+    CHECK_INT(0, device.stops);
+    device.at_settle = NULL;
+    run_to(DEADLINE_MS * 2u);
+    CHECK_INT(0, device.resets);
+    CHECK_INT(1, slot_after_a_reset());
+}
+
+static void a_confirmation_that_fails_is_tried_again(void)
+{
+    CASE("a confirmation that could not be written is recorded once and tried again");
+    boot_on_trial();
+    run_to(1000u + STABLE_MS);
+    image_state_host_fail_nth_write(1);
+    run_to(1500u + STABLE_MS);
+    CHECK_INT(CRUX_UPDATE_STATE_TESTING, state_now());
+    CHECK_INT(1, device.failed_events);
+    CHECK(strcmp(device.subject, "confirm") == 0);
+    image_state_host_fail_nth_write(1);
+    run_to(1500u + STABLE_MS + UPDATE_TRIAL_RETRY_MS);
+    CHECK_INT(1, device.failed_events);
+    CHECK_INT(0, device.confirmed_events);
+    run_to(1500u + STABLE_MS + 2u * UPDATE_TRIAL_RETRY_MS);
+    CHECK_INT(1, device.confirmed_events);
+    CHECK_INT(1, slot_after_a_reset());
+}
+
+static void a_confirmation_that_never_succeeds_ends_at_the_deadline(void)
+{
+    CASE("an image that cannot be confirmed is reset at the deadline, with the true reason");
+    boot_on_trial();
+    while (device.now_ms < DEADLINE_MS - 500u) {
+        image_state_host_fail_nth_write(1);
+        pass_at(device.now_ms + 500u);
+    }
+    CHECK_INT(0, device.resets);
+    image_state_host_fail_nth_write(1);
+    pass_at(DEADLINE_MS);
+    CHECK_INT(1, device.resets);
+    CHECK_INT(1, device.failed_events);
+    CHECK(strcmp(device.subject, "confirm") == 0);
+    CHECK(logged("the running image could not be confirmed until the trial deadline\n"));
+}
+
+static void a_busy_agent_is_no_failure(void)
+{
+    CASE("a confirmation that finds the agent busy waits, without a record");
+    boot_on_trial();
+    run_to(1000u + STABLE_MS);
+    CHECK_INT(CRUX_UPDATE_OK, crux_update_reset_prepare());
+    run_to(5000u + STABLE_MS);
+    CHECK_INT(0, device.failed_events + device.confirmed_events);
+    crux_update_reset_abandon();
+    pass_at(device.now_ms + 500u);
+    CHECK_INT(1, device.confirmed_events);
+}
+
+/* The command's write hangs: the passes of the reboot thread go on inside it. */
+static void the_deadline_passes_in_the_write(void)
+{
+    image_state_host_set_write_hook(NULL);
+    device.now_ms = DEADLINE_MS;
+    crux_framework_update_progress();
+    pass_at(DEADLINE_MS);
+    CHECK_INT(0, device.resets);
+    pass_at(DEADLINE_MS + STALL_MS);
+    CHECK_INT(1, device.resets);
+}
+
+static void a_confirmation_that_hangs_does_not_keep_the_image(void)
+{
+    CASE("a command whose confirmation hangs holds the reset only for the stall limit");
+    boot_on_trial();
+    device.health.device = CRUX_FRAMEWORK_DEVICE_DEGRADED;
+    run_to(DEADLINE_MS - 1000u);
+    image_state_host_set_write_hook(the_deadline_passes_in_the_write);
+    (void)crux_update_confirm();
+    CHECK(logged("an update hangs: the restart goes on over it\n"));
+}
+
+static void without_a_previous_image_nothing_is_reset(void)
+{
+    CASE("without a confirmed previous image the device runs on, and says so once");
+    boot_on_trial();
+    for (uint32_t sector = 0; sector < MEDIUM_SECTOR_COUNT; sector++) {
+        medium_slot_erase_sector(0, sector);
+    }
+    CHECK(medium_slot_state(0) != CRUX_IMAGE_SLOT_STANDBY_CONFIRMED);
+    device.health.device = CRUX_FRAMEWORK_DEVICE_DEGRADED;
+    run_to(DEADLINE_MS + 3u * UPDATE_TRIAL_RETRY_MS);
+    CHECK_INT(0, device.resets);
+    CHECK_INT(0, device.stops);
+    CHECK_INT(1, logged_times("no confirmed previous image"));
+    CHECK_INT(1, device.failed_events);
+
+    CASE("a later healthy verdict still confirms it");
+    device.health.device = CRUX_FRAMEWORK_DEVICE_OPERATIONAL;
+    pass_at(device.now_ms + 500u);
+    CHECK_INT(1, device.confirmed_events);
+    CHECK_INT(0, device.resets);
+}
+
+static void a_refused_reset_is_tried_again(void)
+{
+    CASE("a reset that is refused is logged once and tried again");
+    boot_on_trial();
+    device.health.device = CRUX_FRAMEWORK_DEVICE_STARTING;
+    device.startup_ended = false;
+    run_to(DEADLINE_MS + UPDATE_TRIAL_RETRY_MS);
+    CHECK_INT(0, device.resets);
+    CHECK_INT(1, logged_times("Application startup has not ended"));
+    device.startup_ended = true;
+    run_to(DEADLINE_MS + 2u * UPDATE_TRIAL_RETRY_MS);
+    CHECK_INT(1, device.resets);
+}
+
+static void an_unknown_image_state_changes_nothing(void)
+{
+    CASE("when the agent did not start, nothing is confirmed or reset, and the log says so");
+    boot_on_trial();
+    medium_init(); /* the agent forgets its start */
+    CHECK_INT(CRUX_UPDATE_STATE_NOT_STARTED, state_now());
+    run_to(DEADLINE_MS * 2u);
+    CHECK_INT(0, device.resets);
+    CHECK_INT(0, device.confirmed_events + device.failed_events);
+    CHECK_INT(1, logged_times("the state of the running image is not known: no health check\n"));
+}
+
+int main(void)
+{
+    a_healthy_image_is_confirmed_once();
+    a_confirmed_image_is_left_alone();
+    an_unhealthy_image_is_reverted_at_the_deadline();
+    an_application_that_keeps_stopping_is_never_healthy();
+    an_operator_confirms_first();
+    an_operator_confirms_while_the_reset_waits();
+    a_confirmation_that_fails_is_tried_again();
+    a_confirmation_that_never_succeeds_ends_at_the_deadline();
+    a_busy_agent_is_no_failure();
+    a_confirmation_that_hangs_does_not_keep_the_image();
+    without_a_previous_image_nothing_is_reset();
+    a_refused_reset_is_tried_again();
+    an_unknown_image_state_changes_nothing();
+    return harness_finish("framework_update_trial");
+}

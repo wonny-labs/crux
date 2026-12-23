@@ -40,4 +40,13 @@ function(crux_framework_update_check)
         message(FATAL_ERROR "CONFIG_CRUX_FRAMEWORK_UPDATE needs the header size that the images are signed with: "
                             "CONFIG_CRUX_FRAMEWORK_UPDATE_HEADER_SIZE is 0. CONFIG_BOOTLOADER_MCUBOOT gives it")
     endif()
+    # An application is healthy at the end of its stable period, so with an earlier deadline every new image
+    # would go back.
+    if(CONFIG_CRUX_FRAMEWORK_UPDATE_HEALTH_CONFIRM AND
+       NOT CONFIG_CRUX_FRAMEWORK_UPDATE_TRIAL_DEADLINE_S GREATER CONFIG_CRUX_FRAMEWORK_STABLE_PERIOD_S)
+        message(FATAL_ERROR "CONFIG_CRUX_FRAMEWORK_UPDATE_TRIAL_DEADLINE_S "
+                            "(${CONFIG_CRUX_FRAMEWORK_UPDATE_TRIAL_DEADLINE_S}) must be longer than "
+                            "CONFIG_CRUX_FRAMEWORK_STABLE_PERIOD_S (${CONFIG_CRUX_FRAMEWORK_STABLE_PERIOD_S}), or "
+                            "no new image could be confirmed in time")
+    endif()
 endfunction()

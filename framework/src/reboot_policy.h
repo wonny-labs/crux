@@ -72,6 +72,27 @@ bool crux_framework_reboot_policy_allow(const reboot_policy_port_t *port, const 
  * ended without a reset. */
 void crux_framework_reboot_policy_pass(const reboot_policy_port_t *port);
 
+/* What the reset at the end of an update's trial needs besides the port. All three are set. */
+typedef struct {
+    /* A bounded wait for the security events and the saves that are under way. */
+    void (*settle)(void);
+    /* Asked with the update agent reserved: true while the running image is still on trial. */
+    bool (*wanted)(void);
+    /* Reset the device. It returns only when that failed. */
+    void (*reset)(void);
+} reboot_trial_reset_t;
+
+/*
+ * On the reboot thread, outside a pass: the planned reset that ends the trial of an image that did
+ * not become healthy (update_trial.h). It has the checks and the steps of an operator's restart,
+ * but no operator reset marker, so the next boot counts a fault reset. Crux Reboot does not carry
+ * it out, because its request needs the session of a user (<crux/reboot.h>). It returns only when
+ * no reset happened, with the reason, and the update agent is then free. The port must have the
+ * members of an update.
+ */
+const char *crux_framework_reboot_policy_trial_reset(const reboot_policy_port_t *port,
+                                                     const reboot_trial_reset_t *trial);
+
 /* The port of this image (framework/ports/zephyr/reboot_zephyr.c). */
 const reboot_policy_port_t *crux_framework_reboot_policy_port(void);
 

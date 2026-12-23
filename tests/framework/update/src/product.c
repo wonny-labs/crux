@@ -21,13 +21,21 @@ static const uint8_t running_image[] = {
 static const uint8_t update_image[] = {
 #include "update/image.inc"
 };
+static const uint8_t next_image[] = {
+#include "next/image.inc"
+};
 static const uint8_t foreign_image[] = {
 #include "foreign/image.inc"
 };
 static const uint8_t public_key[] = {
 #include "update/public_key.inc"
 };
-_Static_assert(sizeof public_key == CRUX_UPDATE_ZEPHYR_PUBLIC_KEY_SIZE, "an uncompressed point");
+static const uint8_t standby_public_key[] = {
+#include "next/public_key.inc"
+};
+_Static_assert(sizeof public_key == CRUX_UPDATE_ZEPHYR_PUBLIC_KEY_SIZE &&
+                   sizeof standby_public_key == CRUX_UPDATE_ZEPHYR_PUBLIC_KEY_SIZE,
+               "uncompressed points");
 
 product_image_t product_running_image(void)
 {
@@ -37,6 +45,11 @@ product_image_t product_running_image(void)
 product_image_t product_update_image(void)
 {
     return (product_image_t){update_image, sizeof update_image};
+}
+
+product_image_t product_next_image(void)
+{
+    return (product_image_t){next_image, sizeof next_image};
 }
 
 product_image_t product_foreign_image(void)
@@ -53,9 +66,9 @@ bool crux_update_zephyr_public_key(const uint8_t **key, size_t *length)
 
 bool crux_update_zephyr_standby_public_key(const uint8_t **key, size_t *length)
 {
-    (void)key;
-    (void)length;
-    return false;
+    *key = standby_public_key;
+    *length = sizeof standby_public_key;
+    return true;
 }
 
 static crux_image_port_shared_data_t shared;

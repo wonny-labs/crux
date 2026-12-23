@@ -6,8 +6,9 @@
  * The trial of a test image (specification section 6.1, D7): the framework's health verdict, and
  * the confirmation or planned reset that the update component carries out on that verdict through
  * the image state port (image_state_port.h). Plain C with ISO C includes only
- * (tests/framework/host/test_image_trial.c). No image builds it yet: the framework does not use
- * Crux's Zephyr image state provider (gap C10).
+ * (tests/framework/host/test_image_trial.c). An image with
+ * CONFIG_CRUX_FRAMEWORK_UPDATE_HEALTH_CONFIRM builds it, and update_trial.h runs it on the reboot
+ * thread.
  *
  * Times are milliseconds of the monotonic clock since the start of the boot, which the caller
  * passes, so the trial deadline counts from the start of the boot. The verdict looks at the current
@@ -35,6 +36,9 @@ typedef struct {
     service_health_t health[SERVICE_COUNT];
     app_state_t application;       /* APP_ABSENT in the base image */
     bool configuration_compatible; /* the configuration loaded with a compatible version */
+    /* A start step of device management that has no health of its own failed: the file area or SSH,
+     * through which the next update arrives. */
+    bool management_step_failed;
 } image_health_inputs_t;
 
 typedef enum {
@@ -59,7 +63,8 @@ bool crux_framework_image_trial_init(image_trial_t *trial, const image_trial_con
  * The health verdict at now_ms. Healthy when all of these hold, not uptime alone:
  * - the device is operational;
  * - every start prerequisite is healthy;
- * - every device management service in the build has started (healthy or degraded);
+ * - every device management service in the build has started (healthy or degraded), the file area
+ *   and SSH included;
  * - the application is absent, or has been running without interruption for the stable period; a
  *   stop, by an operator or otherwise, starts the period again when the application runs again;
  * - the configuration loaded with a compatible version.
@@ -67,6 +72,15 @@ bool crux_framework_image_trial_init(image_trial_t *trial, const image_trial_con
  */
 bool crux_framework_image_trial_verdict(image_trial_t *trial, const image_health_inputs_t *inputs,
                                         uint64_t now_ms);
+
+/*
+ * The first condition that does not hold at now_ms, for the log: "device state", "start
+ * prerequisite", "device management", "configuration" or "application"; NULL when all hold. It
+ * changes nothing, so an application whose run no verdict has seen yet is not stable. "device
+ * state" for a NULL argument.
+ */
+const char *crux_framework_image_trial_unmet(const image_trial_t *trial,
+                                             const image_health_inputs_t *inputs, uint64_t now_ms);
 
 /*
  * One poll of the trial: reads the image state through the port on the first poll of the boot,
