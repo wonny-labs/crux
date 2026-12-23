@@ -229,10 +229,34 @@ class Start(unittest.TestCase):
 
     def test_a_factory_reset_asks_the_interlock_before_it_stops_anything(self):
         reset = function_body(self.code, "static management_port_status_t factory_reset(void)")
-        asked = reset.index("crux_framework_update_refuses_factory_reset()")
+        asked = reset.index("crux_framework_update_refuses_erase()")
         for later in ("application_present()", "crux_framework_ssh_port_stop()",
                       "crux_framework_mgmt_port_factory_reset()"):
             self.assertLess(asked, reset.index(later), later)
+
+
+class BoardBuild(unittest.TestCase):
+    """The build of the base image with the commands (scripts/framework/check-update-image.sh board)."""
+
+    MODULE = ROOT / "tests/board_images/framework_update"
+
+    def test_it_is_the_base_image_with_the_products_part_added_last(self):
+        script = read(ROOT / "scripts/framework/check-update-image.sh")
+        for name, base in (("EXTRA_CONF_FILE", "conf/base.conf"),
+                           ("EXTRA_DTC_OVERLAY_FILE",
+                            "boards/net.overlay;boards/management.overlay;boards/retained.overlay")):
+            with self.subTest(name=name):
+                self.assertIn(base, read(ROOT / "scripts/ci/checks.toml"))
+                added = "update.conf" if name == "EXTRA_CONF_FILE" else "update.overlay"
+                self.assertIn(f'"-D{name}={base};$image/{added}"', script)
+
+    def test_its_key_is_one_that_everybody_can_sign_for(self):
+        # The base point of P-256 (SP 800-186, 3.2.1.3): no real key may enter the repository.
+        text = "".join(re.findall(r"0x([0-9a-f]{2}),", read(self.MODULE / "src/public_keys.c")))
+        self.assertEqual("04"
+                         "6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296"
+                         "4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5", text)
+        self.assertIn("Never program", read(self.MODULE / "README.md"))
 
 
 if __name__ == "__main__":

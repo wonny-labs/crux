@@ -550,7 +550,7 @@ config CRUX_UPDATE_AGENT_MANAGEMENT
 
 	  On the Mbed profile of PSA Crypto, which refuses CRUX_SSH, the commands are on the serial
 	  console only and there is no SFTP upload. On the Wolf profile beside CRUX_SSH they are on SSH
-	  too, for a session whose role holds the permission. No Zephyr build covers this option yet.
+	  too, for a session whose role holds the permission. No run on a board covers this option yet.
 
 config CRUX_FILE_SIMULATOR
 	bool "Crux File VFS simulator candidate"

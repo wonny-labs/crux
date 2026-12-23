@@ -145,6 +145,9 @@ which needs the run-test requirements installed above.
 | `storage_port` | `crux.framework.native_sim.storage_port.no_format`, `.store_root_refused` |
 | `time_sync` | `crux.framework.native_sim.time_sync` |
 
+The scenario `update` needs MCUboot and has no Twister entry. `scripts/framework/check-update-image.sh native-sim`,
+the command of the check `update-image-native-sim`, fetches MCUboot, builds the scenario and runs it.
+
 What a scenario can and cannot show is stated in the header of its test source. The `base` job runs the command
 above as one step and its later steps build for the board. Read the checks of a commit on GitHub for the real
 outcome.

@@ -337,6 +337,11 @@ direct write to flash, so a review still has to. The
 `CONFIG_CRUX_UPDATE_AGENT_MANAGEMENT` is set without this one, when the header size is 0, when product code calls the
 agent, and when a FAT volume of the devicetree is on the disk of a slot or of an update agent partition.
 
+**Evidence.** The scenario `tests/framework/update` installs, starts and confirms a signed image from the serial console
+on `native_sim`, with a hand model of the bootloader. [`tests/board_images/framework_update`](../../tests/board_images/framework_update/README.md)
+is an example of the product's part for the RT1060-EVKB, build only. No run covers a board, a real bootloader or an
+upload over SFTP.
+
 ## Limits of the image
 
 The board record of the base image covers only boot log lines across resets ([roadmap](roadmap.md#what-has-run-on-a-board)).
