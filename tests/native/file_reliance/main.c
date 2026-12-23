@@ -2622,10 +2622,13 @@ ZTEST(file_reliance_file, test_mismatched_profile_mount_fails_and_digest_is_unch
 #define MASTER_DIRECT_POINTERS_OFFSET 42U
 #define MASTER_INDIRECT_POINTERS_OFFSET 44U
 /* One bit for each optional part of the format, such as timestamps and owners. The pinned version
- * uses six: it mounts a volume with one of the other two set, so those stand for nothing that it
- * checks. */
+ * uses the lowest six: it mounts a volume with one of the other two set, so those stand for nothing
+ * that it checks. A build with a source that is configured differently sets its own number
+ * (CRUX_RELIANCE_OPTION_BITS in CMakeLists.txt). */
 #define MASTER_OPTIONS_OFFSET 47U
+#ifndef MASTER_OPTIONS_USED
 #define MASTER_OPTIONS_USED 6U
+#endif
 
 static uint32_t stored(const uint8_t *block, size_t offset, size_t size)
 {

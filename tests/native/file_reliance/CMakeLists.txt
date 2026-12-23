@@ -41,3 +41,12 @@ target_include_directories(app PRIVATE ${CRUX_ROOT}/zephyr/fs/reliance_edge
   ${CRUX_ROOT}/components/file/src ${CRUX_ROOT}/components/file/ports/zephyr
   ${CRUX_ROOT}/tests/file)
 target_compile_options(app PRIVATE -Wall -Wextra -Werror)
+# How many option bits of the stored format, from the lowest, the Reliance Edge source of this build
+# checks at a mount. The default in main.c is right for the source of the west group. The case prints
+# what the mount does with each of the eight bits.
+if(DEFINED CRUX_RELIANCE_OPTION_BITS)
+  if(NOT CRUX_RELIANCE_OPTION_BITS MATCHES "^[1-8]$")
+    message(FATAL_ERROR "CRUX_RELIANCE_OPTION_BITS is a number from 1 to 8, not \"${CRUX_RELIANCE_OPTION_BITS}\"")
+  endif()
+  target_compile_definitions(app PRIVATE MASTER_OPTIONS_USED=${CRUX_RELIANCE_OPTION_BITS}U)
+endif()

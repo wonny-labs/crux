@@ -8,6 +8,7 @@ ordinary workspace does not have. The real file system runs in tests/native/file
 import importlib
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -243,6 +244,51 @@ class MountObjectTest(AdapterTest):
             for passes in (("STAND_IN_FLASH_DISK", "CONFIG_CRUX_FS_RELIANCE_EDGE_OTHER_DISK=1"), ()):
                 result = self.layout(*volume(first, 0), *passes)
                 self.assertEqual(0, result.returncode, result.stderr)
+
+
+@unittest.skipUnless(CC, "a C compiler is needed")
+class OptionBitsTest(unittest.TestCase):
+    """tests/native/file_reliance: how many option bits of the stored format the tested source checks."""
+
+    SUITE = REPO / "tests/native/file_reliance"
+
+    def bits(self, *defines):
+        """The value in main.c, as the C preprocessor sees it."""
+        lines = re.search(r"^#ifndef MASTER_OPTIONS_USED\n.*?^#endif$", (self.SUITE / "main.c").read_text(),
+                          re.DOTALL | re.MULTILINE)
+        self.assertIsNotNone(lines, "main.c gives MASTER_OPTIONS_USED a default that the build can replace")
+        done = subprocess.run([CC, "-E", "-P", *(f"-D{define}" for define in defines), "-"], text=True, check=True,
+                              input=f"{lines.group(0)}\nMASTER_OPTIONS_USED\n", capture_output=True)
+        return done.stdout.strip()
+
+    def test_the_default_is_the_six_bits_of_the_west_group_source(self):
+        self.assertEqual("6U", self.bits())
+
+    def test_the_build_can_set_another_number(self):
+        self.assertEqual("8", self.bits("MASTER_OPTIONS_USED=8"))
+
+    @unittest.skipUnless(shutil.which("cmake"), "cmake is needed")
+    def test_the_cmake_option_reaches_the_program_and_is_a_number_of_bits(self):
+        """The block of the suite's CMakeLists.txt itself, with the command that takes the result replaced."""
+        block = re.search(r"^if\(DEFINED CRUX_RELIANCE_OPTION_BITS\)\n.*?^endif\(\)$",
+                          (self.SUITE / "CMakeLists.txt").read_text(), re.DOTALL | re.MULTILINE)
+        self.assertIsNotNone(block, "CMakeLists.txt takes CRUX_RELIANCE_OPTION_BITS")
+        with tempfile.TemporaryDirectory() as folder:
+            script = Path(folder) / "block.cmake"
+            script.write_text("function(target_compile_definitions)\n  message(STATUS \"${ARGN}\")\nendfunction()\n"
+                              + block.group(0) + "\n")
+
+            def run(*arguments):
+                return subprocess.run(["cmake", *arguments, "-P", str(script)], capture_output=True, text=True,
+                                      check=False)
+            self.assertEqual((0, ""), (run().returncode, run().stdout))
+            for bits in ("1", "6", "8"):
+                self.assertIn(f"MASTER_OPTIONS_USED={bits}U", run(f"-DCRUX_RELIANCE_OPTION_BITS={bits}").stdout)
+            for bits in ("0", "9", "-1", "0x8", "", "all"):
+                with self.subTest(bits=bits):
+                    result = run(f"-DCRUX_RELIANCE_OPTION_BITS={bits}")
+                    self.assertNotEqual(0, result.returncode)
+                    self.assertIn("CRUX_RELIANCE_OPTION_BITS", result.stderr)
 
 
 DEVICETREE = """/dts-v1/;

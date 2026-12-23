@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include <redfs.h>
+#include <redvolume.h>
 #include <zephyr/device.h>
 #include <zephyr/storage/disk_access.h>
 
@@ -41,11 +42,15 @@ static int checks;
 
 struct device stand_in_flash_disk = {.ready = true};
 
+/* The volume table of the configuration folder. */
+VOLCONF_CONST VOLCONF gaRedVolConf[1];
+
 /* The disk, and the last transfer that reached it. */
 static uint32_t disk_sectors;
 static uint32_t disk_sector_size;
 static int disk_result;
 static int ioctl_result;
+static unsigned int ioctls;
 static unsigned int transfers;
 static uint32_t last_start;
 static uint32_t last_count;
@@ -69,6 +74,7 @@ int disk_access_write(const char *disk, const uint8_t *data, uint32_t start, uin
 
 int disk_access_ioctl(const char *disk, uint8_t command, void *buffer)
 {
+    ioctls++;
     last_disk = disk;
     if (command == DISK_IOCTL_GET_SECTOR_SIZE) {
         *(uint32_t *)buffer = disk_sector_size;
@@ -215,6 +221,27 @@ static void only_the_disk_of_the_volume_is_accepted(void)
 #endif
 }
 
+/* A replaced configuration folder can still give the place of the volume in the volume table. With
+ * an entry the adapter adds the start of the partition, so a second offset would move the volume
+ * inside the partition: refused before the disk is asked. A volume without an entry may use it. */
+static void a_second_offset_is_refused_with_an_entry(void)
+{
+    const unsigned int before = ioctls;
+
+    gaRedVolConf[0].ullSectorOffset = 1u;
+#if defined(STAND_IN_ENTRY)
+    CHECK(crux_red_bdev_select(DISK) == -EINVAL);
+    CHECK(RedOsBDevOpen(0u, BDEV_O_RDWR) == -RED_EINVAL);
+    CHECK(ioctls == before);
+    refused(0u, 1u);
+#else
+    CHECK(crux_red_bdev_select(DISK) == 0);
+    CHECK(ioctls == before);
+#endif
+    gaRedVolConf[0].ullSectorOffset = 0u;
+    CHECK(crux_red_bdev_select(DISK) == 0);
+}
+
 int main(void)
 {
     the_volume_is_a_device_of_its_own();
@@ -225,6 +252,7 @@ int main(void)
     disk_sectors = DISK_SECTORS;
     disk_sector_size = 512u;
     only_the_disk_of_the_volume_is_accepted();
+    a_second_offset_is_refused_with_an_entry();
     printf("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

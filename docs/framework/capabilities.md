@@ -260,9 +260,11 @@ product does not call `crux_file_service_start()` itself.
   ([File contract](../file-contract.md#reliance-edge-on-a-flash-disk-partition)).
 - **State after the start.** `phase file area ok`, or a started SSH server, does not prove that the area is usable. When
   the directory could not be bound, the log says so and every operation on the area answers
-  `CRUX_FILE_SERVICE_ERR_NOT_READY`. When it was bound but the start could not list or clean it, no log line says so,
-  and every operation answers `CRUX_FILE_SERVICE_ERR_IO`. Both last until the next reset, whose start tries again. The
-  File service has no public call that shows this at the start.
+  `CRUX_FILE_SERVICE_ERR_NOT_READY`. When it was bound but the start could not list or clean it, every operation answers
+  `CRUX_FILE_SERVICE_ERR_IO`. Both last until the next reset, whose start tries again. The File service has no public
+  call that shows this at the start, so the framework lists the directory once more itself: when that fails, the log
+  says `file area not listed result=N: it may not work until a restart`, with a `crux_file_result_t`. A clean-up that
+  failed in a directory that can be listed has no log line.
 - **Roles.** A role with `access.manage`, such as the administrator, reads and writes the area (`file.read`,
   `file.write`); a role with `status.read`, such as the read-only role, reads it. A product may grant these
   permissions to any role itself, in its policy; otherwise any other role has no access to the area.

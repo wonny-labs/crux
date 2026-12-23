@@ -35,9 +35,11 @@
  *
  * 0 does not mean that the area is usable. A root that was not bound does not refuse the start, and
  * the Access start logs it: every operation on the area then answers ERR_NOT_READY. A listing or a
- * clean-up that failed does not refuse it either, and nothing logs it: every operation then answers
- * ERR_IO until the next reset. The File service has no public call that shows this at the start,
- * because each operation checks the permission of a session before the state of the area.
+ * clean-up that failed does not refuse it either: every operation then answers ERR_IO until the
+ * next reset. The File service has no public call that shows this at the start, because each
+ * operation checks the permission of a session before the state of the area. So this function lists
+ * the directory once more itself and logs a listing that fails. Nothing logs a clean-up that failed
+ * while the directory can be listed.
  */
 int crux_framework_file_area_port_start(void);
 
