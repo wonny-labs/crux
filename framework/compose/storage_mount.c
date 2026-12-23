@@ -50,10 +50,23 @@ static int files_path(char *path, size_t capacity)
 _Static_assert(DT_PROP(STORAGE_NODE, no_format),
                "CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP needs the property no-format in the devicetree "
                "entry crux_framework_storage");
+/* Another entry on the same partition is a second file system object over the same blocks. Its
+ * mount, which may be Zephyr's automount before the framework starts, could format or damage the
+ * volume. */
+#define NOT_ON_THE_VOLUME(node)                                                                    \
+    _Static_assert(                                                                                \
+        DT_SAME_NODE(node, STORAGE_NODE) ||                                                        \
+            !DT_SAME_NODE(DT_PHANDLE(node, partition), DT_PHANDLE(STORAGE_NODE, partition)),       \
+        DT_NODE_PATH(node) " is on the partition of the volume that "                              \
+                           "CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP keeps");
+DT_FOREACH_STATUS_OKAY(zephyr_fstab_littlefs, NOT_ON_THE_VOLUME)
+#elif defined(CONFIG_FS_FATFS_MOUNT_MKFS)
+/* The FAT mount formats a disk without a file system, and the devicetree entry cannot forbid it. */
+#error "CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP excludes CONFIG_FS_FATFS_MOUNT_MKFS for a FAT volume"
 #endif
 #endif
 
-/* An image that keeps the volume has no call that could format it. */
+/* The framework of an image that keeps the volume has no call that could format it. */
 #if defined(CONFIG_FILE_SYSTEM_MKFS) && !defined(CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP)
 /* Format the volume and create the directory that File uses. The disk is the mount point
  * without its leading slash, as the file system library names it. */

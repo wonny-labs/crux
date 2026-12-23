@@ -8,6 +8,8 @@ on a damaged volume, and cuts the power during an upload.
 
 import pathlib
 import re
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -22,6 +24,7 @@ PROVIDER = "CRUX_FILE_LITTLEFS_FLASH_DISK"
 FACTS = ("CRUX_TIME", "CRUX_LOGGING", "MULTITHREADING", "CRUX_ACCESS", "CRUX_CONFIG_SERVICE",
          "CRUX_MGMT_STATUS", "CRUX_SYSTEM", "FILE_SYSTEM")
 SCENARIO = "tests/framework/persistent_volume"
+CC = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
 
 
 @unittest.skipUnless(KCONFIGLIB, "Kconfiglib is not available (pip kconfiglib, or ZEPHYR_BASE)")
@@ -50,6 +53,49 @@ class KconfigEvaluation(unittest.TestCase):
 
     def test_an_image_with_another_file_system_can_keep_its_volume(self):
         self.assertEqual("y", self.value(**{KEEP: "y"}))
+
+
+@unittest.skipUnless(CC, "a C compiler is needed")
+class Build(unittest.TestCase):
+    """What stops the build of framework/compose/storage_mount.c, against the stand-ins of the host test."""
+
+    def compile(self, *settings):
+        host = ROOT / "tests/framework/host/storage_stand_in"
+        folders = (host, ROOT / "framework/src", ROOT / "components/file/include",
+                   ROOT / "components/file/ports/zephyr/include")
+        result = subprocess.run(
+            [CC, "-std=c17", "-fsyntax-only", "-Wall", "-Wextra", "-Werror", "-DCONFIG_FILE_SYSTEM_MKFS=1",
+             *(f"-I{folder}" for folder in folders), *(f"-D{setting}" for setting in settings),
+             str(ROOT / "framework/compose/storage_mount.c")], capture_output=True, text=True, check=False)
+        return result.returncode, result.stderr
+
+    REFUSED = {
+        "Zephyr's own mount would format": (("STAND_IN_no_format=0",), "needs the property no-format"),
+        "a second entry on the partition": (("STAND_IN_SECOND_ON=volume_partition",),
+                                            "/fstab/second_entry is on the partition of the volume"),
+        "the FAT mount would format": (("STAND_IN_FATFS=1", "CONFIG_FS_FATFS_MOUNT_MKFS=1"),
+                                       "excludes CONFIG_FS_FATFS_MOUNT_MKFS"),
+    }
+
+    def test_an_image_that_keeps_the_volume_refuses_what_could_format_it(self):
+        for name, (settings, message) in self.REFUSED.items():
+            with self.subTest(name):
+                code, output = self.compile(f"CONFIG_{KEEP}=1", *settings)
+                self.assertNotEqual(0, code)
+                self.assertIn(message, output)
+
+    def test_other_images_build_as_before(self):
+        for name, (settings, _) in self.REFUSED.items():
+            with self.subTest(name):
+                code, output = self.compile(*settings)
+                self.assertEqual(0, code, output)
+
+    def test_an_image_that_keeps_the_volume_builds_with_safe_entries(self):
+        for settings in ((), ("STAND_IN_SECOND_ON=other_partition",), ("STAND_IN_FATFS=1",),
+                         ("CONFIG_FS_FATFS_MOUNT_MKFS=1",)):
+            with self.subTest(settings):
+                code, output = self.compile(f"CONFIG_{KEEP}=1", *settings)
+                self.assertEqual(0, code, output)
 
 
 class Start(unittest.TestCase):
@@ -87,6 +133,13 @@ class Start(unittest.TestCase):
 
 
 class Scenario(unittest.TestCase):
+    def test_a_power_cut_stops_every_command_and_every_position_is_reached(self):
+        code = c_code(read(f"{SCENARIO}/src/test_volume_power_cut.c"))
+        # Not a fault of one kind of command, after which the others could still reach the medium.
+        self.assertNotIn("emmc_sim_fail(", code)
+        self.assertIn("emmc_sim_cut_power_at(", code)
+        self.assertIn("zassert_true(emmc_sim_power_is_off()", code)
+
     def test_every_case_is_run(self):
         cases = read(f"{SCENARIO}/testcase.yaml")
         for case in ("power_cut", "blank", "damaged", "unreadable", "prepare"):

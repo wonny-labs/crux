@@ -465,13 +465,13 @@ Comparable mechanisms: U-Boot's boot count limit (`CONFIG_BOOTCOUNT_LIMIT`, `boo
 | Network address | The framework applies the saved address, or the default of `CONFIG_NET_CONFIG_MY_IPV4_ADDR`, once at each boot and before anything opens a connection, and never while the device runs; HTTPS management listens on that address only, and an unusable saved set never stops the start ([behaviour](../capabilities.md#network-address)) | Documented but optional (Crux [network settings service](../../network-settings-service.md) and its Zephyr apply port) |
 | Configuration saving | Crux's Settings File provider for any power-cut-safe file system (`CRUX_CONFIGURATION_SETTINGS_FILE_ANY_FS`) on the LittleFS volume of Crux's LittleFS File provider (`CRUX_FILE_LITTLEFS_BLK_DEV`, at the pin, [C4](framework-platform-gaps.md#c4-configuration-saving-needs-a-power-cut-safe-file-system)) | Established mechanism |
 
-The option `CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP` makes an image follow D11, with any file system: it contains no call that formats, and a volume that does not mount keeps every byte.
+The option `CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP` makes an image follow D11, with any file system: the framework contains no call that formats, and a volume that does not mount keeps every byte.
 The Access start then ends at the medium: nobody can log in, web management and the file area stay off, and the log says "storage volume not mounted (error N), not formatted: restart first, prepare only if it stays", with the error of the file system.
 A read error (-5) can be temporary, so restart the device before anything else; preparing it again deletes the data, so read the data out first if it is needed.
-The build refuses the option on a LittleFS entry without the property `no-format`, because Zephyr's own mount would format the volume.
+Zephyr's own mounts can format too, so with the option the build refuses a LittleFS entry without the property `no-format`, a second LittleFS entry on the partition of the volume, and `CONFIG_FS_FATFS_MOUNT_MKFS` with a FAT volume; it does not see a mount that C code sets up.
 The option is on by default with the File provider for a partition of a flash disk ([File contract](../../file-contract.md#littlefs-on-a-flash-disk-partition)), and off otherwise.
 
-Known deviation from D11 (project-specific workaround; no external source), accepted until device preparation exists: without that option the Access start mounts with the policy that formats a volume that does not mount (`STORAGE_PORT_FORMAT_ON_FAILED_MOUNT`, `framework/compose/access_start.c`), so a blank or damaged volume is formatted; the keep policy becomes the default together with device preparation (section 5.5).
+Known deviation from D11 (project-specific workaround; no external source), accepted until device preparation exists: without that option the Access start mounts with the policy that formats a volume that does not mount (`STORAGE_PORT_FORMAT_ON_FAILED_MOUNT`, `framework/compose/access_start.c`), so an image with `CONFIG_FILE_SYSTEM_MKFS` formats a volume whose mount fails, unless it is mounted already; the keep policy becomes the default together with device preparation (section 5.5).
 
 For each product medium, these rules hold:
 
@@ -490,8 +490,8 @@ FatFs stays a selectable Crux File provider for other products, and a build with
 ### 5.5 Device preparation (D11)
 
 - A preparation image or a host tool (littlefs-python, littlefs-fuse) writes the volume and its layout, and the device makes and stores its TLS key and certificate (its device identity) during preparation.
-- Until such an image or tool exists, an image with `CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP=n` makes the volume at its first start.
-  It formats every volume that does not mount, also after a temporary read error, so it must not stay on a device that leaves the preparation.
+- Until such an image or tool exists, an image with `CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP=n` and `CONFIG_FILE_SYSTEM_MKFS=y` makes the volume at its first start.
+  It formats the volume whenever its first mount fails, also after a temporary read error, so it must not stay on a device that leaves the preparation.
 - A normal boot makes no key, except in a development or reference build with the TLS identity option (section 7.1).
 - In any other build, a prepared volume without a device identity, or one whose identity's presence the boot cannot establish, puts the boot into safe mode, the status service and the serial log report the missing identity, and the recovery is device preparation again.
 - These two rules need a Crux setting that makes the TLS certificate start refuse a missing key or certificate and write nothing to the credential store: `require_existing_identity` of `crux_tls_certificate_options_t`, which is at the pin and which the framework sets with the option `CONFIG_CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY` (off by default; a product build sets it in the Product readiness stage, RDY4): on `CRUX_TLS_CERTIFICATE_ERR_NO_IDENTITY` the framework enters safe mode for this boot, logs "device identity missing: safe mode for this boot", and the status item `device.certificate` reads `identity missing` ([C9](framework-platform-gaps.md#c9-access-and-an-unusable-store)).
