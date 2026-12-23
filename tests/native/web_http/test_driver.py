@@ -1346,18 +1346,27 @@ def case_request_after_lost_plain_answer_closes():
     check(not failures, "; ".join(failures))
 
 
-def case_request_behind_an_answered_trailer_section_closes():
-    """The 404 went out at the head. The server cannot tell this from a lost answer when the end of the trailer
-    section then comes in one read with the next request, and it would join the two requests."""
-    client = Client()
-    try:
-        client.send(encode("POST", "/x", {"Cookie": ADMIN, "Transfer-Encoding": "chunked"}))
-        check(client.read_exact(len(PLAIN_404)) == PLAIN_404, "the 404 goes out at the head")
-        client.send(b"0\r\nX-T: a\r\n")
-        time.sleep(0.2)
-        expect_closed_without_an_answer(client, b"\r\n" + NEXT_REQUEST, stats()["handlers"])
-    finally:
-        client.close()
+def case_request_behind_a_cut_trailer_section_closes():
+    """No answer was lost here: the 404 went out at the head, or none was tried yet, because the head and the start of
+    the trailer section share a read. The end of that section then comes in one read with the next request. The
+    server cannot tell this from a lost answer, and it would join the two requests."""
+    head = encode("POST", "/x", {"Cookie": ADMIN, "Transfer-Encoding": "chunked"})
+    trailer = b"0\r\nX-T: a\r\n"
+    failures = []
+    for name, pieces, answer in (("an answer at the head", (head, trailer), PLAIN_404),
+                                 ("no answer yet", (head + trailer,), b"")):
+        client = Client()
+        try:
+            for piece in pieces:
+                client.send(piece)
+                time.sleep(0.2)
+            check(client.read_exact(len(answer)) == answer, "what the server sends for the head")
+            expect_closed_without_an_answer(client, b"\r\n" + NEXT_REQUEST, stats()["handlers"])
+        except AssertionError as error:
+            failures.append(f"after {name}: {error}")
+        finally:
+            client.close()
+    check(not failures, "; ".join(failures))
 
 
 def case_lost_plain_answer_goes_out_without_another_request():
