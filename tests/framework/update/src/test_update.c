@@ -63,8 +63,8 @@
 #define LOG_POLLS 200
 #define LOG_POLL_MS 10
 #define RESTART_WAIT_S 30
-/* Longer than a supervisor period and a pass of the reboot thread, which confirms the image. */
-#define CONFIRM_WAIT_S 5
+/* Longer than a supervisor period and a pass of the reboot thread, which checks the image. */
+#define CHECK_WAIT_S 5
 
 /* --- the log --- */
 
@@ -232,6 +232,8 @@ static void start_on_trial(bool healthy)
 static void trial_start(void)
 {
     start_on_trial(false);
+    /* The check looks first: it leaves the image alone, and the command then ends it. */
+    k_sleep(K_SECONDS(CHECK_WAIT_S));
     console_login(USER, PASSWORD);
     command("update status", "outcome: testing");
     command("update confirm", "running image confirmed");
@@ -283,7 +285,7 @@ static void reverted_start(void)
 static void healthy_start(void)
 {
     start_on_trial(true);
-    k_sleep(K_SECONDS(CONFIRM_WAIT_S));
+    k_sleep(K_SECONDS(CHECK_WAIT_S));
     zassert_true(log_shows("the running image is healthy: confirmed"), "%s", log_text);
     zassert_true(log_shows("update.confirmed"), "%s", log_text);
 

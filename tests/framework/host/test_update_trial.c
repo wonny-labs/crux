@@ -337,6 +337,15 @@ static void an_operator_confirms_first(void)
     CHECK_INT(0, device.resets);
     CHECK_INT(0, device.confirmed_events + device.failed_events);
     CHECK_INT(1, logged_times("the running image was confirmed by a command\n"));
+
+    CASE("one who confirms before the first pass leaves nothing to check and nothing to say");
+    boot_on_trial();
+    CHECK_INT(CRUX_UPDATE_OK, crux_update_confirm());
+    device.health.device = CRUX_FRAMEWORK_DEVICE_DEGRADED;
+    run_to(DEADLINE_MS * 2u);
+    CHECK_INT(0, device.resets);
+    CHECK_INT(0, device.confirmed_events + device.failed_events);
+    CHECK(!logged("the running image was confirmed by a command\n"));
 }
 
 static void confirm_by_command(void)
