@@ -19,7 +19,8 @@
  *    medium, or held in the cache until a later flush. A caller treats the range as unwritten.
  *  - A write block is one 512-byte sector, and offsets and lengths that are not whole write
  *    blocks, or leave the device, are refused before any command is issued.
- *  - Partitions must start and end on a page of the layout, checked at build time.
+ *  - Partitions must start and end on a page of the layout, must not overlap and have no
+ *    subpartitions, and a disk has one device only, checked at build time.
  *  - CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE, for a bootloader image only, refuses every erase with
  *    -ENOTSUP and one warning, issues no command for it, and still writes. It keeps the images in
  *    place: MCUboot skips a slot that it cannot start, and only the update agent erases a slot.
@@ -29,6 +30,8 @@
  * Nothing here is evidence about an eMMC device: the tests run it on native_sim against a model.
  */
 #define DT_DRV_COMPAT crux_flash_disk
+
+#include "flash_disk_layout.h"
 
 #include <errno.h>
 #include <stdint.h>
@@ -328,10 +331,14 @@ static DEVICE_API(flash, flash_disk_api) = {
 #endif
 };
 
-/* A partition starts and ends on a page, so that no erase of one slot reaches the next. */
+/* A partition starts and ends on a page, so that no erase of one slot reaches the next. It has no
+ * subpartitions, which the checks below would not see. */
 #define PARTITION_ON_PAGES(node_id, page)                                                          \
     BUILD_ASSERT(DT_REG_ADDR(node_id) % (page) == 0 && DT_REG_SIZE(node_id) % (page) == 0,         \
-                 "partition " DT_NODE_PATH(node_id) " is not on pages of erase-block-size");
+                 "partition " DT_NODE_PATH(node_id) " is not on pages of erase-block-size");       \
+    BUILD_ASSERT(                                                                                  \
+        DT_CHILD_NUM_STATUS_OKAY(node_id) == 0,                                                    \
+        "partition " DT_NODE_PATH(node_id) " has subpartitions, which are not supported");
 
 #define FLASH_DISK_PARTITIONS(n)                                                                   \
     COND_CODE_1(                                                                                   \
@@ -339,6 +346,23 @@ static DEVICE_API(flash, flash_disk_api) = {
         (DT_FOREACH_CHILD_STATUS_OKAY_VARGS(DT_INST_CHILD(n, partitions), PARTITION_ON_PAGES,      \
                                             DT_INST_PROP(n, erase_block_size))),                   \
         ())
+
+/* No two partitions share a byte. The two loops visit a pair in both orders, and the devicetree's
+ * own order of the nodes picks one of them. The macros of the loops differ, because a macro cannot
+ * expand inside itself. */
+#define PARTITION_PAIR_APART(node_b, node_a)                                                       \
+    FLASH_DISK_PARTITIONS_APART(DT_DEP_ORD(node_a) >= DT_DEP_ORD(node_b), DT_NODE_PATH(node_a),    \
+                                DT_REG_ADDR(node_a), DT_REG_SIZE(node_a), DT_NODE_PATH(node_b),    \
+                                DT_REG_ADDR(node_b), DT_REG_SIZE(node_b))
+
+#define PARTITION_APART(node_id, partitions)                                                       \
+    DT_FOREACH_CHILD_STATUS_OKAY_SEP_VARGS(partitions, PARTITION_PAIR_APART, (), node_id)
+
+#define FLASH_DISK_PARTITION_PAIRS(n)                                                              \
+    COND_CODE_1(DT_NODE_EXISTS(DT_INST_CHILD(n, partitions)),                                      \
+                (DT_FOREACH_CHILD_STATUS_OKAY_VARGS(DT_INST_CHILD(n, partitions), PARTITION_APART, \
+                                                    DT_INST_CHILD(n, partitions))),                \
+                ())
 
 #define PARTITION_END(node_id) ((uint64_t)DT_REG_ADDR(node_id) + DT_REG_SIZE(node_id))
 
@@ -355,6 +379,7 @@ static DEVICE_API(flash, flash_disk_api) = {
     BUILD_ASSERT(DT_INST_PROP(n, erase_block_size) % SECTOR_SIZE == 0,                             \
                  "erase-block-size must be a multiple of the sector");                             \
     FLASH_DISK_PARTITIONS(n)                                                                       \
+    FLASH_DISK_PARTITION_PAIRS(n)                                                                  \
     static const uint64_t flash_disk_partition_ends_##n[] = {FLASH_DISK_PARTITION_ENDS(n)};        \
     static const struct flash_disk_config flash_disk_config_##n = {                                \
         .disk_name = DT_INST_PROP(n, disk_name),                                                   \

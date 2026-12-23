@@ -28,8 +28,30 @@ config CRUX_FRAMEWORK_ACCESS
 	  events, the Crux credential store and Access with the framework's roles, then the
 	  configuration service and the status service (framework/compose/access_start.c). The
 	  serial command line and web management log in against this Access, and each needs this
-	  symbol; it needs neither of them, nor TLS. The volume is formatted when it does not
-	  mount, which suits only the RAM disk form.
+	  symbol; it needs neither of them, nor TLS. With FILE_SYSTEM_MKFS, a volume that does not
+	  mount is formatted, which suits only a RAM disk, unless CRUX_FRAMEWORK_STORAGE_KEEP is on.
+
+config CRUX_FRAMEWORK_STORAGE_KEEP
+	bool "Keep a volume that does not mount"
+	default y if CRUX_FILE_LITTLEFS_FLASH_DISK
+	depends on CRUX_FRAMEWORK_ACCESS
+	help
+	  For a volume on a persistent medium, with any file system: the framework never formats it. A
+	  volume that does not mount, because it is damaged, blank or could not be read, keeps every
+	  byte. The start of Access then ends at the medium, as for any other failed step: nobody can
+	  log in, the log gives the file system's error, and the next boot tries again. Restart the
+	  device first: a read error can be temporary, and preparing the device again deletes the
+	  data.
+
+	  Zephyr's own mounts can format too, so the build refuses a LittleFS entry without the
+	  property no-format, a second LittleFS entry on the partition of the volume, and
+	  FS_FATFS_MOUNT_MKFS with a FAT volume. It does not see a mount that C code sets up.
+
+	  The volume is made while the device is prepared, by a tool or by an image with this option
+	  off and FILE_SYSTEM_MKFS on. That image formats the volume when its first mount fails, also
+	  after a read error, and accounts, keys and files are lost; it does not format a volume that
+	  is mounted already. With both options off the framework does not format, and only a mount of
+	  Zephyr can, as above. See docs/framework/design/framework-spec.md, section 5.4.
 
 config CRUX_FRAMEWORK_MANAGEMENT
 	bool "Web management over HTTPS"
