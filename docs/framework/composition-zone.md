@@ -170,7 +170,7 @@ library only.
 
 The progress function of the Crux service threads is registered in `framework/compose`, by `supervision_start.c`.
 Crux publishes the registration as a composition interface: `<crux/service_priority_zephyr.h>` with the CMake target
-`crux::service_priority_zephyr` (built under `CONFIG_CRUX_THREAD`). It declares the identifiers of the
+`crux::service_priority_zephyr` (built under `CONFIG_CRUX_THREAD` or `CONFIG_CRUX_UPDATE_AGENT`). It declares the identifiers of the
 Crux service threads and `crux_service_progress_register()`, and only the platform composition, which owns the
 watchdog, calls it (gap C8 of the [platform gaps](design/framework-platform-gaps.md)). The same rule follows:
 the include is allowed in `framework/compose` and fails in every other tree, with or without `--crux-root`. The header includes only `<crux/status.h>`, so the Zephyr allow-list and the frozen
