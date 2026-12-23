@@ -1,5 +1,6 @@
 #include "file_native.h"
 #include "file_port.h"
+#include "littlefs_flash_disk.h"
 #include <errno.h>
 #include <limits.h>
 #include <stdio.h>
@@ -7,11 +8,25 @@
 #include <zephyr/fs/fs.h>
 #include <zephyr/kernel.h>
 
-/* Selections: LittleFS on a block device, Reliance Edge on any board, the SD card provider or its
- * compile check, the RAM disk provider, or a simulator. The board-side facts (the disk node, the
- * disk drivers, the file system) are generic Zephyr symbols, required by zephyr/Kconfig and by the
- * CMake of this port. */
-#if defined(CONFIG_CRUX_FILE_LITTLEFS_BLK_DEV)
+/* Selections: LittleFS on a partition of a flash disk or on a block device, Reliance Edge on any
+ * board, the SD card provider or its compile check, the RAM disk provider, or a simulator. The
+ * board-side facts (the disk node, the disk drivers, the file system) are generic Zephyr symbols,
+ * required by zephyr/Kconfig and by the CMake of this port. */
+#if defined(CONFIG_CRUX_FILE_LITTLEFS_FLASH_DISK)
+#if defined(CONFIG_CRUX_FILE_SIMULATOR) || defined(CONFIG_CRUX_FILE_FATFS_SIMULATOR) ||            \
+    defined(CONFIG_CRUX_FILE_FATFS_SDMMC) ||                                                       \
+    defined(CONFIG_CRUX_FILE_FATFS_SDMMC_COMPILE_CHECK) ||                                         \
+    defined(CONFIG_CRUX_FILE_FATFS_RAM_DISK) || defined(CONFIG_CRUX_FILE_RELIANCE_EDGE) ||         \
+    defined(CONFIG_CRUX_FILE_LITTLEFS_BLK_DEV)
+#error "The LittleFS flash disk File provider cannot be combined with another File selection"
+#endif
+#if !defined(CONFIG_FILE_SYSTEM) || !defined(CONFIG_FILE_SYSTEM_LITTLEFS) ||                       \
+    !defined(CONFIG_FS_LITTLEFS_FMP_DEV) || !defined(CONFIG_CRUX_FLASH_DISK) ||                    \
+    defined(CONFIG_FS_LITTLEFS_BLK_DEV) || defined(CONFIG_FAT_FILESYSTEM_ELM) ||                   \
+    defined(CONFIG_CRUX_FLASH_DISK_READ_ONLY) || defined(CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE)
+#error "The LittleFS flash disk File provider requires LittleFS on a writable crux,flash-disk only"
+#endif
+#elif defined(CONFIG_CRUX_FILE_LITTLEFS_BLK_DEV)
 #if defined(CONFIG_CRUX_FILE_SIMULATOR) || defined(CONFIG_CRUX_FILE_FATFS_SIMULATOR) ||            \
     defined(CONFIG_CRUX_FILE_FATFS_SDMMC) ||                                                       \
     defined(CONFIG_CRUX_FILE_FATFS_SDMMC_COMPILE_CHECK) ||                                         \
@@ -88,6 +103,10 @@ _Static_assert(CONFIG_FS_FATFS_NUM_DIRS >= CRUX_FILE_DIR_POOL_SIZE,
 #else
 #define CRUX_FILE_NATIVE_LEAF_MAX CRUX_FILE_NAME_MAX
 #endif
+/* One selector for the LittleFS-specific behaviour, for the same reason. */
+#if defined(CONFIG_CRUX_FILE_LITTLEFS_BLK_DEV) || defined(CONFIG_CRUX_FILE_LITTLEFS_FLASH_DISK)
+#define CRUX_FILE_NATIVE_LITTLEFS 1
+#endif
 #if defined(CONFIG_CRUX_FILE_RELIANCE_EDGE)
 /* Names are stored as they are, and Zephyr's directory entries must hold the longest one. With only
  * an external file system Zephyr's limit falls back to 12, so the setting is required. */
@@ -100,7 +119,7 @@ BUILD_ASSERT(CONFIG_CRUX_FS_RELIANCE_EDGE_HANDLE_COUNT >=
                  CRUX_FILE_POOL_SIZE + CRUX_FILE_DIR_POOL_SIZE,
              "CONFIG_CRUX_FS_RELIANCE_EDGE_HANDLE_COUNT must cover the File handle pools");
 #endif
-#if defined(CONFIG_CRUX_FILE_LITTLEFS_BLK_DEV)
+#if defined(CRUX_FILE_NATIVE_LITTLEFS)
 /* Names are stored as they are. A directory entry cuts a longer name to MAX_FILE_NAME characters,
  * which must still be longer than a File name, so that it is never listed as one. */
 BUILD_ASSERT(MAX_FILE_NAME > CRUX_FILE_NATIVE_LEAF_MAX,
@@ -111,7 +130,20 @@ BUILD_ASSERT(CONFIG_FS_LITTLEFS_NUM_FILES >= CRUX_FILE_POOL_SIZE,
 BUILD_ASSERT(CONFIG_FS_LITTLEFS_NUM_DIRS >= CRUX_FILE_DIR_POOL_SIZE,
              "CONFIG_FS_LITTLEFS_NUM_DIRS must cover the File listing pool");
 BUILD_ASSERT(CONFIG_FS_LITTLEFS_CACHE_SIZE >= 512,
-             "LittleFS on a block device needs a cache of at least one 512-byte sector");
+             "LittleFS on a disk needs a cache of at least one 512-byte sector");
+#endif
+#if defined(CONFIG_CRUX_FILE_LITTLEFS_FLASH_DISK)
+/* Every enabled devicetree entry whose partition is on a crux,flash-disk device. An entry on
+ * another flash device keeps the sizes of that device. */
+#define LITTLEFS_FLASH_DISK(entry) DT_GPARENT(DT_PHANDLE(entry, partition))
+#define LITTLEFS_ENTRY_CHECK(entry)                                                                \
+    COND_CODE_1(                                                                                   \
+        DT_NODE_HAS_COMPAT(LITTLEFS_FLASH_DISK(entry), crux_flash_disk),                           \
+        (CRUX_FILE_LITTLEFS_ENTRY_CHECK(DT_NODE_PATH(entry), DT_PROP(entry, prog_size),            \
+                                        DT_PROP(LITTLEFS_FLASH_DISK(entry), erase_block_size),     \
+                                        DT_PROP(entry, cache_size))),                              \
+        ())
+DT_FOREACH_STATUS_OKAY(zephyr_fstab_littlefs, LITTLEFS_ENTRY_CHECK)
 #endif
 K_MUTEX_DEFINE(file_lock);
 static struct fs_file_t handles[CRUX_FILE_POOL_SIZE];
@@ -119,7 +151,7 @@ static struct fs_dir_t listings[CRUX_FILE_DIR_POOL_SIZE];
 static char roots[CRUX_FILE_ROOTS_MAX][64];
 static char paths[CRUX_FILE_POOL_SIZE][sizeof(roots[0]) + CRUX_FILE_NATIVE_LEAF_MAX + 1];
 static crux_file_result_t cleanup_error;
-#if defined(CONFIG_CRUX_FILE_LITTLEFS_BLK_DEV)
+#if defined(CRUX_FILE_NATIVE_LITTLEFS)
 /* LittleFS closes a file whose write failed without committing it, and reports success. So a
  * writable handle keeps the first error of a native call, and every later call on it returns that
  * error, close included: no sync or close acknowledges lost data. */
@@ -130,7 +162,7 @@ static bool handle_writable[CRUX_FILE_POOL_SIZE];
 /* The error that a handle keeps, and CRUX_FILE_OK for a provider that keeps none. */
 static crux_file_result_t kept_error(size_t s)
 {
-#if defined(CONFIG_CRUX_FILE_LITTLEFS_BLK_DEV)
+#if defined(CRUX_FILE_NATIVE_LITTLEFS)
     return handle_errors[s];
 #else
     ARG_UNUSED(s);
@@ -141,7 +173,7 @@ static crux_file_result_t kept_error(size_t s)
 /* Returns the result of a native call on a handle, after keeping it where the provider does. */
 static crux_file_result_t keep(size_t s, crux_file_result_t outcome)
 {
-#if defined(CONFIG_CRUX_FILE_LITTLEFS_BLK_DEV)
+#if defined(CRUX_FILE_NATIVE_LITTLEFS)
     if (outcome != CRUX_FILE_OK && handle_writable[s] && handle_errors[s] == CRUX_FILE_OK) {
         handle_errors[s] = outcome;
     }
@@ -351,7 +383,7 @@ crux_file_result_t crux_file_impl_open(crux_file_root_t index, size_t s, const c
         flags |= FS_O_CREATE;
     }
     fs_file_t_init(&handles[s]);
-#if defined(CONFIG_CRUX_FILE_LITTLEFS_BLK_DEV)
+#if defined(CRUX_FILE_NATIVE_LITTLEFS)
     handle_errors[s] = CRUX_FILE_OK;
     handle_writable[s] = mode != CRUX_FILE_READ;
 #endif
@@ -366,7 +398,7 @@ crux_file_result_t crux_file_impl_open(crux_file_root_t index, size_t s, const c
         }
     }
 #endif
-#if defined(CONFIG_CRUX_FILE_LITTLEFS_BLK_DEV)
+#if defined(CRUX_FILE_NATIVE_LITTLEFS)
     if (fs_rc == -EIO && (flags & FS_O_CREATE) != 0) {
         /* LittleFS reports a new entry that finds no room as LFS_ERR_NAMETOOLONG, which Zephyr
          * returns as -EIO. A directory grows by a pair of blocks, so fewer than two free blocks
