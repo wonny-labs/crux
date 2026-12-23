@@ -56,8 +56,9 @@ static const crux_file_root_t reserved_roots[] = {STORAGE_PORT_STORE_ROOT_A,
 /* A log line when the directory of the area cannot be listed to its end. It changes nothing: the
  * File service has made the same attempt, and has marked the area failed if it failed there. An
  * error that only that attempt met has no line. Neither has a root that is not ready: one that
- * could not be bound has its line from the Access start (access_start.c). The listing is bounded,
- * so that it cannot hold up the start, and the first error counts. */
+ * could not be bound has its line from the Access start (access_start.c). The listing stops after
+ * the most files that the area can hold; the deadline of the step covers a read that does not
+ * return. The first error counts. */
 static void log_unlisted_area(void)
 {
     crux_file_dir_t *dir = NULL;
