@@ -230,7 +230,7 @@ This method is guidance drawn from the sources in the table, not an upstream for
 A peer that does not answer a close holds the context longer, unless the socket has `SO_LINGER` as in the table.
 
 **A product that needs keepalive or an abortive close** can get it from Zephyr's socket API, called directly in its own
-adapter, with the Kconfig symbol in the table. The [SSH provider](ssh-wolf-provider.md#how-a-connection-closes) uses `SO_LINGER` for its own sockets.
+adapter, with the Kconfig symbol in the table. The [SSH provider](ssh-wolf-provider.md#how-a-connection-closes) and the [web server](web-contract.md#how-a-timed-out-client-is-closed) use `SO_LINGER` for their own sockets.
 Zephyr calls belong in adapters ([Choosing an API](choosing-an-api.md): Question 1; [route 1 of the
 composition rules](composition-interfaces.md)), and the profile deliberately publishes standard
 interfaces without wrapper functions (see [Boundary and composition](#boundary-and-composition)).
@@ -239,5 +239,5 @@ tests, and the adapter's use of options outside this profile does not extend the
 
 **Not verified.** None of this was run. The citations are source reads of Zephyr, and the TIME_WAIT
 behaviour on the wire, the effect of a changed delay on the RT1060 build and the `setsockopt`
-declarations available to an adapter under the product's POSIX options were not tested. `SO_LINGER` is the exception: `tests/zephyr/ssh_provider` tests it for the SSH provider on `native_sim`.
+declarations available to an adapter under the product's POSIX options were not tested. `SO_LINGER` is the exception on `native_sim`: `tests/framework/management_listener` covers the web server's timed closes, and `tests/zephyr/ssh_provider` has cases for the SSH provider.
 The context count and poll limit of a real workload were not measured, and the poll events of TLS and offloaded sockets were not read.

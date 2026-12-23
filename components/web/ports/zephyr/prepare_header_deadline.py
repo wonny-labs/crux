@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Generate the pinned HTTP server core with a header deadline and accept send timeout, not in Zephyr.
+"""Generate the pinned HTTP server core with a header deadline, send timeout and timed close, not in Zephyr.
 
 patches/zephyr/README.md describes the correction. It follows scripts/prepare-mmc-cache-flush.py:
 an exact source hash, the patch applied to a copy in a temporary directory, and an exact result
@@ -23,11 +23,11 @@ SOURCES = {
     # Zephyr v4.5.0, the pin of west.yml.
     "db56e2d173caed14e3b5e463b2a3e98bf40944ad6aab1a95f789b9ed04dabb9b": (
         PATCHES / "http-header-deadline.patch",
-        "8cc3d8fa8168b3cc65f2fc333061c1252feb6fc31e2f5af1cee16787234daa7b"),
+        "974968df863ea194a548ee6d738eb9efe7cdf46711ac0b0d9ddfa77942082e85"),
     # Zephyr v4.4.2, the line of the wolfSSL TLS socket patch.
     "f0d0ce9123bb2b07fd512c04a8f94d8b0142e80c54894adddd83b61e0e1e5150": (
         PATCHES / "http-header-deadline-v4.4.2.patch",
-        "96dc28cbb527847742874c5a988d7e6510f4d2ea677432b29d6630ef64b377bb"),
+        "74eed6fde2ef0ef5e3768f5bdd8a29ca4ae86e57ae0377b28f03796df9e5c076"),
 }
 RELATIVE_SOURCE = Path("subsys/net/lib/http/http_server_core.c")
 
@@ -71,8 +71,9 @@ def prepare(zephyr, output):
         "scope": ("an HTTP/1 request head, and a request that no route has until the server has "
                   "answered all of it, are under CONFIG_CRUX_WEB_HEADER_DEADLINE_MS, also when the "
                   "send of an answer times out, a client that starts another request after such a lost "
-                  "answer is closed, and every accepted socket sends under "
-                  "CONFIG_CRUX_WEB_SEND_TIMEOUT_MS"),
+                  "answer is closed, every accepted socket sends under "
+                  "CONFIG_CRUX_WEB_SEND_TIMEOUT_MS, and a client whose time is up, by the header "
+                  "deadline or the inactivity timer, is closed with a reset"),
     }
     output.with_suffix(".json").write_text(json.dumps(metadata, indent=2) + "\n")
     return metadata
