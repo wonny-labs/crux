@@ -2,14 +2,13 @@
 # SPDX-License-Identifier: Apache-2.0
 """Tests of zephyr/boot/hab_verify_image.py that need only the standard library.
 
-The verifier reads the CSF of a HAB-signed image and refuses, before any cryptographic step, an image
-with no CSF, a CSF it cannot read, a CSF command it does not know, a command whose format, flags, key slot
-or blocks differ from the signing step's, an image signature that leaves part
-of the image uncovered, a boot data start that disagrees with the self pointer, and an SRK table whose hash
-differs from the expected one. These tests use the
-synthetic CSF of tests/build/test_hab_sign_image.py, whose certificates and signatures are shaped like
-the real ones but are not valid; so every case here must fail before the signatures are checked. The
-exception is BytesAfterTheCsfCommands, which replaces the signature functions to reach the last check.
+The verifier reads the CSF of a HAB-signed image and refuses, before any cryptographic step, an image with no
+CSF, a CSF it cannot read, a CSF command it does not know, a command whose format, flags, key slot or blocks
+differ from the signing step's, an image signature that leaves part of the image uncovered, a boot data start
+that disagrees with the self pointer, and an SRK table whose hash differs from the expected one. These tests use
+the synthetic CSF of tests/build/test_hab_sign_image.py, whose certificates and signatures are shaped like the
+real ones but are not valid; so every case here must fail before the signatures are checked. The exception is
+BytesAfterTheCsfCommands, which replaces the signature functions to reach the last check.
 The signature, certificate and chain checks need real signed images and are tested in
 hab_verify_image_spsdk/test_hab_signing.py with the pinned SPSDK.
 """
@@ -388,6 +387,25 @@ def csf_end(image, medium):
     return record + struct.unpack_from(">H", image, record + 1)[0]
 
 
+SHA256, SHA512 = shared.SHA256_OID, shared.der(0x06, bytes.fromhex("608648016503040203"))
+ISSUER = shared.seq(shared.der(0x31, shared.seq(shared.der(0x06, b"\x55\x04\x03"), shared.der(0x0C, b"SRK"))))
+SIGNER_ID = shared.seq(ISSUER, shared.integer(b"\x07"))
+
+
+def cms(version=1, digests=(SHA256,), after_content=(), after_signers=(), signer_version=1, signer=SIGNER_ID,
+        after_signature=(), tail=b""):
+    """A CMS SignedData in the one form that the verifier reads (RFC 5652 sections 5.1 and 5.3). The options
+    change a field, or add elements where the RFC allows an optional field."""
+    der, seq, integer = shared.der, shared.seq, shared.integer
+    attributes = [seq(der(0x06, verifier.OID_CONTENT_TYPE), der(0x31, der(0x06, verifier.OID_DATA))),
+                  seq(der(0x06, verifier.OID_MESSAGE_DIGEST), der(0x31, der(0x04, bytes(32))))]
+    info = seq(integer(bytes([signer_version])), signer, seq(SHA256), der(0xA0, b"".join(attributes)),
+               seq(shared.RSA_OID), der(0x04, b"\x22" * 384), *after_signature)
+    signed = seq(integer(bytes([version])), der(0x31, b"".join(seq(item) for item in digests)),
+                 seq(der(0x06, verifier.OID_DATA)), *after_content, der(0x31, info), *after_signers)
+    return seq(der(0x06, verifier.OID_SIGNED_DATA), der(0xA0, signed)) + tail
+
+
 class BytesAfterTheCsfCommands(FailLine):
     """From the CSF to the end of the file: the CSF commands, the records they name, signed bytes or fill.
 
@@ -449,6 +467,67 @@ class BytesAfterTheCsfCommands(FailLine):
         self.assertEqual(len(plain) + 0x10, len(after))
         self.assert_passes(self.run(after))
         self.assert_fails(self.run(after + b"\x5a"), f"the byte at offset {hex(len(after))} is 0x5a")
+
+    def test_a_record_that_overlaps_the_next_one_is_refused(self):
+        for index in (1, 2, 3):
+            with self.subTest(record=index):
+                image = bytearray(signed_shape())
+                csf = struct.unpack_from("<I", image, IVT["nor"] + 24)[0] - START["nor"]
+                location, following = (struct.unpack_from(">I", image, command_offset(image, "nor", i) + 8)[0]
+                                       for i in (index, index + 1))
+                struct.pack_into(">H", image, csf + location + 1, following - location + 1)
+                self.assert_fails(self.run(bytes(image)), "overlaps")
+
+    def test_a_record_that_starts_inside_the_commands_is_refused(self):
+        """The bytes D7 00 05 of the IMG Install Key, a hash byte that is not read and slot 5, read as a record."""
+        image = bytearray(signed_shape())
+        for index, position, value in ((3, FIELD2, 0xD7), (3, FIELD4, 5), (4, FIELD1, 5)):
+            image[command_offset(image, "nor", index) + position] = value
+        csf = struct.unpack_from("<I", image, IVT["nor"] + 24)[0] - START["nor"]
+        old, following = (struct.unpack_from(">I", image, command_offset(image, "nor", i) + 8)[0] for i in (1, 2))
+        image[csf + old:csf + following] = bytes(following - old)
+        struct.pack_into(">I", image, command_offset(image, "nor", 1) + 8,
+                         command_offset(image, "nor", 3) + FIELD2 - csf)
+        self.assert_fails(self.run(bytes(image)), "overlaps")
+
+    def test_only_fill_may_follow_the_cms_signature_in_its_record(self):
+        for tail in (b"", bytes(3), b"\xff"):
+            with self.subTest(tail=tail.hex()):
+                self.assertEqual(b"\x22" * 384, verifier.parse_cms(cms(tail=tail))["signature"])
+        with self.assertRaisesRegex(verifier.Refused, "bytes after the CMS signature"):
+            verifier.parse_cms(cms(tail=b"\x00\x5a"))
+
+    def test_a_cms_signature_with_another_field_than_the_signing_step_writes_is_refused(self):
+        """No signature covers these fields, so a signature record could carry other data in them."""
+        extra = shared.der(0x04, b"\x5a" * 0x4000)
+        cases = [("certificates", {"after_content": [shared.der(0xA0, extra)]}, "SignedData has 5 fields, not 4"),
+                 ("revocation lists", {"after_content": [shared.der(0xA1, extra)]}, "SignedData has 5 fields, not 4"),
+                 ("both", {"after_content": [shared.der(0xA0, extra), shared.der(0xA1, extra)]},
+                  "SignedData has 6 fields, not 4"),
+                 ("a field after the signers", {"after_signers": [extra]}, "SignedData has 5 fields, not 4"),
+                 ("unsigned attributes", {"after_signature": [shared.der(0xA1, extra)]}, "signer has 7 fields, not 6"),
+                 ("a second digest algorithm", {"digests": (SHA256, SHA512)}, "digest algorithms are not SHA-256 alone"),
+                 ("another digest algorithm", {"digests": (SHA512,)}, "digest algorithms are not SHA-256 alone"),
+                 ("no digest algorithm", {"digests": ()}, "digest algorithms are not SHA-256 alone"),
+                 ("SignedData version 3", {"version": 3}, "SignedData version is not 1"),
+                 ("signer version 3", {"signer_version": 3}, "signer version is not 1")]
+        for name, options, phrase in cases:
+            with self.subTest(case=name):
+                with self.assertRaisesRegex(verifier.Refused, phrase):
+                    verifier.parse_cms(cms(**options))
+
+    def test_the_signer_identifier_must_name_the_verifying_certificate(self):
+        der, seq, integer = shared.der, shared.seq, shared.integer
+        tbs = seq(der(0xA0, integer(b"\x02")), integer(b"\x07"), seq(shared.RSA_OID), ISSUER)
+        certificate = seq(tbs, seq(), der(0x03, b"\x00"))
+        verifier.check_signer(verifier.parse_cms(cms()), certificate, "image")
+        for name, signer in (("another serial number", seq(ISSUER, integer(b"\x08"))),
+                             ("another issuer", seq(seq(), integer(b"\x07"))),
+                             ("a further field", seq(ISSUER, integer(b"\x07"), der(0x04, b"\x5a" * 0x4000))),
+                             ("a key identifier", der(0x80, b"\x5a" * 0x4000))):
+            with self.subTest(signer=name):
+                with self.assertRaisesRegex(verifier.Refused, "image signature names another signer"):
+                    verifier.check_signer(verifier.parse_cms(cms(signer=signer)), certificate, "image")
 
     def test_a_boot_partition_image_with_two_copies_is_refused(self):
         copies = []
@@ -585,14 +664,6 @@ class Usage(unittest.TestCase):
             code = verifier.main([str(REPO / "no-such-image.bin"), "--medium", "nor", "--srk-hash", FAKE_SRK_HASH])
         self.assertEqual(2, code)
         self.assertIn("no-such-image.bin", err.getvalue())
-
-    def test_only_fill_may_follow_the_cms_signature_in_its_record(self):
-        """The synthetic CMS has no usable attributes, so with fill the parser goes on and stops there."""
-        for tail, phrase in ((b"", "signed attribute"), (bytes(3), "signed attribute"), (b"\xff", "signed attribute"),
-                             (b"\x00\x5a", "bytes after the CMS signature")):
-            with self.subTest(tail=tail.hex()):
-                with self.assertRaisesRegex(verifier.Refused, phrase):
-                    verifier.parse_cms(shared.cms(384) + tail)
 
     def test_the_srk_table_hash_follows_the_spsdk_definition(self):
         table = shared.srk_table(2048)

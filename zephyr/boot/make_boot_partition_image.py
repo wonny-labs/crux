@@ -18,7 +18,7 @@ sector that the primary copy's secondary image table names, with zeros between t
 - a copy whose CSF commands the reader of hab_verify_image.py refuses. That is every Unlock command, because
   a boot partition holds release images and only a dedicated revocation image may carry one; no option allows
   it. It is also any other command than those of a release image, a CSF that cannot be read, and a boot data
-  start that is not the self pointer minus 0x400;
+  start that is not the self pointer minus 0x400. The commands of the DCD are not read;
 - a copy that does not fit the partition size, which is the eMMC part's boot partition size;
 - with --bench, a pair of byte-identical copies, because bench results must name the copy that ran.
 

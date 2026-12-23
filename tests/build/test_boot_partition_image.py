@@ -202,6 +202,12 @@ class ExtractTest(ToolCase):
         image = primary + bytes(0x40 * SECTOR - len(primary)) + secondary
         self.assertEqual((primary, secondary), self.tool.extract(image))
 
+    def test_a_copy_whose_boot_data_start_disagrees_with_its_self_pointer_can_be_taken_out(self):
+        primary, moved = signed_copy(), bytearray(signed_copy(marker=1))
+        struct.pack_into("<I", moved, BOOT_DATA_LENGTH - 4, 0x20220000)
+        image = primary + bytes(0x40 * SECTOR - len(primary)) + bytes(moved)
+        self.assertEqual((primary, bytes(moved)), self.tool.extract(image))
+
     def test_an_image_without_the_table_is_refused(self):
         with self.assertRaises(self.tool.BootPartitionError):
             self.tool.extract(signed_copy(first_sector=None))

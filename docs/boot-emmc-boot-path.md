@@ -155,7 +155,7 @@ A boot partition can hold two signed copies of MCUboot: the primary copy at sect
 - a copy without an IVT at `0x400`, or without a CSF pointer;
 - a copy whose IVT boot data pointer is not its self pointer + 32, because the tool reads the boot data length right after the IVT;
 - a copy whose boot data length is not its own length, or not a whole number of sectors;
-- a copy with a CSF Unlock command. A boot partition holds release images, and only a [dedicated revocation image](boot-hab-signing.md#sign-a-dedicated-revocation-image) may carry one. No option allows it;
+- a copy with a CSF Unlock command. A boot partition holds release images, and only a [dedicated revocation image](boot-hab-signing.md#sign-a-dedicated-revocation-image) may carry one. No option allows it. `make` does not read the commands of the DCD;
 - a copy whose CSF cannot be read or holds another command than a release image, because it cannot be shown to be free of an Unlock command;
 - a copy whose boot data start is not its self pointer minus `0x400`;
 - a primary copy without the table, or with `N` below ceil(primary boot data length / 512). The ROM copies the whole boot data length, fill after the CSF included, so the secondary copy must start after it. `make` also refuses an `N` inside the unsigned image, which is a necessary but not a sufficient check, because signing makes the image longer;

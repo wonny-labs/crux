@@ -182,17 +182,18 @@ A pass shows:
 - the Install SRK command selects the expected SRK, and the CSFK certificate and the IMG certificate are both signed by that SRK, and every key is RSA of at least 2048 bits;
 - the CSF signature verifies with the CSFK over the CSF header and commands, and the image signature verifies with the IMG key over its address blocks;
 - the image signature covers the IVT, the boot data, the DCD and the entry address, and every unsigned byte from the IVT to the CSF is `0x00` or `0xFF` fill;
-- the boot data start is the IVT self pointer minus the IVT offset, so the address to which the boot ROM loads the image is the one that the signed blocks count from;
-- from the CSF to the end of the file there are only the CSF commands, the five records they name, signed bytes and `0x00` or `0xFF` fill. The file holds no second copy that the check did not read.
+- the boot data start is the IVT self pointer minus the IVT offset, so the boot data and the signed blocks agree on the address of the first byte of the image. For eMMC, this is the address to which the boot ROM copies the image;
+- from the CSF to the end of the file there are only the CSF commands, the five records they name, signed bytes and `0x00` or `0xFF` fill. A signature record holds only the fields that the signing step writes, then fill. So this part of the file holds no second copy, unless the image signature covers it.
 
-The check fails closed. It accepts exactly five commands, in this order: Install SRK with SHA-256 into slot 0; Install CSFK into slot 1 from slot 0; Authenticate CSF with slot 1; Install Key of the IMG key from slot 0 into slots 2 to 5; Authenticate Data with that slot and with blocks. With `--unlock-srk-revocation`, for a [dedicated revocation image](#sign-a-dedicated-revocation-image) only, it requires a sixth and last command: an Unlock of 8 bytes for the OCOTP engine with the SRK-revocation feature alone. A missing or unreadable CSF, any other command or order, a certificate it cannot read and an RSA key under 2048 bits each fail it.
+The check fails closed. It accepts exactly five commands, in this order: Install SRK with SHA-256 into slot 0; Install CSFK into slot 1 from slot 0; Authenticate CSF with slot 1; Install Key of the IMG key from slot 0 into slots 2 to 5; Authenticate Data with that slot and with blocks. With `--unlock-srk-revocation`, for a [dedicated revocation image](#sign-a-dedicated-revocation-image) only, it requires a sixth and last command: an Unlock of 8 bytes for the OCOTP engine with the SRK-revocation feature alone. A missing or unreadable CSF, any other command or order, records that overlap, a certificate it cannot read and an RSA key under 2048 bits each fail it.
 
 A pass does not show:
 
 - that the boot ROM accepts the image. The ROM's own rules, such as the certificate fields it reads, SRK revocation and engine settings, are not public and are not checked, and no board ran the image;
 - which build the image holds: any image signed with the expected SRK of the same key set passes. Compare the image's SHA-256 with the recorded one;
 - anything about the bytes before the IVT (the FCB for NOR, the secondary image table for eMMC), which HAB does not sign;
-- that the boot data length and the plugin flag are right. The signing tool checks the length (step 3, check 5); the structure checker of step 4 reports both;
+- that the boot data length and the plugin flag are right. The signing tool checks the length (step 3, check 5); the structure checker of step 4 reports both. Read its `image_length` and `plugin` lines; they do not change its result.
+- anything about the commands of the DCD. The check reads the DCD header only, so it does not look for an Unlock command there. Whether the boot ROM accepts one in a DCD is Not verified;
 - certificate validity dates or extensions, which the check does not read;
 - the hash-algorithm bytes of Install CSFK and Install Key, the engine and engine-configuration bytes of both Authenticate Data commands and the CSF header parameter byte, which the check does not read. It also does not require the IMG slot that this signing step writes (2). A validly signed CSF with other values passes; changing these bytes in a signed image breaks the CSF signature.
 

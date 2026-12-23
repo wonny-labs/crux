@@ -27,22 +27,25 @@ It passes only if all of these hold, in this order:
    least 2048 bits;
 7. the CMS signature of the Authenticate CSF command verifies with the CSFK over the CSF header and
    commands, and the image signature verifies with the IMG key over its blocks (RFC 5652, section 5.4
-   and 5.6: signed attributes, content type id-data, message digest SHA-256, RSA PKCS #1 v1.5);
+   and 5.6: signed attributes, content type id-data, message digest SHA-256, RSA PKCS #1 v1.5). Each
+   signature has only the fields that the signing step writes, names the certificate that verifies it, and is
+   followed by nothing but fill in its record;
 8. every byte from the CSF to the end of the file is a CSF command, part of one of the five records that the
-   commands name, covered by the image signature, or 0x00 or 0xFF fill. A signature record holds nothing but
-   fill after its signature. So a file with a second copy, such as a boot-partition image, fails: check each
+   commands name, covered by the image signature, or 0x00 or 0xFF fill, and the commands and records do not
+   overlap. So a file with a second copy behind the first, such as a boot-partition image, fails: check each
    copy on its own (make_boot_partition_image.py extract).
 
 It fails closed: a missing or unreadable part of the CSF, or an unknown command, is a failure. Any Unlock
-command is a failure without --unlock-srk-revocation, and a missing one is a failure with it, so neither a
-release image nor a revocation image passes as the other. It does not read the hash-algorithm bytes of
-Install CSFK and Install Key, the engine and engine-configuration bytes of Authenticate Data or the CSF
-header parameter byte, and does not require IMG slot 2, which the signing step writes; the CSF signature
-covers those bytes. It does not check the boot data length or the plugin flag. A pass does not show
-that a boot ROM accepts the image: the ROM's own rules (certificate fields it reads, SRK revocation,
-engine settings) are not public and are not checked, the bytes before the IVT are not signed by HAB and not
-checked, any image signed with the expected SRK of the same key set passes (compare the SHA-256 to identify
-the build), and no board ran the image.
+command in the CSF is a failure without --unlock-srk-revocation, and a missing one is a failure with it, so
+neither a release image nor a revocation image passes as the other. It does not read the hash-algorithm bytes
+of Install CSFK and Install Key, the engine and engine-configuration bytes of Authenticate Data or the CSF
+header parameter byte, and does not require IMG slot 2, which the signing step writes; the CSF signature covers
+those bytes. It does not check the boot data length, the plugin flag or the commands of the DCD.
+
+A pass does not show that a boot ROM accepts the image: the ROM's own rules (certificate fields it reads, SRK
+revocation, engine settings) are not public and are not checked, the bytes before the IVT are not signed by HAB
+and not checked, any image signed with the expected SRK of the same key set passes (compare the SHA-256 to
+identify the build), and no board ran the image.
 
 Exit status: 0 pass, 1 fail, 2 a usage error, an unreadable file or a missing `cryptography` package.
 `-h` prints the usage and exits 0 without verifying, so a wrapper must require the `PASS:` line.
@@ -181,9 +184,10 @@ def check_unlock(csf, offset, size, engine, allowed):
 def check_boot_data_start(data, start, pointer):
     """The boot data start must be the address of file offset 0 (the IVT self pointer minus the IVT offset).
 
-    The boot ROM loads the image to the boot data start (docs/evidence/boot-emmc/vendor-documents.md, R3), but
-    this check finds the CSF and the signed blocks from the self pointer. With another start, the ROM would hold
-    other bytes at the signed addresses than the ones checked here."""
+    For SD and eMMC, the boot ROM loads the image to the boot data start
+    (docs/evidence/boot-emmc/vendor-documents.md, R3), but this check finds the CSF and the signed blocks from the
+    self pointer. With another start, an eMMC boot would put other bytes at the signed addresses than the ones
+    checked here."""
     offset = pointer - start
     if not 0 <= offset <= len(data) - BOOT_DATA_SIZE:
         raise Refused(f"the boot data pointer {_hex(pointer)} lies outside the file")
@@ -334,13 +338,19 @@ def check_coverage(data, image, medium):
 
 def check_after_csf(data, image):
     """From the CSF to the end of the file, every byte is a CSF command, part of a record that a command names,
-    covered by the image signature, or fill. So the file holds one image: the boot ROM can be told to start a
-    second copy behind the first one (docs/boot-emmc-boot-path.md, "Secondary copy"), which no check here reads."""
+    covered by the image signature, or fill, and the commands and records do not overlap. So this part of the
+    file holds one image: the boot ROM can be told to start a second copy behind the first one
+    (docs/boot-emmc-boot-path.md, "Secondary copy"), which no check here reads."""
     known, csf = _signed_map(data, image), image["csf_offset"]
     ranges = [(csf, len(image["signed_csf"]))]
     for command in image["commands"][:5]:
         record = csf + command["location"]
         ranges.append((record, _header(data, record, "CSF record")[1]))
+    ranges.sort()
+    for (offset, length), (following, _) in zip(ranges, ranges[1:]):
+        if following < offset + length:
+            raise Refused(f"the CSF record at offset {_hex(following)} overlaps the part of the CSF at "
+                          f"[{_hex(offset)}, {_hex(offset + length)})")
     for offset, length in ranges:
         known[offset:offset + length] = b"\x01" * length
     for offset in range(csf, len(data)):
@@ -398,9 +408,16 @@ def _algorithm(data, item, what):
     return _content(data, parts[0])
 
 
+def _is_version_1(data, item):
+    return item[0] == 0x02 and _content(data, item) == b"\x01"
+
+
 def parse_cms(der):
-    """The signed attributes (DER, with the SET OF tag), the message digest and the signature of a
-    detached CMS SignedData with one RSA signer and SHA-256 (RFC 5652 sections 5.1 to 5.4)."""
+    """The signer identifier, the signed attributes (DER, with the SET OF tag), the message digest and the
+    signature of a detached CMS SignedData with one RSA signer and SHA-256 (RFC 5652 sections 5.1 to 5.4).
+
+    Only the fields that the signing step writes are accepted. No signature covers the optional ones
+    (certificates, revocation lists, unsigned attributes), so a record could carry other data in them."""
     content_info = _expect(_der(der, 0), 0x30, "CMS content info")
     if any(byte not in FILL for byte in der[content_info[3]:]):
         raise Refused("there are bytes after the CMS signature in its record that are not 0x00 or 0xFF fill")
@@ -411,19 +428,28 @@ def parse_cms(der):
     if len(explicit) != 1:
         raise Refused("the CMS content is malformed")
     signed = _children(der, _expect(explicit[0], 0x30, "SignedData"))
-    if len(signed) < 4:
-        raise Refused("the SignedData is incomplete")
+    if len(signed) != 4:
+        raise Refused(f"the SignedData has {len(signed)} fields, not 4")
+    if not _is_version_1(der, signed[0]):
+        raise Refused("the SignedData version is not 1")
+    digests = _children(der, _expect(signed[1], 0x31, "digest algorithms"))
+    if len(digests) != 1 or _algorithm(der, digests[0], "digest algorithm") != OID_SHA256:
+        raise Refused("the CMS digest algorithms are not SHA-256 alone")
     encapsulated = _children(der, _expect(signed[2], 0x30, "encapsulated content"))
     if not encapsulated or _content(der, encapsulated[0]) != OID_DATA:
         raise Refused("the signed content type is not id-data")
     if len(encapsulated) != 1:
         raise Refused("the CMS signature carries its content; HAB signatures are detached")
-    signers = _children(der, _expect(signed[-1], 0x31, "signer infos"))
+    signers = _children(der, _expect(signed[3], 0x31, "signer infos"))
     if len(signers) != 1:
         raise Refused(f"the CMS signature has {len(signers)} signers, not one")
     info = _children(der, _expect(signers[0], 0x30, "signer info"))
-    if len(info) < 6 or info[3][0] != 0xA0:
+    if len(info) != 6:
+        raise Refused(f"the CMS signer has {len(info)} fields, not 6")
+    if info[3][0] != 0xA0:
         raise Refused("the CMS signer has no signed attributes")
+    if not _is_version_1(der, info[0]):
+        raise Refused("the CMS signer version is not 1")
     if _algorithm(der, info[2], "digest algorithm") != OID_SHA256:
         raise Refused("the CMS digest algorithm is not SHA-256")
     if _algorithm(der, info[4], "signature algorithm") not in OIDS_RSA_PKCS1:
@@ -447,7 +473,23 @@ def parse_cms(der):
     digest = _content(der, _expect(digest, 0x04, "message digest"))
     # RFC 5652 section 5.4: the signature covers the DER of the attributes with the SET OF tag, not [0].
     signed_attributes = b"\x31" + bytes(der[info[3][1] + 1:info[3][3]])
-    return {"signed_attributes": signed_attributes, "digest": digest, "signature": signature}
+    return {"signer": bytes(der[info[1][1]:info[1][3]]), "signed_attributes": signed_attributes, "digest": digest,
+            "signature": signature}
+
+
+def check_signer(cms, certificate, what):
+    """The signer identifier must be the issuer and serial number of the certificate whose key checks the
+    signature (RFC 5652 section 5.3), byte for byte, because no signature covers the identifier."""
+    fields = _children(certificate, _expect(_der(certificate, 0), 0x30, "certificate"))
+    tbs = _children(certificate, _expect(fields[0], 0x30, "certificate body")) if fields else []
+    if tbs and tbs[0][0] == 0xA0:  # the optional version
+        tbs = tbs[1:]
+    if len(tbs) < 3:
+        raise Refused(f"the {what} certificate has no issuer and serial number")
+    serial, issuer = (bytes(certificate[item[1]:item[3]]) for item in (tbs[0], tbs[2]))
+    signer = _der(cms["signer"], 0)
+    if signer[0] != 0x30 or _content(cms["signer"], signer) != issuer + serial:
+        raise Refused(f"the {what} signature names another signer than the certificate that verifies it")
 
 
 # --- Signature checks ----------------------------------------------------------------------------
@@ -492,7 +534,7 @@ def verify_certificate(der, issuer, what, issuer_name):
         algorithm = certificate.signature_hash_algorithm
         parameters = certificate.signature_algorithm_parameters
         public_key = certificate.public_key()
-    except (ValueError, TypeError, unsupported) as error:
+    except (ValueError, TypeError, x509.InvalidVersion, unsupported) as error:
         raise Refused(f"the {what} certificate cannot be read ({error})") from error
     if not isinstance(algorithm, hashes.SHA256) or not isinstance(parameters, padding.PKCS1v15):
         raise Refused(f"the {what} certificate is not signed with SHA-256 and RSA PKCS #1 v1.5")
@@ -503,8 +545,8 @@ def verify_certificate(der, issuer, what, issuer_name):
     return _rsa_key(public_key, f"the key of the {what} certificate")
 
 
-def verify_cms(der, content, key, what):
-    """Check a detached CMS signature over content with key (RFC 5652 section 5.6)."""
+def verify_cms(der, content, certificate, key, what):
+    """Check a detached CMS signature over content with key, the key of certificate (RFC 5652 section 5.6)."""
     _, invalid, _, hashes, padding, _ = _crypto()
     cms = parse_cms(der)
     if cms["digest"] != hashlib.sha256(content).digest():
@@ -513,6 +555,7 @@ def verify_cms(der, content, key, what):
         key.verify(cms["signature"], cms["signed_attributes"], padding.PKCS1v15(), hashes.SHA256())
     except invalid as error:
         raise Refused(f"the {what} signature does not verify with its key") from error
+    check_signer(cms, certificate, what)
 
 
 def verify(data, medium, srk_hash, srk_index=0, unlock_srk_revocation=False):
@@ -541,15 +584,16 @@ def verify(data, medium, srk_hash, srk_index=0, unlock_srk_revocation=False):
                       "release plan names")
     srk_key = srk_public_key(entries[source], source)
     srk_name = f"SRK {source}"
-    csfk_key = verify_certificate(_record(csf, csfk["location"], CERT_TAG, "CSFK certificate"), srk_key, "CSFK",
-                                  srk_name)
-    verify_cms(_record(csf, authenticate_csf["location"], SIG_TAG, "CSF signature"), image["signed_csf"], csfk_key,
-               "CSF")
-    img_key = verify_certificate(_record(csf, install_img["location"], CERT_TAG, "IMG certificate"), srk_key, "IMG",
-                                 srk_name)
+    csfk_certificate = _record(csf, csfk["location"], CERT_TAG, "CSFK certificate")
+    csfk_key = verify_certificate(csfk_certificate, srk_key, "CSFK", srk_name)
+    verify_cms(_record(csf, authenticate_csf["location"], SIG_TAG, "CSF signature"), image["signed_csf"],
+               csfk_certificate, csfk_key, "CSF")
+    img_certificate = _record(csf, install_img["location"], CERT_TAG, "IMG certificate")
+    img_key = verify_certificate(img_certificate, srk_key, "IMG", srk_name)
     signed = b"".join(data[address - image["start"]:address - image["start"] + length]
                       for address, length in authenticate_image["blocks"])
-    verify_cms(_record(csf, authenticate_image["location"], SIG_TAG, "image signature"), signed, img_key, "image")
+    verify_cms(_record(csf, authenticate_image["location"], SIG_TAG, "image signature"), signed,
+               img_certificate, img_key, "image")
     check_after_csf(data, image)
     blocks = ", ".join(f"[{_hex(a)}, {_hex(a + n)})" for a, n in authenticate_image["blocks"])
     summary = (f"the SRK table hash matches, the CSFK and IMG certificates chain to {srk_name}, and the CSF "
