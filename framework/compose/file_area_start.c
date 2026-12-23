@@ -10,6 +10,7 @@
  */
 
 #include "../src/file_area_port.h"
+#include "../src/root_clear.h"
 #include "../src/storage_port.h"
 
 #include <crux/file.h>
@@ -23,6 +24,11 @@
 #define LOG_TAG "mgmt"
 /* The room for a name that crux_file_dir_read() needs. */
 #define NAME_CAPACITY 64u
+/* The most entries that the area can hold after a start: the files that any configuration allows
+ * (ROOT_CLEAR_ENTRIES_MAX, the top of the range of CONFIG_CRUX_FRAMEWORK_SFTP_MAX_ENTRIES), and the
+ * File service's 32 sidecars, which it does not count when it creates them
+ * (docs/file-service-contract.md). */
+#define LISTED_ENTRIES_MAX (ROOT_CLEAR_ENTRIES_MAX + 32u)
 
 _Static_assert(CONFIG_CRUX_FRAMEWORK_SFTP_FILE_MAX_BYTES <=
                    CONFIG_CRUX_FRAMEWORK_SFTP_AREA_MAX_BYTES,
@@ -48,8 +54,10 @@ static const crux_file_root_t reserved_roots[] = {STORAGE_PORT_STORE_ROOT_A,
                                                   STORAGE_PORT_STORE_ROOT_B};
 
 /* A log line when the directory of the area cannot be listed to its end. It changes nothing: the
- * File service has made the same attempt, and has marked the area failed if it failed there. A root
- * that is not bound has its line from the Access start (access_start.c). */
+ * File service has made the same attempt, and has marked the area failed if it failed there. An
+ * error that only that attempt met has no line. Neither has a root that is not ready: one that
+ * could not be bound has its line from the Access start (access_start.c). The listing is bounded,
+ * so that it cannot hold up the start, and the first error counts. */
 static void log_unlisted_area(void)
 {
     crux_file_dir_t *dir = NULL;
@@ -63,10 +71,17 @@ static void log_unlisted_area(void)
         crux_file_info_t info;
         bool end = false;
 
-        while (result == CRUX_FILE_OK && !end) {
-            result = crux_file_dir_read(dir, name, sizeof name, &info, &end);
+        /* One read more than the entries, for the end. */
+        for (unsigned int reads = 0; result == CRUX_FILE_OK && !end; reads++) {
+            result = reads <= LISTED_ENTRIES_MAX
+                         ? crux_file_dir_read(dir, name, sizeof name, &info, &end)
+                         : CRUX_FILE_PARTIAL;
         }
-        (void)crux_file_dir_close(&dir);
+        const crux_file_result_t closed = crux_file_dir_close(&dir);
+
+        if (result == CRUX_FILE_OK) {
+            result = closed;
+        }
     }
     if (result != CRUX_FILE_OK) {
         char text[CRUX_LOG_TEXT_MAX];

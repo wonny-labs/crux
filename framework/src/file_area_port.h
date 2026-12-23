@@ -39,8 +39,9 @@
  * clean-up that failed does not refuse it either: every operation then answers ERR_IO until the
  * next reset. The File service has no public call that shows this at the start, because each
  * operation checks the permission of a session before the state of the area. So this function lists
- * the directory once more itself and logs a listing that fails. Nothing logs a clean-up that failed
- * while the directory can be listed.
+ * the directory once more itself and logs a listing that fails. Nothing logs a failure that this
+ * second listing does not meet: a clean-up that failed, an error that has gone, or a bound root
+ * that is no longer ready.
  */
 int crux_framework_file_area_port_start(void);
 

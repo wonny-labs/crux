@@ -432,7 +432,7 @@ The file system has no checksum for file content, so a consumer that needs integ
 Open files and directories share `CONFIG_CRUX_FS_RELIANCE_EDGE_HANDLE_COUNT` handles (12 and 8). Raise both for a product with more threads or larger File pools.
 
 **Before the first product release,** the adapter tests (`tests/native/file_reliance`) and the power-cut replay (`tests/native/emmc_powercut`) must pass with the Reliance Edge source that the product is built from. CI runs them with the source of the west group only.
-If that source checks another number of option bits than the six of the west group source, set the number for the adapter tests with `-DCRUX_RELIANCE_OPTION_BITS=<1 to 8>`.
+If that source checks another number of option bits than the six of the west group source, set the number for the adapter tests with `-DCRUX_RELIANCE_OPTION_BITS=<1 to 8>`: one more than the highest bit that the test prints as `refused`.
 
 No physical-board result exists for this selection. `tests/native/framework_reliance_volume` runs it in the framework against an eMMC model, with the cuts of the LittleFS scenario above, and `tests/zephyr/framework_reliance_link` links it for the RT1060.
 

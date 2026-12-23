@@ -66,11 +66,18 @@ crux_file_service_result_t crux_file_service_start(const crux_file_service_confi
 }
 
 #ifdef CONFIG_CRUX_FRAMEWORK_FILE_AREA
-/* The directory of the area: how many entries it has, and what opening it and reading the entry
- * after them give. */
+/* The most entries that an area can hold after a start, with any configuration: 1024 files, the top
+ * of the range of CONFIG_CRUX_FRAMEWORK_SFTP_MAX_ENTRIES, and the 32 sidecars of the File service,
+ * which it does not count when it creates them. */
+#define MOST_ENTRIES (1024u + 32u)
+
+/* The directory of the area: how many entries it has, and what opening it, reading the entry after
+ * them and closing it give. */
 static crux_file_result_t open_result = CRUX_FILE_OK;
 static crux_file_result_t end_result = CRUX_FILE_OK;
+static crux_file_result_t close_result = CRUX_FILE_OK;
 static unsigned int entries_left = 2u;
+static unsigned int reads;
 static int listings_open;
 static char listing;
 
@@ -91,6 +98,7 @@ crux_file_result_t crux_file_dir_read(crux_file_dir_t *dir, char *name, size_t c
 {
     CHECK(dir == (crux_file_dir_t *)&listing);
     CHECK(name != NULL && capacity >= 64u && info != NULL);
+    reads++;
     *end = false;
     if (entries_left > 0u) {
         entries_left--;
@@ -105,7 +113,7 @@ crux_file_result_t crux_file_dir_close(crux_file_dir_t **dir)
     CHECK(dir != NULL && *dir == (crux_file_dir_t *)&listing);
     *dir = NULL;
     listings_open--;
-    return CRUX_FILE_OK;
+    return close_result;
 }
 #endif
 
@@ -230,7 +238,7 @@ static void test_area_refused(void)
 /* The start of the image, with SSH or without: neither result shows the state of the directory. */
 static void start_the_area(void)
 {
-#ifdef CONFIG_CRUX_FRAMEWORK_SSH
+#if defined(CONFIG_CRUX_FRAMEWORK_SSH) && !defined(CONFIG_CRUX_FRAMEWORK_UPDATE)
     CHECK(crux_framework_ssh_port_start() == SSH_PORT_OK);
 #else
     CHECK(crux_framework_file_area_port_start() == 0);
@@ -265,6 +273,37 @@ static void test_area_not_read(void)
     check_not_listed((int)CRUX_FILE_ERR_IO);
 }
 
+/* The listing gives its handle back, but the close reports an error. */
+static void test_area_not_closed(void)
+{
+    close_result = CRUX_FILE_ERR_IO;
+    check_not_listed((int)CRUX_FILE_ERR_IO);
+}
+
+/* Two errors, one line: the first says more about the cause. */
+static void test_area_not_read_or_closed(void)
+{
+    end_result = CRUX_FILE_ERR_INVALID_STATE;
+    close_result = CRUX_FILE_ERR_IO;
+    check_not_listed((int)CRUX_FILE_ERR_INVALID_STATE);
+}
+
+static void test_area_full(void)
+{
+    entries_left = MOST_ENTRIES;
+    start_the_area();
+    CHECK(reads == MOST_ENTRIES + 1u);
+    CHECK(strstr(logged, "file area") == NULL);
+}
+
+/* A listing that goes on past every possible entry must not hold up the start. */
+static void test_area_without_an_end(void)
+{
+    entries_left = 10u * MOST_ENTRIES;
+    check_not_listed((int)CRUX_FILE_PARTIAL);
+    CHECK(reads == MOST_ENTRIES + 1u);
+}
+
 /* The Access start has logged a root that it could not bind (access_start.c). */
 static void test_area_not_bound(void)
 {
@@ -287,6 +326,14 @@ int main(int argc, char **argv)
         test_area_not_opened();
     } else if (strcmp(scenario, "area_not_read") == 0) {
         test_area_not_read();
+    } else if (strcmp(scenario, "area_not_closed") == 0) {
+        test_area_not_closed();
+    } else if (strcmp(scenario, "area_not_read_or_closed") == 0) {
+        test_area_not_read_or_closed();
+    } else if (strcmp(scenario, "area_full") == 0) {
+        test_area_full();
+    } else if (strcmp(scenario, "area_without_an_end") == 0) {
+        test_area_without_an_end();
     } else if (strcmp(scenario, "area_not_bound") == 0) {
         test_area_not_bound();
 #endif
