@@ -715,10 +715,10 @@ bool crux_update_port_hash_finish(crux_update_hash_context_t context,
     return true;
 }
 
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the private port fixes this signature
 /* Stands for the SHA-256 of the trusted key, which selects the key in the bootloader. */
 static const uint8_t trusted_key_hash[CRUX_UPDATE_DIGEST_SIZE] = {0x4b};
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the private port fixes this signature
 bool crux_update_port_signature_verify(const uint8_t digest[CRUX_UPDATE_DIGEST_SIZE],
                                        const uint8_t *signature, size_t signature_length,
                                        const uint8_t *key_hash)
