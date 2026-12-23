@@ -381,8 +381,9 @@ elf = build / 'zephyr/zephyr.elf'
 present = {line.split()[-1] for line in subprocess.run(
     [tools['CMAKE_NM'], str(elf)], check=True, capture_output=True, text=True).stdout.splitlines()
     if len(line.split()) >= 3}
+# The image has no web management and no SSH, so of the File service only its start is linked.
 for symbol in ('crux_framework_start', 'crux_framework_storage_port_mount', 'red_mount2', 'mmc_ioctl',
-               'crux_file_service_open'):
+               'crux_file_service_start'):
     if symbol not in present:
         raise RuntimeError(f'{name}: {symbol} is not linked into {elf}')
 for symbol in ('red_format', 'f_mount', 'lfs_mount'):
