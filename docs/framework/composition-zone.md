@@ -162,7 +162,8 @@ of its SSH server as a composition interface: `<crux/ssh_zephyr.h>` with the CMa
 ([ADR-0033](../decisions/0033-ssh-start-as-a-composition-interface.md), built under `CONFIG_CRUX_SSH`, Wolf profile
 only). It declares `crux_ssh_start()`, which binds the Crux SSH entry points to the wolfSSH provider and the Zephyr
 sockets, so only the platform composition of a product calls it; the same rule as for `<crux/cli_zephyr.h>` follows.
-With SFTP the zone also starts the File service through the ordinary public header `<crux/file_service.h>`. The zone
+With SFTP it first starts the file area, which `file_area_start.c` composes under `CONFIG_CRUX_FRAMEWORK_FILE_AREA`
+through the ordinary public header `<crux/file_service.h>`, with or without SSH. The zone
 needs no Zephyr, wolfSSL or wolfSSH header. `framework/compose/CMakeLists.txt` links `crux::ssh_zephyr` to the zone's
 library only.
 

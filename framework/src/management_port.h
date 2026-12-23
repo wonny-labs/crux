@@ -114,16 +114,16 @@ typedef struct {
      * missing key or certificate is refused and nothing is written (specification section 5.5).
      * False makes a missing identity, as Crux does by default. */
     bool require_existing_identity;
-    /* True: the image serves SFTP (ssh_port.h). The core part also binds the root of the SFTP area
-     * (crux_framework_storage_port_files_bind()), whose failure turns only SFTP off; Access gives
-     * each role that holds MANAGEMENT_PERMISSION_ACCESS_MANAGE SSH_PORT_PERMISSION_FILE_READ and
-     * SSH_PORT_PERMISSION_FILE_WRITE, each other role that holds MANAGEMENT_PERMISSION_STATUS_READ
-     * SSH_PORT_PERMISSION_FILE_READ, and adds them to no other role (a product may name them in
-     * its own roles); a role whose list would grow past the Access start's limit keeps its own
-     * list, and the log says so. The factory reset empties the area's directory in every image
-     * (crux_framework_mgmt_port_factory_reset()). */
-    bool sftp_area;
-    /* Permissions that the image adds to the roles of the policy, besides those of the SFTP area,
+    /* True: the image has the file area (file_area_port.h). The core part also binds the area's
+     * root (crux_framework_storage_port_files_bind()), whose failure turns only the area off;
+     * Access gives each role that holds MANAGEMENT_PERMISSION_ACCESS_MANAGE
+     * FILE_AREA_PORT_PERMISSION_READ and FILE_AREA_PORT_PERMISSION_WRITE, each other role that
+     * holds MANAGEMENT_PERMISSION_STATUS_READ FILE_AREA_PORT_PERMISSION_READ, and adds them to no
+     * other role (a product may name them in its own roles); a role whose list would grow past the
+     * Access start's limit keeps its own list, and the log says so. The factory reset empties the
+     * area's directory in every image (crux_framework_mgmt_port_factory_reset()). */
+    bool file_area;
+    /* Permissions that the image adds to the roles of the policy, besides those of the file area,
      * by what a role holds already: at most MANAGEMENT_PORT_GRANTS_MAX, or NULL with a count of
      * zero. Borrowed for the core part's call; the names are borrowed for the program's life. A
      * role whose list would grow past the Access start's limit keeps its own list, without any
@@ -192,7 +192,7 @@ bool crux_framework_mgmt_port_presence_known(void);
  * image with SSH, after the framework has stopped SSH: end saving for this boot
  * (configuration_close.h), so that no open session or worker writes a setting back; then remove
  * every entry, of any type and any name, below the directories "app" (application data) and "sftp"
- * (SFTP area), in every image with Access and also when this image did not bind those roots
+ * (file area), in every image with Access and also when this image did not bind those roots
  * (root_clear.h, crux_framework_root_reset()), then the settings file (its temporary first), then
  * erase the accounts of the credential store and keep the device identity
  * (crux_credential_erase_accounts()). A directory that does not empty, such as one with an entry

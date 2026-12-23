@@ -240,9 +240,9 @@ storage_port_status_t crux_framework_storage_port_root_full(_Bool *full)
     return STORAGE_PORT_OK;
 }
 
-/* The directory of the SFTP area. Not "files", which crux_framework_storage_port_bind() uses. It is
- * built with Access: the Access start binds it in an image with SFTP, and a factory reset in any
- * image with Access empties it when it is on the volume (the reset calls below). */
+/* The directory of the file area. Not "files", which crux_framework_storage_port_bind() uses. It is
+ * built with Access: the Access start binds it in an image with the area, and a factory reset in
+ * any image with Access empties it when it is on the volume (the reset calls below). */
 #define SFTP_DIRECTORY "sftp"
 
 storage_port_status_t crux_framework_storage_port_files_bind(void)

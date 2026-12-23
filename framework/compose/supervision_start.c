@@ -53,6 +53,7 @@
 #include <string.h>
 
 #ifdef CONFIG_CRUX_FRAMEWORK_SUPERVISION_CLI
+#include "../src/file_area_port.h"
 #include "../src/framework_control.h"
 #include "../src/management_policy.h"
 #include "supervision_start.h"
@@ -457,6 +458,13 @@ static crux_cli_result_t application_start_command(crux_cli_call_t *call, size_t
     return control_reply(call, crux_framework_control_app_start(), "application start requested\n");
 }
 
+/* The files of the file area, in the help of the factory reset. */
+#ifdef FILE_AREA_PORT_SFTP
+#define UPLOADED_FILES "SFTP files"
+#else
+#define UPLOADED_FILES "uploaded files"
+#endif
+
 const crux_cli_command_t crux_framework_supervision_commands[SUPERVISION_COMMAND_COUNT] = {
     CRUX_CLI_COMMAND("status", "Show the status items",
                      CRUX_CLI_PERMISSION(CRUX_MGMT_STATUS_PERMISSION_READ), 0u, 0u,
@@ -477,7 +485,8 @@ const crux_cli_command_t crux_framework_supervision_commands[SUPERVISION_COMMAND
                      CRUX_CLI_PERMISSION(CRUX_REBOOT_PERMISSION), 0u, 0u, CRUX_CLI_CHANNEL_SERIAL,
                      recovery_exit_command, NULL),
     CRUX_CLI_COMMAND("factory reset",
-                     "Remove application data, SFTP files and settings, erase accounts, restart",
+                     "Remove application data, " UPLOADED_FILES
+                     " and settings, erase accounts, restart",
                      CRUX_CLI_PERMISSION(MANAGEMENT_PERMISSION_ACCESS_MANAGE), 0u, 0u,
                      CRUX_CLI_CHANNEL_SERIAL, factory_reset_command, NULL),
 #endif

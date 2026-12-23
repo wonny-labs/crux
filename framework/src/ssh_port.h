@@ -5,26 +5,20 @@
 /*
  * The port of the SSH step. framework/src declares it and the composition zone
  * (framework/compose/ssh_start.c) implements it with Crux's composition interface
- * <crux/ssh_zephyr.h> and, with SFTP, the File service, so this header names no Crux, Zephyr or
- * composition header and is read and tested without them.
+ * <crux/ssh_zephyr.h>, so this header names no Crux, Zephyr or composition header and is read and
+ * tested without them.
  *
  * crux_framework_ssh_port_start() runs once, from thread context, after the services part started
  * Access, the configuration and status services and, with the command line over SSH, after the
  * serial command line passed its tables to the Crux registry (cli_port.h). With SFTP it first
- * starts the File service with the area "files" on STORAGE_PORT_FILES_ROOT; then it starts the SSH
- * server and logs its port and the public fingerprint of the host key.
+ * starts the file area (file_area_port.h); then it starts the SSH server and logs its port and the
+ * public fingerprint of the host key.
  *
  * crux_framework_ssh_port_stop() runs on the reboot thread, at a factory reset, before any file is
  * removed: it stops the server, which ends every SSH and SFTP session first, and no start follows
  * it. A restart follows the reset whatever its result. Only a reset call that returns, which no
  * target is expected to do, leaves SSH off until the device is reset.
  */
-
-/* The read and write permissions of the SFTP area. They are not in the management policy, which
- * names only permissions that every image checks; the Access start adds them to the roles in an
- * image with SFTP (management_port.h, sftp_area). */
-#define SSH_PORT_PERMISSION_FILE_READ "file.read"
-#define SSH_PORT_PERMISSION_FILE_WRITE "file.write"
 
 typedef enum {
     SSH_PORT_OK = 0,
