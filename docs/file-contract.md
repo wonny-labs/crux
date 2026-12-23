@@ -407,7 +407,7 @@ Appending is the three existing calls in this order, on a handle that the caller
    position where it was.
 3. `crux_file_seek(file, size)`. EOF itself is a valid offset (`tests/native/file_fatfs/main.c:534`).
    A larger offset gives `CRUX_FILE_ERR_OUT_OF_RANGE` and a sparse extension is not supported
-   (`components/file/ports/linux/file_linux.c:183-199`, `components/file/ports/zephyr/file_native.c:426-456`).
+   (`components/file/ports/linux/file_linux.c:183-199`, `components/file/ports/zephyr/file_native.c:458-488`).
 4. `crux_file_write(file, data, length, &transferred)`, then `crux_file_sync(file)` where the data
    must reach the medium.
 
@@ -416,7 +416,7 @@ returns `CRUX_FILE_PARTIAL`, and an explicit no-space error returns `CRUX_FILE_E
 Accepted bytes are not rolled back, and after an error `transferred` may be lower than what
 reached the file. On the Zephyr FatFs path Zephyr's `fatfs_write` discards the count of `f_write`
 when it fails (`subsys/fs/fat_fs.c:225-232`, Zephyr v4.4.0), and
-`components/file/ports/zephyr/file_native.c:412-415` then reports zero transferred. For errors
+`components/file/ports/zephyr/file_native.c:444-447` then reports zero transferred. For errors
 from other providers the count is not verified. Read the size again and seek again before
 retrying, and do not retry the whole record blindly.
 `crux_file_sync()` returning OK acknowledges the provider's flush and not power-loss safety, and no
