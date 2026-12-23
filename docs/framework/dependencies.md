@@ -24,7 +24,7 @@ flowchart TD
     CW -. "group filter keeps off" .-> OFF
 ```
 
-A product that uses the framework imports Crux the same way: [`templates/product/west.yml`](../../templates/product/west.yml), the manifest of the application template, blocks the three wolf projects and switches on `crux-secure-management` and `crux-framework-test`.
+A product that uses the framework imports Crux the same way: [`templates/product/west.yml`](../../templates/product/west.yml), the manifest of the application template, blocks the three wolf projects and switches on `crux-secure-management`, `crux-framework-test` and `crux-boot` (MCUboot, for the signed build).
 
 ## Projects
 
@@ -39,7 +39,7 @@ A product that uses the framework imports Crux the same way: [`templates/product
 | `picolibc` | `01254932e8e81085817ed61fd858648584ffe37c` | `west-framework.yml`, at Crux's revision (Crux's group `crux-framework-test`) | An embedded C library for the `native_sim` scenarios of `tests/framework`: the Crux web adapter refuses the native C library of `native_sim`. Target builds use the toolchain's Picolibc, not this project | Mixed: its `COPYING.picolibc` lists BSD-3-Clause for the project and other terms for some files. Read that file for the exact set |
 | `mbedtls` | `c43f34b93797e81fd0257c30004dcd0ae332ae51` (Mbed TLS 4.1.1) | Crux's `west.yml`, group `crux-secure-management` | TLS for the base image's HTTPS management; fetched only by the jobs that build the base image | Apache-2.0 or GPL-2.0-or-later, at the user's choice, as its `LICENSE` states |
 | `tf-psa-crypto` | `765af96a20a2b408474dcd950372ba9af4d26b62` (TF-PSA-Crypto 1.1.1) | Crux's `west.yml`, group `crux-secure-management` | The PSA Crypto implementation that Mbed TLS 4 uses; fetched with `mbedtls` | Apache-2.0 or GPL-2.0-or-later, at the user's choice, as its `LICENSE` states |
-| `mcuboot` | `d7a6b3d9f4e3c3781c27bf7b6c401fff9c6d4b46` (2.5.2, from Zephyr's `v4.5-branch`) | Crux's `west.yml`, group `crux-boot`, off | Not used by the framework | Apache-2.0 |
+| `mcuboot` | `d7a6b3d9f4e3c3781c27bf7b6c401fff9c6d4b46` (2.5.2, from Zephyr's `v4.5-branch`) | Crux's `west.yml`, group `crux-boot`, off | The bootutil library of an image with `CONFIG_CRUX_FRAMEWORK_UPDATE`. In the framework's own workspace, only the two update image checks fetch it | Apache-2.0 |
 | `segger` | `50892fdbcf2f570e67baa72b8894a66b16946f72` | Crux's `west.yml`, group `crux-rtt`, off | Not used by the framework | A BSD-style licence stated in the source file headers |
 | `reliance-edge` | `6706984258c5bb61c778fe8ca2edd04b559efb78` (v3.0) | Crux's `west.yml`, group `crux-reliance`, off | The volume of an image that selects `CONFIG_CRUX_FILE_RELIANCE_EDGE`. No image of the framework's own jobs does; two test images outside them link it ([test suites](../../tests/suites.md#emmc-simulator-on-native_sim)) | GPLv2 for the open-source edition |
 
@@ -53,7 +53,7 @@ The Crux manifest defines five optional groups and filters all of them out. The 
 |---|---|---|
 | `crux-secure-management` | With the blocklist, the Mbed TLS modules only. In the Crux manifest the group also holds wolfSSL, wolfSSH and wolfPSA, which are available under GPL or commercial terms | The wolf projects are not under the Apache-2.0 terms of this repository and stay out by the name blocklist. The base image needs the Mbed TLS modules, so the jobs that build it switch the group on in their own runner, after `scripts/framework/check_mbed_only.py` has checked the resolved project list |
 | `crux-reliance` | The Reliance Edge file system | Source under GPLv2, left off by the same decision. An image that links it is a test image: it is not distributed, and CI does not upload it |
-| `crux-boot` | MCUboot (`mcuboot`), Apache-2.0 | The framework has no boot capability and does not enable it |
+| `crux-boot` | MCUboot (`mcuboot`), Apache-2.0 | No default image needs it. `scripts/framework/check-update-image.sh` switches it on for the images with the [update commands](capabilities.md#update-commands) and switches it off again |
 | `crux-rtt` | The SEGGER RTT sources (`segger`) | Crux uses RTT for development images only and refuses it in any image without `CONFIG_CRUX_DEVELOPMENT_IMAGE`; no image of the framework uses RTT |
 | `crux-framework-test` | picolibc | Off for every Core-only workspace; the framework's workspace lists picolibc itself |
 

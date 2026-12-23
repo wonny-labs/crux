@@ -36,7 +36,7 @@ Today the Linux providers serve development and tests; a Linux product environme
 - You build and test Crux with CMake on Linux, or consume it from another CMake project: the [Build and Integration Guide](build.md). Its section [Testing a consumer application](build.md#testing-a-consumer-application) covers the tests of your own code.
 - You use a platform service: [Use a platform service](#use-a-platform-service).
 - You run samples or images on a board: [Set up and build](#set-up-and-build).
-- Your product stores files or settings: the [File composition interface](file-composition-interface.md), the [File contract](file-contract.md) with its [LittleFS mapping](file-contract.md#littlefs-block-device-mapping), and the [eMMC and Reliance Edge composition](emmc-reliance-composition.md).
+- Your product stores files or settings: the [File composition interface](file-composition-interface.md), the [File contract](file-contract.md) with its LittleFS mappings on a [block device](file-contract.md#littlefs-block-device-mapping) and on a [flash disk partition](file-contract.md#littlefs-on-a-flash-disk-partition), and the [eMMC and Reliance Edge composition](emmc-reliance-composition.md).
 - You add remote management: [Secure management](#secure-management).
 - You add secure boot or firmware update: [Secure boot and firmware update](#secure-boot-and-firmware-update).
 - You write a driver or bring up a board: [Add a board or a driver](#add-a-board-or-a-driver).
