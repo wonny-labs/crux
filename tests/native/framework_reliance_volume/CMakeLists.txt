@@ -14,6 +14,7 @@
 
 cmake_minimum_required(VERSION 3.20.0)
 get_filename_component(CRUX_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
+list(APPEND ZEPHYR_EXTRA_MODULES "${CRUX_ROOT}")
 set(crux_volume_sources "${CRUX_ROOT}/tests/framework/persistent_volume/src")
 include("${CRUX_ROOT}/tests/support/emmc_sim/emmc_sim.cmake")
 list(APPEND DTS_ROOT "${CRUX_ROOT}/tests/support/emmc_sim")

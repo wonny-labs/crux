@@ -36,7 +36,7 @@ elseif(NOT CRUX_RELIANCE_CASES OR CRUX_RELIANCE_CASES STREQUAL "conformance")
 else()
   message(FATAL_ERROR "Unknown CRUX_RELIANCE_CASES: ${CRUX_RELIANCE_CASES}")
 endif()
-target_link_libraries(app PRIVATE crux::file)
+target_link_libraries(app PRIVATE crux::file crux::file_zephyr)
 target_include_directories(app PRIVATE ${CRUX_ROOT}/zephyr/fs/reliance_edge
   ${CRUX_ROOT}/components/file/src ${CRUX_ROOT}/components/file/ports/zephyr
   ${CRUX_ROOT}/tests/file)

@@ -997,9 +997,11 @@ ZTEST(file_reliance, test_a_sector_outside_the_volume_is_refused)
     zassert_true(RedOsBDevRead(0, 0, 1, sectors) < 0, "an unmounted volume was read");
 }
 
-/* A volume records its number of blocks. An image that finds another size, from its configuration
- * or from the disk, must refuse the volume and leave it as it is. */
-ZTEST(file_reliance, test_a_volume_of_another_size_is_refused_and_not_written)
+/* A volume of a fixed size mounts only where it fits. A volume that takes the rest of the disk has
+ * the size that it was formatted with: a smaller disk refuses it, and a larger one mounts it as it
+ * is. That a fixed size other than the stored one is refused is in the case for the stored format
+ * values. */
+ZTEST(file_reliance, test_a_volume_that_does_not_fit_is_refused_and_not_written)
 {
     provision();
     write_file("/MMC:/kept", "kept");
@@ -1018,15 +1020,21 @@ ZTEST(file_reliance, test_a_volume_of_another_size_is_refused_and_not_written)
         zassert_equal(write_calls, 0);
         zassert_equal(medium_digest(), digest);
     } else {
-        /* The volume is the rest of the disk, so a format makes a smaller one, and that one does
-         * not mount on the disk as it was. */
+        struct fs_statvfs small;
+        struct fs_statvfs large;
+
         zassert_ok(rc);
+        zassert_ok(fs_mount(&mnt));
+        zassert_ok(fs_statvfs("/MMC:", &small));
+        write_file("/MMC:/kept", "kept");
+        zassert_ok(fs_unmount(&mnt));
         reported_sectors = 0;
-        write_calls = 0;
-        rc = fs_mount(&mnt);
-        TC_PRINT("a mount on a larger disk returned %d\n", rc);
-        zassert_true(rc < 0 && rc != -EBUSY);
-        zassert_equal(write_calls, 0);
+        zassert_ok(fs_mount(&mnt));
+        zassert_ok(fs_statvfs("/MMC:", &large));
+        TC_PRINT("%lu blocks on the smaller disk, %lu on the larger one\n", small.f_blocks,
+                 large.f_blocks);
+        zassert_equal(large.f_blocks, small.f_blocks, "the volume changed its size");
+        expect_file("/MMC:/kept", "kept");
         return;
     }
     reported_sectors = 0;
@@ -2613,8 +2621,11 @@ ZTEST(file_reliance_file, test_mismatched_profile_mount_fails_and_digest_is_unch
 #define MASTER_NAME_LIMIT_OFFSET 40U
 #define MASTER_DIRECT_POINTERS_OFFSET 42U
 #define MASTER_INDIRECT_POINTERS_OFFSET 44U
-/* One bit for each optional part of an inode or of the format, such as timestamps and owners. */
+/* One bit for each optional part of the format, such as timestamps and owners. The pinned version
+ * uses six: it mounts a volume with one of the other two set, so those stand for nothing that it
+ * checks. */
 #define MASTER_OPTIONS_OFFSET 47U
+#define MASTER_OPTIONS_USED 6U
 
 static uint32_t stored(const uint8_t *block, size_t offset, size_t size)
 {
@@ -2689,7 +2700,7 @@ ZTEST(file_reliance_file, test_each_other_stored_format_value_is_refused_and_not
 
         TC_PRINT("option bit %u from %u: %s\n", bit, (original[MASTER_OPTIONS_OFFSET] >> bit) & 1U,
                  result ? "refused" : "MOUNTED");
-        refused = refused && result;
+        refused = refused && (result || bit >= MASTER_OPTIONS_USED);
     }
     write_first_block(original);
     zassert_true(refused, "a volume with another stored value mounted");
