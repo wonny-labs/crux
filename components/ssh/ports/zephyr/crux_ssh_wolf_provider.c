@@ -1114,6 +1114,7 @@ static connection_t *make_room(const crux_ssh_peer_t *peer)
             break;
         }
         atomic_set(&leaving->make_room, 1);
+        close_refused_sockets(false);
         while (k_thread_join(&leaving->thread, K_MSEC(WOLF_TICK_MS)) != 0 &&
                atomic_get(&leaving->login) != LOGIN_DONE && !is_stopping() &&
                k_uptime_get() < deadline) {
@@ -1148,6 +1149,7 @@ static uint16_t read_peer(const struct net_sockaddr_storage *address, crux_ssh_p
 
 static void start_connection(int socket, const struct net_sockaddr_storage *address)
 {
+    static const int no_delay = 1;
     const int64_t accepted_at = k_uptime_get();
     crux_ssh_peer_t peer;
     const uint16_t peer_port = read_peer(address, &peer);
@@ -1158,6 +1160,8 @@ static void start_connection(int socket, const struct net_sockaddr_storage *addr
         refuse_connection(socket);
         return;
     }
+    /* A short last message must not wait for an acknowledgement: the close can be a reset. */
+    (void)zsock_setsockopt(socket, NET_IPPROTO_TCP, ZSOCK_TCP_NODELAY, &no_delay, sizeof(no_delay));
     index = (size_t)(connection - server.connections);
     connection->peer = peer;
     connection->peer_port = peer_port;

@@ -27,6 +27,7 @@
 #define TCP_FLAG_FIN 0x01u
 #define TCP_FLAG_RST 0x04u
 
+#define ATTEMPTS_MAX 3
 #define LOGIN_LIMIT_MS 1000
 #define REFUSAL_HOLD_MS 500 /* WOLF_REFUSAL_HOLD_MS */
 #define CLOSE_LIMIT_MS 1000 /* WOLF_CLOSE_LIMIT_S */
@@ -106,6 +107,7 @@ static int time_until_contexts(int at_most, int limit_ms)
 
 static atomic_t session_over;
 static atomic_t lose_output_at_the_end;
+static atomic_t passwords_to_deny; /* What the client answers to the last denial is lost. */
 
 static crux_ssh_auth_result_t accept_password(void *context, const crux_ssh_peer_t *peer,
                                               const char *user, const uint8_t *password,
@@ -119,6 +121,12 @@ static crux_ssh_auth_result_t accept_password(void *context, const crux_ssh_peer
     ARG_UNUSED(user);
     ARG_UNUSED(password);
     ARG_UNUSED(password_length);
+    if (atomic_get(&passwords_to_deny) > 0) {
+        if (atomic_dec(&passwords_to_deny) == 1) {
+            atomic_set(&drop_client_all, 1);
+        }
+        return CRUX_SSH_AUTH_DENIED;
+    }
     *attachment = (crux_ssh_attachment_t *)&any_attachment;
     return CRUX_SSH_AUTH_ACCEPTED;
 }
@@ -148,7 +156,7 @@ static bool start_server(uint8_t max_connections)
     const crux_ssh_config_t config = {
         .port = SERVER_PORT,
         .max_connections = max_connections,
-        .max_auth_attempts = 3,
+        .max_auth_attempts = ATTEMPTS_MAX,
         .auth_timeout_ms = LOGIN_LIMIT_MS,
         .io_timeout_ms = 100,
         .host_key_type = client->host_key_type,
@@ -222,6 +230,7 @@ static void reset_all(void)
     atomic_clear(&drop_server_output);
     atomic_clear(&session_over);
     atomic_clear(&lose_output_at_the_end);
+    atomic_clear(&passwords_to_deny);
     for (size_t i = 0; i < ARRAY_SIZE(raw_clients); ++i) {
         raw_close(&raw_clients[i]);
     }
@@ -260,8 +269,25 @@ static void case_login_limit(void)
     CHECK(time_until_contexts(0, LOGIN_LIMIT_MS + SETTLE_MS) >= 0);
 }
 
-/* Each new client ends the oldest one or is refused, for longer than the stack keeps a connection
- * whose client does not close. Another server on the device still gets a context for its clients.
+/* The disconnect message follows the last denial, before the client has acknowledged that. */
+static void case_last_attempt(void)
+{
+    int id = -1;
+
+    CHECK(start_server(4));
+    CHECK(client->connect(&client->peer_a, &id));
+    atomic_set(&passwords_to_deny, ATTEMPTS_MAX);
+    for (int i = 0; i < ATTEMPTS_MAX; ++i) {
+        CHECK(!client->password(id, "operator", 8, "wrong"));
+    }
+    CHECK(atomic_get(&passwords_to_deny) == 0);
+    CHECK(!client->is_connected(id));
+    CHECK(test_client_saw_disconnect(id));
+    CHECK(time_until_contexts(0, SETTLE_MS) >= 0);
+}
+
+/* Clients connect one after another, for longer than the stack waits for a client that does not
+ * close. The server closes each in time, and another server on the device answers as usual.
  */
 static void case_many_clients(void)
 {
@@ -297,7 +323,7 @@ static void case_many_clients(void)
         raw_close(&own);
     }
     (void)zsock_close(other);
-    printf("    at most %d contexts, and the other server answered %d of 300\n", most, answered);
+    printf("    %d contexts at most, %d of 300 answers from the other server\n", most, answered);
     /* Four connections, two refused ones and one that the listener is looking at. */
     CHECK(most <= 7);
     CHECK(answered == 300);
@@ -398,6 +424,24 @@ static void case_next_client_for_the_same_slot(void)
     case_next_client(1, CLOSE_LIMIT_MS + SETTLE_MS);
 }
 
+/* A refused client is closed in time also while the next one waits for a slot. */
+static void case_refused_client_while_another_waits(void)
+{
+    int id = -1;
+
+    CHECK(start_server(1));
+    CHECK(open_sftp(&id));
+    raw_clients[0] = raw_connect(SERVER_PORT, true);
+    k_msleep(REFUSAL_HOLD_MS - 200);
+    atomic_set(&drop_client_close, 1);
+    atomic_set(&session_over, 1);
+    k_msleep(150);
+    /* The session's connection is closing, for CLOSE_LIMIT_MS, and this client waits for it. */
+    raw_clients[1] = raw_connect(SERVER_PORT, true);
+    CHECK(server_contexts() == 3);
+    CHECK(time_until_contexts(2, 50 + SETTLE_MS) >= 0);
+}
+
 /* A session, a silent client, and clients that nobody has accepted yet: this thread runs before the
  * listener, so the clients connect while the listener waits for its turn. */
 static void case_stop(void)
@@ -413,6 +457,7 @@ static void case_stop(void)
     for (size_t i = 1; i <= 4; ++i) {
         raw_clients[i] = raw_connect(SERVER_PORT, false);
     }
+    k_yield(); /* To the stack's work queue, which sends the SYNs, and not to the listener. */
     CHECK(server_contexts() == 6);
     from = k_uptime_get();
     CHECK(crux_ssh_wolf_provider()->stop() == CRUX_OK);
@@ -430,6 +475,7 @@ int test_closes_run(const char *only)
     } cases[] = {
         CASE(refused_clients),
         CASE(login_limit),
+        CASE(last_attempt),
         CASE(many_clients),
         CASE(session_end),
         CASE(session_end_without_client),
@@ -437,6 +483,7 @@ int test_closes_run(const char *only)
         CASE(command_output),
         CASE(next_client_with_a_free_slot),
         CASE(next_client_for_the_same_slot),
+        CASE(refused_client_while_another_waits),
         CASE(stop),
     };
     unsigned failed = 0;
