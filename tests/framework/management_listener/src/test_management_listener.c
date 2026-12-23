@@ -12,8 +12,9 @@
  * tests/framework shows: the generated certificate is in Zephyr's credential store with its key and
  * is the one the server presents over the TLS 1.3 suite of the profile, a client that offers only a
  * TLS 1.2 suite is refused, plain HTTP on the TLS port gets no HTTP answer, each file of the
- * packaged page is served with its type and the content policy, and the poll of a login attempt
- * without the custom request header is refused as a cross-site request.
+ * packaged page is served with its type and the content policy, the poll of a login attempt
+ * without the custom request header is refused as a cross-site request, and the server keeps no
+ * network context of a client whose time is up, although that client does not close its side.
  *
  * What this scenario cannot show: a successful login (the base scenario shows it), anything on a
  * board, the strength of a key (the entropy is the simulator's test source), handshake time, heap
@@ -31,6 +32,10 @@
 #include <zephyr/drivers/serial/uart_emul.h>
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log_ctrl.h>
+#include <zephyr/net/net_context.h>
+#include <zephyr/net/net_ip.h>
+#include <zephyr/net/net_pkt.h>
+#include <zephyr/net/net_pkt_filter.h>
 #include <zephyr/net/socket.h>
 #include <zephyr/net/tls_credentials.h>
 #include <zephyr/ztest.h>
@@ -52,6 +57,13 @@
 #define SUITE_TLS12_ECDHE_ECDSA_AES_128_GCM_SHA256 0xC02B
 
 #define RESPONSE_CAPACITY 8192u
+
+/* Longer than Zephyr's TCP keeps a connection whose other end does not close. */
+#define TCP_GIVES_UP_MS 60000
+/* The server's thread and the stack need a moment for the close. */
+#define CLOSE_MARGIN_MS 2000
+#define TCP_FLAG_FIN 0x01u
+#define TCP_FLAG_RST 0x04u
 
 static char log_text[16384];
 static size_t log_length;
@@ -226,7 +238,101 @@ static void the_server_answers(void)
     }
 }
 
-ZTEST_SUITE(management_listener, NULL, NULL, NULL, NULL, NULL);
+/* Zephyr's TCP answers the server's FIN with a FIN of its own, although the client's socket is
+ * still open. While this is set, a packet filter drops that answer, so the client is one that does
+ * not close its side, as most clients on other systems do. */
+static atomic_t client_keeps_open;
+
+static bool is_client_close(struct npf_test *test, struct net_pkt *pkt)
+{
+    const struct net_ipv4_hdr *ip = NET_IPV4_HDR(pkt);
+    const struct net_tcp_hdr *tcp = (const struct net_tcp_hdr *)(ip + 1);
+
+    ARG_UNUSED(test);
+    return atomic_get(&client_keeps_open) != 0 && pkt->buffer->len >= sizeof *ip + sizeof *tcp &&
+           ip->proto == NET_IPPROTO_TCP && tcp->dst_port == net_htons(CONFIG_CRUX_WEB_PORT) &&
+           (tcp->flags & (TCP_FLAG_FIN | TCP_FLAG_RST)) != 0u;
+}
+
+static struct npf_test client_close = {.fn = is_client_close};
+static struct npf_rule drop_client_close = {
+    .result = NET_DROP, .nb_tests = 1, .tests = {&client_close}};
+
+static void count_connection(struct net_context *context, void *user_data)
+{
+    if (net_context_is_used(context) && net_context_get_state(context) != NET_CONTEXT_LISTENING &&
+        net_sin(&context->local)->sin_port == net_htons(CONFIG_CRUX_WEB_PORT)) {
+        ++*(int *)user_data;
+    }
+}
+
+/* The network contexts of the server's connections, closed ones that the stack still keeps
+ * included. */
+static int server_connections(void)
+{
+    int count = 0;
+
+    net_context_foreach(count_connection, &count);
+    return count;
+}
+
+/* Whether the server's connections are gone within the limit. */
+static bool no_connection_within(int limit_ms)
+{
+    const int64_t end = k_uptime_get() + limit_ms;
+
+    while (server_connections() > 0) {
+        if (k_uptime_get() >= end) {
+            return false;
+        }
+        k_msleep(POLL_MS);
+    }
+    return true;
+}
+
+/* A client sends `request`, gets an answer of 200 or none, and then neither sends nor closes. After
+ * `period_ms` the server closes it, and must keep nothing of the connection. */
+static void expect_released(const char *request, bool answered, int period_ms)
+{
+    zassert_true(no_connection_within(TCP_GIVES_UP_MS), "connections of an earlier case are left");
+    const int sock = connect_verified();
+
+    zassert_true(sock >= 0, "no verified TLS connection to the listener");
+    zassert_equal(zsock_send(sock, request, strlen(request), 0), (ssize_t)strlen(request));
+    const int64_t from = k_uptime_get();
+
+    if (answered) {
+        const size_t got = read_until_quiet(sock, response, sizeof response);
+
+        zassert_true(starts_with(response, got, "HTTP/1.1 200"), "answered: %.60s", response);
+    }
+    atomic_set(&client_keeps_open, 1);
+    zassert_equal(server_connections(), 1);
+    const bool released = no_connection_within(period_ms + CLOSE_MARGIN_MS);
+    const int took = (int)(k_uptime_get() - from);
+
+    atomic_clear(&client_keeps_open);
+    (void)zsock_close(sock);
+    TC_PRINT("the server's connection was %s after %d ms\n", released ? "gone" : "still there",
+             took);
+    zassert_true(released, "the server still keeps the closed connection after %d ms", took);
+    zassert_true(took >= period_ms / 2, "closed after %d ms, before its time was up", took);
+}
+
+static void *add_filter(void)
+{
+    npf_append_send_rule(&drop_client_close);
+    npf_append_send_rule(&npf_default_ok);
+    return NULL;
+}
+
+static void clear_filter(void *fixture)
+{
+    ARG_UNUSED(fixture);
+    atomic_clear(&client_keeps_open);
+}
+
+ZTEST_SUITE(management_listener, NULL, add_filter, NULL, clear_filter, NULL);
 
 ZTEST(management_listener, test_01_the_framework_starts_the_listener)
 {
@@ -402,4 +508,17 @@ ZTEST(management_listener, test_06_a_poll_without_the_request_header_is_refused)
         k_msleep(POLL_MS);
     }
     zassert_unreachable("the attempt was still pending after %d polls", POLLS);
+}
+
+/* An idle client on a kept connection, after its whole answer. */
+ZTEST(management_listener, test_07_an_idle_client_is_released_by_the_inactivity_timer)
+{
+    expect_released("GET / HTTP/1.1\r\nHost: " SERVER_NAME "\r\n\r\n", true,
+                    CONFIG_HTTP_SERVER_CLIENT_INACTIVITY_TIMEOUT * MSEC_PER_SEC);
+}
+
+ZTEST(management_listener, test_08_an_unfinished_head_is_released_by_the_header_deadline)
+{
+    expect_released("GET / HTTP/1.1\r\nHost: " SERVER_NAME "\r\n", false,
+                    CONFIG_CRUX_WEB_HEADER_DEADLINE_MS);
 }
