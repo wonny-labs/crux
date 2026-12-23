@@ -4,7 +4,7 @@ This page is for developers who compose MCUboot for an i.MX RT1062 board that bo
 
 > **Status:** Design, build only. Owner: the project owner. It adds no eMMC support claim and no exit criterion to the boot or update work ([plan, section 2](plans/secure-boot-development-plan.md)).
 > **Verified:** The post-build tool, the layout rules, the test-key refusal, the confirmed slot image and the secondary copy by tests on synthetic images (`tests/build/test_emmc_boot_image.py`, `tests/build/test_boot_partition_image.py`; signed copies in `tests/build/boot_partition_image_spsdk/test_hab_signing.py`, which needs SPSDK). The statements about Zephyr were read in the pinned Zephyr v4.5.0 source (`41d10b597304`).
-> **Verified by build:** the `boot-composition-emmc` CI check cross-builds this composition, makes the eMMC image, and runs the structure checker and `imgtool verify`.
+> **Verified by build:** the `boot-composition-emmc` CI check cross-builds this composition, makes the eMMC image, and runs the structure checker and `imgtool verify`. It then HAB-signs a temporary copy of the image with throwaway keys and verifies it ([HAB signing check](../tests/suites.md#secure-boot-settings-and-hab-signing-checks)).
 > **Not verified:** Anything on a board: that the boot ROM accepts the image, runs the DCD before the copy, or leaves the RAM region free, and that MCUboot reads slots on an eMMC.
 > **Read this first / then:** the [eMMC investigation](boot-emmc-investigation.md) (sections 1, 2 and 4), the [boot composition](boot-composition.md), then this page, then the [backend prototype](boot-emmc-backend-prototype.md).
 
@@ -155,19 +155,23 @@ A boot partition can hold two signed copies of MCUboot: the primary copy at sect
 - a copy without an IVT at `0x400`, or without a CSF pointer;
 - a copy whose IVT boot data pointer is not its self pointer + 32, because the tool reads the boot data length right after the IVT;
 - a copy whose boot data length is not its own length, or not a whole number of sectors;
+- a copy with a CSF Unlock command. A boot partition holds release images, and only a [dedicated revocation image](boot-hab-signing.md#sign-a-dedicated-revocation-image) may carry one. No option allows it. `make` does not read the commands of the DCD;
+- a copy whose CSF cannot be read, or does not hold exactly the five commands of a release image, in order and with the key slots, formats and flags that [`hab_verify_image.py` requires](boot-hab-signing.md#5-verify-the-signature-independently);
+- a copy whose boot data start is not its self pointer minus `0x400`;
 - a primary copy without the table, or with `N` below ceil(primary boot data length / 512). The ROM copies the whole boot data length, fill after the CSF included, so the secondary copy must start after it. `make` also refuses an `N` inside the unsigned image, which is a necessary but not a sufficient check, because signing makes the image longer;
 - a secondary copy that ends beyond `--partition-size`, the boot partition size of the product's eMMC part;
 - with `--bench`, two byte-identical copies.
 
 On the bench the two copies differ only in a signed build marker, so that a result can name the copy that ran. `PERSIST_SECONDARY_BOOT` alone cannot name it, because what the ROM does with the bit after a secondary boot is Not verified. In production both copies are the same release image, and `--bench` is not set.
 
-`make_boot_partition_image.py extract <image> --primary <file> --secondary <file>` takes the two copies out again. It applies the same checks to each copy and also refuses a first sector inside the primary copy and one path for both copies. Check each with `tests/target/check_hab_structure.py check <copy> --medium emmc --csf present` and `hab_verify_image.py <copy> --medium emmc --srk-hash <hash> --srk-index <N>` before a release, with the SRK index that the copy was signed with (default 0). Writing the image to a boot partition is provisioning, not the build (see [What stays out](#what-stays-out)).
+`make_boot_partition_image.py extract <image> --primary <file> --secondary <file>` takes the two copies out again. It applies the same checks to each copy, except the checks of the CSF commands and the boot data start, so that a read-out can be inspected. It also refuses a first sector inside the primary copy and one path for both copies. It prints a `note:` line, and still writes the copies, when a byte between or behind them is not `0x00` or `0xFF` fill, because no check of a copy reads that byte. Check each with `tests/target/check_hab_structure.py check <copy> --medium emmc --csf present` and `hab_verify_image.py <copy> --medium emmc --srk-hash <hash> --srk-index <N>` before a release, with the SRK index that the copy was signed with (default 0). `hab_verify_image.py` makes the two checks that `extract` leaves out, and refuses the whole boot-partition image. Writing the image to a boot partition is provisioning, not the build (see [What stays out](#what-stays-out)).
 
 **Labels:**
 
 - The table at `0x200`, the tag `0x00112233`, firstSectorNumber as a 512-byte sector number, and that the primary copy must reserve the table: standard, Verified by public vendor document (the reference manual copy that the [eMMC evidence](evidence/boot-emmc/vendor-documents.md) records in R9).
 - The five field names, their order, which fields are reserved, and that there are five: standard, Verified by public vendor document (i.MX RT1060 reference manual Rev. 3, section 9.6.7.4, Table 9-34, page 253, read in a third-party copy whose SHA-256 matches the copy that the eMMC evidence records). The manual gives no field width or byte order. Five 32-bit little-endian words are an Inference.
 - Two copies in one boot partition, assembled after signing: project-specific workaround. No vendor tool for this family that builds the image was read; the SPSDK text on secondary images is for another family (evidence C-42).
+- Refusing an Unlock command and a boot data start that disagrees with the self pointer: project-specific; the [HAB status page](boot-hab-status.md#independent-signature-check) gives the sources.
 - The bench build marker: project-specific workaround; no source prescribes it.
 
 **Not verified:** whether `0x200` and `N` count from the start of the enabled boot partition; whether the secondary copy needs its IVT at `0x400` from sector `N`, as this layout assumes; what an open-configuration ROM does with a damaged primary copy; whether the ROM clears `PERSIST_SECONDARY_BOOT` after a secondary boot. Each needs a board.
@@ -178,7 +182,7 @@ On the bench the two copies differ only in a signed build marker, so that a resu
 
 | Item | Why |
 | --- | --- |
-| HAB signing and a CSF | The [HAB plan](plans/hab-open-configuration-plan.md), Block F. The image declares no CSF. |
+| HAB signing and a CSF | The [HAB plan](plans/hab-open-configuration-plan.md), Block F. The image that the build writes declares no CSF. |
 | EXT_CSD writes: boot partition enable, boot bus, write protection, reset pin function | Several fields are one-time programmable; a provisioning profile is plan issue E. |
 | Writing the image to a boot partition or user area | Provisioning, not the build. Zephyr's stack has no boot-partition access (investigation P16). |
 | SDRAM set-up in software | The DCD does it; a board test decides whether that works on eMMC boot (plan, section 6). |
