@@ -23,14 +23,12 @@
 #include <crux/app.h>
 #include <crux/file_service.h>
 #include <crux_access_adapter.h>
-#include <emmc_sim.h>
 #include <storage_port.h>
 #include <zephyr/devicetree.h>
 #include <zephyr/kernel.h>
 #include <zephyr/ztest.h>
 
 #define VOLUME DT_PROP(DT_NODELABEL(crux_framework_storage), mount_point)
-#define PARTITION DT_NODELABEL(volume_partition)
 
 #define USER "operator"
 #define PASSWORD "quokka vexillum zymurgy"
@@ -184,25 +182,6 @@ ZTEST(persistent_volume, test_03_the_account_and_the_upload_survive_a_restart)
     crux_access_logout(&session);
 }
 
-/* How often the name lies in the bytes of the volume that would survive a power cut. */
-static unsigned int occurrences(const char *name)
-{
-    static uint8_t window[512u + 32u];
-    const size_t length = strlen(name);
-    unsigned int count = 0u;
-
-    memset(window, 0, sizeof window);
-    for (uint32_t offset = 0; offset < DT_REG_SIZE(PARTITION); offset += 512u) {
-        zassert_ok(
-            emmc_sim_read_persistent((DT_REG_ADDR(PARTITION) + offset) / 512u, window + 32u, 1u));
-        for (size_t i = 32u - (length - 1u); i + length <= sizeof window; i++) {
-            count += memcmp(window + i, name, length) == 0 ? 1u : 0u;
-        }
-        memmove(window, window + 512u, 32u);
-    }
-    return count;
-}
-
 /* Fill the volume to the last block that a file can have. */
 static void fill_the_volume(void)
 {
@@ -249,12 +228,7 @@ ZTEST(persistent_volume, test_04_a_full_volume_keeps_the_accounts)
     zassert_equal(crux_file_service_remove(reader, AREA, UPLOAD), CRUX_FILE_SERVICE_ERR_DENIED);
     crux_access_logout(&reader);
 
-    const unsigned int before = occurrences(READER);
-
     zassert_equal(crux_access_account_remove(session, READER), CRUX_ACCESS_OK);
-    /* For the documentation: what a removed account leaves in the free blocks. */
-    TC_PRINT("the name of the account is on the medium %u times, and %u times after its removal\n",
-             before, occurrences(READER));
     crux_access_logout(&session);
 }
 

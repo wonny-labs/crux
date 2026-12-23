@@ -924,7 +924,7 @@ if [[ -z "$services_exe" || "$(wc -l <<<"$services_exe")" -ne 1 ]]; then
 fi
 python3 "$repo/tests/native/framework_reliance_volume/run_restart.py" --exe "$services_exe"
 # What the documentation states about this image, in the log of the check.
-grep -rhE '(threads that use|thread [0-9]+ of) the volume|an account on a full volume|on the medium [0-9]+ times' \
+grep -rhE '(threads that use|thread [0-9]+ of) the volume|an account on a full volume' \
     "$framework_dir" --include=handler.log
 
 # An entry whose partition is not the range of the options stops the configuration.

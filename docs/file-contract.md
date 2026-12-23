@@ -414,6 +414,7 @@ The build refuses:
 An image with another value does not mount the volume and writes nothing. A change therefore needs a new preparation of the device, which deletes its accounts, keys and files. Choose the size before the first device.
 
 **Size.** Replacing an image needs room for the old and the new file together. The File service limits must allow it too (`CONFIG_CRUX_FRAMEWORK_SFTP_FILE_MAX_BYTES`, `CONFIG_CRUX_FRAMEWORK_SFTP_AREA_MAX_BYTES`).
+On a full volume the existing accounts still log in and files can be removed, and a new account is refused with a store error.
 
 **When data is durable.** An upload is durable when its close returned success, and its final name when the rename returned success.
 After an error from a sync, a close or a rename, a restart shows the state before the call or the state after it.
