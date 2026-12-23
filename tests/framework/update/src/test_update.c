@@ -9,7 +9,8 @@
  *      is staged, and the restart command is accepted.
  *   2. The bootloader model starts version 1.1.0 on trial. The framework records the outcome as a
  *      security event, and the administrator confirms the image and restarts.
- *   3. Version 1.1.0 runs again, and nothing is left to report.
+ *   3. Version 1.1.0 runs again. The status shows the outcome, confirmed, until the administrator
+ *      acknowledges it. A confirmed outcome is no security event at a start.
  *
  * What this scenario cannot show: a real bootloader (a hand model selects the slot, and the
  * scenario supplies the boot data), a restart that is refused during an update (one console cannot
@@ -223,8 +224,11 @@ static void confirmed_start(void)
     model_boot();
     start_framework();
     console_login(USER, PASSWORD);
-    command("update status", "state: idle");
+    command("update status", "outcome: confirmed");
     zassert_false(log_shows("update.outcome"), "%s", log_text);
+    command("update acknowledge", "outcome acknowledged");
+    zassert_true(log_shows("update.acknowledged"), "%s", log_text);
+    command("update status", "state: idle");
 }
 
 ZTEST_SUITE(update, NULL, NULL, NULL, NULL, NULL);
