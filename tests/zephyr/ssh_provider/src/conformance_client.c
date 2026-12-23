@@ -1509,6 +1509,26 @@ static unsigned check_host_key_rules(void)
     return failures;
 }
 
+const crux_ssh_test_client_t *test_client(void)
+{
+    return prepare_client() ? &client : NULL;
+}
+
+void test_client_reset(void)
+{
+    reset_all();
+}
+
+bool test_client_saw_disconnect(int id)
+{
+    connection_t *connection = connection_at(id);
+
+    if (connection != NULL && !connection->closed) {
+        wait_closed(connection, SETTLE_MS);
+    }
+    return connection != NULL && connection->disconnect_seen;
+}
+
 int test_conformance_run(const char *only)
 {
     unsigned failed = 0;

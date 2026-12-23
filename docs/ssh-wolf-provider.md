@@ -69,7 +69,7 @@ flowchart TB
 ```mermaid
 stateDiagram-v2
     [*] --> Refused: no slot, and no connection makes room
-    Refused --> [*]: version line, `SSH_DISCONNECT_TOO_MANY_CONNECTIONS` (RFC 4253 §11.1), half closed for 500 ms, close
+    Refused --> [*]: version line, `SSH_DISCONNECT_TOO_MANY_CONNECTIONS` (RFC 4253 §11.1), held for 500 ms, reset
     [*] --> Handshake: slot taken
     Handshake --> Closed: auth_timeout_ms, room for a new client, a failure, or stop
     Handshake --> Authenticated: password, or key with a verified signature
@@ -80,10 +80,24 @@ stateDiagram-v2
     Exit --> Closed: exit status, EOF and close sent, client's close awaited up to 2 s
     Sftp --> SftpClosed: channel closed, session_alive false, failure or stop
     SftpClosed --> Closed: open files closed, then sftp_close
-    Closed --> [*]: disconnect, connection_closed, wolfSSH_free, slot free, socket closed
+    Closed --> [*]: disconnect, connection_closed, wolfSSH_free, socket closed, slot free
 ```
 
-The slot is free before the socket closes, so a client that sees the close can connect again at once.
+### How a connection closes
+
+A connection that the server closes leaves Zephyr's TCP within about a second, even if its client keeps its own side open. Without a limit of its own, Zephyr keeps the network context of a client that does not answer for [about 23 s](networking-contract.md#tuning-and-limits-for-products). The provider sets `SO_LINGER` just before each close:
+
+| Connection | Close | Why |
+| --- | --- | --- |
+| Logged in | The queued output, the disconnect message and a FIN go out as before. After 1 s, a reset ends a connection that the client has not closed. | The client may still be reading a command's last output or an SFTP answer. 1 s is the shortest wait that `SO_LINGER` can express, and leaves room to send a lost packet again. |
+| Not logged in, or refused | Reset at once. A refused client has had 500 ms to read the refusal. The disconnect message is sent before the reset, but a client on a bad connection can miss it. | Nothing that a session wrote is at stake. |
+| Any, when the server stops | Reset at once. Clients that nobody has accepted yet are reset too. | `stop` does not wait for a client, except for the rest of a 1 s close that has begun. |
+
+- The worker waits in this close, and its slot is free when the close ends. A new client takes another free slot at once. **If there is none, it waits for this one, up to 1 s**, and nobody is asked to end for it.
+- `CONFIG_CRUX_SSH` selects `CONFIG_NET_CONTEXT_LINGER`, and `wolf-ssh.conf` sets it for an image without that option. The provider does not compile without it, because Zephyr would then ignore `SO_LINGER` and report success.
+- `SO_LINGER` has no effect when the client's FIN has arrived and only its last acknowledgement is missing (LAST_ACK). Zephyr's own limit applies then.
+
+`SO_LINGER` is *documented but optional* in Zephyr and lwIP, which both reset the connection when its time has passed. The reset itself is the ABORT of RFC 9293 section 3.10.5. OpenSSH closes normally and leaves the rest to its operating system. Rejected: waiting in the worker for the client's close before a reset. It sends no FIN in the meantime, so a client that waits for one sees the close later.
 
 ## Room for a new client
 
@@ -93,7 +107,9 @@ A source is an IPv4 address or an IPv6 /64, as for the login delay. The provider
 
 ```mermaid
 flowchart TB
-    new["New client, and no free slot"] --> any{"Has any connection<br/>not logged in?"}
+    new["New client, and no free slot"] --> closing{"Is a connection<br/>closing already?"}
+    closing -->|yes| free
+    closing -->|no| any{"Has any connection<br/>not logged in?"}
     any -->|no| refuse["Refuse: too many connections"]
     any -->|yes| oldest["Take the source with the most of them,<br/>and its oldest connection"]
     oldest --> more{"Does that source have more<br/>than the new client's source?"}
@@ -108,9 +124,9 @@ flowchart TB
 
 - Sources with equal counts compare by age. A connection whose password is being checked goes last among them.
 - The listener only asks. The connection's own worker ends it, and a login that succeeds first keeps the slot. The listener then looks again, for 2 s in all, and refuses the client after that.
-- **While it waits, the listener accepts nobody else**, so one new client can hold up the others for up to 2 s. They wait in the TCP backlog, which has `CRUX_SSH_WOLF_CONNECTIONS_MAX` places. A worker that waits for its client answers within 50 ms, so only a long callback or key operation makes the wait long.
+- **While it waits, the listener accepts nobody else**, so one new client can hold up the others for up to 2 s. They wait in the TCP backlog, which has `CRUX_SSH_WOLF_CONNECTIONS_MAX` places. A worker that waits for its client answers within 50 ms, so only a long callback or key operation, or a [close that waits for its client](#how-a-connection-closes), makes the wait long.
 - **A password check can take longer than 2 s** on a target, where its time is [not measured](access-contract.md#bounds). If it is the connection that was asked to end, the new client is refused after 2 s and the request stays. A login that then succeeds keeps the slot. One that fails ends the connection, and the user has to connect again. The refused client can then find that slot free. Withdrawing the request was rejected: a connection that is always being checked could then keep its slot until `auth_timeout_ms`.
-- A client that is ended sees an ordinary disconnect. No event reports it, as for a refusal.
+- A client that is ended gets a disconnect message, then a reset. No event reports it, as for a refusal.
 - `Ssh.admission` holds the rule on the Host, over every state of up to four slots and against clients that reconnect without a pause. The cases on wolfSSH are in `openssh_test.py`: see [Results](#results).
 
 ### What it gives, and what remains
@@ -193,6 +209,15 @@ It requires at least one conformance case but does not check the count, so a run
 
 The OpenSSH cases cover: the host key fingerprint; password and key logins and their refusals; the attempt bound and the login delay; the algorithm lists and strict key exchange; the connection and unauthenticated time limits; room for a new client among silent and reconnecting ones; concurrent logins, floods and `stop`; rekeying; back-pressure; clean close and exit status; heap use after connections; refused forwarding; and the test stand-ins.
 Their observed results are in the [record](ssh-validation.md).
+
+**The closes have their own run**, on Zephyr's TCP over the loopback interface, because the runs above use the sockets of the host. Zephyr's driver for those (`nsos_sockets.c`, v4.5.0) refuses `SO_LINGER`, so there the provider closes normally. `scripts/test-ssh-provider.sh` does not include it. In the Dev Container, from the west workspace:
+
+```sh
+west build -p auto -b native_sim/native/64 -d build/ssh-closes <crux>/tests/zephyr/ssh_provider -- -DEXTRA_CONF_FILE=native_stack.conf
+build/ssh-closes/zephyr/zephyr.exe -testargs closes
+```
+
+`src/close_cases.c` plays clients that do not answer a close, and counts the network contexts of the server's port. It covers refused clients, the login limit, clients that reconnect without a pause, the end of a session, a lost last packet, a command's output, the next client and `stop`.
 
 ## Wire checks
 
@@ -362,7 +387,7 @@ Their reasons and the effect of changing them are in the [record](ssh-validation
 | 2 | Non-blocking socket calls and a poll of at most 50 ms |
 | 3 | `wolfSSH_CTX_SetChannelReqAnyCb` decides every channel request. `pty-req` and `window-change` are accepted, with `WOLFSSH_TERM` off |
 | 4 | `sftp_open` runs as soon as the request is granted, before the client's `SSH_FXP_INIT` |
-| 5 | Refusal past the limit is the version line and a plain `SSH_MSG_DISCONNECT` with reason 12, in one non-blocking send from the listener, and the socket stays half closed for 500 ms, for at most two refusals at a time. A composition counts three more sockets: those two, and a new client that waits for room. |
+| 5 | Refusal past the limit is the version line and a plain `SSH_MSG_DISCONNECT` with reason 12, in one non-blocking send from the listener, and the socket stays open for 500 ms, for at most two refusals at a time. A composition counts three more sockets: those two, and a new client that waits for room. |
 | 6 | A logged-in connection with no session polls `session_alive` every 30 s |
 | 7 | SFTP asks `session_alive` every `io_timeout_ms`, whatever the client sends: see [Waiting for a client](#waiting-for-a-client) |
 | 8 | An IPv4-mapped IPv6 address is that IPv4 source for the delay key |

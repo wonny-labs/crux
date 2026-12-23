@@ -362,6 +362,7 @@ The runners below need the optional `crux-secure-management` west group, and no 
 | `scripts/test-ssh-sftp-openssh.sh` | OpenSSH against the unedited wolfSSH SFTP handlers on Linux, through the real port and file service, replaying the requests of WinSCP |
 | `scripts/test-ssh-sftp-native.sh` | The same cases on `native_sim` through the wolfSSH provider, the real file service and FatFs; `scripts/test-ssh-sftp-compile.sh` compiles the real operations for the target. See [the SFTP design](../docs/sftp-design.md) |
 | `scripts/test-ssh-provider.sh` | The wolfSSH provider: conformance with a scripted client, a real OpenSSH client over the native socket offload, repeated boots with the host key from the credential store on its PSA ports, resource use, an RT1060 compile, and a refusal of the Mbed profile. `Ssh.wire` and `Ssh.wire_mutations` check client input with seeded mutations against an oracle. See [the wolfSSH provider](../docs/ssh-wolf-provider.md) |
+| By hand: `tests/zephyr/ssh_provider` with `native_stack.conf` | How the provider closes a connection on Zephyr's own TCP when the client does not answer. The commands are in [Results](../docs/ssh-wolf-provider.md#results) |
 
 `Ssh.sftp` runs the SFTP operations through the fake provider on the real file service and Access core, and `Ssh.sftp_port_shape` calls the port's macros as wolfSSH does.
 
