@@ -1,5 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
+# The partition of the framework's volume: empty without the node label crux_framework_storage, and then
+# its address and size read 0. A default from it holds only with a crux,fstab,reliance-edge entry.
+crux-red-partition := $(dt_node_ph_prop_path,$(dt_nodelabel_path,crux_framework_storage),partition)
+
 config CRUX_FS_RELIANCE_EDGE
     bool "Reliance Edge file system in the Zephyr VFS"
     depends on CRUX_MODULE && FILE_SYSTEM && DISK_ACCESS
@@ -8,18 +12,23 @@ config CRUX_FS_RELIANCE_EDGE
       disk. It needs the Reliance Edge source from the optional west group
       crux-reliance, or a tree named by CRUX_RELIANCE_EDGE_DIR. A mount never
       formats; the composition initialises the disk and owns mount order and
-      recovery. The public source is GPLv2, so an image that links it is for
-      testing and is not distributed.
+      recovery. The source of that west group is GPLv2, so an image that links
+      it is for testing and is not distributed. A tree under another licence
+      has the terms of that licence.
 
 if CRUX_FS_RELIANCE_EDGE
 
 config CRUX_FS_RELIANCE_EDGE_FORMAT
     bool "Compile the Reliance Edge formatter"
     depends on FILE_SYSTEM_MKFS
+    depends on !CRUX_FRAMEWORK_STORAGE_KEEP || BOARD_NATIVE_SIM
     default n
     help
       Allow fs_mkfs to format a disk with this file system. Off by default,
-      so that a composition image cannot format a medium by accident.
+      so that a composition image cannot format a medium by accident. A
+      framework image that keeps its volume cannot have it: the image that
+      prepares a device turns CRUX_FRAMEWORK_STORAGE_KEEP off and this option
+      on. On native_sim both can be on, for tests.
 
 config CRUX_FS_RELIANCE_EDGE_BUFFER_COUNT
     int "Block buffers"
@@ -30,13 +39,18 @@ config CRUX_FS_RELIANCE_EDGE_BUFFER_COUNT
 
 config CRUX_FS_RELIANCE_EDGE_HANDLE_COUNT
     int "Open file and directory handles"
+    default 12 if CRUX_FRAMEWORK
     default 8
     range 1 4096
     help
-      Files and directories that can be open at the same time, together.
+      Files and directories that can be open at the same time, together. The
+      framework's default covers the File pools as they are by default (4 files
+      and 2 listings), two files of a settings save and one listing of the
+      factory reset. Raise it with the pools.
 
 config CRUX_FS_RELIANCE_EDGE_TASK_COUNT
     int "Threads that may use the file system"
+    default 16 if CRUX_FRAMEWORK
     default 8
     range 2 255
     help
@@ -45,22 +59,46 @@ config CRUX_FS_RELIANCE_EDGE_TASK_COUNT
       that ever use it. A thread beyond the bound gets -ENOMEM from every
       operation except close and closedir, which such threads perform one at
       a time through one spare identifier. Reliance Edge's own task table has
-      this many entries plus the spare one.
+      this many entries plus the spare one. In a framework image each service,
+      each SSH connection and each application thread that reaches the volume
+      counts. Raise the value for a product with more threads of its own.
 
 config CRUX_FS_RELIANCE_EDGE_SECTOR_OFFSET
     int "First sector of the volume"
+    default $(div,$(dt_node_reg_addr_int,$(crux-red-partition)),512) if DT_HAS_CRUX_FSTAB_RELIANCE_EDGE_ENABLED
     default 0
     range 0 2147483647
     help
       Sector of the disk where the volume starts. The formatted medium and the
-      image that mounts it must use the same value.
+      image that mounts it must use the same value. With a
+      crux,fstab,reliance-edge entry it has to be the start of the partition,
+      which is the default for the node crux_framework_storage.
 
 config CRUX_FS_RELIANCE_EDGE_SECTOR_COUNT
     int "Sectors in the volume (0: the rest of the disk)"
+    default $(div,$(dt_node_reg_size_int,$(crux-red-partition)),512) if DT_HAS_CRUX_FSTAB_RELIANCE_EDGE_ENABLED
     default 0
     range 0 2147483647
     help
       0 takes the sector size and count from the disk. Any other value fixes
-      the volume at this many 512-byte sectors from the offset.
+      the volume at this many 512-byte sectors from the offset. A mount and a
+      format refuse a volume that does not fit the disk, and no read or write
+      leaves the volume. With a crux,fstab,reliance-edge entry it has to be the
+      size of the partition, which is the default for the node
+      crux_framework_storage. A formatted volume keeps its size.
+
+config CRUX_FS_RELIANCE_EDGE_OTHER_DISK
+    bool "The volume is on another disk than the image slots [EXPERIMENTAL]"
+    depends on !DT_HAS_CRUX_FSTAB_RELIANCE_EDGE_ENABLED
+    help
+      Experimental: the symbol may change in any release, and the release notes
+      list the change.
+
+      For an image with an enabled crux,flash-disk device, such as the one that
+      holds the image slots, and a volume without a crux,fstab,reliance-edge
+      entry. The build otherwise takes the volume to be on the disk of that
+      device, and stops when the volume can cover a partition. With this option
+      a mount and a format of a disk of a crux,flash-disk device are refused at
+      run time. An image without such a device does not need it.
 
 endif # CRUX_FS_RELIANCE_EDGE

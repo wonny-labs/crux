@@ -4,16 +4,31 @@
  * The composition zone of the file area: the one place that starts the Crux File service, with the
  * area "files" that SFTP and the commands of the image read and write through. It implements the
  * port that framework/src declares (file_area_port.h), and needs only public Crux headers.
+ *
+ * The service does not tell its caller when it could not list an area, so this file lists the
+ * directory once itself after the start, and logs a failure.
  */
 
 #include "../src/file_area_port.h"
+#include "../src/root_clear.h"
 #include "../src/storage_port.h"
 
 #include <crux/file.h>
 #include <crux/file_service.h>
+#include <crux/logging.h>
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdio.h>
+
+#define LOG_TAG "mgmt"
+/* The room for a name that crux_file_dir_read() needs. */
+#define NAME_CAPACITY 64u
+/* The most entries that the area can hold after a start: the files that any configuration allows
+ * (ROOT_CLEAR_ENTRIES_MAX, the top of the range of CONFIG_CRUX_FRAMEWORK_SFTP_MAX_ENTRIES), and the
+ * File service's 32 sidecars, which it does not count when it creates them
+ * (docs/file-service-contract.md). */
+#define LISTED_ENTRIES_MAX (ROOT_CLEAR_ENTRIES_MAX + 32u)
 
 _Static_assert(CONFIG_CRUX_FRAMEWORK_SFTP_FILE_MAX_BYTES <=
                    CONFIG_CRUX_FRAMEWORK_SFTP_AREA_MAX_BYTES,
@@ -38,6 +53,47 @@ static const crux_file_area_t areas[] = {{
 static const crux_file_root_t reserved_roots[] = {STORAGE_PORT_STORE_ROOT_A,
                                                   STORAGE_PORT_STORE_ROOT_B};
 
+/* A log line when the directory of the area cannot be listed to its end. It changes nothing: the
+ * File service has made the same attempt, and has marked the area failed if it failed there. An
+ * error that only that attempt met has no line. Neither has a root that is not ready: one that
+ * could not be bound has its line from the Access start (access_start.c). The listing stops after
+ * the most files that the area can hold; the deadline of the step covers a read that does not
+ * return. The first error counts. */
+static void log_unlisted_area(void)
+{
+    crux_file_dir_t *dir = NULL;
+    crux_file_result_t result = crux_file_dir_open(STORAGE_PORT_FILES_ROOT, &dir);
+
+    if (result == CRUX_FILE_ERR_NOT_READY) {
+        return;
+    }
+    if (result == CRUX_FILE_OK) {
+        char name[NAME_CAPACITY];
+        crux_file_info_t info;
+        bool end = false;
+
+        /* One read more than the entries, for the end. */
+        for (unsigned int reads = 0; result == CRUX_FILE_OK && !end; reads++) {
+            result = reads <= LISTED_ENTRIES_MAX
+                         ? crux_file_dir_read(dir, name, sizeof name, &info, &end)
+                         : CRUX_FILE_PARTIAL;
+        }
+        const crux_file_result_t closed = crux_file_dir_close(&dir);
+
+        if (result == CRUX_FILE_OK) {
+            result = closed;
+        }
+    }
+    if (result != CRUX_FILE_OK) {
+        char text[CRUX_LOG_TEXT_MAX];
+
+        (void)snprintf(text, sizeof text,
+                       "file area not listed result=%d: it may not work until a restart",
+                       (int)result);
+        (void)crux_log_write(CRUX_LOG_ERROR, LOG_TAG, text);
+    }
+}
+
 int crux_framework_file_area_port_start(void)
 {
     static const crux_file_service_config_t files = {
@@ -48,5 +104,10 @@ int crux_framework_file_area_port_start(void)
         .no_credential_store = false,
     };
 
-    return (int)crux_file_service_start(&files);
+    const crux_file_service_result_t started = crux_file_service_start(&files);
+
+    if (started == CRUX_FILE_SERVICE_OK) {
+        log_unlisted_area();
+    }
+    return (int)started;
 }

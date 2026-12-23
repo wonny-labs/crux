@@ -21,7 +21,7 @@ What kind of evidence exists, so that no row below reads as more than it is:
 | --- | --- |
 | Host, with the in-memory fake or the Linux provider | The File service suites (`tests/file_service`) and the credential suites (`tests/credential`). The fake's power model is simpler than FatFs and says nothing about a card (`tests/file/fake_file.h:14-18`). |
 | `native_sim`, FatFs on a RAM disk | The credential conformance cases (`tests/native/credential_fatfs`). One File service case, in the management services image (`tests/native/management_services/src/main.c:151-188`). |
-| `native_sim`, Reliance Edge on a RAM disk or the eMMC simulator | The adapter and the File provider (`tests/native/file_reliance`), the power-cut replay W1 to W4. **Neither the File service nor the credential store has run on Reliance Edge in any form.** The simulator and the replay are models written by the author of the code they test. |
+| `native_sim`, Reliance Edge on a RAM disk or the eMMC simulator | The adapter and the File provider (`tests/native/file_reliance`), the power-cut replay W1 to W4. **When this assessment was written, neither the File service nor the credential store had run on Reliance Edge in any form.** Both now run on the simulator in `tests/native/framework_reliance_volume` ([test suites](../tests/suites.md#emmc-simulator-on-native_sim)); the analysis below was not repeated with it. The simulator and the replay are models written by the author of the code they test. |
 | Physical, FatFs on one microSD card | 33 append cuts and 100 replace cuts on one board and one card ([append](evidence/microsd-power-cut/README.md), [replace](evidence/microsd-replace-cut/README.md)). Neither the File service nor the credential store ran there. |
 | Physical, Reliance Edge, anywhere | **None.** |
 
@@ -170,7 +170,7 @@ This recommendation needs the owner's decision. It is not a decision, and it doe
 ## What this document does not show
 
 - **No Reliance Edge behaviour on a real eMMC device or any board.** Everything about Reliance Edge here is a source reading in the design, an adapter test on a RAM disk, or a replay on a model.
-- **No run of either component on Reliance Edge**, on a RAM disk or in the simulator. Every "none" in the table is an inference.
+- **No run of either component on Reliance Edge** for this document, on a RAM disk or in the simulator. Every "none" in the table is an inference.
 - **No cut of the File service or the credential store on any real medium.** The service's recovery has been walked only on the Host fake. The credential cut walks run on the fake.
 - **No measurement** of transactions, flushes, timing, RAM or stack for these components on this profile. The figure of seven transactions is a count from the transaction mask.
 - **The Reliance Edge source and FatFs's `ff.c` were not re-read for this document.** Their behaviour is taken from the [design](plans/emmc-reliance-design.md), from the tests and from the contracts, and each such statement is tagged. The Zephyr `fat_fs.c` lines were read in a v4.4.0 checkout, and the pinned revision was then v4.4.2.

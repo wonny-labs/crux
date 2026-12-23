@@ -28,7 +28,7 @@ Provider of the Access event port: object target `crux_security_event_access_por
 | Providers of other components' event ports | Access (`crux_security_event_access_port`), credential store (`crux_credential_security_events`, in the store's component, because this component names no storage type), [command line and file service](#from-the-command-line-and-file-service-ports) (`crux_cli_security_events`, `crux_file_service_security_events`), [SSH adapter](#from-the-ssh-adapter-port), [web session](#from-the-web-session-port), [network settings](network-settings-service.md#security-events) (`crux_network_settings_security_events`), [reboot](reboot-service.md#security-events) (`crux_reboot_security_events`), [update agent](#from-the-update-agent-port) (`crux_update_agent_security_events`) and TLS certificate. The credential store's port is `crux_credential_port_event`. |
 | Services that emit | Credential store, configuration service, network settings service, reboot service, file service, command line, TLS certificate, web session and the SSH access adapter |
 | No emitter | `web.tls_failed`. An SSH refusal before a first callback is **reserved**: no identifier and no event. |
-| Update agent and web session emitters | Tested on the Host only. No composition outside `tests/` links the update agent provider. |
+| Update agent and web session emitters | Tested on the Host. In a framework image with `CONFIG_CRUX_FRAMEWORK_UPDATE` the update agent provider is linked, and the scenario `tests/framework/update` sees `update.outcome` and `update.acknowledged` on `native_sim`. |
 | SSH records | Compiled into images that set `CONFIG_CRUX_SSH`. No running image has shown a record. |
 | `GET /api/v1/events` | `components/web/management/web_management_events.c`, listed in `CRUX_WEB_MANAGEMENT_EVENTS_ROUTES` and composed into the Mbed management image. Host tests only (`tests/web/events`). The `native_sim` services image does not serve it. [Rules below](#read-over-https). |
 | Status items from the counts | `crux_mgmt_status_security_events`, in [the status service](status-configuration-services.md) |
@@ -485,7 +485,7 @@ Added on the owner's decision of 2026-12-09 ("추천대로"), with the update ag
 
 The agent acts for no session, so the record names nobody. The counter value is not recorded. On Zephyr the counter check builds this provider in an image with `CONFIG_CRUX_SECURITY_EVENT`; without the events, a log line takes its place ([Zephyr providers](update-agent-contract.md#zephyr-providers)).
 
-**`update.outcome`** is for the code that starts the agent, which records it after `crux_update_start()` when `crux_update_status_get()` gives one of the outcomes below. The identifier is in place, and no code in Crux records it yet.
+**`update.outcome`** is for the code that starts the agent, which records it after `crux_update_start()` when `crux_update_status_get()` gives one of the outcomes below. In a framework image with `CONFIG_CRUX_FRAMEWORK_UPDATE` the framework records it (`framework/src/update_start.c`); any other composition records it itself.
 
 | Outcome | Result | `user`, `channel`, `source` | `subject` |
 | --- | --- | --- | --- |

@@ -16,7 +16,7 @@ To try it without a board, follow the [Quick start](#quick-start), which uses th
 
 - **Startup:** one start function, `crux_framework_start()`, starts the services in a defined order, and a Kconfig switch leaves a service out.
 - **Web management over HTTPS:** status and parameters, with a packaged web page.
-- **Command line:** on serial, first-account setup, Crux [account commands](../cli-contract.md#account-commands), operator commands such as reboot, recovery and [factory reset](capabilities.md#factory-reset), with a Settings File selection the [network address commands](capabilities.md#network-address), and the [commands that a product's module adds](../../templates/product/README.md#add-a-command); on the Wolf profile only, also [SSH and SFTP](capabilities.md#ssh-and-sftp), in place of web management.
+- **Command line:** on serial, first-account setup, Crux [account commands](../cli-contract.md#account-commands), operator commands such as reboot, recovery and [factory reset](capabilities.md#factory-reset), with a Settings File selection the [network address commands](capabilities.md#network-address), and the [commands that a product's module adds](../../templates/product/README.md#add-a-command); on the Wolf profile only, also [SSH and SFTP](capabilities.md#ssh-and-sftp), in place of web management. As Experimental options, off by default, also the [update commands](capabilities.md#update-commands) for a signed image.
 - **Time synchronisation:** sets the Crux Time clock over SNTP (Simple Network Time Protocol).
 - **Health supervision:** watchdog, boot counter and safe mode.
 

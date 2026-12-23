@@ -69,6 +69,28 @@ def flipped(image, offset):
     return bytes(data)
 
 
+def rewritten_signature(image, medium, signed=lambda items: items, signer=lambda items: items):
+    """image with its image signature record written again, and the file grown to hold it. signed and signer map
+    the DER fields of the SignedData and of its signer info to the new ones. The signature value stays valid,
+    because it covers neither."""
+    location = commands(image, medium)[4][0] + 8
+    record = csf_offset(image, medium) + struct.unpack_from(">I", image, location)[0]
+    end = record + struct.unpack_from(">H", image, record + 1)[0]
+    der = image[record + 4:end]
+
+    def fields(element):
+        return [der[item[1]:item[3]] for item in verifier._children(der, element)]
+
+    content_type, explicit = verifier._children(der, verifier._der(der, 0))
+    signed_data = verifier._children(der, explicit)[0]
+    info = verifier._children(der, verifier._children(der, signed_data)[3])[0]
+    new_info = shared.der(0x31, shared.seq(*signer(fields(info))))
+    new_signed = shared.seq(*signed(fields(signed_data)[:3] + [new_info]))
+    body = shared.seq(der[content_type[1]:content_type[3]], shared.der(0xA0, new_signed))
+    data = image[:record] + struct.pack(">BHB", 0xD8, 4 + len(body), image[record + 3]) + body
+    return data + bytes(max(len(image) - len(data), -len(data) % 512))
+
+
 @unittest.skipUnless(shared.HAVE_SPSDK or shared.REQUIRED,
                      "SPSDK (nxpimage, nxpcrypto) is not installed; see tests/target/hab-requirements.txt")
 class IndependentVerification(unittest.TestCase):
@@ -378,6 +400,15 @@ class IndependentVerification(unittest.TestCase):
         image[outer + 10] = 0x63  # 1.2.840.113549.1.1.99: no algorithm
         self.assert_fails(self.verify(bytes(image), "nor"), "the CSFK certificate cannot be read")
 
+    def test_a_certificate_with_an_unknown_version_is_one_fail_line(self):
+        image = bytearray(self.signed["nor", "release"])
+        offset, _, _ = commands(bytes(image), "nor")[1]
+        record = csf_offset(bytes(image), "nor") + struct.unpack_from(">I", image, offset + 8)[0]
+        version = bytes(image).index(bytes.fromhex("a003020102"), record)  # [0] INTEGER 2, which is X.509 v3
+        self.assertLess(version, record + 16)
+        image[version + 4] = 0x07
+        self.assert_fails(self.verify(bytes(image), "nor"), "the CSFK certificate cannot be read")
+
     def test_an_srk_that_is_no_valid_rsa_key_is_one_fail_line(self):
         image = bytearray(self.signed["nor", "release"])
         offset, _, _ = commands(bytes(image), "nor")[0]
@@ -415,6 +446,43 @@ class IndependentVerification(unittest.TestCase):
         record = csf_offset(image, "nor") + struct.unpack_from(">I", image, offset + 8)[0]
         end = record + struct.unpack_from(">H", image, record + 1)[0]
         self.assert_fails(self.verify(flipped(image, end - 1), "nor"), "image signature does not verify")
+
+    def test_a_changed_boot_data_start_is_refused(self):
+        for medium in MEDIA:
+            with self.subTest(medium=medium):
+                image = bytearray(self.signed[medium, "release"])
+                struct.pack_into("<I", image, IVT[medium] + 0x20, START[medium] + 0x1000)
+                self.assert_fails(self.verify(bytes(image), medium), "the boot data start")
+
+    # --- bytes after the CSF ---
+
+    def test_only_fill_may_follow_the_csf(self):
+        for medium in MEDIA:
+            image = self.signed[medium, "release"]
+            for name, tail in (("zeros", bytes(0x200)), ("erased", b"\xff" * 0x200)):
+                with self.subTest(medium=medium, fill=name):
+                    code, _, err = self.verify(image + tail, medium)
+                    self.assertEqual(0, code, err)
+            for name, tail in (("one byte", b"\x5a"), ("a second copy", image)):
+                with self.subTest(medium=medium, tail=name):
+                    self.assert_fails(self.verify(image + tail, medium), "is neither signed nor part of the CSF")
+
+    def test_a_second_copy_inside_a_signature_record_is_refused(self):
+        """The fields that RFC 5652 allows but no signature covers; each holds a whole second signed copy."""
+        for medium in MEDIA:
+            image = self.signed[medium, "release"]
+            self.assertEqual(image, rewritten_signature(image, medium))  # guard: the helper changes nothing else
+            copy = shared.der(0x04, image)
+            cases = [("certificates", {"signed": lambda f: f[:3] + [shared.der(0xA0, copy)] + f[3:]},
+                      "has 5 fields"),
+                     ("revocation lists", {"signed": lambda f: f[:3] + [shared.der(0xA1, copy)] + f[3:]},
+                      "has 5 fields"),
+                     ("unsigned attributes", {"signer": lambda f: f + [shared.der(0xA1, copy)]}, "has 7 fields"),
+                     ("signer identifier", {"signer": lambda f: f[:1] + [shared.der(0x80, image)] + f[2:]},
+                      "names another signer")]
+            for name, change, phrase in cases:
+                with self.subTest(medium=medium, field=name):
+                    self.assert_fails(self.verify(rewritten_signature(image, medium, **change), medium), phrase)
 
     # --- missing or unreadable CSF ---
 

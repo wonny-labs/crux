@@ -1,10 +1,12 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
 /* The start of the framework on a volume that does not mount. CMakeLists.txt builds one image per
- * case, because the start runs once per program:
+ * case, because the start runs once per program. tests/native/framework_reliance_volume builds the
+ * same cases on Reliance Edge.
  *
  *   VOLUME_BLANK       the partition was never prepared
- *   VOLUME_DAMAGED     both copies of the superblock of a file system with a file are damaged
+ *   VOLUME_DAMAGED     the first two blocks of a file system with a file are damaged, and with them
+ *                      what a mount needs first
  *   VOLUME_UNREADABLE  a good file system with a file, while every read of the eMMC fails
  *   VOLUME_PREPARE     a blank partition, in an image without CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP
  *
@@ -45,7 +47,8 @@ ZTEST(persistent_volume, test_an_image_that_may_format_prepares_the_volume_only)
     zassert_equal(crux_file_close(&file), CRUX_FILE_OK);
     zassert_equal(disk_digest_outside_volume(), outside, "the format left the partition");
 
-    /* The entry has no-format, so this mount succeeds only on a file system that is there. */
+    /* This mount never formats (no-format in the LittleFS entry; Reliance Edge has no such mount),
+     * so it succeeds only on a file system that is there. */
     zassert_ok(fs_unmount(volume()));
     zassert_ok(fs_mount(volume()));
 }
@@ -53,11 +56,18 @@ ZTEST(persistent_volume, test_an_image_that_may_format_prepares_the_volume_only)
 #else
 
 #ifndef VOLUME_UNREADABLE
+#if DT_NODE_HAS_COMPAT(DT_NODELABEL(crux_framework_storage), crux_fstab_reliance_edge)
+/* Reliance Edge has one error for a medium that it cannot read and for one that holds no volume. */
+#define NOT_A_FILE_SYSTEM "not mounted (error -5)"
+#else
 /* Zephyr returns -EFAULT for LFS_ERR_CORRUPT. */
 #define NOT_A_FILE_SYSTEM "not mounted (error -14)"
 #endif
+#endif
 
 #ifndef VOLUME_BLANK
+#define DATA_FILE DT_PROP(DT_NODELABEL(crux_framework_storage), mount_point) "/data"
+
 /* A file system with one file. */
 static void make_volume_with_a_file(void)
 {
@@ -66,7 +76,7 @@ static void make_volume_with_a_file(void)
     volume_format();
     zassert_ok(fs_mount(volume()));
     fs_file_t_init(&file);
-    zassert_ok(fs_open(&file, "/lfs/data", FS_O_CREATE | FS_O_WRITE));
+    zassert_ok(fs_open(&file, DATA_FILE, FS_O_CREATE | FS_O_WRITE));
     zassert_equal(fs_write(&file, "worth keeping", 13), 13);
     zassert_ok(fs_close(&file));
     zassert_ok(fs_unmount(volume()));
@@ -76,7 +86,8 @@ static void make_volume_with_a_file(void)
 #ifdef VOLUME_DAMAGED
 #define PAGE DT_PROP(DT_NODELABEL(mmcflash), erase_block_size)
 
-/* Overwrite the first two blocks, the pair that holds the superblock. */
+/* Overwrite the first two blocks. With LittleFS they hold both copies of the superblock, and with
+ * Reliance Edge the block that identifies the volume. A block of either is one page. */
 static void damage_the_volume(void)
 {
     static uint8_t page[PAGE];
@@ -140,7 +151,7 @@ ZTEST(persistent_volume, test_a_volume_that_cannot_be_read_is_not_written_and_mo
 
     emmc_sim_clear_faults();
     zassert_ok(fs_mount(volume()));
-    zassert_ok(fs_stat("/lfs/data", &entry));
+    zassert_ok(fs_stat(DATA_FILE, &entry));
     zassert_equal(entry.size, 13u);
 }
 #else

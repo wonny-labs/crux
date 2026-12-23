@@ -40,7 +40,7 @@ The pin is the Crux revision of [specification section 1](framework-spec.md#1-sc
 The framework uses the LittleFS File provider of C4 for files, the credential store and configuration saving in the `native_sim` storage scenario, but the board images keep the FatFs provider, so the C4 interim state holds for them.
 The framework does not use the shared UART of C6, so its interim state holds.
 The framework sets the `require_existing_identity` setting of C9 only with the option `CONFIG_CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY`, which is off by default, so the C9 interim state holds for every image without it.
-The Crux change of C10 is at the pin and the framework has not adopted it, so its interim state holds. The framework has adopted the Crux changes of C20, C22 and C23, so their interim states have ended.
+The framework uses the Crux change of C10 only with the option `CONFIG_CRUX_FRAMEWORK_UPDATE`, which is off by default, and then an operator confirms an image, so the C10 interim state holds for every image. The framework has adopted the Crux changes of C20, C22 and C23, so their interim states have ended.
 The pin has Zephyr v4.5.0 and therefore no HTTPS on the Wolf profile until a patch for Zephyr 4.5 exists; SSH uses plain sockets and does not need that patch ([C7](#c7-ssh-and-tls-profiles)).
 
 ## Service mapping
@@ -57,7 +57,7 @@ The pin has Zephyr v4.5.0 and therefore no HTTPS on the Wolf profile until a pat
 | Network | Zephyr network configuration library, Crux Netif, Crux Sockets profile | Static address set before `main()` without waiting for the link; link state for health and status | Available | Unchanged |
 | Storage | Crux File, one provider, one mount ([C1](#c1-one-storage-provider-per-image)) | Application data root, credential store roots, settings file | microSD FatFs provider on the board; LittleFS in the `native_sim` storage scenario (C4) | LittleFS on the reference board's microSD card |
 | Factory reset | Crux credential store erase (`<crux/credential_store_zephyr.h>`) | Removal of the application data, the SFTP area and the settings file (and of persisted events, once the framework keeps them, [C17](#c17-security-event-persistence)), then the erase of accounts, then a reset ([specification section 5.3](framework-spec.md#53-storage-or-access-failure-and-factory-reset-d15)) | The `access.manage` command with the account-only erase, which keeps the device identity ([C9](#c9-access-and-an-unusable-store)) | Unchanged; the erase method on the product medium is a product decision (RDY4) |
-| Update | Crux image state contract | Health verdict for the confirmation of a test image | Images prepared for MCUboot, no confirmation ([C10](#c10-image-state)) | Health-gated confirmation with a security counter ([C16](#c16-security-counter)) |
+| Update | Crux image state contract | Health verdict for the confirmation of a test image | Images prepared for MCUboot; with `CONFIG_CRUX_FRAMEWORK_UPDATE`, [update commands](../capabilities.md#update-commands) with which an operator installs and confirms an image; no health-gated confirmation ([C10](#c10-image-state)) | Health-gated confirmation with a security counter ([C16](#c16-security-counter)) |
 | Security events | Crux security events (`<crux/security_event.h>`) | The event list of [specification section 6.2](framework-spec.md#62-security-items), with framework identifiers from 0x8000 | A RAM ring drained to the log ([C17](#c17-security-event-persistence)) | Persisted, with an opt-out |
 
 ## Access controls at the pin
@@ -85,10 +85,10 @@ These Crux facts back [specification section 6.2](framework-spec.md#62-security-
 
 ### C4. Configuration saving needs a power-cut-safe file system
 
-- Evidence: Crux's Settings File provider of Configuration exists in two selections (`zephyr/Kconfig:739-771`):
+- Evidence: Crux's Settings File provider of Configuration exists in two selections (`zephyr/Kconfig:804-836`):
   - `CRUX_CONFIGURATION_SETTINGS_FILE` needs Reliance Edge (west group `crux-reliance`, source under GPLv2, test images only);
   - `CRUX_CONFIGURATION_SETTINGS_FILE_ANY_FS` refuses, at CMake and in its source, any image that has `FAT_FILESYSTEM_ELM`, because a FatFs rename removes the destination first and can lose the settings file at a power cut.
-- At the pin: `CRUX_FILE_LITTLEFS_BLK_DEV` is a File provider on LittleFS over an SD card or eMMC disk on any board (`zephyr/Kconfig:643-668`); it mounts and formats nothing, so the composition mounts the volume, and `CRUX_CONFIGURATION_SETTINGS_FILE_ANY_FS` saves Configuration on it, shown on `native_sim` (`zephyr/Kconfig:754-771`).
+- At the pin: `CRUX_FILE_LITTLEFS_BLK_DEV` is a File provider on LittleFS over an SD card or eMMC disk on any board (`zephyr/Kconfig:672-697`); it mounts and formats nothing, so the composition mounts the volume, and `CRUX_CONFIGURATION_SETTINGS_FILE_ANY_FS` saves Configuration on it, shown on `native_sim` (`zephyr/Kconfig:819-836`).
 - Effect: an image with the microSD FatFs provider has no save provider, and an image cannot keep FatFs for files and another file system for settings.
 - Crux change: a LittleFS File provider with Configuration saving on it. State: Resolved. Priority 1.
 - Interim state: the microSD FatFs provider serves files and the credential store, Configuration has no save provider, and the status service reports that parameters are not persistent.
@@ -97,7 +97,7 @@ These Crux facts back [specification section 6.2](framework-spec.md#62-security-
 ### C5. Settings File sources under a Crux `tests/` path
 
 - Evidence: both Settings File selections build corrected copies of Zephyr's Settings File backend, and a product build must not reach a file under Crux's `tests/` for them.
-- At the pin: the module prepares the corrected copies with `zephyr/settings_file.cmake` and `zephyr/prepare_settings_file.py` from `patches/zephyr/settings-file-error.patch` and `patches/zephyr/settings-store-error.patch` (`zephyr/CMakeLists.txt:189-206`; `patches/zephyr/README.md`).
+- At the pin: the module prepares the corrected copies with `zephyr/settings_file.cmake` and `zephyr/prepare_settings_file.py` from `patches/zephyr/settings-file-error.patch` and `patches/zephyr/settings-store-error.patch` (`zephyr/CMakeLists.txt:200-217`; `patches/zephyr/README.md`).
 - Crux change: move those sources out of `tests/`. State: Resolved. Priority 1.
 - Acceptance: criterion 32, at a pin that contains the change.
 
@@ -174,7 +174,7 @@ These Crux facts back [specification section 6.2](framework-spec.md#62-security-
 - Evidence: the order of the calls does not identify the last check, because a request that fails before the second check (`CRUX_REBOOT_FAILURE_NO_TIMER`, `CRUX_REBOOT_FAILURE_SAVE_IN_FLIGHT`) makes no second call, a request made while another is pending runs no policy, and the always-allow policy calls no callback (`components/reboot/src/reboot.c:227-228`, `:265-270` and `:402-416` at the pin).
 - Evidence: `crux_reboot_work_once()` carries out the accepted request on the calling thread: the delay, the bounded wait for events and saves, the second policy check, then the reset; a composition with no worker thread calls it itself (`reboot.h:178-187`, `:225-233`).
 - Evidence: after a second check that allows the restart, the next step is the reset, and the call returns only when no reset happened (`reboot.c:422-428`).
-- Evidence (at the pin): the settle wait inside `crux_reboot_work_once()` reports progress as `CRUX_SERVICE_THREAD_REBOOT_WORKER` on the calling thread (`reboot.c:357-360`), which `service_priority_zephyr.h:19-22` documents as the one exception to its rule that a thread that is not started never reports; the framework's progress function ignores that identifier, a project-specific workaround ([C8](#c8-crux-service-threads-and-supervision)).
+- Evidence (at the pin): the settle wait inside `crux_reboot_work_once()` reports progress as `CRUX_SERVICE_THREAD_REBOOT_WORKER` on the calling thread (`reboot.c:357-360`), which `service_priority_zephyr.h:21-25` documents as the one exception to its rule that a thread that is not started never reports; the framework's progress function ignores that identifier, a project-specific workaround ([C8](#c8-crux-service-threads-and-supervision)).
 - Effect: the framework starts no Crux reboot worker, and its own reboot thread calls `crux_reboot_work_once()`, so a policy call on that thread is the last step before the reset ([specification section 5.1](framework-spec.md#51-retained-region-and-reset-classification-d4)); documented but optional (`reboot.h:178-182`; Crux `docs/reboot-service.md`, "A final check before the reset").
 - Effect: one call can wait for its lock, the delay and the settle wait (1 s, 1 s and 15 s at their defaults, `reboot.c:34-46`), plus the time of its polls, the policy call and its event, so the reboot thread's channel follows the reload rule of [specification section 5.1](framework-spec.md#51-retained-region-and-reset-classification-d4).
 - Crux change: none.
@@ -234,25 +234,25 @@ Crux refuses every form of it:
 ### C10. Image state
 
 - Evidence: Crux's image state contract (`components/image_state`) had a host provider only, with no Zephyr or MCUboot provider.
-- At the pin: the contract also has a Zephyr provider (`CONFIG_CRUX_IMAGE_STATE`, `components/image_state/ports/zephyr/`). It reads and writes the slots through MCUboot's bootutil library (`image_state_bootutil.c`) and reads the boot data from the bootloader information of Zephyr's retention subsystem (`image_state_blinfo.c`). Its bootutil part runs on `native_sim` with a model in place of the bootloader, its boot data reader is only compiled, and nothing ran on a board ([image state contract](../../image-state-contract.md)). The framework does not use it: no image implements the port of `framework/src/image_state_port.h` or builds `framework/src/image_trial.c`.
+- At the pin: the contract also has a Zephyr provider (`CONFIG_CRUX_IMAGE_STATE`, `components/image_state/ports/zephyr/`). It reads and writes the slots through MCUboot's bootutil library (`image_state_bootutil.c`) and reads the boot data from the bootloader information of Zephyr's retention subsystem (`image_state_blinfo.c`). Its bootutil part runs on `native_sim` with a model in place of the bootloader, its boot data reader is only compiled, and nothing ran on a board ([image state contract](../../image-state-contract.md)). With `CONFIG_CRUX_FRAMEWORK_UPDATE` the framework composes it through the [update agent](../../update-agent-contract.md): `tests/framework/update` runs it on `native_sim`, and the board image `tests/board_images/framework_update` is only built. No image has the health verdict: none implements the port of `framework/src/image_state_port.h` or builds `framework/src/image_trial.c`.
 - Crux change: an image state provider for the update path. State: Resolved. Priority 2.
-- Interim state, in force until the framework adopts the change: the images are prepared for MCUboot, with no health-gated confirmation. Replacement criterion: criterion 25 stays a host test.
+- Interim state, in force until the framework confirms an image on its health verdict: the images are prepared for MCUboot, with no health-gated confirmation. Replacement criterion: criterion 25 stays a host test.
 
 ### C16. Security counter
 
 - Evidence: Crux's image state contract has query, test request and confirm operations and no security counter (`components/image_state/include/crux/image_state.h`).
-- Evidence: the update agent has an experimental security counter check (gate G8, `CONFIG_CRUX_UPDATE_AGENT_COUNTER`, off by default). It refuses an image whose counter is below the higher of a stored minimum and the running image's verified counter, keeps the stored minimum in two copies behind private ports, and raises it only after a confirmed trial boot. It is tested on Host and `native_sim`. An experimental counter store on a flash partition exists (`CONFIG_CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH`, off by default); no board composition uses it ([update agent contract](../../update-agent-contract.md#security-counter-check-g8)).
+- Evidence: the update agent has an experimental security counter check (gate G8, `CONFIG_CRUX_UPDATE_AGENT_COUNTER`, off by default). It refuses an image whose counter is below the higher of a stored minimum and the running image's verified counter, keeps the stored minimum in two copies behind private ports, and raises it only after a confirmed trial boot. It is tested on Host and `native_sim`. An experimental counter store on a flash partition exists (`CONFIG_CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH`, off by default); on a board, only a build-only test image uses it ([update agent contract](../../update-agent-contract.md#security-counter-check-g8)).
 - Evidence: anti-rollback is an application-side check only (gates G5 and G8 of the update agent; [update agent contract](../../update-agent-contract.md#design-choices-and-their-sources)).
-- Crux change: a security counter check on the update path and its storage, with the secure boot work. The update agent owns the check, not the image state contract, because the image state contract stores nothing and the agent is the only writer on the update path. A board composition that uses the counter store is still needed. State: Crux change needed. Priority 2.
+- Crux change: a security counter check on the update path and its storage, with the secure boot work. The update agent owns the check, not the image state contract, because the image state contract stores nothing and the agent is the only writer on the update path. A product composition that uses the counter store on a board is still needed. State: Crux change needed. Priority 2.
 - Contract items for that work: the stored minimum advances only when an image is confirmed, and a reverted trial image leaves the earlier image bootable. G8 meets both on Host and `native_sim`.
-- Interim state: nothing enforces the image security counter in a product, because G8 is off by default and no board composition uses its store. Replacement criterion: RDY7 needs a store provider in the composition and G8 turned on.
+- Interim state: nothing enforces the image security counter in a product, because G8 is off by default and on a board only a build-only test image uses its store. Replacement criterion: RDY7 needs a store provider in the composition and G8 turned on.
 
 ## Security events and at-rest protection
 
 ### C17. Security event persistence
 
-- Evidence: Crux security events go to a RAM ring that a reset loses, and a low-priority thread hands the ring to Logging; the records are not tamper-proof (`components/security_event/include/crux/security_event.h:8-16`).
-- Evidence: the only reader of the ring, `crux_security_event_read()`, needs an Access session with `events.read` (`security_event.h:294-318`), and the framework has no session of its own.
+- Evidence: Crux security events go to a RAM ring that a reset loses, and a low-priority thread hands the ring to Logging; the records are not tamper-proof (`components/security_event/include/crux/security_event.h:11-19`).
+- Evidence: the only reader of the ring, `crux_security_event_read()`, needs an Access session with `events.read` (`security_event.h:305-329`), and the framework has no session of its own.
 - Effect: persisted events share the volume with the credential store and the settings file, so they have a size limit and rotation that the product sets ([specification section 6.2](framework-spec.md#62-security-items)).
 - With this change: the drain hands each line, after the log, to an optional sink (`crux_security_event_set_sink()` in `security_event.h`), and the file store `crux_security_event_store_attach(root)` in `<crux/security_event_store.h>` appends it to at most `CONFIG_CRUX_SECURITY_EVENT_STORE_FILES` files of `CONFIG_CRUX_SECURITY_EVENT_STORE_FILE_BYTES` in a File root that the composition binds, as a framework composition would (Crux `docs/security-event-contract.md`, "File store"). A failed write is counted in `sink_errors` and never reaches the emitter. A reader reads the files through the File service; a reader that holds a file open stops storage until it closes, so the composition limits who may read the area. The store is not tamper-proof and shares its volume. The framework's on/off option (D16) maps to `CONFIG_CRUX_SECURITY_EVENT_STORE`, and its size and rotation to the two size options.
 - Crux change: a composition-level sink that the framework uses to persist events. State: Resolved (Experimental). Priority 2.
@@ -296,7 +296,7 @@ These refuse a board whose logging UART, serial console UART, watchdog or entrop
 | `framework/management/entropy.cmake:17-21` (this repository) | Needs `CONFIG_ENTROPY_MCUX_TRNG` | Device management |
 | `tests/framework/fixture/image/boards/*.overlay`, `tests/framework/fixture/image/conf/base.conf` (this repository) | Name RT1060 nodes and RT1060 Ethernet driver options | Network, health supervision, device management |
 
-- Evidence: Crux's FatFs providers on a real medium are chosen by generic disk and devicetree facts, not by a SoC or board name (`zephyr/Kconfig:543-546`), and the board-neutral Reliance Edge provider links source under GPLv2.
+- Evidence: Crux's FatFs providers on a real medium are chosen by generic disk and devicetree facts, not by a SoC or board name (`zephyr/Kconfig:572-575`), and the board-neutral Reliance Edge provider links source under GPLv2.
 - Crux change: board-neutral driver gates. State: Crux change needed when a second board enters the scope (decision D9). Priority: deferred.
 
 ### C13. Linux providers

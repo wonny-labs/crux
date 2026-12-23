@@ -29,6 +29,8 @@ BOOT_DATA_POINTER = 0x410
 SELF_POINTER = 0x414
 BOOT_DATA_LENGTH = 0x424
 CSF_POINTER = 0x418
+# The one Unlock command that a dedicated revocation image carries (tests/build/test_hab_verify_image.py).
+SRK_REVOCATION = bytes.fromhex("b200082100000002")
 
 
 def load(name, path):
@@ -53,6 +55,47 @@ def signed_copy(first_sector=0x40, marker=0, tag=TAG):
     if first_sector is not None:
         struct.pack_into("<5I", data, TABLE, 0, 0, tag, first_sector, 0)
     data[0x1400] = marker
+    return bytes(data)
+
+
+def csf_offset(copy):
+    self_pointer, csf_pointer = struct.unpack_from("<2I", copy, SELF_POINTER)
+    return csf_pointer - self_pointer + 0x400
+
+
+def with_command(copy, command):
+    """copy with one more CSF command after the last one. The records of the synthetic CSF move back by its
+    length, so each location in the five commands grows by it; the boot data length follows the file length."""
+    data, at = bytearray(copy), csf_offset(copy)
+    length = struct.unpack_from(">H", data, at + 1)[0]
+    offset = at + 4
+    while offset < at + length:
+        location = struct.unpack_from(">I", data, offset + 8)[0]
+        struct.pack_into(">I", data, offset + 8, location + len(command))
+        offset += struct.unpack_from(">H", data, offset + 1)[0]
+    struct.pack_into(">H", data, at + 1, length + len(command))
+    data[at + length:at + length] = command
+    data += bytes(-len(data) % SECTOR)
+    struct.pack_into("<I", data, BOOT_DATA_LENGTH, len(data))
+    return bytes(data)
+
+
+def commands_of(copy):
+    """The bytes of each CSF command of copy."""
+    at, found = csf_offset(copy), []
+    end, offset = at + struct.unpack_from(">H", copy, at + 1)[0], at + 4
+    while offset < end:
+        length = struct.unpack_from(">H", copy, offset + 1)[0]
+        found.append(copy[offset:offset + length])
+        offset += length
+    return found
+
+
+def with_commands(copy, commands):
+    """copy with these CSF commands instead of its own. The file keeps its length, and the rest keeps its place."""
+    data, at, body = bytearray(copy), csf_offset(copy), b"".join(commands)
+    struct.pack_into(">H", data, at + 1, 4 + len(body))
+    data[at + 4:at + 4 + len(body)] = body
     return bytes(data)
 
 
@@ -127,6 +170,63 @@ class AssembleTest(ToolCase):
         struct.pack_into("<I", unsigned, CSF_POINTER, 0)
         self.assertIn("CSF", self.refused(signed_copy(), bytes(unsigned), 0x10000))
 
+    def test_a_copy_with_an_unlock_command_is_refused(self):
+        plain = signed_copy(marker=1)
+        self.assertEqual(plain, with_command(plain, b""))  # guard: the helper changes nothing but the command
+        for name, command in (("SRK revocation", SRK_REVOCATION), ("CAAM", bytes.fromhex("b200081d00000001"))):
+            with self.subTest(unlock=name):
+                message = self.refused(with_command(signed_copy(), command), plain, 0x10000)
+                self.assertIn("the primary copy: an Unlock command at CSF offset", message)
+                self.assertIn("do not release this image", message)
+                self.assertIn("the secondary copy: an Unlock command at CSF offset",
+                              self.refused(signed_copy(), with_command(plain, command), 0x10000))
+
+    def test_a_copy_whose_csf_commands_cannot_be_read_is_refused(self):
+        """Such a copy cannot be shown to be free of an Unlock command."""
+        for name, position, value in (("no CSF header", 0, 0x00), ("an unknown command", 4, 0xCC),
+                                      ("a command beyond the CSF", 5, 0xFF)):
+            with self.subTest(case=name):
+                broken = bytearray(signed_copy(marker=1))
+                broken[csf_offset(broken) + position] = value
+                self.assertIn("the secondary copy: ", self.refused(signed_copy(), bytes(broken), 0x10000))
+
+    def assert_commands_refused(self, commands, phrase):
+        plain = signed_copy(marker=1)
+        for where, copies in (("primary", (with_commands(signed_copy(), commands), plain)),
+                              ("secondary", (signed_copy(), with_commands(plain, commands)))):
+            message = self.refused(*copies, 0x10000)
+            self.assertIn(f"the {where} copy: ", message)
+            self.assertIn(phrase, message)
+
+    def test_a_copy_without_exactly_the_commands_of_a_release_image_in_order_is_refused(self):
+        plain = signed_copy()
+        srk, csfk, csf, img, image = own = commands_of(plain)
+        self.assertEqual(plain, with_commands(plain, own))  # guard: the helper changes nothing but the commands
+        for name, commands in (("no command", []), ("no image signature", [srk, csfk, csf, img]),
+                               ("no CSF signature", [srk, csfk, img, image]),
+                               ("another order", [srk, csfk, img, csf, image]),
+                               ("one twice", [srk, csfk, csf, img, img])):
+            with self.subTest(case=name):
+                self.assert_commands_refused(commands, "the CSF commands are not exactly Install SRK")
+
+    def test_a_copy_whose_commands_have_other_fields_than_a_release_image_is_refused(self):
+        srk, csfk, csf, img, image = commands_of(signed_copy())
+        for name, commands, phrase in (
+                ("the CSFK first", [csfk, srk, csf, img, image], "not an Install SRK"),
+                ("the CSF signature with the IMG key", [srk, csfk, csf[:4] + b"\x02" + csf[5:], img, image],
+                 "not an Authenticate CSF"),
+                ("an image signature over nothing", [srk, csfk, csf, img, b"\xca\x00\x0c" + image[3:12]],
+                 "not an image Authenticate Data")):
+            with self.subTest(case=name):
+                self.assert_commands_refused(commands, phrase)
+
+    def test_a_copy_whose_boot_data_start_disagrees_with_its_self_pointer_is_refused(self):
+        """The CSF is found from the self pointer; the ROM loads the copy to the boot data start."""
+        moved = bytearray(signed_copy(marker=1))
+        start = struct.unpack_from("<I", moved, BOOT_DATA_LENGTH - 4)[0]
+        struct.pack_into("<I", moved, BOOT_DATA_LENGTH - 4, start + SECTOR)
+        self.assertIn("boot data start", self.refused(signed_copy(), bytes(moved), 0x10000))
+
     def test_a_copy_without_an_ivt_at_0x400_is_refused(self):
         broken = bytearray(signed_copy(marker=1))
         broken[0x400] = 0
@@ -145,6 +245,18 @@ class AssembleTest(ToolCase):
 
 
 class ExtractTest(ToolCase):
+    def test_a_copy_with_an_unlock_command_can_be_taken_out(self):
+        """extract is for inspection, such as of a read-out; hab_verify_image.py then refuses the copy."""
+        primary, secondary = with_command(signed_copy(), SRK_REVOCATION), signed_copy(marker=1)
+        image = primary + bytes(0x40 * SECTOR - len(primary)) + secondary
+        self.assertEqual((primary, secondary), self.tool.extract(image))
+
+    def test_a_copy_whose_boot_data_start_disagrees_with_its_self_pointer_can_be_taken_out(self):
+        primary, moved = signed_copy(), bytearray(signed_copy(marker=1))
+        struct.pack_into("<I", moved, BOOT_DATA_LENGTH - 4, 0x20220000)
+        image = primary + bytes(0x40 * SECTOR - len(primary)) + bytes(moved)
+        self.assertEqual((primary, bytes(moved)), self.tool.extract(image))
+
     def test_an_image_without_the_table_is_refused(self):
         with self.assertRaises(self.tool.BootPartitionError):
             self.tool.extract(signed_copy(first_sector=None))
@@ -194,6 +306,25 @@ class CommandLineTest(ToolCase):
             self.assertEqual(0, code, text)
             self.assertEqual((signed_copy(), signed_copy(marker=1)), (first.read_bytes(), second.read_bytes()))
 
+    def test_extract_names_bytes_outside_the_copies_that_are_not_fill(self):
+        """No check of an extracted copy reads them, so the operator must learn that they are there."""
+        primary, secondary = signed_copy(), signed_copy(marker=1)
+        plain = self.tool.assemble(primary, secondary, 0x10000)
+        gap, end = len(primary) + 3, len(plain) + 5
+        for name, offset, value, noted in (("zeros", gap, 0x00, False), ("erased", gap, 0xFF, False),
+                                           ("between", gap, 0x5A, True), ("behind", end, 0x5A, True)):
+            with self.subTest(case=name), tempfile.TemporaryDirectory() as tmp:
+                image = bytearray(plain + b"\xff" * SECTOR)
+                image[offset] = value
+                paths = [Path(tmp, part) for part in ("image.bin", "first.bin", "second.bin")]
+                paths[0].write_bytes(image)
+                code, text = self.run_main(["extract", str(paths[0]), "--primary", str(paths[1]),
+                                            "--secondary", str(paths[2])])
+                self.assertEqual(0, code, text)
+                self.assertEqual((primary, secondary), (paths[1].read_bytes(), paths[2].read_bytes()))
+                self.assertEqual(noted, f"note: the byte at offset {hex(offset)} is outside both copies" in text, text)
+                self.assertEqual(noted, "note:" in text, text)
+
     def test_make_exits_1_and_writes_nothing_on_a_refused_pair(self):
         with tempfile.TemporaryDirectory() as tmp:
             primary, secondary, output = self.files(tmp, signed_copy(), signed_copy())
@@ -201,6 +332,15 @@ class CommandLineTest(ToolCase):
                                         "--bench", "-o", str(output)])
             self.assertEqual(1, code, text)
             self.assertIn("identical", text)
+            self.assertFalse(output.exists())
+
+    def test_make_exits_1_and_writes_nothing_on_an_unlock_command(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            primary, secondary, output = self.files(tmp, signed_copy(), with_command(signed_copy(), SRK_REVOCATION))
+            code, text = self.run_main(["make", str(primary), str(secondary), "--partition-size", "0x10000",
+                                        "-o", str(output)])
+            self.assertEqual(1, code, text)
+            self.assertIn("boot-partition image refused: the secondary copy: an Unlock command", text)
             self.assertFalse(output.exists())
 
     def test_extract_with_one_path_for_both_copies_is_a_usage_error_and_writes_nothing(self):

@@ -78,10 +78,10 @@ config FS_LITTLEFS_PROG_SIZE
         kconf = self.kconf(*self.FACTS, "SDHC", "IMX_USDHC", SYMBOL)
         self.assertEqual("32", self.value(kconf, "SDHC_BUFFER_ALIGNMENT"))
 
-    def test_the_framework_keeps_the_volume_by_default_with_it_only(self):
+    def test_the_framework_keeps_the_volume_by_default_with_the_persistent_providers_only(self):
         block = neutral.kconfig_block("CRUX_FRAMEWORK_STORAGE_KEEP", REPO / "framework/Kconfig")
         self.assertIsNotNone(block, "config CRUX_FRAMEWORK_STORAGE_KEEP is missing")
-        self.assertEqual([f"y if {SYMBOL}"], re.findall(r"(?m)^\s+default (.*)$", block))
+        self.assertEqual([f"y if {SYMBOL} || CRUX_FILE_RELIANCE_EDGE"], re.findall(r"(?m)^\s+default (.*)$", block))
         self.assertRegex(block, r"(?m)^\s+depends on CRUX_FRAMEWORK_ACCESS$")
 
 

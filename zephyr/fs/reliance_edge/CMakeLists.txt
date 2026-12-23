@@ -19,6 +19,8 @@ if(CONFIG_DISK_DRIVER_MMC AND NOT CONFIG_CRUX_MMC_CACHE_FLUSH AND NOT CRUX_EMMC_
         "because without it a disk sync does not flush the eMMC cache")
 endif()
 
+include("${CMAKE_CURRENT_LIST_DIR}/volume_entry_check.cmake")
+
 get_filename_component(crux_red_dir "${CRUX_RELIANCE_EDGE_DIR}" ABSOLUTE)
 if(NOT EXISTS "${crux_red_dir}/include/redposix.h")
     message(FATAL_ERROR "Reliance Edge source not found at ${crux_red_dir}. Enable the optional "
@@ -79,6 +81,7 @@ zephyr_library_sources(${crux_red_sources} "${CRUX_RELIANCE_EDGE_CONFIG_DIR}/red
 # The adapter and its OS services are this repository's code and build without warnings.
 set(crux_red_adapter_sources
     "${CMAKE_CURRENT_LIST_DIR}/fs_reliance_edge.c"
+    "${CMAKE_CURRENT_LIST_DIR}/fstab.c"
     "${CMAKE_CURRENT_LIST_DIR}/os_bdev.c"
     "${CMAKE_CURRENT_LIST_DIR}/os_task.c"
     "${CMAKE_CURRENT_LIST_DIR}/os_mutex.c"

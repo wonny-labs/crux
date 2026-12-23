@@ -24,6 +24,9 @@
 #include "../../src/reboot_port.h"
 #include "../../src/recovery.h"
 #include "../../src/supervisor_port.h"
+#ifdef CONFIG_CRUX_FRAMEWORK_UPDATE
+#include "../../src/update_start.h"
+#endif
 
 #include <crux/reboot.h>
 
@@ -122,7 +125,9 @@ static bool work_once(void)
 /* The framework allows a restart once no startup step can call the application's start
  * (framework_control.h). The planned reset first stops a running application with the reason
  * planned reset, which runs stop and then safe_state (specification sections 3.1 and 3.3); a stop
- * that fails or hangs is a hang, which the supervisor ends with the same reset. */
+ * that fails or hangs is a hang, which the supervisor ends with the same reset. In an image with
+ * the update commands an update that runs refuses the restart, and none begins between the last
+ * check and the reset (update_start.h). */
 static const reboot_policy_port_t port = {
     .on_reboot_thread = on_reboot_thread,
     .restart_allowed = crux_framework_control_may_restart,
@@ -131,6 +136,11 @@ static const reboot_policy_port_t port = {
     .serve_requests = serve_requests,
     .work_once = work_once,
     .request_ended = crux_framework_control_restart_ended,
+#ifdef CONFIG_CRUX_FRAMEWORK_UPDATE
+    .reset_reserve = crux_framework_update_reset_reserve,
+    .reset_release = crux_framework_update_reset_release,
+    .refused_late = crux_framework_control_refused_late,
+#endif
 };
 
 const reboot_policy_port_t *crux_framework_reboot_policy_port(void)

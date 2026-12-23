@@ -124,7 +124,14 @@ ZEPHYR_BASE="$CRUX_WORKSPACE/zephyr" CRUX_ZEPHYR_V4_4_2="$tree" python3 tests/na
 """),
             ("emmc-flash-disk-native-sim", "scripts/test-emmc-flash-disk.sh"),
             ("zephyr-time-evkb", 'scripts/test-zephyr-time.sh "$CRUX_BOARD_TARGET"'),
-            ("boot-composition-emmc", "scripts/test-boot-composition-emmc.sh"),
+            ("boot-composition-emmc", """\
+scripts/test-boot-composition-emmc.sh
+venv="$CRUX_WORKSPACE/.hab-tools"
+python3 -m venv "$venv"
+"$venv/bin/pip" install --disable-pip-version-check -r tests/target/hab-requirements.txt -c tests/target/hab-constraints.txt
+build=build/zephyr/boot-composition-emmc
+PATH="$venv/bin:$PATH" python3 scripts/check-hab-signing.py "$build/mcuboot.emmc.bin" --medium emmc --mcuboot-config "$build/mcuboot/zephyr/.config"
+"""),
         ],
     },
     "zephyr-file": {

@@ -39,6 +39,9 @@
 #endif
 #if defined(CONFIG_CRUX_FRAMEWORK_ACCESS) && defined(CONFIG_CRUX_THREAD)
 #include "../src/service_progress.h"
+#ifdef CONFIG_CRUX_FRAMEWORK_UPDATE
+#include "../src/update_start.h"
+#endif
 
 #include <crux/service_priority_zephyr.h>
 #endif
@@ -212,17 +215,18 @@ const void *crux_framework_compose_status_items(const void *app_items, size_t ap
 #ifdef CONFIG_CRUX_FRAMEWORK_REBOOT
 /* The Crux Reboot policy callback: the framework's rule for the operator reset marker. Crux calls
  * it on the requesting thread and again on the framework's reboot thread just before the reset. The
- * framework refuses only while the startup steps of an image with an application run
- * (framework_control.h), and says so in the reason. */
+ * framework refuses while the startup steps of an image with an application run
+ * (framework_control.h) and while the update agent works (update_start.h), and gives the reason. */
 static bool reboot_policy(void *context, crux_reboot_refusal_t *refusal)
 {
+    const char *reason = "";
+
     (void)context;
-    if (crux_framework_reboot_policy_allow(crux_framework_reboot_policy_port())) {
+    if (crux_framework_reboot_policy_allow(crux_framework_reboot_policy_port(), &reason)) {
         return true;
     }
     if (refusal != NULL) {
-        (void)snprintf(refusal->reason, sizeof refusal->reason, "%s",
-                       "Application startup has not ended");
+        (void)snprintf(refusal->reason, sizeof refusal->reason, "%s", reason);
     }
     return false;
 }
@@ -516,6 +520,13 @@ static void on_progress(crux_service_thread_t thread, void *context)
     case CRUX_SERVICE_THREAD_NETWORK_SETTINGS_WORKER:
         crux_framework_progress_report(SERVICE_THREAD_NETWORK_SETTINGS);
         break;
+#ifdef CONFIG_CRUX_FRAMEWORK_UPDATE
+    case CRUX_SERVICE_THREAD_UPDATE:
+        /* Not a thread, so it has no channel: a call of the update agent, for the interlock with a
+         * restart (update_start.h). */
+        crux_framework_update_progress();
+        break;
+#endif
     default:
         /* The reboot worker is never started, and Crux Reboot reports its identifier on the
          * framework's reboot thread, which feeds its own channel (gap C14). */
