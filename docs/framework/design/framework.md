@@ -12,7 +12,7 @@ The [threat model](framework-threat-model.md) holds the assets, interfaces and t
 
 - A **product** is a firmware repository outside this repository that imports `crux`, which holds the framework, and adds an application.
 - An **application** is the product code that joins the framework: the product's own control software or a third-party application runtime.
-- The **base image** is the one image that this repository builds: every framework service and no application.
+- The **base image** is the one image that this repository builds: web management, the serial command line, time synchronisation and health supervision, and no application.
 - The **application template** is a folder of this repository that a product team copies once to start a product repository: `main()`, configuration, board files, a west manifest and tests, with no framework logic ([specification section 7.5](framework-spec.md#75-application-template-d20)).
 - The application creates its own threads with Zephyr and calls Crux's public APIs directly.
 
@@ -49,8 +49,8 @@ The [startup sequence](framework-spec.md#41-startup-steps) shows how the start f
 
 | Capability | What the product gets | Current state | Target |
 |---|---|---|---|
-| Device management | An HTTPS web UI for status, parameters and reboot, and a serial command line with first-account setup; no route or command creates a further account ([C21](framework-platform-gaps.md#c21-creating-a-further-account)) | Web management on Crux's Mbed TLS profile, and the serial command line on a second UART ([C6](framework-platform-gaps.md#c6-console-and-logging-uart), [C7](framework-platform-gaps.md#c7-ssh-and-tls-profiles)) | SSH, the Wolf TLS profile and one shared UART as build options |
-| Configuration | Parameters of the framework and the application, shown and changed through device management | Not persistent ([C4](framework-platform-gaps.md#c4-configuration-saving-needs-a-power-cut-safe-file-system), [C22](framework-platform-gaps.md#c22-settings-file-initialisation-not-public)) | Saved on a power-cut-safe file system, LittleFS on the reference board |
+| Device management | An HTTPS web UI for status and parameters (no web reboot route is built), and a serial command line with first-account setup, whose `account` commands create further accounts; no web route does ([C21](framework-platform-gaps.md#c21-creating-a-further-account)) | Web management on Crux's Mbed TLS profile, and the serial command line on a second UART ([C6](framework-platform-gaps.md#c6-console-and-logging-uart)); as a build option, the SSH command line and SFTP on the Wolf profile, without web management ([C7](framework-platform-gaps.md#c7-ssh-and-tls-profiles)) | HTTPS on the Wolf TLS profile and one shared UART as build options |
+| Configuration | Parameters of the framework and the application, shown and changed through device management | Saved with a Settings File selection, shown on LittleFS on `native_sim` ([C22](framework-platform-gaps.md#c22-settings-file-initialisation-not-public)); not persistent on the FatFs board images ([C4](framework-platform-gaps.md#c4-configuration-saving-needs-a-power-cut-safe-file-system)) | Saved on a power-cut-safe file system, LittleFS on the reference board |
 | Health monitoring | Device state, application state, service health, reset cause, last-fault record and watchdog state in the status service | Each started Crux service thread supervised by its progress; Zephyr's threads read indirectly ([C8](framework-platform-gaps.md#c8-crux-service-threads-and-supervision)) | Unchanged |
 | Fault recovery | A watchdog reset on a hang, a retained fault record, a boot counter, safe mode and health-gated image confirmation | Watchdog reset, retained fault record, boot counter and safe mode in the framework; images prepared for MCUboot with no confirmation ([C10](framework-platform-gaps.md#c10-image-state)) | Health-gated confirmation through Crux's image state contract |
 | Application integration | A descriptor with four entries, watchdog channels, status items, parameters and a data root | In the framework at the lowest stability tier, tested with a fixture application on `native_sim`; no product uses it | Validated by a first real runtime consumer |
@@ -99,7 +99,7 @@ Integration order:
 
 1. Copy the application template, or create the product workspace from the manifest, and turn the module on.
 2. Add the board files with the devicetree roles.
-3. Build the product with no descriptor: every framework service runs, as in the base image, and device management answers.
+3. Build the product with no descriptor: the framework services that the image selects run, as in the base image, and device management answers.
 4. Add the application's descriptor and its entries.
 5. Select the start prerequisites, the runtime dependencies, the safe-mode threshold and the deadlines.
 6. Prepare the device: the volume and the device identity ([specification section 5.5](framework-spec.md#55-device-preparation-d11)).
@@ -108,7 +108,7 @@ The application template's `main()` is the code example of the application inter
 
 ## Base image
 
-The base image is the framework with no application: the base image's `main()` calls the start function with no descriptor, and every framework service runs.
+The base image is the framework with no application: the base image's `main()` calls the start function with no descriptor, and the framework services that the image selects run.
 A test-only fixture application under `tests/` exercises the application interface in a contract test; a product starts from the application template instead.
 
 ## Application states

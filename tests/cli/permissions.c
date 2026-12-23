@@ -1,5 +1,6 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Access classes, forced password change, help, handler results and the output path, against the
- * scripted access control. */
+ * scripted access control, and the account and key commands. */
 #include "cli_session_test.h"
 
 #define BOTH (CRUX_CLI_CHANNEL_SERIAL | CRUX_CLI_CHANNEL_SSH)
@@ -71,8 +72,12 @@ static crux_cli_result_t run_secret(crux_cli_call_t *call, size_t argc, const ch
     return secret_result;
 }
 
-/* A handler that writes a large body. */
+/* A handler that writes a large body: in one write, or in writes of this many bytes, where it
+ * leaves at the first that fails. */
 static char large_body[4096];
+static size_t large_write_length;
+static bool large_ignores_failures; /* The handler writes on and succeeds, whatever a write says. */
+static crux_cli_result_t large_result;
 
 static crux_cli_result_t run_large(crux_cli_call_t *call, size_t argc, const char *const *argv,
                                    void *context)
@@ -80,7 +85,13 @@ static crux_cli_result_t run_large(crux_cli_call_t *call, size_t argc, const cha
     (void)argc;
     (void)argv;
     (void)context;
-    return crux_cli_write(call, large_body, sizeof(large_body));
+    large_result = CRUX_CLI_OK;
+    for (size_t sent = 0;
+         (large_result == CRUX_CLI_OK || large_ignores_failures) && sent < sizeof(large_body);
+         sent += large_write_length) {
+        large_result = crux_cli_write(call, large_body + sent, large_write_length);
+    }
+    return large_ignores_failures ? CRUX_CLI_OK : large_result;
 }
 
 static const crux_cli_command_t table[] = {
@@ -103,6 +114,12 @@ static const crux_cli_command_t table[] = {
                      NULL),
 };
 
+static void expire_session(void *context)
+{
+    (void)context;
+    cli_fake_access.user_result = CRUX_ACCESS_ERR_SESSION_INVALID;
+}
+
 static void begin(void)
 {
     cli_test_begin_table(table, sizeof(table) / sizeof(table[0]));
@@ -112,6 +129,8 @@ static void begin(void)
     secret_result = CRUX_CLI_OK;
     secret_length = 0;
     secret_in_line = false;
+    large_write_length = sizeof(large_body);
+    large_ignores_failures = false;
 }
 
 static void access_classes(void)
@@ -439,7 +458,7 @@ static void secret_prompts(void)
     begin();
     cli_fake_input(&cli_test_fake, "prompting\npartial");
     cli_fake_input_timeouts(&cli_test_fake, 1);
-    cli_fake_access.user_result = CRUX_ACCESS_ERR_SESSION_INVALID;
+    cli_test_fake.on_read_timeout = expire_session;
     CHECK(cli_test_session_scripted(false, CRUX_ACCESS_CHANNEL_SERIAL) == CRUX_CLI_ERR_DENIED);
     CHECK(strstr(cli_test_output(), "session ended\n") != NULL);
     CHECK(secret_result == CRUX_CLI_ERR_OUTPUT);
@@ -464,12 +483,6 @@ static void secret_prompts(void)
           CRUX_CLI_ERR_INVALID_ARGUMENT);
     CHECK(crux_cli_write(no_call, "x", 1) == CRUX_CLI_ERR_INVALID_ARGUMENT);
     CHECK(crux_cli_session(no_call).value == 0);
-}
-
-static void expire_session(void *context)
-{
-    (void)context;
-    cli_fake_access.user_result = CRUX_ACCESS_ERR_SESSION_INVALID;
 }
 
 static void output_path(void)
@@ -541,6 +554,203 @@ static void output_path(void)
     cli_test_fake.write_failed = true;
     crux_cli_call_t *no_call = NULL;
     CHECK(crux_cli_write(no_call, NULL, 0) == CRUX_CLI_ERR_INVALID_ARGUMENT);
+}
+
+/* The session ends inside the third write that takes bytes. */
+static void expire_session_in_the_third_write(void *context)
+{
+    unsigned *writes = context;
+    *writes += 1;
+    if (*writes == 3u) {
+        expire_session(NULL);
+    }
+}
+
+/* The same, and the client's window closes after each write for the next two attempts. */
+static void expire_session_in_the_third_write_between_timeouts(void *context)
+{
+    expire_session_in_the_third_write(context);
+    cli_test_fake.write_timeouts = 2;
+}
+
+static void output_ends_with_the_session(void)
+{
+    int status = -1;
+    unsigned writes = 0;
+
+    /* A client that takes a few bytes at a time: the write ends with the session, and not with the
+     * end of the data. */
+    begin();
+    cli_test_fake.write_limit = 7;
+    cli_test_fake.on_write = expire_session_in_the_third_write;
+    cli_test_fake.hook_context = &writes;
+    CHECK(cli_test_exec("large", CRUX_ACCESS_CHANNEL_SSH, &status) == CRUX_CLI_ERR_OUTPUT);
+    CHECK(status == 1);
+    CHECK(cli_test_fake.output_length == 21u);
+    CHECK(cli_test_fake.write_calls == 3u);
+
+    /* The same when timeouts lie between the bytes. */
+    begin();
+    writes = 0;
+    cli_test_fake.write_limit = 7;
+    cli_test_fake.on_write = expire_session_in_the_third_write_between_timeouts;
+    cli_test_fake.hook_context = &writes;
+    CHECK(cli_test_session("large\n", false, CRUX_ACCESS_CHANNEL_SSH) == CRUX_CLI_ERR_OUTPUT);
+    CHECK(cli_test_fake.write_timeouts_seen == 4u);
+    /* The prompt was the first write. */
+    CHECK_TEXT(cli_test_output(), "> LLLLLLLLLLLLLL");
+
+    /* A body of line ends is no exception. */
+    begin();
+    writes = 0;
+    memset(large_body, '\n', sizeof(large_body));
+    cli_test_fake.write_limit = 1;
+    cli_test_fake.on_write = expire_session_in_the_third_write;
+    cli_test_fake.hook_context = &writes;
+    CHECK(cli_test_exec("large", CRUX_ACCESS_CHANNEL_SSH, &status) == CRUX_CLI_ERR_OUTPUT);
+    CHECK(cli_test_fake.write_calls <= 4u);
+    memset(large_body, 'L', sizeof(large_body));
+
+    /* A command with many short writes, and a client that takes each at once. Nothing is wrong
+     * with the transport, so the session says why it stops. */
+    begin();
+    writes = 0;
+    large_write_length = 4;
+    cli_test_fake.on_write = expire_session_in_the_third_write;
+    cli_test_fake.hook_context = &writes;
+    CHECK(cli_test_exec("large", CRUX_ACCESS_CHANNEL_SSH, &status) == CRUX_CLI_ERR_DENIED);
+    CHECK(large_result == CRUX_CLI_ERR_OUTPUT);
+    CHECK(status == 1);
+    CHECK_TEXT(cli_test_output(), "LLLLLLLLLLLLsession ended\n");
+
+    /* A handler that ignores its failed writes and succeeds: the status still says that the output
+     * is not whole, and only the write that found the end asked about the session. */
+    begin();
+    writes = 0;
+    large_write_length = 4;
+    large_ignores_failures = true;
+    cli_test_fake.on_write = expire_session_in_the_third_write;
+    cli_test_fake.hook_context = &writes;
+    status = -1;
+    CHECK(cli_test_exec("large", CRUX_ACCESS_CHANNEL_SSH, &status) == CRUX_CLI_ERR_DENIED);
+    CHECK(status == 1);
+    CHECK(cli_fake_access.user_calls == 4u);
+    CHECK_TEXT(cli_test_output(), "LLLLLLLLLLLLsession ended\n");
+    /* The same after a write that stopped part of the way. */
+    begin();
+    writes = 0;
+    large_write_length = 8;
+    large_ignores_failures = true;
+    cli_test_fake.write_limit = 4;
+    cli_test_fake.on_write = expire_session_in_the_third_write;
+    cli_test_fake.hook_context = &writes;
+    CHECK(cli_test_exec("large", CRUX_ACCESS_CHANNEL_SSH, &status) == CRUX_CLI_ERR_OUTPUT);
+    CHECK(status == 1);
+    CHECK(cli_test_fake.write_calls == 3u);
+
+    /* A slow client whose session lasts gets everything, and its reading is no user activity: only
+     * the command's own line refreshed the idle time. */
+    begin();
+    cli_test_fake.write_limit = 1;
+    CHECK(cli_test_exec("large", CRUX_ACCESS_CHANNEL_SSH, &status) == CRUX_CLI_OK);
+    CHECK(status == 0);
+    CHECK(cli_test_fake.output_length == sizeof(large_body));
+    CHECK(cli_fake_access.touch_calls == 1);
+    begin();
+    large_write_length = 4;
+    cli_test_fake.write_limit = 1;
+    CHECK(cli_test_exec("large", CRUX_ACCESS_CHANNEL_SSH, &status) == CRUX_CLI_OK);
+    CHECK(cli_test_fake.output_length == sizeof(large_body));
+    CHECK(cli_fake_access.touch_calls == 1);
+}
+
+static unsigned writes_before_the_erase;
+
+/* The session ends inside the first write from here on. */
+static void expire_session_in_the_next_write(void *context)
+{
+    (void)context;
+    writes_before_the_erase = cli_test_fake.write_calls;
+    cli_test_fake.on_write = expire_session;
+}
+
+/* Copies a text with its end, and returns where the next one goes. */
+static char *append_text(char *at, const char *text)
+{
+    size_t length = strlen(text);
+    memcpy(at, text, length + 1u);
+    return at + length;
+}
+
+/* Input that comes without a pause, from a client that takes the echo as slowly as it likes. No
+ * step of the prompt goes on for longer than one attempt or line end after the session. */
+static void session_end_while_typing(void)
+{
+    static const uint8_t streams[] = {'x', 0x01u, 0x03u, 0x15u, 0x08u, 0x1Bu};
+    static uint8_t input[4096];
+
+    for (size_t index = 0; index < 2u * sizeof(streams); ++index) {
+        bool echo = index % 2u != 0;
+        begin();
+        memset(input, streams[index / 2u], sizeof(input));
+        cli_fake_input_bytes(&cli_test_fake, input, sizeof(input));
+        cli_test_fake.hook_position = 100;
+        cli_test_fake.on_position = expire_session;
+        CHECK(cli_test_session_scripted(echo, CRUX_ACCESS_CHANNEL_SSH) == CRUX_CLI_ERR_DENIED);
+        CHECK(cli_test_fake.input_position == 101u);
+        CHECK(cli_fake_access.touch_calls == 0);
+    }
+
+    /* At a prompt for a secret too, where Ctrl-C only stops the prompt. */
+    begin();
+    cli_fake_input(&cli_test_fake, "prompting\n");
+    memset(input, 'x', sizeof(input));
+    cli_fake_input_bytes(&cli_test_fake, input, sizeof(input));
+    cli_test_fake.hook_position = 20;
+    cli_test_fake.on_position = expire_session;
+    CHECK(cli_test_session_scripted(true, CRUX_ACCESS_CHANNEL_SSH) == CRUX_CLI_ERR_DENIED);
+    CHECK(cli_test_fake.input_position == 21u);
+    CHECK(secret_length == 0);
+
+    /* The session ends inside the echo of a byte: the next byte is the last one read. */
+    begin();
+    unsigned writes = 0;
+    cli_fake_input_bytes(&cli_test_fake, input, sizeof(input));
+    cli_test_fake.on_write = expire_session_in_the_third_write;
+    cli_test_fake.hook_context = &writes;
+    CHECK(cli_test_session_scripted(true, CRUX_ACCESS_CHANNEL_SSH) == CRUX_CLI_ERR_DENIED);
+    CHECK_TEXT(cli_test_output(), "> xxsession ended\n");
+    CHECK(cli_test_fake.input_position == 3u);
+
+    /* Ctrl-U on a long line has much to erase. It ends with the session, and not with the line. */
+    begin();
+    cli_fake_input_bytes(&cli_test_fake, input, CRUX_CLI_LINE_MAX);
+    cli_test_fake.hook_position = cli_test_fake.input_length;
+    cli_test_fake.on_position = expire_session_in_the_next_write;
+    cli_fake_input(&cli_test_fake, "\x15sess\n");
+    CHECK(cli_test_session_scripted(true, CRUX_ACCESS_CHANNEL_SSH) == CRUX_CLI_ERR_DENIED);
+    CHECK(session_runs == 0);
+    /* One write of the erase, and the words. */
+    CHECK(cli_test_fake.write_calls == writes_before_the_erase + 2u);
+
+    /* While the session lasts, a slow terminal gets every byte of it. */
+    begin();
+    static char expected[4u * CRUX_CLI_LINE_MAX + 16u];
+    char *end = append_text(expected, "> ");
+    for (size_t index = 0; index < CRUX_CLI_LINE_MAX; ++index) {
+        end = append_text(end, "x");
+    }
+    for (size_t index = 0; index < CRUX_CLI_LINE_MAX; ++index) {
+        end = append_text(end, "\b \b");
+    }
+    end = append_text(end, "sess\n> ");
+    CHECK((size_t)(end - expected) < sizeof(expected));
+    cli_test_fake.write_limit = 1;
+    cli_fake_input_bytes(&cli_test_fake, input, CRUX_CLI_LINE_MAX);
+    cli_fake_input(&cli_test_fake, "\x15sess\n");
+    CHECK(cli_test_session_scripted(true, CRUX_ACCESS_CHANNEL_SSH) == CRUX_CLI_ERR_OUTPUT);
+    CHECK(session_runs == 1);
+    CHECK_TEXT(cli_test_output(), expected);
 }
 
 static void session_end_while_reading(void)
@@ -733,6 +943,436 @@ static void account_list_command(void)
     CHECK_TEXT(cli_test_output(), "service unavailable\n");
 }
 
+/* --- The account and key commands: each Access result has its line, the arguments reach Access
+ * unchanged, key lines are parsed, the password is read without echo, and each command is hidden
+ * from a session without access.manage. login_real.c runs them on the real core. --- */
+
+/* Public key lines, encoded by an independent encoder (Python's base64 module). The key bytes are
+ * filler: no private key exists for them. */
+#define ED25519_B64 "AAAAC3NzaC1lZDI1NTE5AAAAIBERERERERERERERERERERERERERERERERERERERERER"
+#define ECDSA_B64                                                                                  \
+    "AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBCIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIi" \
+    "IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI="
+/* The same with a nonzero pad bit, which RFC 4648 section 3.5 lets a decoder refuse. */
+#define ECDSA_B64_PAD_BITS                                                                         \
+    "AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBCIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIi" \
+    "IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiJ="
+#define RSA_B64 "AAAAB3NzaC1yc2EAAAADAQABAAAAEQAzMzMzMzMzMzMzMzMzMzMz"
+
+#define ED25519_LENGTH 51u
+#define ECDSA_LENGTH 104u
+#define RSA_LENGTH 39u
+
+/* Only the built-in commands, unlike begin(). */
+static void begin_accounts(void)
+{
+    cli_test_begin();
+    CHECK(crux_cli_init(NULL, NULL, 0) == CRUX_CLI_OK);
+}
+
+static void begin_manager(void)
+{
+    begin_accounts();
+    cli_test_grant(CRUX_ACCESS_PERMISSION_MANAGE);
+}
+
+static unsigned change_calls(void)
+{
+    return cli_fake_access.create_calls + cli_fake_access.remove_calls +
+           cli_fake_access.role_calls + cli_fake_access.key_add_calls +
+           cli_fake_access.key_remove_calls;
+}
+
+static void account_commands_hidden(void)
+{
+    static const char *const lines[] = {
+        "account create bob viewer",
+        "account remove bob",
+        "account role bob operator",
+        ("account key add bob ssh-ed25519 " ED25519_B64),
+        ("account key remove bob ssh-ed25519 " ED25519_B64),
+    };
+    for (size_t index = 0; index < sizeof(lines) / sizeof(lines[0]); ++index) {
+        /* Over SSH exec: the same words and status as an unknown command. */
+        begin_accounts();
+        cli_test_grant("status.read");
+        int status = -1;
+        CHECK(cli_test_exec(lines[index], CRUX_ACCESS_CHANNEL_SSH, &status) == CRUX_CLI_OK);
+        CHECK(status == 127);
+        CHECK_TEXT(cli_test_output(), "unknown command\n");
+        CHECK(change_calls() == 0);
+        CHECK(cli_fake_access.check_denials == 1);
+        /* On serial, in a session: no password prompt, so what follows is read as commands. */
+        begin_accounts();
+        cli_fake_input(&cli_test_fake, lines[index]);
+        CHECK(cli_test_session("\nsecret-pass-word\nsecret-pass-word\n", false,
+                               CRUX_ACCESS_CHANNEL_SERIAL) == CRUX_CLI_ERR_OUTPUT);
+        CHECK_TEXT(cli_test_output(),
+                   "> unknown command\n> unknown command\n> unknown command\n> ");
+        CHECK(change_calls() == 0);
+    }
+
+    /* help lists them to a manager, in the built-in order, and to no one else. */
+    begin_accounts();
+    int status = -1;
+    CHECK(cli_test_exec("help", CRUX_ACCESS_CHANNEL_SERIAL, &status) == CRUX_CLI_OK);
+    CHECK(strstr(cli_test_output(), "account") == NULL);
+    begin_manager();
+    CHECK(cli_test_exec("help", CRUX_ACCESS_CHANNEL_SERIAL, &status) == CRUX_CLI_OK);
+    CHECK_TEXT(cli_test_output(), "help - list commands, or describe one\n"
+                                  "logout - end this session\n"
+                                  "passwd - change your password\n"
+                                  "account list - list accounts\n"
+                                  "account create - create an account with a role\n"
+                                  "account remove - remove an account and end its sessions\n"
+                                  "account role - set an account's role\n"
+                                  "account key - add or remove an SSH public key\n");
+    /* A forced password change holds them back too. */
+    begin_manager();
+    cli_fake_access.must_change = true;
+    CHECK(cli_test_exec("account remove bob", CRUX_ACCESS_CHANNEL_SSH, &status) == CRUX_CLI_OK);
+    CHECK(status == 127);
+    CHECK(change_calls() == 0);
+}
+
+static void account_create_rows(void)
+{
+    static const struct {
+        crux_access_result_t result;
+        const char *line;
+    } rows[] = {
+        {CRUX_ACCESS_OK, "account created\n"},
+        {CRUX_ACCESS_ERR_ALREADY_EXISTS, "account exists\n"},
+        {CRUX_ACCESS_ERR_INVALID_ARGUMENT, "invalid name or role\n"},
+        {CRUX_ACCESS_ERR_NO_RESOURCES, "account table full\n"},
+        {CRUX_ACCESS_ERR_PASSWORD_REJECTED, "password not accepted\n"},
+        {CRUX_ACCESS_ERR_DENIED, "permission denied\n"},
+        {CRUX_ACCESS_ERR_BUSY, "busy, try again\n"},
+        {CRUX_ACCESS_ERR_STORE, "could not save, a later boot may use either\n"},
+        {CRUX_ACCESS_ERR_NOT_READY, "service unavailable\n"},
+        {CRUX_ACCESS_ERR_LAST_ADMINISTRATOR, "command failed\n"},
+    };
+    static char expected[256];
+    const crux_access_channel_t channels[] = {CRUX_ACCESS_CHANNEL_SERIAL, CRUX_ACCESS_CHANNEL_SSH};
+    for (size_t channel = 0; channel < 2; ++channel) {
+        for (size_t index = 0; index < sizeof(rows) / sizeof(rows[0]); ++index) {
+            begin_manager();
+            cli_fake_access.create_result = rows[index].result;
+            CHECK(cli_test_session("account create bob viewer\nnew-pass-word\nnew-pass-word\n",
+                                   true, channels[channel]) == CRUX_CLI_ERR_OUTPUT);
+            /* The password is not echoed. The command line is. */
+            snprintf(expected, sizeof(expected),
+                     "> account create bob viewer\npassword: \nrepeat: \n%s> ", rows[index].line);
+            CHECK_TEXT(cli_test_output(), expected);
+            CHECK(cli_fake_access.create_calls == 1);
+            CHECK_TEXT(cli_fake_access.last_user, "bob");
+            CHECK_TEXT(cli_fake_access.last_role, "viewer");
+            CHECK_TEXT(cli_fake_access.last_password, "new-pass-word");
+            CHECK(cli_fake_access.last_length == 13);
+            CHECK(!cli_test_contains(&cli_test_context, sizeof(cli_test_context), "pass-word"));
+        }
+    }
+
+    /* The rule's text follows the fixed words when one is configured. */
+    begin_manager();
+    CHECK(crux_cli_set_password_rule("use 12 to 128 bytes") == CRUX_CLI_OK);
+    cli_fake_access.create_result = CRUX_ACCESS_ERR_PASSWORD_REJECTED;
+    CHECK(cli_test_session("account create bob viewer\nshort\nshort\n", false,
+                           CRUX_ACCESS_CHANNEL_SERIAL) == CRUX_CLI_ERR_OUTPUT);
+    CHECK(strstr(cli_test_output(), "password not accepted: use 12 to 128 bytes\n") != NULL);
+
+    /* The session ended during the call. */
+    begin_manager();
+    cli_fake_access.create_result = CRUX_ACCESS_ERR_SESSION_INVALID;
+    CHECK(cli_test_session("account create bob viewer\nnew-pass-word\nnew-pass-word\nhelp\n", false,
+                           CRUX_ACCESS_CHANNEL_SERIAL) == CRUX_CLI_ERR_DENIED);
+    CHECK_TEXT(cli_test_output(), "> password: repeat: session ended\n");
+}
+
+static void account_create_prompts(void)
+{
+    /* Entries that differ create nothing. */
+    begin_manager();
+    CHECK(cli_test_session("account create bob viewer\nnew-one-word\nnew-two-word\n", false,
+                           CRUX_ACCESS_CHANNEL_SERIAL) == CRUX_CLI_ERR_OUTPUT);
+    CHECK_TEXT(cli_test_output(), "> password: repeat: passwords differ\n> ");
+    CHECK(cli_fake_access.create_calls == 0);
+    CHECK(!cli_test_contains(&cli_test_context, sizeof(cli_test_context), "word"));
+    /* A prefix is not the same entry. */
+    begin_manager();
+    CHECK(cli_test_session("account create bob viewer\nnew-pass-word\nnew-pass\n", false,
+                           CRUX_ACCESS_CHANNEL_SERIAL) == CRUX_CLI_ERR_OUTPUT);
+    CHECK(cli_fake_access.create_calls == 0);
+
+    /* Ctrl-C at either prompt stops it with no call, and clears what was typed. */
+    const char *const stops[] = {"account create bob viewer\nnew-pass\x03",
+                                 "account create bob viewer\nnew-pass-word\n\x03"};
+    for (size_t index = 0; index < 2; ++index) {
+        begin_manager();
+        CHECK(cli_test_session(stops[index], false, CRUX_ACCESS_CHANNEL_SERIAL) ==
+              CRUX_CLI_ERR_OUTPUT);
+        CHECK(cli_fake_access.create_calls == 0);
+        CHECK(!cli_test_contains(&cli_test_context, sizeof(cli_test_context), "new-pass"));
+    }
+
+    /* An entry too long for any account is refused with no call. */
+    static char line[512];
+    memset(line, 'x', 200);
+    memcpy(line + 200, "\n", 2);
+    begin_manager();
+    cli_fake_input(&cli_test_fake, "account create bob viewer\n");
+    CHECK(cli_test_session(line, false, CRUX_ACCESS_CHANNEL_SERIAL) == CRUX_CLI_ERR_OUTPUT);
+    CHECK(cli_fake_access.create_calls == 0);
+    CHECK(strstr(cli_test_output(), "input too long\n") != NULL);
+
+    /* exec has no prompts, so it refuses the command before asking anything. */
+    begin_manager();
+    int status = -1;
+    CHECK(cli_test_exec("account create bob viewer", CRUX_ACCESS_CHANNEL_SSH, &status) ==
+          CRUX_CLI_OK);
+    CHECK(status == 2);
+    CHECK_TEXT(cli_test_output(), "not available for exec\n");
+    CHECK(cli_fake_access.create_calls == 0);
+
+    /* A password is never an argument: a third argument is a usage error, with no prompt. */
+    begin_manager();
+    CHECK(cli_test_session("account create bob viewer new-pass-word\n", false,
+                           CRUX_ACCESS_CHANNEL_SERIAL) == CRUX_CLI_ERR_OUTPUT);
+    CHECK_TEXT(cli_test_output(), "> usage: account create: create an account with a role\n> ");
+    CHECK(cli_fake_access.create_calls == 0);
+}
+
+static void account_remove_and_role_rows(void)
+{
+    static const struct {
+        crux_access_result_t result;
+        const char *remove_line;
+        const char *role_line;
+    } rows[] = {
+        {CRUX_ACCESS_OK, "account removed\n", "role set\n"},
+        {CRUX_ACCESS_ERR_NOT_FOUND, "no such account\n", "no such account\n"},
+        {CRUX_ACCESS_ERR_LAST_ADMINISTRATOR, "last administrator, not changed\n",
+         "last administrator, not changed\n"},
+        {CRUX_ACCESS_ERR_INVALID_ARGUMENT, "invalid name\n", "invalid name or role\n"},
+        {CRUX_ACCESS_ERR_DENIED, "permission denied\n", "permission denied\n"},
+        {CRUX_ACCESS_ERR_STORE, "could not save, a later boot may use either\n",
+         "could not save, a later boot may use either\n"},
+        {CRUX_ACCESS_ERR_NOT_READY, "service unavailable\n", "service unavailable\n"},
+        {CRUX_ACCESS_ERR_ALREADY_EXISTS, "command failed\n", "command failed\n"},
+    };
+    for (size_t index = 0; index < sizeof(rows) / sizeof(rows[0]); ++index) {
+        int expected_status = rows[index].result == CRUX_ACCESS_OK ? 0 : 1;
+        begin_manager();
+        cli_fake_access.remove_result = rows[index].result;
+        int status = -1;
+        CHECK(cli_test_exec("account remove bob", CRUX_ACCESS_CHANNEL_SSH, &status) == CRUX_CLI_OK);
+        CHECK(status == expected_status);
+        CHECK_TEXT(cli_test_output(), rows[index].remove_line);
+        CHECK(cli_fake_access.remove_calls == 1);
+        CHECK_TEXT(cli_fake_access.last_user, "bob");
+
+        begin_manager();
+        cli_fake_access.role_result = rows[index].result;
+        CHECK(cli_test_exec("account role bob operator", CRUX_ACCESS_CHANNEL_SERIAL, &status) ==
+              CRUX_CLI_OK);
+        CHECK(status == expected_status);
+        CHECK_TEXT(cli_test_output(), rows[index].role_line);
+        CHECK(cli_fake_access.role_calls == 1);
+        CHECK_TEXT(cli_fake_access.last_user, "bob");
+        CHECK_TEXT(cli_fake_access.last_role, "operator");
+    }
+
+    /* Wrong counts are usage errors, with no call. */
+    begin_manager();
+    int status = -1;
+    CHECK(cli_test_exec("account remove", CRUX_ACCESS_CHANNEL_SSH, &status) == CRUX_CLI_OK);
+    CHECK(status == 2);
+    CHECK_TEXT(cli_test_output(),
+               "usage: account remove: remove an account and end its sessions\n");
+    begin_manager();
+    CHECK(cli_test_exec("account role bob", CRUX_ACCESS_CHANNEL_SSH, &status) == CRUX_CLI_OK);
+    CHECK(status == 2);
+    CHECK_TEXT(cli_test_output(), "usage: account role: set an account's role\n");
+    CHECK(change_calls() == 0);
+
+    /* The session ended during the call: no line of its own, and the session stops. */
+    begin_manager();
+    cli_fake_access.remove_result = CRUX_ACCESS_ERR_SESSION_INVALID;
+    CHECK(cli_test_exec("account remove bob", CRUX_ACCESS_CHANNEL_SSH, &status) ==
+          CRUX_CLI_ERR_DENIED);
+    CHECK(status == 1);
+}
+
+static void account_key_lines_reach_access(void)
+{
+    static const struct {
+        const char *line;
+        size_t length;
+        uint8_t last_byte;
+    } good[] = {
+        {"account key add bob ssh-ed25519 " ED25519_B64, ED25519_LENGTH, 0x11},
+        {"account key add bob ssh-ed25519 " ED25519_B64 " bob@laptop", ED25519_LENGTH, 0x11},
+        {"account key add bob ssh-ed25519 " ED25519_B64 " two words", ED25519_LENGTH, 0x11},
+        {"account key add bob ssh-ed25519 " ED25519_B64 " \"quoted comment\"", ED25519_LENGTH,
+         0x11},
+        {"account key add bob ecdsa-sha2-nistp256 " ECDSA_B64, ECDSA_LENGTH, 0x22},
+        /* The type is Access's to refuse, not the command line's. */
+        {"account key add bob ssh-rsa " RSA_B64, RSA_LENGTH, 0x33},
+    };
+    for (size_t index = 0; index < sizeof(good) / sizeof(good[0]); ++index) {
+        begin_manager();
+        int status = -1;
+        CHECK(cli_test_exec(good[index].line, CRUX_ACCESS_CHANNEL_SSH, &status) == CRUX_CLI_OK);
+        CHECK(status == 0);
+        CHECK_TEXT(cli_test_output(), "key added\n");
+        CHECK(cli_fake_access.key_add_calls == 1);
+        CHECK_TEXT(cli_fake_access.last_user, "bob");
+        CHECK(cli_fake_access.last_key_length == good[index].length);
+        CHECK(cli_fake_access.last_key[good[index].length - 1u] == good[index].last_byte);
+        /* The blob starts with the length of its type name (RFC 4253 section 6.6). */
+        CHECK(cli_fake_access.last_key[0] == 0 && cli_fake_access.last_key[1] == 0 &&
+              cli_fake_access.last_key[2] == 0);
+    }
+
+    /* remove takes the same line, and the comment is not part of the key. */
+    begin_manager();
+    int status = -1;
+    CHECK(cli_test_exec("account key remove bob ssh-ed25519 " ED25519_B64 " old@laptop",
+                        CRUX_ACCESS_CHANNEL_SERIAL, &status) == CRUX_CLI_OK);
+    CHECK(status == 0);
+    CHECK_TEXT(cli_test_output(), "key removed\n");
+    CHECK(cli_fake_access.key_remove_calls == 1);
+    CHECK(cli_fake_access.last_key_length == ED25519_LENGTH);
+    CHECK(cli_fake_access.last_key[ED25519_LENGTH - 1u] == 0x11);
+}
+
+static void account_bad_key_lines(void)
+{
+    static const char *const bad[] = {
+        /* Not base64. */
+        "account key add bob ssh-ed25519 AAAA!AAA",
+        /* A length that is not a multiple of four. */
+        "account key add bob ssh-ed25519 AAAAC3NzaC1lZDI1NTE5A",
+        /* Padding inside the text. */
+        "account key add bob ssh-ed25519 AA==AAAA",
+        /* A nonzero pad bit. */
+        ("account key add bob ecdsa-sha2-nistp256 " ECDSA_B64_PAD_BITS),
+        /* The type in the line differs from the type in the key. */
+        ("account key add bob ssh-ed25519 " ECDSA_B64),
+        ("account key add bob ecdsa-sha2-nistp256 " ED25519_B64),
+        /* A blob too short to hold its own type. */
+        "account key add bob ssh-ed25519 AAAA",
+        "account key add bob ssh-ed25519 AAAAC3Nz",
+        /* Empty. */
+        "account key add bob ssh-ed25519 \"\"",
+        /* An empty type, matched by a blob whose type name is empty too. */
+        "account key add bob \"\" AAAAAA==",
+        "account key remove bob \"\" AAAAAA==",
+        "account key add bob \"\" AAAAAAAAAAAA",
+    };
+    for (size_t index = 0; index < sizeof(bad) / sizeof(bad[0]); ++index) {
+        begin_manager();
+        int status = -1;
+        CHECK(cli_test_exec(bad[index], CRUX_ACCESS_CHANNEL_SSH, &status) == CRUX_CLI_OK);
+        CHECK(status == 1);
+        CHECK_TEXT(cli_test_output(), "invalid key line\n");
+        CHECK(change_calls() == 0);
+    }
+
+    /* A key longer than any account can hold (192 bytes, 256 characters) is refused before
+     * Access. */
+    static char line[CRUX_CLI_LINE_MAX + 1];
+    int written = snprintf(line, sizeof(line), "account key add bob ssh-ed25519 ");
+    CHECK(written > 0);
+    size_t at = (size_t)written;
+    for (size_t group = 0; group < 65u; ++group) {
+        memcpy(line + at, "AAAA", 4);
+        at += 4u;
+    }
+    line[at] = '\0';
+    begin_manager();
+    int status = -1;
+    CHECK(cli_test_exec(line, CRUX_ACCESS_CHANNEL_SSH, &status) == CRUX_CLI_OK);
+    CHECK(status == 1);
+    CHECK_TEXT(cli_test_output(), "invalid key line\n");
+    CHECK(change_calls() == 0);
+
+    /* Anything but add or remove, and too few words, are usage errors. */
+    static const char *const usage[] = {
+        ("account key list bob ssh-ed25519 " ED25519_B64),
+        "account key add bob ssh-ed25519",
+        "account key add bob",
+        "account key",
+    };
+    for (size_t index = 0; index < sizeof(usage) / sizeof(usage[0]); ++index) {
+        begin_manager();
+        CHECK(cli_test_exec(usage[index], CRUX_ACCESS_CHANNEL_SSH, &status) == CRUX_CLI_OK);
+        CHECK(status == 2);
+        CHECK_TEXT(cli_test_output(), "usage: account key: add or remove an SSH public key\n");
+        CHECK(change_calls() == 0);
+    }
+}
+
+static void account_key_rows(void)
+{
+    static const struct {
+        crux_access_result_t result;
+        const char *add_line;
+        const char *remove_line;
+    } rows[] = {
+        {CRUX_ACCESS_OK, "key added\n", "key removed\n"},
+        {CRUX_ACCESS_ERR_NOT_FOUND, "no such account\n", "no such account or key\n"},
+        {CRUX_ACCESS_ERR_ALREADY_EXISTS, "key already added\n", "command failed\n"},
+        {CRUX_ACCESS_ERR_NO_RESOURCES, "key table full\n", "command failed\n"},
+        {CRUX_ACCESS_ERR_INVALID_ARGUMENT, "invalid name or key\n", "invalid name or key\n"},
+        {CRUX_ACCESS_ERR_DENIED, "permission denied\n", "permission denied\n"},
+        {CRUX_ACCESS_ERR_STORE, "could not save, a later boot may use either\n",
+         "could not save, a later boot may use either\n"},
+        {CRUX_ACCESS_ERR_NOT_READY, "service unavailable\n", "service unavailable\n"},
+    };
+    for (size_t index = 0; index < sizeof(rows) / sizeof(rows[0]); ++index) {
+        int expected_status = rows[index].result == CRUX_ACCESS_OK ? 0 : 1;
+        int status = -1;
+        begin_manager();
+        cli_fake_access.key_add_result = rows[index].result;
+        CHECK(cli_test_exec("account key add bob ssh-ed25519 " ED25519_B64, CRUX_ACCESS_CHANNEL_SSH,
+                            &status) == CRUX_CLI_OK);
+        CHECK(status == expected_status);
+        CHECK_TEXT(cli_test_output(), rows[index].add_line);
+        begin_manager();
+        cli_fake_access.key_remove_result = rows[index].result;
+        CHECK(cli_test_exec("account key remove bob ssh-ed25519 " ED25519_B64,
+                            CRUX_ACCESS_CHANNEL_SERIAL, &status) == CRUX_CLI_OK);
+        CHECK(status == expected_status);
+        CHECK_TEXT(cli_test_output(), rows[index].remove_line);
+    }
+}
+
+static void account_secrets_stay_out(void)
+{
+    begin_manager();
+    cli_fake_input(&cli_test_fake,
+                   "account create bob viewer\nhunter2-pass-word\nhunter2-pass-word\n");
+    cli_fake_input(&cli_test_fake, "account create bob viewer\nhunter2-pass-word\nhunter2-other\n");
+    cli_fake_input(&cli_test_fake, "account key add bob ssh-ed25519 " ED25519_B64 "\n");
+    cli_fake_input(&cli_test_fake, "account key add bob ssh-ed25519 AAAA!AAA\n");
+    cli_fake_input(&cli_test_fake, "account key frobnicate bob ssh-ed25519 " ED25519_B64 "\n");
+    cli_fake_input(&cli_test_fake, "no-such ssh-ed25519 " ED25519_B64 "\n");
+    CHECK(cli_test_session_scripted(false, CRUX_ACCESS_CHANNEL_SSH) == CRUX_CLI_ERR_OUTPUT);
+    /* With no echo, the output holds no password and no key. */
+    CHECK(!cli_test_contains(cli_test_fake.output, cli_test_fake.output_length, "hunter2"));
+    CHECK(!cli_test_contains(cli_test_fake.output, cli_test_fake.output_length, "AAAAC3Nz"));
+    CHECK(!cli_test_contains(cli_test_fake.output, cli_test_fake.output_length, "AAAA!AAA"));
+    /* The unknown line left an event, which names no part of the line. */
+    CHECK(cli_fake_event_count() >= 1);
+    for (size_t index = 0; index < cli_fake_event_count(); ++index) {
+        const crux_cli_event_t *event = cli_fake_event(index);
+        CHECK(!cli_test_contains(event, sizeof(*event), "hunter2"));
+        CHECK(!cli_test_contains(event, sizeof(*event), "AAAA"));
+    }
+    CHECK(!cli_test_contains(&cli_test_context, sizeof(cli_test_context), "hunter2"));
+}
+
 int main(void)
 {
     access_classes();
@@ -742,9 +1382,19 @@ int main(void)
     exec_refuses_interactive();
     secret_prompts();
     output_path();
+    output_ends_with_the_session();
+    session_end_while_typing();
     session_end_while_reading();
     logout_command();
     passwd_command();
     account_list_command();
+    account_commands_hidden();
+    account_create_rows();
+    account_create_prompts();
+    account_remove_and_role_rows();
+    account_key_lines_reach_access();
+    account_bad_key_lines();
+    account_key_rows();
+    account_secrets_stay_out();
     return cli_test_finish("cli permissions");
 }

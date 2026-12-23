@@ -526,6 +526,15 @@ scope = "not-docs"
 run = "scripts/test-storage-simulators.sh"
 fast = ["file"]
 
+# The security event store on LittleFS over a RAM disk: lines found after a remount, and a torn last
+# line closed. Software evidence only: one process, no power cut, no board.
+[[check]]
+id = "security-event-store-native-sim"
+job = "zephyr-storage"
+scope = "not-docs"
+run = "scripts/test-security-event-store.sh"
+fast = ["security-event"]
+
 # Uses the already-fetched pinned sources and host C compiler.
 [[check]]
 id = "flash-poc-fault-paths"
@@ -786,6 +795,13 @@ job = "zephyr-io"
 scope = "not-docs"
 run = "scripts/test-web-assets.sh native"
 fast = ["web", "web-ui"]
+
+# The Zephyr apply port of the network settings service on native_sim, on the loopback interface.
+[[check]]
+id = "network-settings-native"
+job = "zephyr-io"
+scope = "not-docs"
+run = "scripts/test-network-settings-native.sh"
 
 # SEGGER RTT is the optional west group crux-rtt, so the script enables the group itself. It is the
 # last zephyr-io check, so that no earlier check runs with the group enabled. Build only: nothing is

@@ -128,6 +128,7 @@ typedef struct {
     atomic_uint_least32_t log_errors;
     atomic_uint_least32_t invalid_fields;
     atomic_uint_least32_t high_water;
+    atomic_uint_least32_t sink_errors;
 } security_event_state_t;
 
 extern security_event_state_t crux_security_event_state;

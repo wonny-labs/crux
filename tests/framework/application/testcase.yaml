@@ -59,6 +59,8 @@ tests:
         - "application fault: stopped and released state=fault"
         - "application scenario: reported fault: stop, then safe state, device operational"
         - "application scenario: the status service shows the application in fault and its item released"
+        # Gap C20: the framework withdraws the released application's parameter.
+        - "application scenario: the configuration service answers the released parameter as missing"
         - "application scenario: restart requested"
         # Boot 2: stop returns an error (criterion 8).
         - "application scenario boot 2"
@@ -147,3 +149,35 @@ tests:
         - "application scenario: TLS certificate refused: the status service shows web failed and the others healthy"
         - "application scenario: TLS certificate refused: the status service shows the certificate refused"
         - "application scenario done"
+  # The commands of a product module (specification section 3.2). The id does not start with that of
+  # the scenario above, because CI finds the compile database of that one by its id.
+  crux.framework.native_sim.commands:
+    timeout: 300
+    extra_args:
+      - CRUX_APPLICATION_SCENARIO=commands
+      - CONFIG_CRUX_FRAMEWORK_SAFE_MODE_THRESHOLD=1
+    harness: console
+    harness_config:
+      type: multi_line
+      ordered: true
+      regex:
+        - "commands scenario boot 1"
+        - "commands scenario: help lists the commands of the framework and of the pump"
+        - "commands scenario: running: show and start run"
+        - "commands scenario: read-only account: show runs, start is unknown"
+        - "commands scenario: stopped: show runs, start unavailable"
+        - "commands scenario: started again: show and start run"
+        - "commands scenario: released after a reported fault: show and start unavailable"
+        - "commands scenario: restart requested"
+        - "commands scenario boot 2"
+        - "application stop returned an error: a hang, feeding stops"
+        - "commands scenario: fault latched: show and start unavailable"
+        - "Crux simulated watchdog expired"
+        - "commands scenario boot 3"
+        - "application held: safe mode"
+        - "commands scenario: safe mode: show and start unavailable, status runs"
+        - "commands scenario: restart requested"
+        - "commands scenario boot 4"
+        - "phase app init failed result=-1"
+        - "commands scenario: init failed: show and start unavailable, status runs"
+        - "commands scenario done"

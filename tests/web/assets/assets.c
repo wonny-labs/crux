@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* The packaged web assets served by the real web core through the fake transport: the headers, the
  * encoding, routing of / and of unknown paths, the policy, no session, and a client that goes away.
  * What the fake cannot show, a response sent in pieces, is in tests/native/web_assets. */
@@ -38,7 +39,7 @@ static crux_web_auth_t refuse_everyone(const crux_web_request_head_t *head,
 
 static void setup(void)
 {
-    crux_web_config_t config = {refuse_everyone, NULL, 5000u, 100u};
+    crux_web_config_t config = {refuse_everyone, NULL, 5000u, 100u, NULL};
 
     authenticate_calls = 0u;
     crux_web_core_init(&config);

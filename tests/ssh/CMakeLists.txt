@@ -50,6 +50,8 @@ set_tests_properties(Ssh.Boundaries PROPERTIES TIMEOUT 30)
 # Each session's own tests. It adds them in its directory, so it has no need to change this file.
 add_subdirectory(access)
 add_subdirectory(admission)
+add_subdirectory(wait)
 add_subdirectory(wire)
 add_subdirectory(cli)
 add_subdirectory(sftp)
+add_subdirectory(server)

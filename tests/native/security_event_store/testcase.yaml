@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+tests:
+  crux.security_event.store_littlefs_blk:
+    platform_allow: [native_sim/native, native_sim/native/64]
+    tags: [filesystem, crux]
+    timeout: 180

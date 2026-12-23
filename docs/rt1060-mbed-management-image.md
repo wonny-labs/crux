@@ -158,7 +158,7 @@ The locks of the Mbed profile's core are **not** taken from tests any more. The 
 
 | Private root | Why it remains |
 | --- | --- |
-| The web session and web management directories, and the web adapter's | The web lifecycle (`crux_web_session_init`, `crux_web_management_init`, `crux_web_start`) has no public header on `main` yet. ADR-0004 phase 1a publishes `<crux/web_session.h>`, `<crux/web_management.h>` and `<crux/web_zephyr.h>`; when they are on `main` this image switches to them and the list shrinks. |
+| The web session and web management directories, and the web adapter's | The web lifecycle (`crux_web_session_init`, `crux_web_management_init`, `crux_web_start`) is taken from private headers. The public `<crux/web_session.h>`, `<crux/web_management.h>` and `<crux/web_zephyr.h>` of ADR-0004 phase 1a exist; this image has not switched to them, and the list shrinks when it does. |
 | The Access adapter directory, **only with the test form** | The first account has no public header by decision (ADR-0004 section 2) |
 
 ## What is verified, and what is not

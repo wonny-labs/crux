@@ -31,10 +31,13 @@
 #include "../src/device_state.h"
 #include "../src/framework_status.h"
 #include "../src/supervision_compose.h"
-#ifdef CONFIG_CRUX_WEB_MANAGEMENT
+#ifdef CONFIG_CRUX_FRAMEWORK_MANAGEMENT
 #include "../src/management_port.h"
 #endif
-#if defined(CONFIG_CRUX_FRAMEWORK_MANAGEMENT) && defined(CONFIG_CRUX_THREAD)
+#ifdef CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS
+#include "../src/network_settings_start.h"
+#endif
+#if defined(CONFIG_CRUX_FRAMEWORK_ACCESS) && defined(CONFIG_CRUX_THREAD)
 #include "../src/service_progress.h"
 
 #include <crux/service_priority_zephyr.h>
@@ -49,7 +52,7 @@
 #include <stdint.h>
 #include <string.h>
 
-#ifdef CONFIG_CRUX_FRAMEWORK_CLI_SERIAL
+#ifdef CONFIG_CRUX_FRAMEWORK_SUPERVISION_CLI
 #include "../src/framework_control.h"
 #include "../src/management_policy.h"
 #include "supervision_start.h"
@@ -58,9 +61,11 @@
 #endif
 
 #ifdef CONFIG_CRUX_FRAMEWORK_REBOOT
+#include "../src/factory_reset.h"
 #include "../src/framework_events.h"
 #include "../src/management_policy.h"
 #include "../src/reboot_policy.h"
+#include "../src/reboot_port.h"
 #include "../src/recovery.h"
 
 #include <crux/reboot.h>
@@ -79,7 +84,7 @@ static const text_source_t sources[] = {
     crux_framework_status_device,         crux_framework_status_app,
     crux_framework_status_boot,           crux_framework_status_watchdog,
     crux_framework_status_last_fault,     crux_framework_status_stack,
-#ifdef CONFIG_CRUX_WEB_MANAGEMENT
+#ifdef CONFIG_CRUX_FRAMEWORK_MANAGEMENT
     crux_framework_mgmt_port_certificate,
 #endif
 };
@@ -146,7 +151,7 @@ static const crux_mgmt_status_item_t framework_items[] = {
     HEALTH_ITEM("device.health.time", SERVICE_TIME),
     HEALTH_ITEM("device.health.web", SERVICE_WEB),
     HEALTH_ITEM("device.health.command-line", SERVICE_COMMAND_LINE),
-#ifdef CONFIG_CRUX_WEB_MANAGEMENT
+#ifdef CONFIG_CRUX_FRAMEWORK_MANAGEMENT
     /* How the TLS certificate started: stored, made at boot, refused or not started (section 5.5).
      */
     TEXT_ITEM("device.certificate", 6),
@@ -221,14 +226,29 @@ static bool reboot_policy(void *context, crux_reboot_refusal_t *refusal)
     return false;
 }
 
+/* The work that a restart waits for. A save of the network settings that is cut leaves the old or
+ * the new settings, but the operator who asked for both expects the new ones, so a save that is
+ * still pending when the wait ends fails the restart. Label: documented, Crux
+ * docs/reboot-service.md ("blocks_reset" yes for crux_network_settings_save_pending()). */
+#ifdef CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS
+static const crux_reboot_wait_source_t wait_sources[] = {
+    {crux_framework_network_save_pending, NULL, true},
+};
+#define WAIT_SOURCES wait_sources
+#define WAIT_SOURCE_COUNT (sizeof wait_sources / sizeof wait_sources[0])
+#else
+#define WAIT_SOURCES NULL
+#define WAIT_SOURCE_COUNT 0u
+#endif
+
 int crux_framework_compose_reboot_start(void)
 {
     static const crux_reboot_config_t reboot = {
         .policy_kind = CRUX_REBOOT_POLICY_CALLBACK,
         .policy = reboot_policy,
         .policy_context = NULL,
-        .wait_sources = NULL,
-        .wait_source_count = 0u,
+        .wait_sources = WAIT_SOURCES,
+        .wait_source_count = WAIT_SOURCE_COUNT,
     };
 
     /* The administrator's copy of the permission must be the text that Crux Reboot checks. */
@@ -246,7 +266,7 @@ int crux_framework_compose_reboot_start(void)
 }
 #endif
 
-#ifdef CONFIG_CRUX_FRAMEWORK_CLI_SERIAL
+#ifdef CONFIG_CRUX_FRAMEWORK_SUPERVISION_CLI
 /* status: one JSON object per line for each item that the session may read, as the web API shows
  * them (crux_mgmt_status_entry_json()). */
 static crux_cli_result_t status_command(crux_cli_call_t *call, size_t argc, const char *const *argv,
@@ -280,12 +300,10 @@ static crux_cli_result_t write_text(crux_cli_call_t *call, const char *text)
     return crux_cli_write(call, text, strlen(text));
 }
 
-/* Ask Crux Reboot for a restart in the session's name, and say what it answered. */
-static crux_cli_result_t request_restart(crux_cli_call_t *call)
+/* Say what Crux Reboot answered to a request for a restart. */
+static crux_cli_result_t restart_reply(crux_cli_call_t *call, crux_reboot_result_t result,
+                                       const char *reason)
 {
-    char reason[CRUX_REBOOT_REASON_SIZE];
-    const crux_reboot_result_t result = crux_reboot_request(crux_cli_session(call), reason);
-
     if (result == CRUX_REBOOT_OK) {
         return write_text(call, "restart requested\n");
     }
@@ -300,6 +318,15 @@ static crux_cli_result_t request_restart(crux_cli_call_t *call)
     return CRUX_CLI_ERR_FAILED;
 }
 
+/* Ask Crux Reboot for a restart in the session's name. */
+static crux_cli_result_t request_restart(crux_cli_call_t *call)
+{
+    char reason[CRUX_REBOOT_REASON_SIZE] = "";
+    const crux_reboot_result_t result = crux_reboot_request(crux_cli_session(call), reason);
+
+    return restart_reply(call, result, reason);
+}
+
 static crux_cli_result_t reboot_command(crux_cli_call_t *call, size_t argc, const char *const *argv,
                                         void *context)
 {
@@ -309,29 +336,63 @@ static crux_cli_result_t reboot_command(crux_cli_call_t *call, size_t argc, cons
     return request_restart(call);
 }
 
-/* factory reset: mark the next planned reset as a factory reset, then ask Crux Reboot for it in the
- * session's name (specification section 5.3). The command needs access.manage, so a session
- * without it never sees it, and no serial command without a login erases anything. */
+/* The outcome of a request, as Crux Reboot's own events have it: a refusal of the policy is DENIED.
+ */
+static crux_security_event_result_t event_result(crux_reboot_result_t result)
+{
+    switch (result) {
+    case CRUX_REBOOT_OK:
+        return CRUX_SECURITY_EVENT_OK;
+    case CRUX_REBOOT_ERR_BUSY:
+        return CRUX_SECURITY_EVENT_BUSY;
+    case CRUX_REBOOT_ERR_REFUSED:
+    case CRUX_REBOOT_ERR_DENIED:
+    case CRUX_REBOOT_ERR_SESSION_INVALID:
+        return CRUX_SECURITY_EVENT_DENIED;
+    default:
+        return CRUX_SECURITY_EVENT_FAILED;
+    }
+}
+
+/* factory reset: have the reboot thread ask Crux Reboot for it in the session's name (specification
+ * section 5.3, factory_reset.h). An accepted one goes on when the answer does not reach the
+ * console, because the restart then happens. The command needs access.manage, so a session without
+ * it never sees it, and no serial command without a login erases anything.
+ *
+ * A request that is not taken erases nothing, but one that was accepted before it can be erasing at
+ * that moment, so the answer speaks of this request only. The event carries the outcome, so it
+ * follows the answer; for an accepted request, Crux Reboot's delay (1 s) and its wait for the
+ * events come before the restart. A request typed during a restart that resets the device before
+ * the answer erases nothing and leaves no event. */
 static crux_cli_result_t factory_reset_command(crux_cli_call_t *call, size_t argc,
                                                const char *const *argv, void *context)
 {
     (void)argc;
     (void)argv;
     (void)context;
-    crux_framework_control_factory_reset(true);
     (void)crux_log_write(CRUX_LOG_WARN, LOG_TAG, "factory reset requested by an operator");
+    char reason[CRUX_REBOOT_REASON_SIZE] = "";
+    crux_reboot_result_t result = CRUX_REBOOT_ERR_BUSY;
+
+    const bool taken = crux_framework_factory_reset_ask(crux_framework_reboot_port_factory_reset(),
+                                                        crux_cli_session(call), &result, reason);
     const crux_security_event_t event = {
         .id = (crux_security_event_id_t)FRAMEWORK_EVENT_FACTORY_RESET,
-        .result = CRUX_SECURITY_EVENT_OK,
+        .result = taken ? event_result(result) : CRUX_SECURITY_EVENT_BUSY,
         .channel = 1u, /* serial */
     };
-    crux_security_event_emit(&event);
-    const crux_cli_result_t result = request_restart(call);
 
-    if (result != CRUX_CLI_OK) {
-        crux_framework_control_factory_reset(false);
+    crux_security_event_emit(&event);
+    if (!taken) {
+        (void)crux_log_write(CRUX_LOG_WARN, LOG_TAG,
+                             "factory reset not taken, this request erases nothing");
+        (void)write_text(call,
+                         "factory reset not taken: a restart is under way or startup has not "
+                         "ended. This request erases nothing; a factory reset accepted before "
+                         "it still runs\n");
+        return CRUX_CLI_ERR_FAILED;
     }
-    return result;
+    return restart_reply(call, result, reason);
 }
 
 static crux_cli_result_t recovery_clear_command(crux_cli_call_t *call, size_t argc,
@@ -396,7 +457,7 @@ static crux_cli_result_t application_start_command(crux_cli_call_t *call, size_t
     return control_reply(call, crux_framework_control_app_start(), "application start requested\n");
 }
 
-static const crux_cli_command_t commands[] = {
+const crux_cli_command_t crux_framework_supervision_commands[SUPERVISION_COMMAND_COUNT] = {
     CRUX_CLI_COMMAND("status", "Show the status items",
                      CRUX_CLI_PERMISSION(CRUX_MGMT_STATUS_PERMISSION_READ), 0u, 0u,
                      CRUX_CLI_CHANNEL_SERIAL, status_command, NULL),
@@ -416,22 +477,14 @@ static const crux_cli_command_t commands[] = {
                      CRUX_CLI_PERMISSION(CRUX_REBOOT_PERMISSION), 0u, 0u, CRUX_CLI_CHANNEL_SERIAL,
                      recovery_exit_command, NULL),
     CRUX_CLI_COMMAND("factory reset",
-                     "Remove the application data and settings, erase the accounts and restart",
+                     "Remove application data, SFTP files and settings, erase accounts, restart",
                      CRUX_CLI_PERMISSION(MANAGEMENT_PERMISSION_ACCESS_MANAGE), 0u, 0u,
                      CRUX_CLI_CHANNEL_SERIAL, factory_reset_command, NULL),
 #endif
 };
-
-const crux_cli_command_t *crux_framework_supervision_commands(size_t *count)
-{
-    if (count != NULL) {
-        *count = sizeof commands / sizeof commands[0];
-    }
-    return commands;
-}
 #endif
 
-#if defined(CONFIG_CRUX_FRAMEWORK_MANAGEMENT) && defined(CONFIG_CRUX_THREAD)
+#if defined(CONFIG_CRUX_FRAMEWORK_ACCESS) && defined(CONFIG_CRUX_THREAD)
 /* The progress function: Crux calls it on each service thread, possibly on several at once. It maps
  * the identifier and feeds, and takes no lock and never waits, as <crux/service_priority_zephyr.h>
  * requires. */
@@ -451,10 +504,12 @@ static void on_progress(crux_service_thread_t thread, void *context)
     case CRUX_SERVICE_THREAD_CLI_CONSOLE:
         crux_framework_progress_report(SERVICE_THREAD_CONSOLE);
         break;
+    case CRUX_SERVICE_THREAD_NETWORK_SETTINGS_WORKER:
+        crux_framework_progress_report(SERVICE_THREAD_NETWORK_SETTINGS);
+        break;
     default:
         /* The reboot worker is never started, and Crux Reboot reports its identifier on the
-         * framework's reboot thread, which feeds its own channel (gap C14); the network settings
-         * worker is not started either. */
+         * framework's reboot thread, which feeds its own channel (gap C14). */
         break;
     }
 }

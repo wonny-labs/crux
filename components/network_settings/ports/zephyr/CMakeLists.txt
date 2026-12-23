@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # The network settings service on Zephyr (ADR-0004 phase 0, Experimental): the portable core, the settings
 # check and the provider of its event port over the security events. The module's CMake adds this directory
 # only under CONFIG_CRUX_NETWORK_SETTINGS, which needs CONFIG_CRUX_ACCESS and CONFIG_CRUX_CONFIG_SERVICE.
@@ -7,10 +8,13 @@
 # <crux/network_settings_apply_port.h>, and an application that applies settings to an interface
 # implements them. With CONFIG_CRUX_NETWORK_SETTINGS_NO_APPLY the module builds the
 # port that applies nothing (src/network_settings_no_apply.c) instead, for native_sim and for an image whose
-# application applies nothing. The two must not be combined: an application's own port would then define
-# the same symbols twice.
+# application applies nothing. With CONFIG_CRUX_NETWORK_SETTINGS_APPLY_ZEPHYR it builds Crux's port on the
+# default Zephyr interface (network_settings_apply_zephyr.c). Only one of the three may be in an image: two
+# would define the same symbols twice.
 #
-# The serial recovery command (src/network_settings_cli.c) belongs to the command line and is not built here.
+# With CONFIG_CRUX_NETWORK_SETTINGS_CLI it adds the network commands (src/network_settings_cli.c) and the
+# module record that puts them in the image. The library is registered with zephyr_append_cmake_library,
+# which Zephyr links whole, so the record stays.
 # Publishes the portable target crux::network_settings. The sources are
 # the ones the Host build lists in components/network_settings/CMakeLists.txt, and
 # tests/build/test_management_module.py holds the two lists together.
@@ -43,6 +47,20 @@ if(CONFIG_CRUX_NETWORK_SETTINGS_NO_APPLY)
   target_sources(crux_network_settings_zephyr PRIVATE
     ../../src/network_settings_no_apply.c
   )
+endif()
+# Crux's own port on the default interface, the alternative to an application's port and to the
+# no-op port. Kconfig refuses it beside the no-op port.
+if(CONFIG_CRUX_NETWORK_SETTINGS_APPLY_ZEPHYR)
+  target_sources(crux_network_settings_zephyr PRIVATE
+    network_settings_apply_zephyr.c
+  )
+endif()
+if(CONFIG_CRUX_NETWORK_SETTINGS_CLI)
+  target_sources(crux_network_settings_zephyr PRIVATE
+    ../../src/network_settings_cli.c
+    network_settings_cli_record.c
+  )
+  target_link_libraries(crux_network_settings_zephyr PRIVATE crux::cli_zephyr)
 endif()
 target_include_directories(crux_network_settings_zephyr PRIVATE
   "${CRUX_NETWORK_SETTINGS_COMPONENT_DIR}/include"

@@ -125,6 +125,61 @@ foreach(suite IN ITEMS public_fake fake_cases)
     set_tests_properties(SecurityEvent.${suite} PROPERTIES TIMEOUT 30)
 endforeach()
 
+# The drain's sink and the file store. Their tests are named SecurityEventStore.*, so that the
+# component runner, which builds a fixed list of targets, does not select them; check-host builds and
+# runs them with every other Host test.
+add_executable(security_event_store_sink sink.c access_check_stub.c)
+target_link_libraries(security_event_store_sink PRIVATE security_event_test_core crux_interrupt)
+target_compile_options(security_event_store_sink PRIVATE ${_security_event_warnings})
+target_compile_definitions(security_event_store_sink PRIVATE _POSIX_C_SOURCE=200809L)
+target_link_options(security_event_store_sink PRIVATE ${_security_event_wrap_options})
+add_test(NAME SecurityEventStore.sink COMMAND security_event_store_sink)
+set_tests_properties(SecurityEventStore.sink PROPERTIES TIMEOUT 120)
+
+if(TARGET crux_security_event_store_core AND TARGET crux_file_fake)
+function(security_event_store_unit name file_bytes files)
+    add_executable(security_event_store_${name} store_file.c
+        ../../components/security_event/store/src/security_event_store.c)
+    target_include_directories(security_event_store_${name} PRIVATE
+        ../../components/security_event/store/include)
+    target_link_libraries(security_event_store_${name} PRIVATE crux_security_event_api
+        crux_file_fake)
+    target_compile_definitions(security_event_store_${name} PRIVATE
+        CRUX_SECURITY_EVENT_STORE_FILE_BYTES=${file_bytes} CRUX_SECURITY_EVENT_STORE_FILES=${files})
+    target_compile_options(security_event_store_${name} PRIVATE ${_security_event_warnings})
+    add_test(NAME SecurityEventStore.${name} COMMAND security_event_store_${name})
+    set_tests_properties(SecurityEventStore.${name} PROPERTIES TIMEOUT 120)
+endfunction()
+# Small files, so that every case rotates, and the shipped defaults.
+security_event_store_unit(file 1024 3)
+security_event_store_unit(file_default ${CRUX_SECURITY_EVENT_STORE_FILE_BYTES}
+    ${CRUX_SECURITY_EVENT_STORE_FILES})
+
+# The whole path, with the store over the File fake. 32 files of 4 KiB hold every line of the
+# concurrent case, so that it can count them, while the files still rotate.
+set(_security_event_store_path_sizes
+    CRUX_SECURITY_EVENT_STORE_FILE_BYTES=4096 CRUX_SECURITY_EVENT_STORE_FILES=32)
+foreach(suite IN ITEMS path secrets)
+    set(_sources store_${suite}.c ../../components/security_event/store/src/security_event_store.c)
+    add_executable(security_event_store_${suite} ${_sources})
+    target_include_directories(security_event_store_${suite} PRIVATE
+        ../../components/security_event/store/include)
+    target_link_libraries(security_event_store_${suite} PRIVATE security_event_test_core
+        crux_interrupt crux_file_fake Threads::Threads)
+    target_compile_options(security_event_store_${suite} PRIVATE ${_security_event_warnings})
+    target_compile_definitions(security_event_store_${suite} PRIVATE _POSIX_C_SOURCE=200809L
+        ${_security_event_store_path_sizes})
+    target_link_options(security_event_store_${suite} PRIVATE ${_security_event_wrap_options})
+    add_test(NAME SecurityEventStore.${suite} COMMAND security_event_store_${suite})
+    set_tests_properties(SecurityEventStore.${suite} PROPERTIES TIMEOUT 120)
+endforeach()
+target_sources(security_event_store_path PRIVATE access_check_stub.c)
+target_sources(security_event_store_secrets PRIVATE joined.c ../access/secrets.c)
+target_link_libraries(security_event_store_secrets PRIVATE crux_security_event_access_port
+    security_event_access_fakes security_event_access_composition)
+target_link_options(security_event_store_secrets PRIVATE -Wl,--wrap=crux_access_port_event)
+endif()
+
 # Every public declaration must also compile for a C++ consumer.
 add_library(security_event_cpp_headers OBJECT cpp_headers.cpp)
 target_link_libraries(security_event_cpp_headers PRIVATE crux_security_event_api)

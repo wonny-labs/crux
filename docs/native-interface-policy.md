@@ -13,8 +13,8 @@ a general HAL or runtime service registry.
 | Native qualification samples/diagnostics | Their explicitly selected native test composition | Not reusable firmware/runtime consumer examples; migration obligations remain visible below. |
 
 Designated source roots are component public `include` and common `src` directories,
-component `portable`/`runtime_porting`, `applications/`, `runtime/`, controller
-`core`/`include`, and the portable Time command helper. New components and common
+component `portable`/`runtime_porting`, `applications/`, `runtime/`,
+`tests/time_periodic/core` and `tests/time_periodic/include`, and the portable Time command helper. New components and common
 runtime consumers must join these roots or explicitly extend the inventory and
 tests before acceptance. Moving a consumer into a provider directory does not
 change its role or make a native dependency permissible.
@@ -164,7 +164,7 @@ Historical controller source/output/evidence records remain intact.
 
 | Current location and native dependency | Target consumer boundary / owner | Outstanding decision |
 | --- | --- | --- |
-| `core/controller.c`, `core/health.c` and portable headers using current Crux Time APIs | Keep the portable consumer boundary and Time/UTC contracts | Time providers remain native internally where required. Do not duplicate UTC conversion. |
+| `tests/time_periodic/core/periodic.c`, `health.c` and portable headers using current Crux Time APIs | Keep the portable consumer boundary and Time/UTC contracts | Time providers remain native internally where required. Do not duplicate UTC conversion. |
 | `zephyr/main.c`, `probe_main.c`: `k_thread_*`, stack declarations, priorities, `k_sleep`, spinlocks/atomics | Execution/synchronisation contracts under #25; native thread/stack ownership stays in provider/composition | Lifecycle, waits, resource/priority guarantees need contract review; do not mechanically expose `k_*` types. |
 | `probe_main.c`: `k_uptime_get`, absolute releases; host `clock_gettime`/sleep | Monotonic/timing/event services under #26, while schedule/health policy stays portable | Preserve monotonic versus UTC distinction, overrun policy and accepted freshness limits. |
 | `device_input.c`: DT GPIO binding, `gpio_*`, native device readiness | GPIO contract #31; logical resource binding #32 | Board pin/active-level and startup ownership stay native; no GPIO public API created here. |

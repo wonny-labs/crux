@@ -15,10 +15,10 @@ probe, serial adapter, flash, reset, or other physical hardware was accessed.
 The issue maps the PCB marked Rev A1 to Zephyr's board revision `A`; the board
 marking was not independently checked in this task.
 
-The project pins Zephyr at
+At the time of the review the project pinned Zephyr at
 [`684c9e8f32e4373a21098559f748f06915f950c9`](https://github.com/zephyrproject-rtos/zephyr/tree/684c9e8f32e4373a21098559f748f06915f950c9),
-and pins `hal_nxp` at
-`2c2f28ac333e995d7279777409817c4b4f92c1ec` in `west.yml`. At that Zephyr
+and `hal_nxp` at
+`2c2f28ac333e995d7279777409817c4b4f92c1ec` in `west.yml` (Crux now pins v4.5.0). At that Zephyr
 revision, `boards/nxp/mimxrt1170_evk/board.yml` declares revisions A and B and
 defaults to B. The exact target for the requested software configuration is
 `mimxrt1170_evk@A/mimxrt1176/cm7`: revision A, MIMXRT1176 SoC, Cortex-M7.
@@ -64,14 +64,13 @@ session because NXP redirects the guide to account sign-in.
 
 ## Crux integration gaps
 
-The current Crux tree qualifies the RT1060-EVKB integration probe composition in several
-places:
+What the Crux bindings accept now, and what that means for the RT1170:
 
 | Area | Current assumption | RT1170 consequence |
 | --- | --- | --- |
-| System/watchdog | The opt-in `CRUX_SYSTEM` provider accepts native_sim or any board with the RT1062 SoC (`CONFIG_SOC_MIMXRT1062`, by SoC and devicetree, not by board name); the RT1062 branch requires `crux-watchdog0` to be `wdog0` at `0x400b8000` and reads its running state through `WDOG_GetStatusFlags`. | A separate System-enabled RT1170 app needs an explicit binding for Rev A's `wdog1` at `0x40030000`. The pinned Zephyr `nxp,imx-wdog` driver also uses `WDOG_GetStatusFlags`, but the Crux System provider rejects every SoC other than the RT1062 and native_sim outright with a build error (`#error "Crux System unsupported SoC or watchdog resource"`, `components/system/ports/zephyr/system_binding.c`), before any watchdog address check. This is outside the probe-only candidate below. |
-| Serial | `serial_binding.c` only allows the qualified RT1060 LPUART3 resource or native_sim. | A Rev A UART resource and any external connector route need an explicit composition decision. The board console is LPUART1, already owned by console output. |
-| Logging | `logging_binding.c` only allows the qualified RT1060 LPUART1 resource or native_sim, with RT1060-specific console sharing constraints. | The Rev A default console also uses LPUART1. A compatible logging selection and owner-conflict policy have not been established for this board. |
+| System/watchdog | The opt-in `CRUX_SYSTEM` provider accepts native_sim, or any board whose `crux-watchdog0` alias selects an enabled `nxp,imx-wdog` node (`components/system/ports/zephyr/system_binding.c`). | Rev A's `wdog1` is such a block, so a System-enabled RT1170 app needs the `crux-watchdog0` alias. No System build or physical evidence exists for this board. This is outside the probe-only candidate below. |
+| Serial | `serial_binding.c` accepts native_sim's UART emulator, or any enabled `nxp,lpuart` node as `crux-serial0`. | A Rev A UART resource and any external connector route need an explicit composition decision. The board console is LPUART1, already owned by console output. |
+| Logging | `logging_binding.c` accepts native_sim, or any enabled `nxp,lpuart` node as `zephyr,log-uart`, under node and owner checks. | The Rev A default console also uses LPUART1. A compatible logging selection and owner-conflict policy have not been established for this board. |
 | GPIO | The portable GPIO capability cross-builds for this target with the board's own `user_button` (`sw0`, GPIO13 pin 0) selected by an alias overlay; see its contract. | Compile and link evidence only. RT1170 is not an accepted GPIO target for physical use, and a cross-build does not establish pin routing, polarity or behavior. |
 | I2C | The portable TMP117 consumer cross-builds for this target with `crux-i2c0` bound to `arduino_i2c` (`lpi2c5`) by an overlay in `tests/i2c/evkb/boards`. | Compile and link evidence only. `lpi2c5` is also the MIPI display bus and carries the board's `nxp,fxos8700` accelerometer child (the board's own DTS comment says zero-ohm resistors R256 and R270 isolate the sensor's interrupt lines, and that fitting them conflicts with the camera and Ethernet PHY resets), so a physical bus has other users. Repeated start on the native driver is not observed. |
 | SPI | The portable flash-identification consumer cross-builds for this target with `crux-spi0` bound to a generic peripheral node on `arduino_spi` (`lpspi1`, with eDMA channels) by an overlay in `tests/spi/evkb/boards`. | Compile and link evidence only. No part is assumed to be fitted, chip-select behaviour is not observed, and the Arduino header pins used by `lpspi1` have not been checked for conflicts on this board. |
@@ -83,7 +82,7 @@ enable the opt-in Crux System, Serial, Logging, or NetIf components. Its
 `device_input.c` wrapper uses Zephyr GPIO directly; the periodic core and
 Crux Time consumer are common project sources. The System binding therefore
 does not block this probe-only build candidate. A separate System-enabled app
-still needs a reviewed RT1170 binding, and System's CMake composition rejects
+still needs the `crux-watchdog0` alias, and System's CMake composition rejects
 coexistence with the native probe watchdog owner.
 
 ## Reproducible build target and current limit
@@ -112,8 +111,8 @@ west workspace root when Crux is a sibling worktree; the usual `dirname(repo)`
 default only applies when Crux is nested directly in that workspace.
 
 `scripts/test-integration-probe-rt1170.sh` contains this build, and the Zephyr GitHub workflow
-now invokes it and uploads the generated configuration, DTS, map, ELF, binary,
-and compile commands. A focused Host-side composition test checks the target
+runs it (check `rt1170-cross-build`) and uploads the generated configuration, DTS, map,
+ELF, binary, logs and compile commands. A focused Host-side composition test checks the target
 and guards against explicit or automatically discovered RT1170 application
 overlays replacing the upstream Rev A defaults.
 
@@ -126,8 +125,8 @@ and Python syntax; these do not replace the target cross-build.
 The Zephyr workflow step "Cross-build RT1170-EVK Rev A CM7 composition
 (software-only)" succeeded in CI, first at head
 `baf2ae1ae45e2e23d0f06e4c64fdfd880a6f6531` (GitHub Actions run 41118849856), so
-the probe-only candidate configures and links for this target. The step runs again
-on every push. The identification below was read from a later run of the same
+the probe-only candidate configures and links for this target. The check runs in CI
+on changes beyond documentation. The identification below was read from a later run of the same
 step.
 
 ### Recorded build identification
@@ -144,7 +143,7 @@ identify this CI output and not a build of current `main`.
 | --- | --- |
 | Target | `mimxrt1170_evk@A/mimxrt1176/cm7`: board `mimxrt1170_evk`, revision `A`, qualifiers `mimxrt1176/cm7` |
 | SoC as configured | `CONFIG_SOC="mimxrt1176"`, series `imxrt11xx`, part number `MIMXRT1176DVMAA`, Cortex-M7 |
-| Zephyr and NXP HAL | Zephyr 4.4.0 (`684c9e8f32e4373a21098559f748f06915f950c9`, the pin in `west.yml`); NXP device files for `MIMXRT1176` from the `hal_nxp` module (`mcux-sdk-ng`) |
+| Zephyr and NXP HAL | Zephyr 4.4.0 (`684c9e8f32e4373a21098559f748f06915f950c9`, the pin in `west.yml` at that time); NXP device files for `MIMXRT1176` from the `hal_nxp` module (`mcux-sdk-ng`) |
 | Toolchain and tools | Zephyr SDK 1.0.1; GCC 14.3.0 (`arm-zephyr-eabi`); GNU ld 2.43.1; dtc 1.7.0; CMake 3.28.4; west 1.4.0; Python 3.12.15 |
 | Configuration inputs | the board defconfig, `tests/board_images/integration_probe/prj.conf` and `device_health_probe.conf`; the probe's enabling symbol set to `y` (`CONFIG_CRUX_INTEGRATION_PROBE` today; that run used its former milestone name); C17; no application overlay |
 | Memory and boot | XIP; Flash base `0x30000000`, 16 MiB; SDRAM (`zephyr,sram`) base `0x80000000`, 64 MiB; NXP boot header and FlexSPI NOR boot, XMCD and external SDRAM enabled |
@@ -212,7 +211,7 @@ Criterion 5 of Issue #33. What this software scope does not establish for the RT
 - The SoC part number is Zephyr's configuration, and the mapping from the PCB marking Rev A1 to Zephyr revision `A` is not independently verified.
 - Fitted components, the Flash part, board straps, boot mode and debug path are source assumptions.
 - Flash persistence, erase and program behaviour, and recovery are not qualified. No Flash or boot overlay is used, and the RT1060 partitions are not copied.
-- Crux System, Serial, Logging and NetIf are not enabled for this board; their bindings accept only RT1060-EVK and `native_sim`, as the integration gaps above record.
+- Crux System, Serial, Logging and NetIf are not enabled for this board; no build of them for this board exists, as the integration gaps above record.
 - Target timings, stack and memory use under load were not measured.
 - Image hashes differ across CI builds of the same source, and a same-commit rebuild was not run.
 - Upstream board support (Ethernet, display, camera, sensors) is not evidence that those peripherals are usable through Crux.
@@ -223,7 +222,7 @@ Criterion 5 of Issue #33. What this software scope does not establish for the RT
   confirm that the image hashes are identical; the comparison above covers
   different commits of the same build-relevant source only. Record the
   identification again when the Zephyr pin, the toolchain or the configuration
-  changes. Review a watchdog binding only if a separate System-enabled application
+  changes. Add the watchdog alias only if a separate System-enabled application
   becomes part of the target scope; it does not block this probe-only build.
 - Verify the selected Rev A hardware revision and fitted components before any
   physical test. Confirm boot mode, image format/address, debug path, and

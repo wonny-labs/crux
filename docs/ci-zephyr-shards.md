@@ -25,17 +25,17 @@ The shards were balanced by the measured time of each check. Times are whole job
 | Shard | Checks | Minutes |
 | --- | --- | --- |
 | `emmc` | eMMC stack, power-cut replay and Reliance Edge on `native_sim` | 10.2, 9.7 |
-| `storage` | Patch style, storage simulators, Flash PoC fault paths, TRNG driver model (added after these runs), Time and EVKB build | 10.0, 8.8 |
+| `storage` | Patch style, storage simulators, Flash PoC fault paths, security event store and TRNG driver model (both added after these runs), eMMC flash disk driver, Time and EVKB build, eMMC boot composition | 10.0, 8.8 |
 | `file` | File RT1060 compile, File eMMC link check | 9.5, 8.1 |
 | `smoke` | Smoke builds, execution candidates, early periodic scenario, RT1170 cross-build, integrated smoke, product template, networking, networking physical fixture | 13.8, 12.0 |
 | `integration` | Integration probe, reboot sanitizers, Time busy-wait | 12.8, 10.3 |
 | `runtime` | Portable execution, messaging, Logging, boot composition | 13.6, 9.8 |
 | `system` | Out-of-tree consumer, System, Serial | 13.3, 9.6 |
-| `io` | Command line shell rule and SSH entry points, GPIO, I2C, SPI, web adapter | 10.2, 10.3 |
+| `io` | Command line shell rule and SSH entry points, GPIO, I2C, SPI, web adapter and assets, network settings apply port (added after these runs), RTT development console | 10.2, 10.3 |
 
 Set-up (packages, tools, SDK and workspace) adds 2.4 to 2.7 minutes to every shard, and the upload 0.1 minutes.
 
-`scripts/test-networking-physical.sh` reads the Picolibc checkout that `scripts/bootstrap-networking-tests.sh` fetches, so these two must stay in the same shard. A check that enables an optional west group (`emmc-reliance-edge` and `file-emmc-compile` enable `crux-reliance`, `boot-composition` enables `crux-boot`) must be the last of its shard. No other check reads what another check produces; each shard passing on a fresh runner shows it.
+`scripts/test-networking-physical.sh` reads the Picolibc checkout that `scripts/bootstrap-networking-tests.sh` fetches, so these two must stay in the same shard. A check that enables an optional west group (`emmc-reliance-edge` and `file-emmc-compile` enable `crux-reliance`, `boot-composition` and `boot-composition-emmc` enable `crux-boot`, `rtt-development` enables `crux-rtt`) must be the last of its shard. No other check reads what another check produces; each shard passing on a fresh runner shows it.
 
 ## Add a check
 
@@ -95,5 +95,5 @@ A later pair with a working cache, on identical source, gave the second run 99.2
 ## Limits
 
 - Total runner time rises because each shard repeats the set-up.
-- Each run uses nine Zephyr jobs (eight shards and the summary). Every run of `ci.yml` starts 20 jobs, at most 18 at once because the summary and `ci-gate` start last; a job with no checks ends within about a minute. GitHub's free plan runs at most 20 jobs at once ([limits](https://docs.github.com/en/actions/reference/limits)), so two runs at once queue some shards. In the first trial the `emmc` shard waited while another pull request's run held runners.
+- Each run uses nine Zephyr jobs (eight shards and the summary). Every run of `ci.yml` starts 40 jobs, at most 38 at once because the summary and `ci-gate` start last; a job with no checks ends within about a minute. GitHub's free plan runs at most 20 jobs at once ([limits](https://docs.github.com/en/actions/reference/limits)), so one run already queues some jobs. In the first trial the `emmc` shard waited while another pull request's run held runners.
 - The shard sizes come from past timings and will drift. Rebalance them when one shard stays clearly the longest.

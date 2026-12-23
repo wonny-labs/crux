@@ -1,13 +1,13 @@
 # Network settings service
 
-Status: Host results, and the routes run over HTTPS on `native_sim` in [the services image](native-management-services.md) with a no-op apply port. Nothing here has run on a board, and nothing applies an address to a real interface. Host and `native_sim` results are interim
+Status: Host results, and the routes run over HTTPS on `native_sim` in [the services image](native-management-services.md) with a no-op apply port. The optional Zephyr apply port has a `native_sim` loopback suite. The framework composes the service with that port, and its scenario `tests/framework/network_settings` covers a change, a restart and a recovery on the loopback interface ([behaviour](framework/capabilities.md#network-address)). Nothing here has run on a board, and nothing has applied an address to a physical interface. Host and `native_sim` results are interim
 results, and physical evidence stays tracked apart. Decisions W5 to W8 and W14 of [the frontend foundation
 design](plans/web-frontend-foundation-design.md#network-settings) and [the owner's approval on #183](https://github.com/wonny-labs/crux/issues/183#issuecomment-6637976084)
 are the basis.
 
 Owner: `components/network_settings`. Public header `<crux/network_settings.h>`, usage target `crux::network_settings`.
 The routes are in `components/web/management/web_management_network.c` and are described in
-[`web/api/openapi.yaml`](../web/api/openapi.yaml). The recovery command is `<crux/network_settings_cli.h>`.
+[`web/api/openapi.yaml`](../web/api/openapi.yaml). The commands `network show`, `network set` and `network recover` are `<crux/network_settings_cli.h>`.
 
 ## What is built, faked and untested
 
@@ -15,17 +15,18 @@ The routes are in `components/web/management/web_management_network.c` and are d
 | --- | --- | --- |
 | The checks of the specification, the address text and the check key | **Built** | Host, with vectors shared with the TypeScript client, an oracle, and 250,000 random pairs of sets |
 | Boot: load, decide, apply through the product's port, fall back | **Built** | Host, on the real Configuration mechanism and the fake provider |
-| The service: state, request, save in three phases, recovery, events | **Built** | Host, on the real Access core and the real Configuration service |
-| A save cut by a power loss between any two writes | **Built as a test**, with the fake provider | Host: 4 starting states, 6 cut points, 2 ways of cutting |
-| Another session's `config.save` landing in the middle of a set | **Built as a test** | Host, through a wrapped `try_update` |
+| The service: state, request, save in four phases, recovery, events | **Built** | Host, on the real Access core and the real Configuration service |
+| A save cut by a power loss between any two writes | **Built as a test**, with the fake provider | Host: 4 starting states, 7 cut points, 2 ways of cutting |
+| Another session's `config.save` landing in the middle of a set, or right after a failed phase | **Built as a test** | Host, through a wrapped `try_update` |
 | `GET` and `PUT /api/v1/network` | **Built** | Host, on the real Web core, session module and services |
 | A bounded reader of the `PUT` body | **Built** | Host, with generated and mutated input |
 | The routes' answers against the specification | **Built** | `Web.network_openapi`: real answers, with negative controls |
 | Serial recovery command `network recover` | **Built** | Host, on the real registry and the scripted access control of the command line suites |
+| Commands `network show` and `network set`, on serial and SSH | **Built** | Host, the same way |
 | The mock and the TypeScript client | **Changed, small** | Node.js unit tests, including the shared vectors |
 | Apply port: Host fake, and a no-op provider for a composition that applies nothing | **Built** | The fake is used by every other suite. The no-op is linked by `tests/network_settings/no_apply.c`, which shows that its boot report reads not applied. |
-| Apply port on Zephyr, over `net_if` | **Not built.** [Decision 17](#decisions-taken-without-an-answer). | |
-| A composition that serves the routes, links the service or owns the table | **Not in #213.** [The services image](native-management-services.md) of #242 does, with a no-op apply port. | `native_sim` |
+| Apply port on Zephyr, over `net_if`, selected by `CONFIG_CRUX_NETWORK_SETTINGS_APPLY_ZEPHYR` | **Built, optional** | A `native_sim` suite on the loopback interface (`tests/network_settings/zephyr`). The framework selects it with `CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS`. |
+| A composition that serves the routes, links the service or owns the table | **Not in #213.** [The services image](native-management-services.md) of #242 does, with a no-op apply port, and so does the framework, without the routes and with the Zephyr port. | `native_sim` |
 | `native_sim` | **Not run by #213.** Run later in [the services image](native-management-services.md): the read, and a change that answers `501 not_supported` because nothing can be saved. | `native_sim` |
 | RT1060 compile | **Not run.** | |
 | Saving on the target | Only with the Settings File provider: [Saving on the target](#saving-on-the-target) | |
@@ -39,7 +40,7 @@ flowchart TB
     core -->|"network.read, network.write"| routes["web_management_network.c"]
     routes --> reader["web_management_network_json.c: bounded reader"]
     routes --> service["crux::network_settings"]
-    cli["CLI registry: network recover, serial only"] --> service
+    cli["CLI registry: network show and set, serial and SSH; network recover, serial only"] --> service
     service --> check["Rules, address text, check key: pure functions"]
     service -->|"crux_access_check"| access["crux::access"]
     service -->|"try_read, try_update, save_local"| cfg["crux::config_service"]
@@ -73,9 +74,10 @@ configuration routes. `crux_network_settings_entries()` returns them, and the co
 The defaults mean "nothing saved". They are not the composition's address, which `crux_network_settings_boot()` takes
 separately, so an empty store can never look like a saved set.
 
-The check key is a 32-bit mix of a fixed tag and the three values: FNV-1a, then the finaliser of MurmurHash3. It catches a set made
-of parts of two sets, which is its whole purpose. It is not a defence against anyone who can write the store, who can also
-write a matching key.
+The check key is a 32-bit mix of a fixed tag and the three values: FNV-1a, then the finaliser of MurmurHash3. It tells a set
+made of parts of two sets from a whole one, but not always: two sets can share a 32-bit key, as 10.0.225.100/23 and
+10.243.205.41/17 do, both without a gateway. A save therefore [stores a key of zero](#save), which no set has, before it writes a
+value. The key is not a defence against anyone who can write the store, who can also write a matching key.
 
 ## Rules
 
@@ -115,7 +117,7 @@ flowchart TD
     none -->|"no"| rej{"Any record invalid?"}
     rej -->|"yes"| r_rej["RECORD_INVALID"]
     rej -->|"no"| flag{"Flag record present and false?"}
-    flag -->|"yes"| r_dis["DISABLED: the recovery command"]
+    flag -->|"yes"| r_dis["DISABLED: a recovery, or a save that failed at the flag"]
     flag -->|"no"| miss{"Any record missing?"}
     miss -->|"yes"| r_inc["INCOMPLETE: a mixed set"]
     miss -->|"no"| val{"Values pass the rules?"}
@@ -135,7 +137,7 @@ flowchart TD
 | `NOT_SUPPORTED` | The composition links no Configuration provider | Defaults |
 | `STORE_ERROR` | A record could not be read | Defaults |
 | `RECORD_INVALID` | A record is torn or of another type | Defaults |
-| `DISABLED` | The flag is false: `network recover` ran | Defaults |
+| `DISABLED` | The flag is false: `network recover` ran, or a save failed at the flag | Defaults |
 | `INCOMPLETE` | Some records exist and others do not | Defaults |
 | `VALUES_INVALID` | The values fail the rules, as another firmware's might | Defaults |
 | `CHECK_MISMATCH` | The check key is not that of the values | Defaults |
@@ -147,8 +149,8 @@ boot: the identifiers of the contract name a change, a failed save and a recover
 
 ## Save
 
-A `PUT` is checked and queued on the server thread, and a worker saves it. The save has three phases, each a save of its own
-through `crux_config_service_save_local()`, so each is a point where the power can fail. The check key and the flag are
+A `PUT` is checked and queued on the server thread, and a worker saves it. The save has four phases, each a save of its own
+through `crux_config_service_save_local()`, so each is a point where the power can fail. The parameters of a phase are
 updated in memory and written only after the phase before has been acknowledged, **whatever the order of the composition's
 table**.
 
@@ -161,42 +163,47 @@ sequenceDiagram
     S->>S: permission, rules, provider, one save at a time
     S-->>S: 202 pending
     S->>W: signal
+    W->>C: try_update check key = 0
+    W->>C: save_local
+    C->>P: write 1
     W->>C: try_update address, prefix, gateway
     W->>C: save_local
-    C->>P: write 1, 2, 3
-    W->>C: try_update check key
-    W->>C: save_local
-    C->>P: write 4
-    W->>C: try_update flag = true
+    C->>P: write 2, 3, 4
+    W->>C: try_update check key of the set
     W->>C: save_local
     C->>P: write 5
+    W->>C: try_update flag = true
+    W->>C: save_local
+    C->>P: write 6
     W->>W: one event: network.changed, or network.save_failed
 ```
 
-What makes a mixed set unbootable is the check key, whichever record is written when. The order has two jobs. A stored set can only
-match its check key once everything the key covers is written. And the flag, which the recovery command saves false, comes back true
-only after a whole set: an interrupted save after `network recover` must not turn the old set back on.
+What makes a mixed set unbootable is the check key of zero. The order has two jobs. While the values are a mixture the stored key
+is zero, so a stored set can only match its check key once everything the key covers is written. And the flag, which the recovery command saves false, is set true
+only after a whole set, and a save that fails at the flag [takes it back](#state-after-a-failure): neither an interrupted nor a failed
+save after `network recover` turns a saved set back on.
 
 ### Cut by a power loss
 
-The suite cuts a save after each number of writes from 0 to 5, in two ways: the next write fails and changes nothing, or it
+The suite cuts a save after each number of writes from 0 to 6, in two ways: the next write fails and changes nothing, or it
 lands and its acknowledgement is lost. From four starting states it asks the boot's own decision what the store now holds.
 
-| Store before | 0 writes | 1 to 3 writes | 4 writes | 5 writes |
+| Store before | 0 writes | 1 to 4 writes | 5 writes | 6 writes |
 | --- | --- | --- | --- | --- |
 | Empty | Not stored | Incomplete: defaults | Incomplete: defaults | New set |
 | Old set, flag true | Old set | Check mismatch: defaults | **New set**, whole | New set |
 | Old set, flag false (recovered) | Disabled: defaults | Disabled: defaults | Disabled: defaults | New set |
 | Only the flag, false | Disabled: defaults | Disabled: defaults | Disabled: defaults | New set |
 
-A boot is never given a mixed set. A cut at 1 to 3 writes from an old set uses the defaults, and not the old set: the records are
-overwritten in place, so the old set is already gone. This is a limit, and it is the safe side of it.
+A boot is never given a mixed set, also when the mixture has the check key of the old set, which the suite cuts at every write too. A
+cut at 1 to 4 writes from an old set uses the defaults, and not the old set: the records are overwritten in place, the check key
+first, so the old set is already gone. This is a limit, and it is the safe side of it.
 
 ### Another session's save
 
 `crux_config_service_save` writes every parameter that something marked unsaved. A session holding `config.save` can therefore
-save part of a set between two of this service's `try_update` calls. The check key catches that exactly as it catches a power
-loss, and the suite lands a foreign save after each of the five updates, with and without a cut after it. The converse also
+save part of a set between two of this service's `try_update` calls. The order makes that as harmless as a power
+loss, and the suite lands a foreign save after each of the six updates, with and without a cut after it. The converse also
 holds: `save_local` writes any mark that another part of the image made, so **a network save also saves other pending
 configuration**. That is the Configuration service's design, and its document states it. Three effects follow, and none is
 hidden by the routes:
@@ -215,35 +222,111 @@ the service cannot enforce.
 After a failed save the service shows no saved set and `save: failed`: stored bytes may have changed, so it cannot say that the
 stored set is whole.
 
-A failed phase leaves marks behind. Without more, the next save of any session would write them: the check key of the set that
-failed is among them, and a write of it would complete a set that the display calls failed. So after a failed save the worker
-updates the check key in memory to **zero**, which is never a valid key. Every later save then writes a zero, which cannot match
-any set. The recovery command does the same first when the last save failed, so that a power loss after its first write cannot make
-the failed set bootable. Both are best effort: the update waits for a busy Configuration service for the same bounded time as a
-save, and gives up after it. The next accepted `PUT` replaces the zero with the key of its own set.
+The worker also makes the failed set unusable, before it reports the failure:
 
-The consequence is one more way to lose the old set: after a failed save, a save by anyone of the pending marks writes a zero, and
-the old set, which a failure at the first write left whole, stops booting. That is the safe side. The display already says that
-no set is saved.
+| Step | When | Why |
+| --- | --- | --- |
+| 1. Update the flag in memory to **false** | When the save had set it true in memory, which is its fourth phase | The mark would store the flag true for a failed set. False is also right when the old flag was true: the old set is overwritten by then. |
+| 2. Update the check key in memory to **zero**, which is never a valid key | When the save had put the new key in memory, which is its third phase | The mark is the new check key. The next save of any session would write it and complete the set. |
+| 3. Save once more, which writes both, and any mark of another session | After step 2, when the zero is in memory | The store may already hold the new key or the flag: a write that reported an error may have landed, or another session's `config.save` may have written the mark first. Without the zero in memory this save would itself write the new key. |
 
-`NetworkSettings.power_loss` fails a save at each of the five keys, runs the recovery command, and cuts it after 0 to 3 writes, in
-both ways. What boots is the old set, or the new set only when the flag, the last write, was the one that failed. Without the zero,
-a failure at the check key and a cut after the first write of the recovery boots the new set.
+The store and the next boot after a save that failed at one write, when the store then works:
+
+| Failed write | The check key and the flag in the store | Next boot |
+| --- | --- | --- |
+| 1, the zero check key | As before the save. Zero, when the write landed. | The old set, or the defaults when it was not usable. The defaults, when the write landed. |
+| 2 to 4, the values | Zero. The flag as before. | Defaults |
+| 5, the new check key | Zero. The flag as before. | Defaults |
+| 6, the flag | Zero, and false | Defaults |
+
+A save that fails before its third phase makes no extra save: the store holds the zero already, or the old set, which may still be
+whole.
+
+The recovery command also updates the check key to zero first when the last save failed, so that a power loss after its first write
+cannot make the failed set bootable. When that update is refused, the command saves nothing and fails. The next save starts with the
+same update, and also saves nothing when it is refused. The next save, by `PUT` or `network set`, that reaches its third phase replaces the zero with the key of its own set.
+
+**What remains.** The invalidation is one attempt. The set that the display calls failed is complete in the store, and boots, when
+its values and its new check key were stored, the stored flag is true, and one of these holds:
+
+- The save of the zero fails: the store refuses it, or refuses a parameter that stands before it in the table, or the Configuration
+  service stays busy. The mark stays, so the next save of any session that succeeds stores the zero. Until then a reset boots the set.
+- The zero does not reach the memory of the Configuration service, because it stays busy for longer than the bounded wait of the
+  update, or answers that it is not ready. The new check key may then still be marked, and so may the flag as true, and another
+  session's save can still write them.
+- The power is lost before the zero is stored. The save was still `pending` then, and no failure had been reported.
+
+The operator's way out of all three is another save, or `network recover`, that succeeds.
+
+The flag can stay true although `network recover` had set it to false: a later save fails at the flag, and the Configuration service
+is too busy to take the flag back but then takes the zero. The failed set does not boot. The next save boots its own set from its
+third phase on, as on a store that was never recovered.
+
+The old set can be lost later than the failure: when the first write, of the zero, fails and changes nothing, the old set is whole
+and boots, but the zero stays marked, and the next save of any session writes it. That is the safe side. The display already says that no set is saved.
+
+`NetworkSettings.power_loss` fails a save at each of the six writes, runs the recovery command, and cuts it after 0 to 3 writes, in
+both ways. What boots is the old set or the defaults, never the failed set. The suite also fails one write of the six, with and
+without its record stored, on a store that then works again.
 
 ## Recovery
 
 | Item | Rule |
 | --- | --- |
 | Command | `network recover`, on the serial channel only, with `network.write`, no arguments. It exists in no form on SSH and is hidden from a session without the permission. |
-| Effect | Saves `net.use_saved` as false, alone, and records `network.saved_ignored`. The saved values stay stored and unused. |
+| Effect | Saves `net.use_saved` as false, alone, or after a check key of zero when the last save failed, and records `network.saved_ignored`. The saved values stay stored and unused. |
 | Undo | The next successful save sets the flag back to true as its last record. |
 | Failure | One fixed line, `not saved, run the command again`, `network.save_failed`, and the session goes on. The flag may or may not be stored. |
 | With a save queued or running | `busy, try again` |
-| After a failed recovery | `GET` still shows the saved set, the opposite of a failed save: the flag may or may not be stored, the command told the operator to run it again, and the saved set is the state before it ran |
+| After a failed recovery | `GET` still shows the saved set, or none when the last save had failed. This is the opposite of a failed save: the flag may or may not be stored, the command told the operator to run it again, and the saved set is the state before it ran |
 | With no provider | `nothing can be saved on this device` |
 
 It waits on storage, so it runs on the console's own thread and never on the server thread. A composition with no serial console
 needs another recovery path, or a wrong address needs service access.
+
+## Commands
+
+`network show` and `network set` are the command line's form of `GET` and `PUT /api/v1/network`, on serial and SSH. They
+call the same service functions with the same permissions, so the service applies the same rules, the same busy state and
+the same events. Neither waits on storage.
+
+| Command | Permission | Success | Refusals |
+| --- | --- | --- | --- |
+| `network show` | `network.read` | Five lines, status 0 | `busy, try again` and `command failed`, status 1; `service unavailable` |
+| `network set <address>/<prefix length> [<gateway>]` | `network.write` | `accepted: <values> applies at the next restart`, status 0 | Below |
+
+`network show` prints, in this order: `running: <values>` or `running: none`; `saved: <values>` or `saved: none`;
+`source: saved` or `source: default`; `restart needed: yes` or `no`; and `last save: none`, `pending` or `failed`. Each
+line is the `GET` member of the same name ([Routes](#routes)). `<values>` is `<address>/<prefix length>`, followed by
+` gateway <address>` when there is one.
+
+The answers of `network set`, in the order they are decided:
+
+| Order | Condition | Answer | `exec` status |
+| --- | --- | --- | --- |
+| 1 | Not one or two arguments; no `/`; an address that is not a dotted quad as `PUT` reads it; a prefix length that is not decimal digits without a sign or a leading zero, or is over 4294967295 | `usage: network set: ...` | 2 |
+| 2 | A rule fails | One line `rejected: <field> <code>` for each finding, with the field and code names of `PUT`, in its order, then `command failed` | 1 |
+| 3 | There is no Configuration provider | `nothing can be saved on this device`, `command failed` | 1 |
+| 4 | A save is queued or running, or a recovery is | `busy, try again`, `command failed` | 1 |
+| 5 | None of these | `accepted: ...` | 0 |
+
+A service that has not started answers `service unavailable`. A session without the permission does not see the command
+(`unknown command`, status 127), and Access records the denial. Rows 1 and 2 differ from `PUT` in one case: a prefix length
+with a sign or over 4294967295 is a usage error here and `prefix_not_usable` on the web; both refuse it. The address text
+follows the prefix notation of [RFC 4632](https://www.rfc-editor.org/rfc/rfc4632) section 3.1, written with the interface's
+own address.
+
+**A session whose own address changes.** Nothing applies live (W7), so `network set` never cuts off the session that runs
+it, on SSH or on the web. The session goes on, and when the port reports a running address, `network show` reads
+`restart needed: yes`; with the no-op port it reads `no`. The restart ends every session
+anyway, and a client then connects to the new address. Until the restart, the device answers at the running address.
+
+**A bad address after a restart.** The rules refuse an address, prefix length or gateway that cannot work on any network, and
+the boot refuses a set that is incomplete or does not match its check key ([Boot](#boot)). If the interface refuses the saved
+set, the boot applies the defaults instead (`APPLY_FAILED`). An address that passes every rule but is wrong for the network
+it is plugged into still applies, and then the device is unreachable over the network until `network recover` on the serial
+console, followed by a restart, brings back the defaults ([Recovery](#recovery)). `network set` over SSH cannot undo it,
+because no SSH session can reach the device.
 
 ## Routes
 
@@ -284,7 +367,7 @@ stateDiagram-v2
     [*] --> None: boot
     None --> Pending: PUT accepted
     Failed --> Pending: PUT accepted
-    Pending --> None: the three phases are acknowledged, with network.changed
+    Pending --> None: the four phases are acknowledged, with network.changed
     Pending --> Failed: a phase fails, with network.save_failed
     None --> None: PUT refused
     Pending --> Pending: PUT gets 503 busy
@@ -312,10 +395,13 @@ the worker ran leaves the event with no origin and no user, as the configuration
 | **Saved values apply at any later reset**, a power cut included, and not only after the reboot that the user meant | `GET` and the network screen show the difference. An unintended reset can still apply a wrong address. |
 | A composition with no serial console | It needs another recovery path, or service access |
 | Nothing is applied live, and DHCP is not offered | W7 and W8 |
-| An address change can invalidate a certificate that names the old address | #190 states how the certificate model behaves |
+| An address change can invalidate a certificate that names the old address | #190 states how the certificate model behaves. In the framework the certificate keeps the default address. |
+| A listener bound to a fixed address does not follow a change | Leave `CONFIG_CRUX_SSH_BIND_ADDRESS` empty, and give the applied address to `crux_web_start()` in `bind_address` ([listen address](web-contract.md#where-the-server-listens)). The framework does both, and its build refuses another value. |
 | The records are overwritten in place | A save cut in the middle uses the defaults and not the old set |
-| A network save also saves other marks, and a session's `config.save` also writes this service's marks | The Configuration service's design. The check key covers the second. The first persists other sessions' pending changes without `config.save` and without a `config.saved` event, and clears their `unsaved` markers: [Another session's save](#another-sessions-save) |
-| After a failed save the display says `saved` is absent until the next `PUT` | [State after a failure](#state-after-a-failure) |
+| A save writes six records, the check key twice | One write more than the set has records, for each change. The wear on the target's flash was not measured. |
+| A network save also saves other marks, and a session's `config.save` also writes this service's marks | The Configuration service's design. The order of the phases covers the second. The first persists other sessions' pending changes without `config.save` and without a `config.saved` event, and clears their `unsaved` markers: [Another session's save](#another-sessions-save) |
+| The zero check key after a failed save is one attempt | When it cannot be stored, the failed set can boot: [State after a failure](#state-after-a-failure) |
+| After a failed save the display says `saved` is absent until the next successful save, by `PUT` or `network set`, or a restart that finds a whole set | [State after a failure](#state-after-a-failure) |
 | The five parameters belong to this component's storage | One instance for the program. A second table cannot hold them. |
 | No role may hold `network.private` | A role that held it would list and edit the five parameters through the configuration routes, without the check key |
 | `crux_network_settings_recover` waits on storage, up to the Configuration service's 5 s and this service's own bounds | Never on the server thread |
@@ -341,22 +427,61 @@ A target saves only with the Settings File provider of Configuration. Its tier, 
 | Item | Where |
 | --- | --- |
 | Boot order: Access, the Configuration provider, `crux_network_settings_boot()`, `crux_config_service_start()` on a table that holds `crux_network_settings_entries()`, `crux_network_settings_start()`, `crux_network_settings_start_worker()` | `crux/network_settings.h` |
-| A provider of the apply port: `crux_network_settings_port_apply` and `_port_running`. `crux_network_settings_no_apply` for a composition that applies nothing: it returns false for every apply, so the boot report reads `applied` false, `source` default and, when saved values exist, reason `APPLY_FAILED`, and `GET` shows no running values. | The public `<crux/network_settings_apply_port.h>` (the product defines both functions), and the private `network_settings_port.h` for the event port |
+| A provider of the apply port: `crux_network_settings_port_apply` and `_port_running`. On Zephyr, `CONFIG_CRUX_NETWORK_SETTINGS_APPLY_ZEPHYR` builds Crux's port on the default interface ([below](#the-zephyr-apply-port)). `crux_network_settings_no_apply` for a composition that applies nothing: it returns false for every apply, so the boot report reads `applied` false, `source` default and, when saved values exist, reason `APPLY_FAILED`, and `GET` shows no running values. Exactly one of the three: the product's own port, the Zephyr port or the no-op port. | The public `<crux/network_settings_apply_port.h>` (the product defines both functions), and the private `network_settings_port.h` for the event port |
 | A provider of the event port: `crux_network_settings_security_events` | The same |
 | `network.read` and `network.write` in the roles that may see and change the address, and no role with `network.private` | The product's policy |
-| `crux_cli_init()` with `crux_network_settings_cli_commands()`, on a serial console | `crux/network_settings_cli.h` |
+| The commands. `CONFIG_CRUX_NETWORK_SETTINGS_CLI`, on by default with a console, puts them in the image as the module record `crux_network_settings`; a composition that passes the module records to `crux_cli_init()` has them. One that passes `crux_network_settings_cli_commands()` itself sets the symbol to `n`, because the registry refuses a command that is there twice. | [Command line contract](cli-contract.md#registering-module-commands-at-build-time), `crux/network_settings_cli.h` |
 | Compile `CRUX_WEB_MANAGEMENT_NETWORK_SOURCES` with the management sources, and name `CRUX_WEB_MANAGEMENT_NETWORK_ROUTES` to `crux_web_routes(... SOURCES ...)` | `components/web/management/sources.cmake` |
 | Link `crux::network_settings`, `crux::config_service`, `crux::sync` and `crux::thread` | The composition |
 
-An apply port on Zephyr maps `apply` to the interface's IPv4 address, netmask and gateway, with DHCP off, and `running` to what
-the interface holds. It is native code, so it stays out of every public header. It is not written here, because it cannot be
-compiled in this environment, and shipping code that no check has built would be worse than saying so.
+### The Zephyr apply port
+
+`CONFIG_CRUX_NETWORK_SETTINGS_APPLY_ZEPHYR` (Experimental, off by default) builds
+`components/network_settings/ports/zephyr/network_settings_apply_zephyr.c`. It needs `CONFIG_NET_NATIVE_IPV4`, and Kconfig
+refuses it beside `CONFIG_CRUX_NETWORK_SETTINGS_NO_APPLY` and `CONFIG_NET_IPV4_AUTO`, which would add a second address. A
+product may still write its own port instead. It uses only the public IPv4 calls and structures of Zephyr's
+`<zephyr/net/net_if.h>` (read at v4.5.0, the pinned version) on `net_if_get_default()`, and no public header names a Zephyr
+type.
+
+| Function | What it does |
+| --- | --- |
+| `apply` | Stops DHCPv4 when the image has it, and clears the gateway. Removes every IPv4 address, link-local ones too. Adds the address as `NET_ADDR_MANUAL` with no lifetime, sets its netmask from the prefix length, reads the netmask back from the new address, and sets the gateway, or leaves 0.0.0.0 when there is none. Returns false when there is no default interface, when an address is still offered after its removal, when the add fails, or when the new address does not have the netmask. |
+| `running` | The first preferred IPv4 address, a link-local one only when there is no other, the prefix length of its netmask, and the gateway, read in one pass with the interface lock held. False when there is no preferred address, or the netmask is not contiguous. |
+
+When `apply` returns false after a failed add or netmask, DHCPv4 is stopped, the gateway is 0.0.0.0 and the interface offers
+no IPv4 address for new connections, so the boot's second call, with the defaults, starts from that state. With no default
+interface, nothing changes. An address that a connection still holds stops being offered once removed, and Zephyr frees it
+when the last holder lets go. Until then it keeps its slot. A call that applies that same address offers it again and succeeds; a call that applies another address can fail, so both calls can fail and leave the device with no address. The
+composition therefore calls `crux_network_settings_boot()` before anything opens a connection.
+
+`apply` also returns false when an address is still offered after the removal. At v4.5.0 `net_if_ipv4_addr_rm()` stops
+offering every address it finds, so this needs other code that adds addresses to the interface at the same time. That
+address then stays, and the composition must not run such code during boot. The same holds for the clean-up after a failed netmask.
+
+Limits:
+
+- It owns the IPv4 configuration of the default interface. The image's own static address (`CONFIG_NET_CONFIG_SETTINGS`)
+  is removed at boot, so the composition's defaults replace it. An image with more than one interface gets the settings
+  on the default one only.
+- With `CONFIG_NET_IPV4_ACD`, a new address is tentative until conflict detection ends, and `running` reads none until then.
+  If detection finds a conflict, Zephyr removes the address after `apply` has returned true: the boot report still reads
+  applied, the defaults are not applied, and the device has no IPv4 address until a restart without the conflict, or
+  `network recover` on the serial console and a restart.
+- `running` reads the netmask and gateway from Zephyr's `struct net_if_ipv4` inside `net_if_ipv4_addr_foreach()`, which holds
+  the interface lock. That structure is public, but Zephyr documents no rule that the callback's address lies in it; if a
+  later Zephyr version changes that, `running` reads false and `apply` returns false for every set, so the device has no
+  address. Run the `native_sim` suite at each Zephyr upgrade.
+
+`tests/network_settings/zephyr` has eight cases for the `native_sim` loopback interface, which is the image's default. They
+include a saved link-local address, an add that fails because held addresses fill both slots, and a netmask that Zephyr
+gives to a held address in the same subnet, each followed by the fallback to the defaults, which the netmask case also
+applies while the old address is still held. CI runs the suite as `network-settings-native`. No board has run the port.
 
 ### What the product owns
 
 | Item | How |
 | --- | --- |
-| The apply port | The product implements both functions of `<crux/network_settings_apply_port.h>` in its adapter code. Until it does, it selects `CONFIG_CRUX_NETWORK_SETTINGS_NO_APPLY` (`components/network_settings/src/network_settings_no_apply.c`). |
+| The apply port | The product selects `CONFIG_CRUX_NETWORK_SETTINGS_APPLY_ZEPHYR`, or implements both functions of `<crux/network_settings_apply_port.h>` in its adapter code. Until it does either, it selects `CONFIG_CRUX_NETWORK_SETTINGS_NO_APPLY` (`components/network_settings/src/network_settings_no_apply.c`). |
 | Interface and IPv4 events | Crux has none: `crux_netif` observes and offers no subscription ([networking contract](networking-contract.md#primary-network-interface-observation)). The product subscribes to Zephyr `net_mgmt` events, such as interface up and down and IPv4 address added and removed, in its adapter code, which the [native-interface policy](native-interface-policy.md#three-layers-and-ports-adr-0001) allows to use Zephyr directly. |
 | Recovery after a bad change | `network recover` on the serial console ([Recovery](#recovery)), and the boot's fallback to the defaults when the saved set fails a check or the port refuses it ([Boot](#boot)). |
 
@@ -373,15 +498,17 @@ console, or service access, undoes it.
 | --- | --- | --- |
 | `NetworkSettings.validation` | 7 | Every line of the shared vectors, the address text and its formatter, each rule at each edge, 200,000 random settings against an oracle written as arithmetic, 100,000 random strings, and every mix of 80 sets and of 250,000 random pairs against the check key |
 | `NetworkSettings.boot` | 6 | Every row of the decision, a first boot, saved values, each fault, a refused apply, bad arguments |
-| `NetworkSettings.service` | 21 | Not ready, start, both permissions with every kind of session, the state, validation, the save and its write order, each of five failed writes, a refused write, an ended session, other marks, recovery |
-| `NetworkSettings.power_loss` | 77 | The table above, again with the table in the opposite order, a failed save at each key followed by the recovery cut after any write, a failed save at each key followed by another session's `config.save`, a failure at the first value that leaves the old set whole whatever the table's order, a torn record in each key at each length, and the 14 mixes of two stored sets |
-| `NetworkSettings.foreign_save` | 20 | A foreign `config.save` after each update, with and without a cut |
+| `NetworkSettings.service` | 22 | Not ready, start, both permissions with every kind of session, the state, validation, the save and its write order, each of six failed writes, a refused write, an ended session, other marks, recovery |
+| `NetworkSettings.power_loss` | 92 | The table above, again with the table in the opposite order, one failed write on a store that then works, with and without its record stored, a failed flag on a recovered store in both table orders, a failed save at each write followed by the recovery cut after any write, a failed save at each write followed by another session's `config.save`, the check key written before and after the values whatever the table's order, a cut after each write between two sets whose mixture has the old check key, a torn record in each key at each length, and the 14 mixes of two stored sets |
+| `NetworkSettings.foreign_save` | 32 | A foreign `config.save` after each update, with and without a cut; one at each step between a failed check key or flag and the zero check key; a refused update of the zero, the new key and the flag; no save, no retry and no recovery that writes while the zero cannot be updated; another session's mark saved with the zero |
 | `NetworkSettings.busy` | 3 | A short hold waited out, a long hold failing the save with nothing half done, and a server thread that never waits |
+| `NetworkSettings.progress` | 4 | On a Zephyr-like build, the worker's progress reports during a wait and before each of its four saves, and none from another thread that saves |
 | `NetworkSettings.concurrency` | 1 | Three requesters, two readers and the worker, with consistent states and one event for each accepted request |
 | `NetworkSettings.lock_faults` | 2 | The state's lock, and the worker's lock, failing to come in time |
 | `NetworkSettings.no_provider` | 1 | The target's behaviour above |
 | `NetworkSettings.no_apply` | 2 | The no-op apply port: saved values and the defaults both read not applied, with `source` default, and `GET` shows the saved set and no running values |
-| `NetworkSettings.cli` | 6 | The table through the real registry, serial and not SSH, hidden without the permission, a failed save, a save in progress |
+| `NetworkSettings.cli` | 16 | The table through the real registry. `network recover`: serial and not SSH, hidden without the permission, a failed save, a save in progress. `network show` and `network set`: both channels, each permission, the five lines, no running address, a set that saves for the next boot and applies nothing now, a remote session that goes on after a set, each rule's refusal with the names of `PUT`, 13 malformed lines, a busy service and a failed save |
+| `crux.network_settings.apply_zephyr` | 8 | `native_sim`, `scripts/test-network-settings-native.sh`: the Zephyr apply port on the loopback interface. The defaults replace the image's address; the saved set replaces the defaults, as the boot after a set does; a repeated apply; a saved link-local address read back and replaced; a failed add and a netmask set elsewhere, each leaving no address and no gateway, then the fallback, after a netmask failure also while the old address is held; no address, no running values; refused arguments |
 | `Web.network_routes` | 18 | Both routes for success, no session, no permission, the forgery checks, each rule, 39 malformed bodies, content type, size, methods, one save at a time, a failed save, the closed connection, an ended session |
 | `Web.network_short_reads` | 1 | The same bodies, with the core handing them over 1, 2, 3, 7, 16, 255 and 256 bytes at a time through a wrapped `crux_web_read_body`, and the same answers |
 | `ManagementProviders.events` | | Now also the real event provider of this service: the three identifiers, their results, the user and channel of the session, no subject, and an ended session |
@@ -455,7 +582,7 @@ no test fails on is listed with its reason.
 | the reader accepts a leading zero in the prefix length | `Web.network_routes` |
 | the reader accepts a NUL in a key | `Web.network_routes` |
 | a negative prefix length reads as a large one | Equivalent: both values are not usable, and both give the same `prefix_not_usable` |
-| the check key is saved in the first phase, with a reversed table | `NetworkSettings.power_loss` |
+| the new check key is saved with the values, with a reversed table | `NetworkSettings.power_loss` |
 | a failed save leaves its check key marked | `NetworkSettings.power_loss` |
 | the body of the `PUT` is read once | `Web.network_short_reads` |
 | the real event provider maps a change to a failure | `ManagementProviders.events`, `Web.network_fuzz`, `Web.network_openapi` |
@@ -488,13 +615,13 @@ Local runs in container `crux-213`, image `crux-pilot-devcontainer:local` under 
 | # | Decision | Narrower choice | Alternative |
 | --- | --- | --- | --- |
 | 1 | The check key is a 32-bit mix of a tag and the three values | It needs no table or library, and the suites hold it against every mix of 80 sets and 250,000 random pairs | A CRC, or a longer key over a second record |
-| 2 | A save is three phases, each its own `save_local`, whatever the table's order | The ordering guarantee must not depend on a composition copying five entries in the right order | One `save_local` over a table in order, which `crux_network_settings_entries()` also provides |
+| 2 | A save is four phases, each its own `save_local`, whatever the table's order. The first stores a check key of zero. | The ordering guarantee must not depend on a composition copying five entries in the right order. Without the zero, a mixture that has the old set's 32-bit key would boot. | One `save_local` over a table in order, which `crux_network_settings_entries()` also provides. A longer key makes a collision rarer and does not exclude it. |
 | 3 | The parameters sit in the Configuration service's table under `network.private` and are saved with `save_local` | The service's own document names this, and a second user of the provider would break its serialisation | A private provider call, which the service forbids after start |
 | 4 | `use_saved` defaults to false, and a missing flag with other records is `INCOMPLETE` | An empty or half-written store must not apply anything | Default true |
 | 5 | A malformed address is `400` `bad_request`, and a prefix length that is a plain integer of any sign or size is `prefix_not_usable` | The mock did the same, and the specification has no field code for malformed text | A field code for malformed addresses, which is a specification change |
 | 6 | Every refusal of a gateway is `gateway_outside_subnet`, and a gateway of non-unicast class is refused | The specification has one code, and the mock already did this. The class rule closes a gap that a small prefix length opens. | A new code, which changes the specification and the generated types |
 | 7 | 169.254.0.0/16 is accepted | The client accepted it, and the issue lists the checks | Refuse link-local |
-| 8 | After a failed save, no saved set is shown, and the check key is updated to zero so that no later save can complete it | The stored bytes may have changed, and the specification's example agrees. The zero closes the one way that a later save, or an interrupted recovery, made a failed set bootable. | Re-read the store, which the Configuration service does not offer after start |
+| 8 | After a failed save, no saved set is shown, and once the new key was used, the check key is updated to zero and stored, with the flag as false if the save had set it | The stored bytes may have changed, and the specification's example agrees. The zero stops a later save or an interrupted recovery from completing the failed set. The stored zero also covers a new key that is already in the store, which no lock or discarded mark could undo. | Re-read the store, which the Configuration service does not offer after start; hold its lock across the phases, or discard the failed mark, each of which needs a new public function |
 | 9 | `network.changed` is recorded when the save ends, not when the request is accepted | The contract names a change, and an accepted request that never saves is not one. Every accepted request ends in one event. | Record at acceptance as well |
 | 10 | No event at boot | There is no session, and no identifier names it | A new identifier, which is a change to the contract's table |
 | 11 | The service owns its worker thread, and `crux_network_settings_work_once()` is public | The command line and a Host test can use the same step | The web module owns the worker, as for the configuration save |
@@ -503,7 +630,7 @@ Local runs in container `crux-213`, image `crux-pilot-devcontainer:local` under 
 | 14 | `PUT` closes the connection after every answer | The convention of the other management updates | Close only after a refusal |
 | 15 | The content-type check and the body read loop are repeated in the network source | #187's file stays unchanged | Move them to a shared file |
 | 16 | The network routes are separate sources, so a composition without them compiles none of this | They need `crux::network_settings`, which the other routes do not | Add them to the existing list |
-| 17 | No Zephyr apply port | It cannot be compiled here, and the last criterion needs separately approved physical evidence anyway | Write it untested |
+| 17 | The Zephyr apply port is optional, behind its own symbol, with a test on the `native_sim` loopback interface | A product may still write its own port, and the image that shows it needs no Access and no network peer | Make it the module's default port, or test it in a management image, whose sockets are offloaded to the host |
 | 18 | `scripts/test-web.sh` gains the targets and the tidy path of the new suites, and `scripts/test-network-settings.sh` is new | A protected path, edited only to add targets and a source directory, as the test runner of a component added in the same work. No suite, board, option or warning flag is removed. | Leave the suites to the full host preset alone |
 | 19 | `tests/configuration/fault_provider.c` gains a log of the written keys | Additive, and the only way to see the order of the writes | A provider of its own |
 | 20 | The top-level `CMakeLists.txt` gains the option `CRUX_BUILD_NETWORK_SETTINGS`, on by default as the other components are | The component list | None |
@@ -523,9 +650,12 @@ Local runs in container `crux-213`, image `crux-pilot-devcontainer:local` under 
 
 ## What is not verified
 
-- `native_sim`, a composition, the apply port on any real interface, and a board.
+- Conflict detection and DHCPv4 with the Zephyr port, and an address held by a connection at the moment of a boot.
+- Two failure paths of the Zephyr port: no default interface, and a clean-up removal that itself fails after a netmask
+  failure. Neither can be produced with real Zephyr state on `native_sim`.
+- The port on a physical interface, and a board.
 - The worker's stack and time, the handlers' time on the server thread, and how long a save takes on a target.
 - Safari, and a browser against the real routes: the Preact screen was not run against them.
-- A real Configuration provider. Every power loss here is the fake provider's.
+- A power loss on a real Configuration provider. Every power loss here is the fake provider's.
 - `host-sanitize` with clang: the local clang has no sanitizer runtime, so the local sanitizer run is on GCC.
-- The Zephyr build of any of this.
+- The commands over SSH in a Zephyr image.

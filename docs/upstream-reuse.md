@@ -2,7 +2,7 @@
 
 Initial assessment date: 2026-10-16. Selected source baseline: Zephyr v4.4.0, peeled commit `684c9e8f32e4373a21098559f748f06915f950c9`. The example-application reference is v4.4.0, peeled commit `aaff110f0d5656e8346ca43eddd1c874bf8a2f93`. Implementation results are recorded in [the evidence log](baseline.md) and [AC tracker](implementation-status.md).
 
-No upstream source files were copied into Crux. Official examples are used as path/build references. The west manifest pins Zephyr by commit and imports only `cmsis` and `hal_nxp` from that manifest. Zephyr/SDK sources stay as parent-workspace siblings, not under this Git repository.
+No upstream source files were copied into Crux. Official examples are used as path/build references. The west manifest pins Zephyr by commit and imports only `cmsis`, `cmsis_6`, `hal_nxp`, `littlefs` and `fatfs` from that manifest. Zephyr/SDK sources stay as parent-workspace siblings, not under this Git repository.
 
 | Upstream source | Observed behavior / role | Crux decision |
 | --- | --- | --- |
@@ -38,8 +38,8 @@ Added under [Issue #142](https://github.com/wonny-labs/crux/issues/142). These s
 
 | Project | Revision | Licence stated by its source | Basis here |
 | --- | --- | --- | --- |
-| TF-PSA-Crypto, Zephyr's fork | `fa92349590a54959ee2efc21b668e5afdb144726` | Apache-2.0 OR GPL-2.0-or-later. `drivers/everest` is Apache-2.0 only, and one configuration header is BSD-3-Clause. | Apache-2.0 option |
-| Mbed TLS module, Zephyr's fork | `098e120afb51877ed814bdc04443890ae12e0642` | Apache-2.0 OR GPL-2.0-or-later | Apache-2.0 option |
+| TF-PSA-Crypto, Zephyr's fork | `765af96a20a2b408474dcd950372ba9af4d26b62` | Apache-2.0 OR GPL-2.0-or-later. `drivers/everest` is Apache-2.0 only, and one configuration header is BSD-3-Clause. | Apache-2.0 option |
+| Mbed TLS module, Zephyr's fork | `c43f34b93797e81fd0257c30004dcd0ae332ae51` | Apache-2.0 OR GPL-2.0-or-later | Apache-2.0 option |
 | wolfPSA | `55ae0ec58cd2ef4c528f44e8466095550c16ca8a`, v5.9.4 | GPL-3.0-or-later | Used for test builds, and no binary is published |
 | wolfSSL | `e45c9bb894c69176b7c1b8c45aa04fbe258a3370`, v5.9.6-stable | GPL-3.0-or-later in its file headers, with `LICENSING` adding an exception for other named software | Used for test builds, and no binary is published |
 

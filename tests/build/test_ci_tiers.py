@@ -110,6 +110,7 @@ python3 -m unittest discover -s tests/style -p 'test_patch_style.py' -v
 scripts/ci/check-patch-range.sh
 """),
             ("storage-simulators", "scripts/test-storage-simulators.sh"),
+            ("security-event-store-native-sim", "scripts/test-security-event-store.sh"),
             ("flash-poc-fault-paths", 'ZEPHYR_BASE="$CRUX_WORKSPACE/zephyr" python3 tests/native/flash_safety/test_driver.py'),
             ("entropy-mcux-trng-model", """\
 source scripts/lib/zephyr-tree-modules.sh
@@ -187,6 +188,7 @@ scripts/test-networking.sh
             ("spi-zephyr", "scripts/test-spi.sh"),
             ("web-native", "scripts/test-web.sh native"),
             ("web-assets-native", "scripts/test-web-assets.sh native"),
+            ("network-settings-native", "scripts/test-network-settings-native.sh"),
             ("rtt-development", "scripts/test-rtt-development.sh"),
         ],
     },

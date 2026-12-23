@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* The private adapter over the Zephyr HTTP server: the only web source that names Zephyr.
  *
  * It holds no routing or access logic. Each generated resource calls the one callback here, which
@@ -84,20 +85,21 @@ HTTP_SERVER_REGISTER_HEADER_CAPTURE(crux_web_capture_length, "Content-Length");
 
 static uint16_t crux_web_port = CONFIG_CRUX_WEB_PORT;
 
-/* The one address to listen on, or NULL for the server's default of every address. The server falls
- * back to that default for a host text that is not an address of an enabled family, so
- * crux_web_start() refuses such a text before the server starts. */
-#if defined(CONFIG_CRUX_WEB_BIND_ADDRESS)
-#define CRUX_WEB_HOST                                                                              \
-    (sizeof(CONFIG_CRUX_WEB_BIND_ADDRESS) > 1u ? CONFIG_CRUX_WEB_BIND_ADDRESS : NULL)
-#else
-#define CRUX_WEB_HOST NULL
-#endif
+/* The one address to listen on, or an empty text for the server's default of every address. The
+ * server falls back to that default for any host text that is not an address of an enabled family
+ * (Zephyr v4.5.0 subsys/net/lib/http/http_server_core.c, http_server_init()), so crux_web_start()
+ * refuses such a text before the server starts. The server's own thread reads the text at every
+ * start and restart of the server, so the text is the adapter's and does not change after the first
+ * successful start. */
+BUILD_ASSERT(sizeof(CONFIG_CRUX_WEB_BIND_ADDRESS) <= CRUX_WEB_BIND_TEXT_SIZE,
+             "CONFIG_CRUX_WEB_BIND_ADDRESS is longer than any address");
+static char crux_web_host[CRUX_WEB_BIND_TEXT_SIZE] = CONFIG_CRUX_WEB_BIND_ADDRESS;
+static bool crux_web_host_fixed;
 
 /* The service has no fallback resource: the server does not release a fallback's holder when a
  * client disconnects. A path with no resource therefore gets the server's plain 404. */
 #if defined(CONFIG_CRUX_WEB_PLAIN_HTTP_FOR_TESTS)
-HTTP_SERVICE_DEFINE(crux_web_service, CRUX_WEB_HOST, &crux_web_port, CONFIG_HTTP_SERVER_MAX_CLIENTS,
+HTTP_SERVICE_DEFINE(crux_web_service, crux_web_host, &crux_web_port, CONFIG_HTTP_SERVER_MAX_CLIENTS,
                     CONFIG_CRUX_WEB_BACKLOG, NULL, NULL, NULL);
 #else
 static const sec_tag_t crux_web_sec_tags[] = {CONFIG_CRUX_WEB_TLS_SEC_TAG};
@@ -130,7 +132,7 @@ static int crux_web_tls_socket(const struct http_service_desc *service, int fami
 static const struct http_service_config crux_web_tls_config = {.socket_create =
                                                                    crux_web_tls_socket};
 
-HTTPS_SERVICE_DEFINE(crux_web_service, CRUX_WEB_HOST, &crux_web_port,
+HTTPS_SERVICE_DEFINE(crux_web_service, crux_web_host, &crux_web_port,
                      CONFIG_HTTP_SERVER_MAX_CLIENTS, CONFIG_CRUX_WEB_BACKLOG, NULL, NULL,
                      &crux_web_tls_config, crux_web_sec_tags, sizeof(crux_web_sec_tags));
 #endif
@@ -455,18 +457,14 @@ static bool wildcard_pass_behaves(void)
            fnmatch("/a", "/A", flags) != 0;
 }
 
-/* Whether the server listens where the composition said. The server tries IPv6 and then IPv4, each
- * only when its family is enabled, and takes every address for a text that neither accepts. */
-static bool bind_text_valid(const char *host)
+/* As the server reads a host text: IPv6 and then IPv4, each only when its family is enabled. */
+static bool is_address(const char *host)
 {
     union {
         struct net_in_addr ipv4;
         struct net_in6_addr ipv6;
     } address;
 
-    if (host == NULL) {
-        return true;
-    }
     return (IS_ENABLED(CONFIG_NET_IPV6) &&
             zsock_inet_pton(NET_AF_INET6, host, &address.ipv6) == 1) ||
            (IS_ENABLED(CONFIG_NET_IPV4) && zsock_inet_pton(NET_AF_INET, host, &address.ipv4) == 1);
@@ -474,15 +472,23 @@ static bool bind_text_valid(const char *host)
 
 crux_web_result_t crux_web_start(const crux_web_config_t *config)
 {
+    crux_web_result_t bound;
+
     if (config == NULL) {
         return CRUX_WEB_ERR_INVALID_ARGUMENT;
     }
     if (!atomic_cas(&crux_web_started, 0, 1)) {
         return CRUX_WEB_ERR_FAILED;
     }
-    if (!wildcard_pass_behaves() || !crux_web_routes_valid() || !bind_text_valid(CRUX_WEB_HOST)) {
+    if (!wildcard_pass_behaves() || !crux_web_routes_valid()) {
         atomic_clear(&crux_web_started);
         return CRUX_WEB_ERR_FAILED;
+    }
+    bound = crux_web_bind_select(config->bind_address, CONFIG_CRUX_WEB_BIND_ADDRESS,
+                                 crux_web_host_fixed, is_address, crux_web_host);
+    if (bound != CRUX_WEB_OK) {
+        atomic_clear(&crux_web_started);
+        return bound;
     }
     memset(crux_web_slots, 0, sizeof(crux_web_slots));
     crux_web_core_init(config);
@@ -490,6 +496,7 @@ crux_web_result_t crux_web_start(const crux_web_config_t *config)
         atomic_clear(&crux_web_started);
         return CRUX_WEB_ERR_FAILED;
     }
+    crux_web_host_fixed = true;
     return CRUX_WEB_OK;
 }
 

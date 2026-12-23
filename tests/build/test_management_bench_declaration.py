@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The bench declaration of the RT1060-EVKB bench image agrees with the files that carry it (C1).
 
 tests/zephyr/management_rt1060_compile/bench_declaration.json is the one declaration: the board, the bench
@@ -318,8 +319,7 @@ class BenchDeclaration(unittest.TestCase):
 
     def test_both_listeners_are_bound_by_the_product_code_only_when_asked(self):
         web = (ROOT / "components/web/ports/zephyr/web_http_server.c").read_text()
-        self.assertIn("CRUX_WEB_HOST", web)
-        self.assertIn("sizeof(CONFIG_CRUX_WEB_BIND_ADDRESS) > 1u ? CONFIG_CRUX_WEB_BIND_ADDRESS : NULL", web)
+        self.assertIn("static char crux_web_host[CRUX_WEB_BIND_TEXT_SIZE] = CONFIG_CRUX_WEB_BIND_ADDRESS;", web)
         kconfig = (ROOT / "zephyr/Kconfig").read_text()
         for symbol in ("CRUX_WEB_BIND_ADDRESS", "CRUX_SSH_BIND_ADDRESS"):
             block = kconfig[kconfig.index(f"config {symbol}"):]

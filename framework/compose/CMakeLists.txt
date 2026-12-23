@@ -10,29 +10,57 @@ add_library(crux_framework_compose STATIC storage_mount.c)
 target_link_libraries(crux_framework_compose PRIVATE zephyr_interface crux::file_zephyr)
 target_compile_options(crux_framework_compose PRIVATE -Wall -Wextra -Werror)
 
-# Web management: the start sequence of HTTPS management. The source is built only when Crux's web
-# management symbol is on, so that a build without web management compiles the storage source
-# alone. The libraries are Crux's public
-# usage targets and give the public headers; the one composition interface of the web start,
-# crux::web_zephyr, is linked here and nowhere else, as crux::file_zephyr is. The route sources are
-# not here: they belong to the target `app` (framework/management/management.cmake). The service
-# libraries themselves are selected by Kconfig and appended to the Zephyr link by Crux.
-if(CONFIG_CRUX_WEB_MANAGEMENT)
+# Access: the start of the security events, the credential store, Crux Access and the configuration
+# and status services, with or without web management. The libraries are Crux's public usage targets
+# and give the public headers; crux::credential_store_zephyr, the composition interface of the
+# factory reset, is linked here and nowhere else. The service libraries themselves are selected by
+# Kconfig and appended to the Zephyr link by Crux.
+if(CONFIG_CRUX_FRAMEWORK_ACCESS)
+    target_sources(crux_framework_compose PRIVATE access_start.c)
+    target_link_libraries(crux_framework_compose PRIVATE crux::access crux::credential_store
+        crux::security_event crux::config_service crux::mgmt_status crux::system crux::time
+        crux::logging crux::file crux::credential_store_zephyr)
+    # Configuration saving (gap C22): crux::configuration_zephyr, the composition interface that
+    # makes the Settings File provider ready, exists only with a Settings File selection, which
+    # selects CONFIG_CRUX_CONFIGURATION_SETTINGS_PROVIDER. It is linked here and nowhere else.
+    if(CONFIG_CRUX_CONFIGURATION_SETTINGS_PROVIDER)
+        target_link_libraries(crux_framework_compose PRIVATE crux::configuration_zephyr)
+    endif()
+endif()
+
+# Web management: the TLS certificate, sessions, web management and the HTTPS listener, which the
+# Access start calls (web_start.h). The source is built only with the framework's web management
+# symbol, so that an image without it has no TLS certificate, web server or listener. The one
+# composition interface of the web start, crux::web_zephyr, is linked here and nowhere else, as
+# crux::file_zephyr is. The route sources are not here: they belong to the target `app`
+# (framework/management/management.cmake).
+if(CONFIG_CRUX_FRAMEWORK_MANAGEMENT)
     target_sources(crux_framework_compose PRIVATE management_start.c)
-    target_link_libraries(crux_framework_compose PRIVATE crux::web_zephyr crux::web_session crux::web_management
-        crux::access crux::credential_store crux::security_event crux::config_service
-        crux::mgmt_status crux::tls_certificate crux::system crux::time crux::logging
-        crux::file crux::credential_store_zephyr)
+    target_link_libraries(crux_framework_compose PRIVATE crux::web_zephyr crux::web_session
+        crux::web_management crux::tls_certificate crux::logging)
 endif()
 
 # The serial command line: the start of the Crux serial console, with its first-account setup, on the
 # UART of the devicetree alias crux-serial0. The source is built only when the framework's service
 # symbol is on, which needs Crux's console symbol. crux::cli_zephyr, the composition interface of the
-# console start, is linked here and nowhere else; the console itself is selected by Kconfig and
-# appended to the Zephyr link by Crux.
+# console start, is linked to this library here. A record of a command module needs it as well: the framework's
+# own record below, and the record file of a product, whose build file links it. The console itself is
+# selected by Kconfig and appended to the Zephyr link by Crux.
 if(CONFIG_CRUX_FRAMEWORK_CLI_SERIAL)
     target_sources(crux_framework_compose PRIVATE cli_start.c)
     target_link_libraries(crux_framework_compose PRIVATE crux::cli_zephyr crux::cli crux::logging)
+endif()
+
+# SSH: the start of the Crux SSH server, with the command line over SSH and, with SFTP, the Crux File
+# service. crux::ssh_zephyr, the composition interface of the SSH start (<crux/ssh_zephyr.h>), is linked
+# here and nowhere else; the server, the wolfSSH provider and the entry points are built into the
+# application by Crux's module under CONFIG_CRUX_SSH. Only the Wolf profile can carry it.
+if(CONFIG_CRUX_FRAMEWORK_SSH)
+    target_sources(crux_framework_compose PRIVATE ssh_start.c)
+    target_link_libraries(crux_framework_compose PRIVATE crux::ssh_zephyr crux::logging)
+    if(CONFIG_CRUX_SSH_SFTP)
+        target_link_libraries(crux_framework_compose PRIVATE crux::file_service crux::file)
+    endif()
 endif()
 
 # The composition part of health supervision: the framework's status items, its commands of the
@@ -48,5 +76,17 @@ if(CONFIG_CRUX_FRAMEWORK_SUPERVISION)
     endif()
     if(CONFIG_CRUX_FRAMEWORK_REBOOT)
         target_link_libraries(crux_framework_compose PRIVATE crux::reboot)
+    endif()
+    # A restart waits for a save of the network settings.
+    if(CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS)
+        target_link_libraries(crux_framework_compose PRIVATE crux::network_settings)
+    endif()
+    # The record of the framework's own commands. It goes into the Zephyr library crux_framework,
+    # which Zephyr links whole: nothing refers to a record, so the linker would drop it from the
+    # plain library of this zone. The library gets the console's composition interface here and not
+    # in framework/CMakeLists.txt, because only this zone may use it.
+    if(CONFIG_CRUX_FRAMEWORK_SUPERVISION_CLI)
+        target_sources(crux_framework PRIVATE "${CMAKE_CURRENT_LIST_DIR}/supervision_record.c")
+        target_link_libraries(crux_framework PRIVATE crux::cli_zephyr)
     endif()
 endif()

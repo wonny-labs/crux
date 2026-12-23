@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /*
  * The calls that the access entry points make into crux_access, each refusing. This image
  * is a compile and link check of the settings arrangement, is never run, and has no access core of
@@ -64,4 +65,16 @@ crux_access_result_t crux_access_session_user(crux_access_session_t session, cha
 void crux_access_logout(crux_access_session_t *session)
 {
     (void)session;
+}
+
+/* crux_ssh_access_ready() asks this to learn whether Access has started. */
+crux_access_result_t crux_access_permitted(crux_access_session_t session, const char *permission,
+                                           bool *permitted)
+{
+    (void)session;
+    (void)permission;
+    if (permitted != NULL) {
+        *permitted = false;
+    }
+    return CRUX_ACCESS_ERR_NOT_READY;
 }

@@ -152,6 +152,33 @@ static void test_an_abandoned_reset_opens_the_gate_again(void)
     CHECK(crux_framework_requests_take(&requests) == APP_REQUEST_START);
 }
 
+/* A factory reset removes data only when no application thread can write any more: the planned
+ * reset is under way, so no start follows, and the planned stop ended the application. A stop that
+ * returned an error leaves the contract in APP_RUNNING (test_app_contract.c), and a reset that
+ * could not be planned stopped nothing. */
+static void test_a_factory_reset_waits_for_a_stopped_application(void)
+{
+    app_requests_t requests;
+
+    after_startup(&requests);
+    CHECK(!crux_framework_requests_quiet_for_reset(&requests, false));
+    CHECK(crux_framework_requests_plan_reset(&requests));
+    CHECK(crux_framework_requests_quiet_for_reset(&requests, false));
+    CHECK(!crux_framework_requests_quiet_for_reset(&requests, true));
+
+    /* The step table still runs: the reset was not planned, so a start can still come. */
+    crux_framework_requests_init(&requests);
+    CHECK(!crux_framework_requests_plan_reset(&requests));
+    CHECK(!crux_framework_requests_quiet_for_reset(&requests, false));
+
+    /* An abandoned reset opens the gate again. */
+    after_startup(&requests);
+    CHECK(crux_framework_requests_plan_reset(&requests));
+    crux_framework_requests_plan_abandoned(&requests);
+    CHECK(!crux_framework_requests_quiet_for_reset(&requests, false));
+    CHECK(!crux_framework_requests_quiet_for_reset(NULL, false));
+}
+
 static void test_null_is_refused(void)
 {
     CHECK(crux_framework_requests_take(NULL) == APP_REQUEST_NONE);
@@ -173,6 +200,7 @@ int main(void)
     test_a_planned_reset_refuses_later_requests();
     test_a_start_stored_across_the_planned_reset_is_dropped();
     test_an_abandoned_reset_opens_the_gate_again();
+    test_a_factory_reset_waits_for_a_stopped_application();
     test_null_is_refused();
     printf("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

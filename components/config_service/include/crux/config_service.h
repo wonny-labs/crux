@@ -2,8 +2,9 @@
  * @file
  * @brief Permission-checked listing, reading, updating and saving of Configuration parameters.
  *
- * Status: Experimental (ADR-0001 decision 4). It has no Zephyr composition outside tests/ yet,
- * and a change is listed in the release notes.
+ * Status: Experimental (ADR-0001 decision 4). Outside tests/, it has its Zephyr compositions in the
+ * framework's Access start (framework/compose/access_start.c) and in the web management sample
+ * (samples/boards/nxp/mimxrt1060_evk/web_management), and a change is listed in the release notes.
  *
  * Web and CLI use the same operations, and so the same permissions and text forms. Thread context
  * only. crux_config_service_start() must return before any other operation starts.

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The Zephyr web start is a documented composition interface, reachable through a public target (ADR-0004, T2, phase 1a PR 5).
 
 `<crux/web_zephyr.h>` and `crux::web_zephyr` are the one composition interface that ADR-0004 route A adds
@@ -86,10 +87,31 @@ class PublicHeader(unittest.TestCase):
     def test_the_config_type_is_public_in_web_h_and_not_declared_twice(self):
         text = WEB_H.read_text()
         self.assertRegex(text, r"\}\s*crux_web_config_t\s*;")
-        for field in ("authenticate", "authenticate_context", "request_deadline_ms", "handler_limit_ms"):
+        for field in ("authenticate", "authenticate_context", "request_deadline_ms", "handler_limit_ms",
+                      "bind_address"):
             self.assertRegex(text, rf"\b{field}\b")
         self.assertNotRegex(ADAPTER.read_text(), r"\}\s*crux_web_config_t\s*;")
         self.assertNotRegex(HEADER.read_text(), r"\}\s*crux_web_config_t\s*;")
+
+    def test_the_listen_address_is_the_optional_last_member(self):
+        # Last and optional: an initialiser that leaves it out holds NULL, the address of the configuration.
+        code = re.sub(r"/\*.*?\*/", "", WEB_H.read_text(), flags=re.S)
+        members = re.search(r"typedef struct \{([^}]*)\}\s*crux_web_config_t\s*;", code).group(1)
+        self.assertEqual("const char *bind_address", " ".join(members.split(";")[-2].split()))
+        text = " ".join(WEB_H.read_text().replace("\n *", " ").replace("\n     *", " ").split())
+        for phrase in ("NULL is the address of CONFIG_CRUX_WEB_BIND_ADDRESS", "need not outlive the call",
+                       "never on every address instead"):
+            self.assertIn(phrase, text)
+        self.assertIn("CRUX_WEB_ERR_INVALID_ARGUMENT @p config is NULL, or its bind_address is",
+                      " ".join(HEADER.read_text().replace("\n *", " ").split()))
+
+    def test_the_server_reads_a_text_that_the_adapter_owns(self):
+        # Zephyr's server thread reads the host text at every start and restart of the server.
+        adapter = (WEB / "ports/zephyr/web_http_server.c").read_text()
+        self.assertIn("static char crux_web_host[CRUX_WEB_BIND_TEXT_SIZE] = CONFIG_CRUX_WEB_BIND_ADDRESS;", adapter)
+        self.assertEqual(2, len(re.findall(r"_SERVICE_DEFINE\(crux_web_service, crux_web_host, ", adapter)))
+        start = adapter[adapter.index("crux_web_result_t crux_web_start("):]
+        self.assertLess(start.index("crux_web_bind_select(config->bind_address"), start.index("http_server_start()"))
 
     def test_web_h_keeps_the_include_set_that_scripts_check_web_boundary_allows(self):
         # scripts/check-web-boundary.py (Host CI) allows these three includes in <crux/web.h> and no
@@ -123,7 +145,8 @@ class PublicHeader(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_the_header_names_its_tier_and_says_what_it_binds(self):
-        self.assertRegex(HEADER.read_text().split("*/", 1)[0], r"Status:\s+Experimental")
+        description = HEADER.read_text().split("/**", 1)[1].split("*/", 1)[0]
+        self.assertRegex(description, r"Status:\s+Experimental")
         text = " ".join(HEADER.read_text().replace("\n *", " ").split())
         for phrase in ("composition interface", "Zephyr HTTP server", "crux::web_zephyr",
                        "not a portable", "then crux_web_start()", "TLS security tag"):

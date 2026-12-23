@@ -1,9 +1,9 @@
 # The integrated management image on RT1060-EVKB: a build and feasibility report
 
-Status: **stage 0 of putting the integrated management image on the real board** (merged, #344), **its stage 2 row C1** ([below](#stage-2-row-c1-the-bench-composition)), **its row C2** ([the UART report](#stage-2-row-c2-the-uart-report)), **its row C3** ([the file backend](rt1060-bench-file-backend.md)), **its row C4**, the first account ([own document](rt1060-bench-first-account.md)), **its row C6**, the network buffers and the arena ([own document](rt1060-bench-network-buffers.md)), **its row C9**, RSA trimmed ([own document](rt1060-bench-trim-rsa.md)), **and its row C8**, the image plan and the profile input ([own document](rt1060-bench-image-plan.md)),
-for review in a Draft PR. Refs #197. It authorises no hardware operation, and **nothing here ran on a board**: every result is a compile and link for
+Status: **stage 0 of putting the integrated management image on the real board** (merged, #344), **its stage 2 row C1** ([below](#stage-2-row-c1-the-bench-composition)), **its row C2** ([the UART report](#stage-2-row-c2-the-uart-report)), **its row C3** ([the file backend](rt1060-bench-file-backend.md)), **its row C4**, the first account ([own document](rt1060-bench-first-account.md)), **its row C6**, the network buffers and the arena ([own document](rt1060-bench-network-buffers.md)), **its row C9**, RSA trimmed ([own document](rt1060-bench-trim-rsa.md)), **and its row C8**, the image plan and the profile input ([own document](rt1060-bench-image-plan.md)).
+Refs #197. It authorises no hardware operation, and **nothing here ran on a board**: every result is a compile and link for
 `mimxrt1060_evk@B//qspi`, a host script, a configure-only run, or a reading of source and of the linked image. The project owner approved stage 0 on 2026-11-08 and took the decisions D1 to D11 the same day ([Owner decisions](#owner-decisions)). **Nothing here reads as an approval of a
-board stage**: the image still refuses to start, and the approval documents are written separately.
+board stage**: the image still refuses to start, and the approval documents are written separately. The results are on Zephyr v4.4.2, the Zephyr of the wolfSSL bench line; Crux now pins v4.5.0 ([patches](../patches/zephyr/README.md#the-wolfssl-bench-line-on-v442)).
 
 ## Result
 
@@ -13,7 +13,7 @@ board stage**: the image still refuses to start, and the approval documents are 
 | Why not the native composition as it is? | It refuses a board at three places on purpose ([guards](#the-guards-the-native-composition-puts-in-the-way)). The vehicle does not edit or relax any of them. |
 | Real size | **Flash 601,172 B of 8 MB (7.2 %), 601,252 B in the committed tree. RAM 833,708 B, all of it in the 32 MB SDRAM** (ITCM, DTCM and OCRAM hold nothing). [Numbers](#sizes-measured-on-the-target-build). |
 | Biggest risks found | **The HTTP server thread's default 4,096 B stack** runs the TLS handshake, and a static estimate of one handshake path is 4,272 B: **the bench image has 8,192 B from C1** (owner's request, [below](#stage-2-row-c1-the-bench-composition)). **The SSH worker's 16,384 B** leaves about 3 KB over a static 13.3 KB key-exchange chain. Neither is measured on a target. [Stacks](#thread-stacks). |
-| Ready for a board run? | **No.** The eleven owner decisions are taken (2026-11-08), rows C1 to C6 and C8 to C11 are merged as code or documents, and the owner took the decisions D-a to D-f and the order of the boards on 2026-11-09 ([below](#decisions-of-2026-11-09)); row C7 (the programmer's limit: approved on 2026-11-09 only up to a draft PR) and the separate approval documents are not done. Row C8's plan found more that blocks a run: [the blockers](rt1060-bench-image-plan.md#what-blocks-the-plan-today). [What still blocks a board run](#what-still-blocks-a-board-run), [changes and order](#code-changes-and-their-order). |
+| Ready for a board run? | **No.** The eleven owner decisions are taken (2026-11-08), rows C1 to C11 are merged as code or documents, and the owner took the decisions D-a to D-f and the order of the boards on 2026-11-09 ([below](#decisions-of-2026-11-09)); a measured load of the image (row C7) and the separate approval documents are not done. Row C8's plan found more that blocks a run: [the blockers](rt1060-bench-image-plan.md#what-blocks-the-plan-today). [What still blocks a board run](#what-still-blocks-a-board-run), [changes and order](#code-changes-and-their-order). |
 | What did C2 change? | The bench image prints the stack watermark of every thread, the heap's in-use and peak, and the listener certificate's fingerprint (D4) on the UART, and a host script judges the capture, with a stated margin for the HTTP server thread's stack. [Stage 2, row C2](#stage-2-row-c2-the-uart-report). |
 | What did C1 change? | The vehicle is now a **bench composition** under a declaration for RT1060-EVKB rev B, with guards at three levels, a host script that breaks each guard, a manifest, and listeners bound to the bench address. [Stage 2, row C1](#stage-2-row-c1-the-bench-composition). |
 | What did C6 change? | The bench image has **TCP windows of 4 segments, 1,024 and 768 data buffers, 192 and 32 packets and a 1 MiB arena**, from a paper rule of the declared sessions that the guard enforces, and its UART report prints the **high-water mark of the four pools** and the TCP counters. Paper rules only: nothing ran on a board. [Stage 2, row C6](#stage-2-row-c6-the-network-buffers). |
@@ -38,7 +38,7 @@ C1 approves running it.
 | --- | --- |
 | What is the declaration? | `tests/zephyr/management_rt1060_compile/bench_declaration.json`: the image identity `crux-mgmt-bench-rt1060-evkb-b`, the board `mimxrt1060_evk@B//qspi`, the bench address `192.168.77.2/24` (host `192.168.77.1`) on the dedicated link, the listener ports, the four test forms with their decisions, and the build-local Zephyr copy of D8. CMake, the host script, the unit test and the manifest all read this one file. |
 | What do the guards allow? | The test host key form (D5) and no time source (D7), on that board, with the TRNG, on the Wolf profile, with both listeners bound to the bench address. Everything else is refused: [the list](#what-each-guard-refuses). |
-| Did a native guard change? | **No.** `composition.cmake:13/17`, `ssh.cmake:16/20`, `ssh_test_host_key_guard.h:12` and `test_tls_credentials.h:10` are untouched and still refuse every board. |
+| Did a native guard change? | **No.** `composition.cmake`, `ssh.cmake`, `ssh_test_host_key_guard.h:12` and `test_tls_credentials.h:10` are untouched and still refuse every board. |
 | What else changed in product code? | One optional setting for each listener, **empty by default, which keeps every address as before**: `CONFIG_CRUX_WEB_BIND_ADDRESS` (the HTTPS adapter) and `CONFIG_CRUX_SSH_BIND_ADDRESS`, passed to the provider as the new field `crux_ssh_config_t.bind_address`. [Listeners](#listeners-d10). |
 | Size | **Flash 601,004 B of 8 MB (7.16 %), RAM 837,804 B (SDRAM, 2.50 %)**, ITCM, DTCM and OCRAM empty. Flash is 248 B less than the stage 0 committed tree, and RAM 4,096 B more, which is the HTTP server stack at 8,192 B: [Build in C1](#build-in-c1). |
 | Can it run? | **No.** [What still blocks a board run](#what-still-blocks-a-board-run). |
@@ -172,10 +172,10 @@ CMake writes `bench-manifest.json` into the build directory at configuration. It
 | The first account from an untracked file, hashed into the manifest | C4 (D3) | **Done in the C4 PR**: [document](rt1060-bench-first-account.md). The plaintext is in the bench image's read-only data. **D-b decided 2026-11-09**: plaintext (option C) for the first run, an Access entry for a derived record (option A) later as its own row, not started. |
 | A native test of the failing TRNG path, and a boot line for the first random read | C5 | **Done in the C5 PR**: [record](rt1060-wolf-entropy.md). **C10** moved the line ahead of the refusal, so the refused image prints it too (owner decision 2026-11-09, D-a of [the image plan](rt1060-bench-image-plan.md)). |
 | Network buffer counts and the arena for 16 KiB records and an SFTP window | C6 | **Done in the C6 PR** as paper rules and a guard: [document](rt1060-bench-network-buffers.md). C2 built the instrumentation and no figure has been read, so no count is measured: the list of what a board run must read is in the document. |
-| The programmer's limit raised and `loadfile` split from `verifybin` | C7 (D11) | **Open.** Not done and not merged. The owner approved on 2026-11-09 that the work proceeds to a **draft PR**, reviewed by the owner first: that is not an approval to merge, and a measured load of the 562 KB image is a board operation that needs its own approval document. `tests/target/` is not touched here. |
+| The programmer's limit raised and `loadfile` split from `verifybin` | C7 (D11) | **Done in software** (merged, #374): the load and the read-back are separate, bounded Commander runs. **Open:** a measured load of the 562 KB image, a board operation that needs its own approval document. |
 | The image manifest on the stage 1 pattern and the plan for the board | C8 | **Done in the C8 PR as documents**: [the plan, the profile input and the build record](rt1060-bench-image-plan.md). It is a plan and not an approval, and the approval documents are separate and are not written here. The record's image is built from `main` with the refusal on, so a board image is built again. |
-| The bench image profile of the generalised tools, with a freeze recipe that sees the patched Zephyr copy (D8) | Platform maintainers | **Open.** B2 decided 2026-11-09: option 2 (stock Zephyr pin as the project; the copy's markers, patches, patched files and tree hash frozen as extra artefacts and checked against `patched_zephyr`), for a list of patches ([design](rt1060-bench-freeze-and-capture-design.md), #373). The freeze script is not done, and **registering the profile stays off** until it, B4 and C7 are settled and reviewed: [B2 and the profile input](rt1060-bench-image-plan.md#the-image-profile-input) |
-| A UART capture that covers the traffic steps (the profile window is at most 300 s, the driver's series 900 s), and a reset mode | Platform maintainers | **B4: open, not decided**: the maintainers design the options and a recommendation ([design](rt1060-bench-freeze-and-capture-design.md#part-2-b4-a-capture-window-above-300-s)) and the owner approves before any implementation. **B5: decided 2026-11-09 (D-f)**: the owner presses the reset button, which the approval must name, so no reset mode for now. [B4 and B5](rt1060-bench-image-plan.md#what-blocks-the-plan-today) |
+| The bench image profile of the generalised tools, with a freeze recipe that sees the patched Zephyr copy (D8) | Platform maintainers | **Open: registration.** B2 decided 2026-11-09: option 2 (stock Zephyr pin as the project; the copy's markers, patches, patched files and tree hash frozen as extra artefacts and checked against `patched_zephyr`), for a list of patches ([design](rt1060-bench-freeze-and-capture-design.md), #373). The freeze script (`scripts/freeze-patched-zephyr.sh`) exists, with no reviewed freeze of a bench build yet, and **registering the profile stays off** ([board image profiles](board-image-profiles.md)): [B2 and the profile input](rt1060-bench-image-plan.md#the-image-profile-input) |
+| A UART capture that covers the traffic steps (the profile window is at most 300 s, the driver's series 900 s), and a reset mode | Platform maintainers | **B4: implemented** as the read-only `watch` mode of the bench profile (merged, #385; the profile is not registered): [design](rt1060-bench-freeze-and-capture-design.md#part-2-b4-a-capture-window-above-300-s). **B5: decided 2026-11-09 (D-f)**: the owner presses the reset button, which the approval must name, so no reset mode for now. [B4 and B5](rt1060-bench-image-plan.md#what-blocks-the-plan-today) |
 | What one account and a 3-session cap leave unreachable: four shells and three web logins together, a viewer's refusal, an SFTP file over 64 KiB | Owner decision | **Decided 2026-11-09 (D-e):** the run covers the reachable subset, and a second row would be needed for the loaded scope: [B6, B7](rt1060-bench-image-plan.md#what-the-bench-can-and-cannot-load) |
 | RSA trimmed from the wolfSSL settings | C9 (D11) | **Done in the C9 PR**: [record](rt1060-bench-trim-rsa.md). `CONFIG_WOLFSSL_RSA=n`, 35,356 B of Flash, nothing run on a board. |
 | The certificate fingerprint printed on the UART (D4) | C2 | **Done in the C2 PR**: `BENCH-CERT`, and `check_bench_uart.py` compares it with the listener's certificate. Not run on a board. |
@@ -190,7 +190,7 @@ CMake writes `bench-manifest.json` into the build directory at configuration. It
 | The listeners' behaviour on a socket | Not run: the bind code compiles for the target and is read from source. No `native_sim` run was made. |
 | The Kconfig level as a refusal on its own | **It is not one.** Zephyr only warns when Kconfig drops an assignment, and the build goes on: the configure-only breaks below show the warning and then the CMake level stopping it. The Kconfig level is checked with Kconfiglib over a stub of the Zephyr symbols it names, and it makes the CMake level's test of `CONFIG_CRUX_MANAGEMENT_BENCH_IMAGE` mean something. |
 | The CMake guard inside a real configure, for every setting | The target build passes it, and six broken configurations were configured for real ([below](#checks-and-controls)). The other settings of the 40 run in script mode only. |
-| The CI workflow | `.github/` is protected and not changed. The script and the unit tests are not wired into a workflow. |
+| The CI workflow | `.github/` is protected and not changed. The unit tests run in CI with the `tests/build` suite, and `test_management_bench_declaration.py` runs the guard script there when CMake and a C compiler are present. |
 
 ## Stage 2, row C2: the UART report
 
@@ -442,14 +442,14 @@ flowchart TB
 | Components, Access, store, services, SSH, SFTP, web adapter | **Real**, compiled for the target |
 | Entropy | **The TRNG driver**, with no test generator and no fake entropy. The vehicle's CMake refuses both. |
 | TLS certificate | **Generated** by the certificate module and handed to the TLS credentials with `crux_tls_certificate_material_take` ([`docs/tls-certificate.md`](tls-certificate.md), step 6). The declared test certificate is not used. |
-| Host key | **Test form** (D5): the store generates it, and the provider borrows it from a static buffer that is never wiped, as on `native_sim`. **Since C1 it is accepted only under the bench declaration.** |
+| Host key | **Test form** (D5): the store generates it from the bench's entropy. **Since C1 it is accepted only under the bench declaration.** The image starts SSH through `crux_ssh_start()`, which wipes its copy of the key once the provider holds its own ([the SSH start](composition-interfaces.md#the-ssh-start)); no image with that start has run on the board. |
 | First account | In stage 0: a declared test step with a public password (`crux_native_management.h:34`). **Since C1 that step is not in the image**: the copy of `crux_native_management.c` has no such function. **Since C4** `bench_first_account.c` creates `admin`, role `administrator`, from a password in a file outside the repository ([D3](#owner-decisions)), **embedded as plaintext in this image only**, because Access takes a plaintext password: [the document](rt1060-bench-first-account.md). |
 | File service backend | In stage 0 and C1: the microSD provider of the board. **Since C3: a RAM disk** ([the file backend](rt1060-bench-file-backend.md)), with no card driver in the image. **Nothing was run on any card.** |
 | Network settings | The no-op apply port. The static address comes from `main.c`, as in the M5 image. |
 | Time | No source. The wall clock is Zephyr's realtime clock, which nothing sets. |
 | Frontend | The services image's one-page folder, as on `native_sim` |
 | Refusal | In stage 0, `main()` printed `MGMT_RT1060 compile-only vehicle: refusing to start` and returned. **Since C1** it prints the bench banner and `BENCH refusing to start: this image is not approved to run`. The check reads a `volatile const` flag that `CRUX_BENCH_RUN_REFUSED` in `CMakeLists.txt` sets, so all the code stays linked. **Since C10** the first-read entropy check runs between the banner and this refusal, so the refused image prints the banner, one `CRUX-ENTROPY` line and then the refusal (or, if the first read failed, a refusal for that reason). The refusal still stops the address, the store, HTTPS and SSH ([record](rt1060-wolf-entropy.md#where-it-runs-in-the-bench-image)). The clean rebuild of the stage 0 tree was 80 B larger in Flash and identical in RAM ([rebuild](evidence/rt1060-management-image-feasibility/rebuild-of-committed-tree/README.md)). |
-| Not built | A product composition, a product host key rule, a serial console, a board run, and since C1 also a RAM disk and the stack and heap lines (rows C2 and C3). The first account is row C4. |
+| Not built | A product composition, a product host key rule, a serial console, a board run. The stack and heap lines, the RAM disk and the first account came in rows C2, C3 and C4. |
 
 ## The guards the native composition puts in the way
 
@@ -457,8 +457,8 @@ The native files hold the declared test forms, so each refuses a board. None was
 
 | Where | Refuses | Consequence for the vehicle |
 | --- | --- | --- |
-| `composition/composition.cmake:13` and `:17` | A board, and test entropy that changed | The vehicle repeats the source lists in `management_target.cmake` |
-| `composition/ssh.cmake:16` and `:20`, `ssh_test_host_key_guard.h:12` | A board, an image that is not a declared native test image, the test host key | `ssh_target.c` is a copy without the native parts, and holds the test host key form only under the bench declaration (C1) |
+| `composition/composition.cmake` | A board, and test entropy that changed | The vehicle repeats the source lists in `management_target.cmake` |
+| `composition/ssh.cmake`, `ssh_test_host_key_guard.h:12` | A board, an image that is not a declared native test image, the test host key | `ssh_target.c` is a copy without the native parts, and holds the test host key form only under the bench declaration (C1) |
 | `tests/native/tls_offload_probe/credentials/test_tls_credentials.h:10` | Any build but `native_sim`, because the key of the declared test certificate is unprotected. **The first build failed here.** | The vehicle compiles copies of two native files (`mgmt_start.c`, `mgmt_services.c`) whose only difference is the certificate hand-off. `test_management_target_lists.py` fails when a copy differs from its native file by anything else. |
 | The bench image's own guards (`bench_guard.cmake`, `src/bench_guard.h`, `Kconfig.bench`) | Anything that is not the declared bench: [the list](#what-each-guard-refuses) | Broken one at a time by `check_bench_guard.py`: [controls](#checks-and-controls) |
 
@@ -470,15 +470,15 @@ Verdict: **exists** (nothing to change), **small** (a bounded change) or **decis
 | --- | --- | --- | --- |
 | 1 | Ethernet and the static address | **exists** | The M5 profile: fixed test MAC and PHY without the interrupt line in `samples/boards/nxp/mimxrt1060_evk/common/network.overlay`, the address in `tests/networking_physical/main.c:26-30`. The vehicle uses both. Stage 1 proved link and TCP and UDP echo on this bench with that profile ([record](evidence/networking-physical-stage1-run3/README.md)). |
 | 2 | TLS listener on the Wolf profile | **exists, one decision** | `tests/zephyr/web_compile/wolfssl.conf` compiled before ([`https-composition.md`](https-composition.md)). The vehicle links the whole listener. The socket backend is a patch on a build-local Zephyr copy, and `scripts/prepare-wolf-tls-zephyr.sh:4-5` says that is for Host and `native_sim`: [D8](#owner-decisions). |
-| 3 | SSH and SFTP | **exists** | `zephyr/Kconfig:350-439` (338-415 before C1 added the bind address), `wolf_ssh_settings.cmake`; compiled for this board by `tests/zephyr/ssh_provider` (baseline below) and now inside the integrated image. wolfSSH's own three warnings stay `-Wno-error` (`wolf_ssh_settings.cmake:109`). |
+| 3 | SSH and SFTP | **exists** | The `CRUX_SSH` options in `zephyr/Kconfig`, `wolf_ssh_settings.cmake`; compiled for this board by `tests/zephyr/ssh_provider` (baseline below) and now inside the integrated image. wolfSSH's own three warnings stay `-Wno-error` (`wolf_ssh_settings.cmake:109`). |
 | 4 | Credential store | **exists** | Linked on the PSA ports. It lives on the File service's two reserved roots, so its persistence is the File backend's: item 5. |
-| 5 | File service backend | **decision** | The board has the microSD provider `CRUX_FILE_FATFS_RT1060` (`zephyr/Kconfig:194`). **There is no RAM disk selection for a board**: `CRUX_FILE_FATFS_SIMULATOR` needs `BOARD_NATIVE_SIM` (`zephyr/Kconfig:184-186`). A RAM disk needs a small Kconfig and CMake change. Also `medium_ready()` runs `fs_mkfs` when the first mount fails (`crux_native_management.c:123`), which would format a card. [D2](#owner-decisions). |
+| 5 | File service backend | **decision** | The board has the microSD provider `CRUX_FILE_FATFS_RT1060` (`zephyr/Kconfig`). In stage 0 there was no RAM disk selection for a board (`CRUX_FILE_FATFS_SIMULATOR` needs `BOARD_NATIVE_SIM`); **since C3** there is `CRUX_FILE_FATFS_RT1060_RAM_DISK`, now a deprecated name of `CRUX_FILE_FATFS_RAM_DISK` that the bench still sets; `CRUX_FILE_FATFS_RT1060` is now a deprecated name of `CRUX_FILE_FATFS_SDMMC`. Also `medium_ready()` runs `fs_mkfs` when the first mount fails (`crux_native_management.c:123`), which would format a card. [D2](#owner-decisions). |
 | 6 | What persists | **decision** | With the SD provider: the store, accounts, keys, certificate and configuration persist across reset, and the card is touched. With a RAM disk: **nothing persists**. Every boot is a first boot, the first account is provisioned again, and the host key and the certificate change, so a client sees a new fingerprint each time. QSPI Flash holds only the image. |
-| 7 | Accounts and the first account | **decision** | `crux_native_management_provision_test_account()` (`crux_native_management.c:289-296`) uses the password in `crux_native_management.h:34`, which is public in this repository. The serial `!setup` step of the CLI contract is composed in no image (`management-in-a-product.md:32`). [D3](#owner-decisions). |
+| 7 | Accounts and the first account | **decision** | `crux_native_management_provision_test_account()` (`crux_native_management.c:289-296`) uses the password in `crux_native_management.h:34`, which is public in this repository. The serial `!setup` step of the CLI contract is not composed in this image ([first account](management-in-a-product.md)). [D3](#owner-decisions). |
 | 8 | The test certificate | **small** | Not needed: the certificate module generates one and `crux_tls_certificate_material_take` hands it over. The vehicle does this and compiles. How it behaves on a target is **not run**. The bench address and name are set in `mgmt_services.c`. |
 | 9 | The test host key | **decision** | The store generates it at the first boot and the provider borrows it from a static buffer (`crux_native_management_ssh.c:21`, `ssh_target.c`). No hold and wipe rule exists: [D5](#owner-decisions). |
 | 10 | Entropy | **exists** | The TRNG driver, on the Wolf profile **fails closed**: [evidence below](#entropy-and-what-happens-when-the-read-fails). Not run on a board. |
-| 11 | Network settings apply port | **decision** | Only `network_settings_no_apply.c` exists: `apply` returns true and `running` returns false (`network_settings_no_apply.c:3-12`). Nothing is applied to the interface, and the network routes show no running values. The bench uses the static address of `main.c`: [D6](#owner-decisions). |
+| 11 | Network settings apply port | **decision** | The image links `network_settings_no_apply.c`: `apply` returns true and `running` returns false (`network_settings_no_apply.c:3-12`). Nothing is applied to the interface, and the network routes show no running values. The bench uses the static address of `main.c`: [D6](#owner-decisions). A Zephyr apply port exists in `components/network_settings/ports/zephyr/` and is not used here. |
 | 12 | Time source | **decision** | `CONFIG_RTC=y` **does not compile** with wolfSSL on this board: `wc_port.c` `z_time()` looks up a devicetree label `rtc`, which the board does not have (it has `snvs_rtc` and `counter_rtc` behind an alias). The vehicle leaves `CONFIG_RTC` off, so the wall clock is Zephyr's realtime clock, set by nothing: [D7](#owner-decisions). |
 | 13 | Web asset folder | **exists** | The services image's one-page folder, packaged by `crux_web_assets` into the HTTP server's resources (Flash). A frontend is a product choice. |
 | 14 | Logging | **exists** | The security events write to Crux Logging (`security_event_internal.h:4`), so the image needs `CONFIG_CRUX_LOGGING` and a log UART. The vehicle puts it on LPUART1 as `tests/logging_consumer` does. **The first link failed without it.** printk then goes through the same backend. |
@@ -488,7 +488,7 @@ Verdict: **exists** (nothing to change), **small** (a bounded change) or **decis
 | Item | Value |
 | --- | --- |
 | Source | `origin/main` at `bb73f53c` plus this change |
-| Zephyr | v4.4.2, `dccb09599635bdff17633fa7e9dab014b91dce90`, the revision of the earlier board session's workspace (read-only) and of `west.yml`. A build-local copy with the wolfSSL TLS socket patch (`zephyr-tls-4.4.1.patch`, hashes checked by `prepare-wolf-tls-zephyr.sh`) was the `ZEPHYR_BASE`. |
+| Zephyr | v4.4.2, `dccb09599635bdff17633fa7e9dab014b91dce90`, the revision of the earlier board session's workspace (read-only) and of `west.yml` at that time. A build-local copy with the wolfSSL TLS socket patch (`zephyr-tls-4.4.1.patch`, hashes checked by `prepare-wolf-tls-zephyr.sh`) was the `ZEPHYR_BASE`. |
 | Modules | wolfSSL `3c5eead4` (v5.9.4), wolfSSH `8221e4ee` (v1.6.0), wolfPSA `55ae0ec5` (v5.9.4), mbedtls `a3e190fe` and tf-psa-crypto `dc575a2d` (found for Kconfig, not built), fatfs `f4ead3bf`, hal_nxp `7554bc0f`, all at the `west.yml` pins, fetched with `git fetch --depth 1` into a folder outside the repository |
 | Toolchain | Zephyr SDK 1.0.1, `arm-zephyr-eabi` GCC 14.3.0, CMake 3.28.4, in `crux-pilot-devcontainer:local` (linux/amd64 under emulation, 2 CPUs, 2 GB, `-j2`, one build at a time) |
 | Board | `mimxrt1060_evk@B//qspi` |
@@ -576,7 +576,7 @@ configured stack is plainly too small, and where it is tight. Interrupt frames (
 
 | Thread | Configured | `native_sim` (64-bit host, carried) | Static chain on the target ELF | Reading |
 | --- | ---: | --- | --- | --- |
-| HTTP server thread, which also runs each TLS handshake inside `accept` | **4,096 B** (`zephyr/Kconfig:455`). **8,192 B in the bench image since C1.** | Not readable on `native_sim` | `wolfSSL_accept` to the key share check of a **P-256** client share: 616 B of handshake frames plus 3,656 B = **4,272 B**, before the socket layer's and the server's own frames. A client that offers an X25519 share takes a path of about 2.6 KB. ECDSA signing from `accept` is about 2.4 KB. | **Over the stack for a client that offers only P-256, and tight for others.** Raise it and measure: [C2](#code-changes-and-their-order). |
+| HTTP server thread, which also runs each TLS handshake inside `accept` | **4,096 B** (`HTTP_SERVER_STACK_SIZE` in `zephyr/Kconfig`). **8,192 B in the bench image since C1.** | Not readable on `native_sim` | `wolfSSL_accept` to the key share check of a **P-256** client share: 616 B of handshake frames plus 3,656 B = **4,272 B**, before the socket layer's and the server's own frames. A client that offers an X25519 share takes a path of about 2.6 KB. ECDSA signing from `accept` is about 2.4 KB. | **Over the stack for a client that offers only P-256, and tight for others.** Raise it and measure: [C2](#code-changes-and-their-order). |
 | SSH worker, 4 of them | 16,384 B | 9,216 B used, with `ecdh-sha2-nistp256`, Ed25519, SFTP and the CLI. The probe image of #192 read 13,808 B with `exec` and every key type. | `wolfSSH_worker` chain through the key exchange: **13,336 B**, of which `SendKexDhReply` has a 6,692 B frame | About 3 KB left, 19 %, before interrupt frames. Tight. **After C9 the static chain is 4,672 B (by address): the stage 0 reading no longer holds by the estimate, and still needs a board read.** |
 | SSH listener | 4,096 B | Not read | Not computed | Unknown |
 | Crux worker threads, 4 of them | 8,192 B | 8,192 B configured | `web_session_work_once` through `crux_access_login_password`: 10,364 B along a path that ends in an RSA key decode the stored keys never take. **After C9: 3,864 B, along the PBKDF2 derivation.** | **Unknown**: the PBKDF2 login and the store save run here |
@@ -600,7 +600,7 @@ The static chains agree in size class with the host figures for SSH (13.3 KB and
 
 ### Programming time and the stage 1 tool
 
-The stage 1 programmer stops a J-Link Commander call at **30 s** (`tests/target/capture_m3.py:58`, with the message "Probe timeout; state uncertain; no further hardware changes" at line 72; now `tests/target/capture_probe.py`).
+The stage 1 programmer stops a J-Link Commander call at **30 s** (`tests/target/capture_m3.py:58`, with the message "Probe timeout; state uncertain; no further hardware changes" at line 72; now `tests/target/capture_probe.py`). Since C7 the bench load and read-back are separate runs with 60 s each.
 Its log of the M5 image (97,544 B, `docs/evidence/networking-physical-stage1-run3/01-third-run/program/03-program-m5.log`) shows 6.5 s for a 131,072 B range, of which compare,
 erase, program and verify took 4.0 s. J-Link reports the affected range, 131,072 B for a 97,544 B image, so the range is rounded up to 128 KiB blocks. For 601,172 B that is 640 KiB (655,360 B), 5 times the range: those four steps are about 20 s, plus about 2.5 s that does not scale, **about 23 s for the load alone**, and then the verify read and the reset. This is an extrapolation, not a measurement, and it leaves a margin of a few seconds. [C7](#code-changes-and-their-order).
 
@@ -620,12 +620,12 @@ The image's other random consumers are Zephyr's own (TCP initial sequence number
 
 ## The test-image declaration for a bench board
 
-Today the declaration is `CRUX_NATIVE_MANAGEMENT_TEST_IMAGE`, on `native_sim` only, with a tripwire in CMake, in C and in Kconfig
+In stage 0 the declaration was `CRUX_NATIVE_MANAGEMENT_TEST_IMAGE`, on `native_sim` only, with a tripwire in CMake, in C and in Kconfig
 ([`ssh-integrated-image.md`](ssh-integrated-image.md#the-test-image-declaration)). Stage 0 proposed a second, distinct declaration for a bench board; the owner took it as D1, and **row C1 implemented it**
 ([below](#stage-2-row-c1-the-bench-composition)). The table is the proposal of stage 0, with the C1 result in the last column. The change is not pure configuration: the
 guards are code, so it needs review as code.
 
-| Level | Today | Proposed for a declared bench image | In C1 |
+| Level | At stage 0 | Proposed for a declared bench image | In C1 |
 | --- | --- | --- | --- |
 | Name | `CRUX_NATIVE_MANAGEMENT_TEST_IMAGE`, set by the image's CMake | A second, distinct declaration, `CRUX_MANAGEMENT_BENCH_IMAGE`, that no native image can set | Done: a CMake variable of that name set only by the bench image, a Kconfig symbol and a compile definition, all three required. |
 | Board | `native_sim` | **Exactly** `mimxrt1060_evk@B//qspi`, and nothing else | Done at all three levels. |
@@ -667,16 +667,16 @@ The owner took these on 2026-11-09, as recommended, after being shown a table of
 | Decision | State |
 | --- | --- |
 | Board order: a board stage of another project first (postponed by the owner later on 2026-11-09), then the S2 run of the former separate framework repository (done on 2026-11-09), then this image's stage 3 once its prerequisites are done | An ordering only |
-| C7 (D11): draft PR, reviewed by the owner first | Not a merge; a measured load needs its own approval document |
+| C7 (D11): draft PR, reviewed by the owner first | Merged later (#374); a measured load needs its own approval document |
 | D-a, the entropy line before the C1 refusal | Done in row C10 (#375) |
 | D-b: plaintext first password for the first run (option C), an Access entry for a derived record later (option A) | Option A is a later row, not started |
 | D-c: `tcp_init_isn` patched in the build-local Zephyr copy | Done in row C11 (#376) |
-| B2: option 2, the copy frozen as extra artefacts, for a list of patches | Registration stays off until the freeze script, B4 and C7 are settled and reviewed |
-| D-d margins as defaults; D-e the reachable subset; D-f no commit tag, the owner presses the reset button | B4 (a window above 300 s) is **not decided**: the owner approves a design before any implementation |
+| B2: option 2, the copy frozen as extra artefacts, for a list of patches | The freeze script exists; registration stays off ([board image profiles](board-image-profiles.md)) |
+| D-d margins as defaults; D-e the reachable subset; D-f no commit tag, the owner presses the reset button | B4 (a window above 300 s) was decided later and is implemented as the `watch` mode (#385) |
 
 ## Code changes and their order
 
-Rough effort is agent time for the change and its tests, without the board. Hardware is never part of stage 2. The state column is as of the C1 PR.
+Rough effort is agent time for the change and its tests, without the board. Hardware is never part of stage 2. The state column shows what is merged.
 
 | Order | Change | Needs | Effort | State |
 | --- | --- | --- | --- | --- |
@@ -686,8 +686,8 @@ Rough effort is agent time for the change and its tests, without the board. Hard
 | 2 | **C4.** The first account of D3, with the password never in the repository or the log | D3 | 0.5 to 1 day | **Done in the C4 PR** ([document](rt1060-bench-first-account.md)) |
 | 2 | **C5.** A native test of the failing-TRNG path on the Wolf profile, and a boot line that says the first random read succeeded | none | 1 day | **Done in the C5 PR**: [record](rt1060-wolf-entropy.md) |
 | 3 | **C6.** Network buffer counts and the arena for 16 KiB records and an SFTP window, from the measurements of C2 | C2 | 0.5 day, then a board read | **Done in the C6 PR**: [document](rt1060-bench-network-buffers.md). No measurement of C2 exists, so the counts are paper rules (a guard enforces them) and the board read stays. |
-| 3 | **C7.** The programmer's limit: raise it, split the commands, test the change | D11 | 0.5 to 1 day | **Open.** Approved 2026-11-09 to proceed to a draft PR (the owner reviews first); not merged |
-| 3 | **C8.** The image manifest and the plan for the bench image, on the stage 1 pattern. **The approval documents are separate, and are not written here.** | C1 to C7 | 1 to 2 days | **Done in the C8 PR as documents**: [record](rt1060-bench-image-plan.md). C7 is still open, so the plan lists it as a blocker. |
+| 3 | **C7.** The programmer's limit: raise it, split the commands, test the change | D11 | 0.5 to 1 day | **Merged** (#374). A measured load on the board is open. |
+| 3 | **C8.** The image manifest and the plan for the bench image, on the stage 1 pattern. **The approval documents are separate, and are not written here.** | C1 to C7 | 1 to 2 days | **Done in the C8 PR as documents**: [record](rt1060-bench-image-plan.md). The plan lists what still blocks a run. |
 | 4 | **C9.** Trim RSA from the wolfSSL settings and re-measure | D11 | 0.5 day | **Done in the C9 PR**: [record](rt1060-bench-trim-rsa.md) |
 | 5 | **C10.** The refused image prints the entropy line before the refusal | D-a (2026-11-09) | not estimated | **Merged** (#375) |
 | 5 | **C11.** The TCP initial sequence number fails closed, as a second patch of the build-local Zephyr copy | D-c (2026-11-09) | not estimated | **Merged** (#376): [record](rt1060-isn-fail-closed.md) |
@@ -801,11 +801,11 @@ python3 tests/zephyr/management_rt1060_compile/check_bench_guard.py --verbose
 python3 -m unittest tests/build/test_management_bench_declaration.py tests/build/test_management_target_lists.py
 ```
 
-The target build, as below, needs the five crypto modules at their `west.yml` pins on `/ws/modules/crypto` (`evidence/.../bench-composition-c1/commands/container.sh`) and writes `bench-manifest.json` into the build directory.
+The target build, as below, needs the five crypto modules at the pins of the v4.4.2 bench line, which differ from `west.yml` since the v4.5.0 move, on `/ws/modules/crypto` (`evidence/.../bench-composition-c1/commands/container.sh`) and writes `bench-manifest.json` into the build directory.
 
 Stage 0:
 
-In the Dev Container image, with the workspace mounts of `commands/container.sh` (Zephyr, hal_nxp, cmsis, fatfs, and the five crypto modules at their `west.yml` pins), run
+In the Dev Container image, with the workspace mounts of `commands/container.sh` (Zephyr, hal_nxp, cmsis, fatfs, and the five crypto modules at the pins of the v4.4.2 bench line), run
 `commands/zbuild_wolf.sh mgmt_v1 /ws/crux-pilot/tests/zephyr/management_rt1060_compile`. Nothing here touches a board. It needs about 400 MB of disk for the patched Zephyr copy and the build.
 
 The evidence is in [`evidence/rt1060-management-image-feasibility/`](evidence/rt1060-management-image-feasibility/integrated-vehicle/size.txt): the link map, the resolved

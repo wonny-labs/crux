@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# The leave-out option of a product module: the record goes, and the module stays (docs/cli-contract.md).
+config PUMP_CLI
+	bool "Commands of the pump module"
+	default y
+	depends on CRUX_CLI_CONSOLE
+
+source "Kconfig.zephyr"

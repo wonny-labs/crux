@@ -5,8 +5,10 @@
  * Holds what a status page or a project needs to display the store, so that a state never appears
  * without its basis. Reading secrets needs the adapter header, which projects do not get.
  *
- * Status: Experimental (ADR-0001 decision 4). Access and the security events that it is wired to
- * have no Zephyr composition outside tests/ yet, and a change is listed in the release notes.
+ * Status: Experimental (ADR-0001 decision 4). Outside tests/, the store, with Access and the
+ * security events that it is wired to, has its Zephyr compositions in the framework's Access start
+ * (framework/compose/access_start.c) and in the web management sample
+ * (samples/boards/nxp/mimxrt1060_evk/web_management), and a change is listed in the release notes.
  *
  * Thread context. crux_credential_store_get_info() reads a copy published under a short lock of its
  * own, so it never waits on storage. See docs/credential-store.md.

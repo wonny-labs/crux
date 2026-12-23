@@ -3,7 +3,7 @@
 This page is the reference for how the services of the base image behave: what each does, its policy and settings, and
 its limits.
 It also lists the build configurations and the code to read.
-The base image (`base`) is the image with every framework service and no application.
+The base image (`base`) is the image with web management, the serial command line, time synchronisation and health supervision, and no application.
 
 The base image runs the framework from the Zephyr module, started by `crux_framework_start()` of
 `<crux/framework.h>`, with no application (`tests/framework/fixture/image/src/main.c` passes none). A product does not build `base`: it
@@ -16,7 +16,7 @@ CI builds two [build configurations](../glossary.md#framework-and-build-configur
 
 | Capability | Build configuration | Code to read |
 |---|---|---|
-| The framework: its start function composes web management over HTTPS (Crux Access, the web server on the Mbed TLS profile, the status and configuration services and a packaged page), the serial command line with its first-account setup and time synchronisation over SNTP (Simple Network Time Protocol) under health supervision (watchdog, boot counter, safe mode), with the operator commands for the application, reboot, recovery and factory reset behind a login; the base image passes no application | `base` | `framework/src/framework.c`, `framework/src/startup.c`, `framework/src/boot_record.c`, `framework/src/time_sync.c`, `framework/ports/zephyr/supervisor_zephyr.c`, `framework/compose/management_start.c`, `framework/compose/supervision_start.c`, `framework/management/`, `zephyr/`, `framework/include/crux/framework.h`, `framework/include/crux/app.h` |
+| The framework: its start function composes web management over HTTPS (Crux Access, the web server on the Mbed TLS profile, the status and configuration services and a packaged page), the serial command line with its first-account setup and time synchronisation over SNTP (Simple Network Time Protocol) under health supervision (watchdog, boot counter, safe mode), with the operator commands for the application, reboot, recovery and factory reset behind a login; the base image passes no application | `base` | `framework/src/framework.c`, `framework/src/startup.c`, `framework/src/boot_record.c`, `framework/src/time_sync.c`, `framework/ports/zephyr/supervisor_zephyr.c`, `framework/compose/access_start.c`, `framework/compose/management_start.c`, `framework/compose/supervision_start.c`, `framework/management/`, `zephyr/`, `framework/include/crux/framework.h`, `framework/include/crux/app.h` |
 | The clock of Crux Time | `minimal` | `tests/framework/fixture/image/src/composition.c` |
 
 [Architecture](architecture.md#how-crux-is-consumed) lists each Crux target and header and the file that uses it, and [Adding a capability](adding-a-capability.md) shows how a service is added to the framework.
@@ -96,25 +96,87 @@ Crux Access, the status service, the configuration service and one packaged page
 (`tests/framework/fixture/image/conf/base.conf`). The certificate is self-signed and made on the device at its first start. The medium is a RAM
 disk, so nothing persists across a reset.
 
-- The start sequence is one file in the composition zone, `framework/compose/management_start.c`, which implements
-  `framework/src/management_port.h`. It refuses to start when the framework's copy of a permission name differs from the
-  Crux macro, and it checks both `tls_credential_add()` results before the listener starts. The key material is neither
-  copied nor logged.
+- The start sequence is two files in the composition zone that implement `framework/src/management_port.h`:
+  `framework/compose/access_start.c` starts the storage, the security events, the credential store, Access and the
+  configuration and status services (`CRUX_FRAMEWORK_ACCESS`, on without web management too), and
+  `framework/compose/management_start.c` starts the TLS certificate and web management. The start refuses to go on
+  when the framework's copy of a permission name differs from the Crux macro, and it checks both
+  `tls_credential_add()` results before the listener starts. The key material is neither copied nor logged.
 - The route sources, the packaged page and the entropy rules are in `framework/management/`. The page is three files with
   no framework, no external URL and no inline script or style.
-- The first account is made on the serial command line. Configuration is not saved (gaps C4 and C22). There is no
-  reboot, network or file route on the web, and no SSH.
+- The first account is made on the serial command line. Configuration is not saved, because the FatFs RAM disk has no
+  save provider (gap C4); an image with a Settings File selection saves it (gap C22). There is no
+  reboot, network or file route on the web. SSH and SFTP are in images on the Wolf profile only, which have no
+  web management ([SSH and SFTP](#ssh-and-sftp)).
 - The resolved configuration offers TLS 1.2 and TLS 1.3 with ECDHE and authenticated encryption only; the
   `base-tls-policy` check of CI checks it (criterion 39).
 - No fragment of this repository names a Crux Thread, Sync or Queue symbol; the Crux services select them.
 - The group `crux-secure-management` is switched on only in the runners and workspaces that build the base image or its
   scenarios, never in `west.yml` ([dependencies](dependencies.md)).
 
+## Network address
+
+An operator can change the IPv4 address of the device on the command line. `CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS`
+connects [Crux's network settings service](../network-settings-service.md). It is on by default in an image that has all of:
+
+- `CONFIG_CRUX_NETWORK_SETTINGS=y`, the one symbol that the product adds; its worker then runs at priority 11 by default,
+  in the [device management band](design/framework-spec.md#74-priority-bands-reference-configuration);
+- health supervision and Crux Access;
+- a Settings File selection of Crux Configuration, because without one nothing can be saved;
+- a static address through `CONFIG_NET_CONFIG_SETTINGS`, with no DHCP and no IPv4 autoconfiguration.
+
+The base image and the template's reference board files have no Settings File selection, so they do not have the feature.
+
+| Command | What it does | Permission | Channels |
+|---|---|---|---|
+| `network show` | Shows the running and the saved address, and whether a restart is needed | `network.read` | serial, SSH |
+| `network set <address>/<prefix length> [<gateway>]` | Saves an address for the next restart | `network.write` | serial, SSH |
+| `network recover` | Ignores the saved address from the next restart | `network.write` | serial |
+
+A role with `status.read`, such as the read-only role, gets `network.read`. A role with `access.manage`, such as the
+administrator, gets both. No role gets `network.private`, which would open the stored values to the configuration routes.
+
+**The default address** is `CONFIG_NET_CONFIG_MY_IPV4_ADDR`, `_NETMASK` and `_GW`. At each start, also in safe mode, the
+framework applies the saved address or the default one, before the application's `init` and before any listener opens.
+From the start of the kernel until then the device has the default address.
+
+| At the start | Applied address | Health of the network service |
+|---|---|---|
+| A saved set that is whole and valid | The saved one | Not changed |
+| Nothing saved, or `network recover` ran | The default one | Not changed |
+| The saved set is damaged, incomplete, not readable, or refused by the interface | The default one; the log says why | Degraded |
+| No default interface, or it refuses the default address too | None; the log says `no address applied` | Failed |
+| The defaults are not a usable address | None: the service stays off and the address of Zephyr stays | Failed |
+| The service or its worker does not start | As above; no change can be saved | At least degraded |
+
+The device starts in every case. A product that selects the network as a start prerequisite holds its application while the
+network is not healthy, as with a link that is down ([section 4.7](design/framework-spec.md#47-service-health-and-required-services)).
+
+**The ways back.** `network set` with a good address replaces a damaged set. `network recover` returns to the default
+address when the saved one is valid and wrong for the network; it does not repair a damaged value. A
+[factory reset](#factory-reset) removes the saved address with every other setting.
+
+**The listeners.** HTTPS management listens on the applied address only. The build refuses a `CONFIG_CRUX_WEB_BIND_ADDRESS`
+that is not the default address, and a `CONFIG_CRUX_SSH_BIND_ADDRESS` that is not empty: SSH listens on every address, so it
+follows a change.
+
+Limits:
+
+- The certificate of HTTPS management names the default address. After a change, a client that connects by address reports a
+  name that does not match.
+- There is no web route for the network settings, and one interface only, Zephyr's default one.
+- The five stored values take five of the 32 places of the parameter table, so the application has 27.
+- A save that is asked for while a restart already stops the application is not waited for. The next start then uses the default
+  address, or the old set, and never a mix of two.
+
 ## Serial command line
 
 The serial command line (`CRUX_FRAMEWORK_CLI_SERIAL`) runs on the UART of the alias `crux-serial0` and asks
 for an Access login first. With no account, `!setup` creates the first account, and it is refused once an account
-exists. After login, `framework/compose/supervision_start.c` adds these commands:
+exists. A session has the built-in commands of Crux: `help`, `logout` and `passwd`, and for a session with
+`access.manage` `account list`, `account create`, `account remove`, `account role` and `account key`
+([account commands](../cli-contract.md#account-commands)). After login, the framework adds these commands (`framework/compose/supervision_start.c`), which
+`CRUX_FRAMEWORK_SUPERVISION_CLI` leaves out when it is off:
 
 | Command | What it does | Permission |
 |---|---|---|
@@ -122,10 +184,93 @@ exists. After login, `framework/compose/supervision_start.c` adds these commands
 | `application stop`, `application start` | Stop the application, or start a stopped or held one | `system.reboot` |
 | `reboot` | Restarts the device | the permission of Crux Reboot |
 | `recovery clear`, `recovery exit` | Set the boot counter to zero; leave safe mode and restart | the permission of Crux Reboot |
-| `factory reset` | Removes the application data and settings, erases the accounts and restarts | `access.manage` |
+| `factory reset` | [Factory reset](#factory-reset) | `access.manage` |
+
+A module of a product adds its own commands with one record at build time
+([how to add one](../../templates/product/README.md#add-a-command), rules in
+[specification section 3.2](design/framework-spec.md#32-context)). The base image has no application and so no such command.
+
+## Factory reset
+
+`factory reset` returns a device to first-account setup.
+It needs a session with `access.manage` on the serial console; no unauthenticated command erases the device. So it
+does not recover a device whose administrator password is lost: that needs device preparation, or a
+physical-presence input if the product defines one.
+The command answers `restart requested`. The reset then runs before the restart, and only the log says how it ended:
+`factory reset done result=0` or `factory reset failed, repeat it result=...`. After a successful reset, type
+`!setup` at the login prompt.
+
+It removes every entry below the application data root and below the SFTP area (after it stops SSH, which ends
+every SSH and SFTP session), in every image with Access, then the settings file, and then erases the accounts.
+The address of the device goes back to [the default one](#network-address).
+Before it removes anything it waits for a save that is running, saves the changes that nobody had saved, and ends
+saving until the restart; the settings file that it then removes holds them. Open console and
+HTTPS sessions stay, but a change or a save in them writes no setting.
+It keeps the device identity: the TLS key, the certificate and the SSH host key. Removing a file does not erase
+its blocks; the erase method is a product decision ([specification section 5.3](design/framework-spec.md#53-storage-or-access-failure-and-factory-reset-d15)).
+
+| Case | What happens | What to do |
+|---|---|---|
+| The session has no `access.manage` | The command is hidden and unknown | Log in as an administrator |
+| The restart is refused (`restart refused: ...`, for example while application startup has not ended), or fails before the reset call | Nothing is removed; the log says `factory reset withdrawn` when the restart was accepted and then did not happen | Repeat it |
+| A restart is already being carried out, or the reboot thread does not take the request within 3 seconds (`factory reset not taken: ...`) | This request removes nothing. The restart goes on as it was requested: an ordinary one removes nothing, and a factory reset accepted before this request still runs | When the device is back, repeat it unless an earlier factory reset removed the data |
+| An ordinary restart was requested and has not begun | The factory reset joins it: that restart removes the data | Nothing |
+| The reset call itself returns (not expected on a target) | The factory reset has already run: after `factory reset done` the data is gone, after `factory reset failed` some or all of it may remain. The device does not restart, and until it does, no setting can be shown, changed or saved, and SSH stays stopped | Reset the device; repeat the factory reset if the log says that it failed |
+| The application's stop returned an error, or nothing stopped it | Nothing is removed; the log says `application not stopped, nothing removed; see safe mode`; the device restarts | Repeat it; if it is refused again, use safe mode (below) |
+| Running saves do not end within 10 seconds in all (5 seconds for one), or a changed setting cannot be saved | Nothing is removed (`a save could not be ended`); the device restarts. Some or all of the changes that nobody had saved may now be saved: the factory reset saves them in the order of the configuration table and stops at the first failure. The others are lost | Repeat it |
+| The settings store did not become ready at the start (`configuration saving not ready`) | No setting can be saved in this boot, so the factory reset goes on without the save | Nothing |
+| SSH does not stop, or is still starting | Nothing is removed (`ssh did not stop`) | Repeat it |
+| An entry or the settings file cannot be removed, a directory cannot be read (for example a file named `sftp`), or a path is 256 bytes or longer | The reset fails before the accounts are erased; some data may already be gone | Repeat it; if it fails again, the volume needs repair or preparation |
+| A root holds more than 1024 entries, files and directories together | The reset removes 1024 and fails before the accounts are erased | Repeat it; each repeat removes the next 1024 |
+| The account erase fails, or power is lost during it | Accounts can come back | Repeat it until it ends with `result=0` |
+| The reset takes longer than the reboot thread's watchdog allows (many files on FatFs can; not measured) | The watchdog resets the device, and that reset counts towards safe mode | Repeat it |
+
+**Way out through safe mode.** Safe mode does not run the application, so its stop cannot fail there.
+The device enters safe mode after `CONFIG_CRUX_FRAMEWORK_SAFE_MODE_THRESHOLD` (default 3) consecutive fault resets,
+and a failed stop is one.
+The boot counter is kept in the retained region (devicetree node label `crux_framework_retained`), so this way out
+needs that region, and no power cycle between the attempts: without the region the counter lasts one boot, and a power
+cycle clears it.
+
+1. Log in and type `application stop`. Do it before the device has run for `CONFIG_CRUX_FRAMEWORK_STABLE_PERIOD_S`
+   (default 300 s), which clears the boot counter. A stop that fails restarts the device; if a stop
+   succeeds, go to step 3 without the safe mode.
+2. Repeat step 1 until `status` shows `device.safe_mode` set, or the log says `safe mode=yes`.
+3. Type `factory reset`. After a reset from safe mode, the device boots in safe mode again.
+4. Type `!setup`, log in, and type `recovery exit` (only needed in safe mode).
+
+## SSH and SFTP
+
+`CONFIG_CRUX_FRAMEWORK_SSH` (on by default when Crux's `CONFIG_CRUX_SSH` is on) adds SSH and SFTP. Only the Wolf
+profile can carry it, so an image with SSH has no web management, and wolfSSL, wolfPSA and wolfSSH are
+GPL-3.0-or-later or commercial. A product builds it as [the template says](../../templates/product/README.md#serve-ssh-and-sftp).
+
+- **Start.** The `ssh` step follows the command line step: with SFTP it starts the Crux File service with one area,
+  `files`, and then the server on `CONFIG_CRUX_SSH_PORT` (default 22); the other settings are the `CONFIG_CRUX_SSH_*`
+  symbols (`framework/compose/ssh_start.c`). It also starts in safe mode. A refused start logs
+  `ssh start refused at ...` and leaves the device running without SSH. The SSH threads have no task watchdog channel.
+- **Host key.** The device's, from the credential store, made at the first start; the log shows its public
+  fingerprint. A factory reset keeps it.
+- **Device identity.** A boot that enters safe mode because a required identity is missing or not established also
+  leaves SSH off. That option (`CONFIG_CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY`) needs web management, so at the
+  pinned Zephyr no image has both.
+- **Commands.** An SSH session has the built-in commands of Crux and, with [network settings](#network-address), `network show` and `network set`. The framework's own commands (the table above) run
+  on the serial console only. A product command runs over SSH only with `CONFIG_CRUX_FRAMEWORK_APP_COMMANDS_SSH`.
+- **Roles.** A role with `access.manage`, such as the administrator, reads and writes the area (`file.read`,
+  `file.write`); a role with `status.read`, such as the read-only role, reads it. A product may grant these
+  permissions to any role itself, in its policy; otherwise any other role has no access to the area.
+- **Area limits.** `CONFIG_CRUX_FRAMEWORK_SFTP_AREA_MAX_BYTES` (default 4 MiB),
+  `CONFIG_CRUX_FRAMEWORK_SFTP_FILE_MAX_BYTES` (default 2 MiB) and `CONFIG_CRUX_FRAMEWORK_SFTP_MAX_ENTRIES`
+  (default 16 files). The area has no subdirectories over SFTP, and a path of 256 bytes or more ends the
+  connection ([SFTP design](../sftp-design.md)).
+
+The scenario `tests/framework/ssh` runs SSH on `native_sim`; no CI job runs it. Status:
+[readiness table](../component-readiness.md#readiness-table).
 
 ## Limits of the image
 
 The board record of the base image covers only boot log lines across resets ([roadmap](roadmap.md#what-has-run-on-a-board)).
 No image calls the health verdict and trial deadline, so there is no
 health-gated image confirmation (gap C10).
+Security events do not persist across a reset: the framework does not use Crux's security event file store
+([gap C17](design/framework-platform-gaps.md#c17-security-event-persistence)).

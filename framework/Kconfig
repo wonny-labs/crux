@@ -17,34 +17,152 @@ menuconfig CRUX_FRAMEWORK
 
 if CRUX_FRAMEWORK
 
+config CRUX_FRAMEWORK_ACCESS
+	bool "Access, credential store, security events, configuration and status"
+	default y
+	depends on CRUX_ACCESS && CRUX_CONFIG_SERVICE && CRUX_MGMT_STATUS && CRUX_SYSTEM
+	depends on FILE_SYSTEM
+	help
+	  Mount the volume that the devicetree entry crux_framework_storage describes, bind the
+	  roots of the credential store and the application data root, and start the security
+	  events, the Crux credential store and Access with the framework's roles, then the
+	  configuration service and the status service (framework/compose/access_start.c). The
+	  serial command line and web management log in against this Access, and each needs this
+	  symbol; it needs neither of them, nor TLS. The volume is formatted when it does not
+	  mount, which suits only the RAM disk form.
+
 config CRUX_FRAMEWORK_MANAGEMENT
 	bool "Web management over HTTPS"
 	default y
-	depends on CRUX_ACCESS && CRUX_CONFIG_SERVICE && CRUX_MGMT_STATUS && CRUX_TLS_CERTIFICATE
-	depends on CRUX_WEB_SESSION && CRUX_WEB_MANAGEMENT && CRUX_SYSTEM
-	depends on FILE_SYSTEM && TLS_CREDENTIALS
+	depends on CRUX_FRAMEWORK_ACCESS && CRUX_TLS_CERTIFICATE
+	depends on CRUX_WEB_SESSION && CRUX_WEB_MANAGEMENT
+	depends on TLS_CREDENTIALS
 	help
-	  Mount the volume that the devicetree entry crux_framework_storage describes, start the Crux
-	  credential store, Access, the configuration service, the status service and the TLS
-	  certificate, then sessions, web management and the HTTPS listener on
-	  CONFIG_CRUX_WEB_BIND_ADDRESS (framework/compose/management_start.c). The image calls
-	  crux_framework_image() from its CMakeLists.txt, which adds the route table and
-	  the packaged page to its target app. The volume is formatted when it does not mount, which
-	  suits only the RAM disk form, and the key and certificate are made at the first start.
+	  On top of CRUX_FRAMEWORK_ACCESS: start the TLS certificate right after Access, then
+	  sessions, web management and the HTTPS listener on CONFIG_CRUX_WEB_BIND_ADDRESS
+	  (framework/compose/management_start.c). The image calls crux_framework_image() from
+	  its CMakeLists.txt, which adds the route table and the packaged page to its target app.
+	  The key and certificate are made at the first start unless
+	  CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY is set.
+
+config CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY
+	bool "Refuse a boot without the device identity"
+	depends on CRUX_FRAMEWORK_MANAGEMENT && CRUX_FRAMEWORK_SUPERVISION
+	help
+	  Start the TLS certificate with Crux's require_existing_identity, for a product whose
+	  device identity (the TLS key and certificate) is made while the device is prepared
+	  (specification section 5.5). A volume without the identity is refused: Crux writes
+	  nothing to the credential store, web management stays off, the status item
+	  device.certificate reads "identity missing", and the boot enters safe mode, with the log
+	  line "device identity missing: safe mode for this boot". The recovery is device
+	  preparation again. When the presence of the identity is not established, because the
+	  storage access step ended before the identity check (an unusable credential store, for
+	  example) or the TLS certificate start ended before it found both records (a store read
+	  error, for example), the boot also enters safe mode, with the log line "device identity
+	  not established: safe mode for this boot". A stored identity that Crux refuses (an
+	  invalid or malformed record, a certificate of another key) turns only web management
+	  off. Off, Crux makes a missing key and a self-signed certificate at the
+	  first start, as in a development image. With SSH (CRUX_FRAMEWORK_SSH), a boot that
+	  enters safe mode for the identity also leaves SSH off, because the first SSH start
+	  saves a new host key in the credential store. On a boot with the identity, SSH starts
+	  and makes its host key if the store has none. No image can have both options at the
+	  pinned Zephyr: this one needs web management, whose HTTPS needs the Mbed profile
+	  there, and SSH refuses the Mbed profile (zephyr/CMakeLists.txt).
 
 config CRUX_FRAMEWORK_CLI_SERIAL
 	bool "Serial command line"
 	default y
-	depends on CRUX_FRAMEWORK_MANAGEMENT && CRUX_CLI_CONSOLE
+	depends on CRUX_FRAMEWORK_ACCESS && CRUX_CLI_CONSOLE
 	help
 	  Start the Crux serial console on the UART that the devicetree alias crux-serial0
-	  names, after web management has started Access (framework/compose/cli_start.c). The
+	  names, after the framework has started Access (framework/compose/cli_start.c), with or
+	  without web management. The
 	  console prints a login prompt and nothing before it. With no account, the word !setup
 	  at the prompt creates the first account, with the administrator role of the management
 	  policy; once an account exists, setup is refused and every command needs a login. The
-	  command line has the built-in commands of Crux (help, logout, passwd and account list)
-	  and no command table of the framework yet. The console owns its UART: no Zephyr
-	  console, log backend or shell may use it. SSH is not offered.
+	  command line has the built-in commands of Crux (help, logout, passwd and the account
+	  commands) and the commands of every module of the image that has a record, such as the
+	  framework's own (CRUX_FRAMEWORK_SUPERVISION_CLI) and a product's. The console owns
+	  its UART: no Zephyr
+	  console, log backend or shell may use it. SSH is CRUX_FRAMEWORK_SSH.
+
+config CRUX_FRAMEWORK_CLI_MODULES_MAX
+	int "Most modules whose commands join the command line"
+	default 16
+	range 1 64
+	depends on CRUX_FRAMEWORK_CLI_SERIAL
+	help
+	  Each module registers its command table at build time with one record
+	  (CRUX_CLI_MODULE() of <crux/cli_zephyr.h>), and the command line step collects the
+	  records of the image, the framework's own included. The build fails on an image with
+	  more records than this (scripts/check-cli-commands.py).
+
+config CRUX_FRAMEWORK_APP_COMMANDS_SSH
+	bool "Let product commands run over SSH"
+	depends on CRUX_FRAMEWORK_SSH && CRUX_SSH_CLI
+	help
+	  Off, the build fails when a command of a product's module has the SSH channel in an
+	  image that has the command line over SSH, so a product command is reachable over a
+	  network only by the product's explicit choice. On, a product command may declare the SSH
+	  channel; it still needs a login and its permission, app.read or app.write. The
+	  commands of Crux and of the framework are not affected.
+
+config CRUX_FRAMEWORK_SSH
+	bool "SSH command line and SFTP"
+	default y
+	depends on CRUX_FRAMEWORK_ACCESS && CRUX_SSH
+	depends on CRUX_FRAMEWORK_CLI_SERIAL || !CRUX_SSH_CLI
+	depends on CRUX_FILE_SERVICE || !CRUX_SSH_SFTP
+	help
+	  Start the Crux SSH server after the serial command line, through Crux's composition
+	  interface <crux/ssh_zephyr.h> (framework/compose/ssh_start.c). Crux's CONFIG_CRUX_SSH
+	  needs wolfSSH, so only the Wolf profile can carry it; the server's own settings (port,
+	  listen address, limits) are the CONFIG_CRUX_SSH_* symbols. The host key is the
+	  device's, from the credential store, made at the first start; the log shows its
+	  public fingerprint. With CONFIG_CRUX_SSH_CLI an SSH session has the commands of the
+	  serial console that allow the SSH channel, so that console must be on. The
+	  framework's own commands are for the serial console only. With CONFIG_CRUX_SSH_SFTP the step
+	  first starts the Crux File service with one area, "files", on its own directory of
+	  the framework's volume, readable with file.read and writable with file.write. The
+	  framework adds these permissions to two kinds of role only: a role with access.manage
+	  gets both, a role with status.read gets file.read. A product may grant them to any
+	  role itself, in its policy. A factory reset stops SSH, which ends every session, and
+	  then removes every entry below the area's directory, subdirectories included; an
+	  image with Access but without SFTP does so too when an earlier image left the
+	  directory on the volume. An entry that cannot be removed, or a directory that cannot
+	  be read, such as a file named "sftp", makes the factory reset fail before the
+	  accounts are erased. A refused start leaves the device running without SSH. The SSH
+	  threads have no task watchdog channel. Licence: wolfSSL, wolfSSH and wolfPSA are
+	  GPL-3.0-or-later or commercial, so an image with SSH links them under one of those
+	  licences.
+
+config CRUX_FRAMEWORK_SFTP_AREA_MAX_BYTES
+	int "Size limit of the SFTP area, in bytes"
+	default 4194304
+	range 4096 2147483647
+	depends on CRUX_FRAMEWORK_SSH && CRUX_SSH_SFTP
+	help
+	  The sum of the file sizes in the area "files", partial uploads included. It shares
+	  the volume with the credential store and the application data root. A starting
+	  value, not measured.
+
+config CRUX_FRAMEWORK_SFTP_FILE_MAX_BYTES
+	int "Size limit of one file in the SFTP area, in bytes"
+	default 2097152
+	range 1024 2147483647
+	depends on CRUX_FRAMEWORK_SSH && CRUX_SSH_SFTP
+	help
+	  Room for one update image. It must not exceed the area's limit. A starting value,
+	  not measured.
+
+config CRUX_FRAMEWORK_SFTP_MAX_ENTRIES
+	int "Most files in the SFTP area"
+	default 16
+	range 1 1024
+	depends on CRUX_FRAMEWORK_SSH && CRUX_SSH_SFTP
+	help
+	  The most files in the area "files", partial uploads included. A factory reset removes
+	  up to 1024 files from the area, the top of this range. A starting value, not measured.
 
 config CRUX_FRAMEWORK_TIME_SYNC
 	bool "Time synchronisation over SNTP"
@@ -88,14 +206,48 @@ config CRUX_FRAMEWORK_SUPERVISION
 config CRUX_FRAMEWORK_REBOOT
 	bool "Restart through Crux Reboot, with the operator reset marker"
 	default y
-	depends on CRUX_FRAMEWORK_SUPERVISION && CRUX_FRAMEWORK_MANAGEMENT
+	depends on CRUX_FRAMEWORK_SUPERVISION && CRUX_FRAMEWORK_ACCESS
 	depends on CRUX_REBOOT
 	help
 	  Start Crux Reboot with the framework's callback policy and no Crux reboot
 	  worker; the framework's own reboot thread carries out the requests, so the
 	  policy check just before the reset writes the operator reset marker and the
-	  next boot is not counted as a fault reset. The serial command line gains
-	  reboot, recovery clear and recovery exit, which need system.reboot.
+	  next boot is not counted as a fault reset. With CRUX_FRAMEWORK_SUPERVISION_CLI the
+	  serial command line gains reboot, recovery clear and recovery exit, which need
+	  system.reboot, and factory reset, which needs access.manage.
+
+config CRUX_FRAMEWORK_NETWORK_SETTINGS
+	bool "Network settings: the address that an operator saves"
+	default y
+	depends on CRUX_FRAMEWORK_SUPERVISION && CRUX_FRAMEWORK_ACCESS
+	depends on CRUX_NETWORK_SETTINGS && !CRUX_NETWORK_SETTINGS_NO_APPLY
+	depends on CRUX_CONFIGURATION_SETTINGS_PROVIDER
+	depends on NET_CONFIG_SETTINGS && NET_NATIVE_IPV4 && !NET_IPV4_AUTO && !NET_DHCPV4
+	select CRUX_NETWORK_SETTINGS_APPLY_ZEPHYR
+	help
+	  Start Crux's network settings service. The default address is the one of
+	  CONFIG_NET_CONFIG_MY_IPV4_ADDR, _NETMASK and _GW. Before the application's init the
+	  framework applies the settings that an operator saved, or the default when none are
+	  saved or they cannot be used, to the default interface, and HTTPS management listens on
+	  the applied address. With CONFIG_CRUX_NETWORK_SETTINGS_CLI the command line has network
+	  show, network set and network recover; a change applies at the next restart, which
+	  waits for its save. A role with status.read shows the settings, one with access.manage
+	  also changes them. The five parameters take five of the 32 places of the configuration
+	  table. The certificate of HTTPS management names the default address only, so a client
+	  reports another name after a change. CONFIG_CRUX_SSH_BIND_ADDRESS must be empty and
+	  CONFIG_CRUX_WEB_BIND_ADDRESS must be the default address: the build refuses anything
+	  else. An application that applies network settings itself turns this off.
+
+config CRUX_FRAMEWORK_SUPERVISION_CLI
+	bool "Commands of the framework on the command line"
+	default y
+	depends on CRUX_FRAMEWORK_SUPERVISION && CRUX_FRAMEWORK_CLI_SERIAL
+	help
+	  The commands status, application stop and application start and, with
+	  CRUX_FRAMEWORK_REBOOT, reboot, recovery clear, recovery exit and factory reset. Off,
+	  the image has none of them, and the services behind them still run: such an image has
+	  no factory reset and no operator stop of the application, and its command line gives
+	  no restart and no way out of safe mode.
 
 if CRUX_FRAMEWORK_SUPERVISION
 
@@ -136,9 +288,11 @@ config CRUX_FRAMEWORK_DEADLINE_MANAGEMENT_MS
 	range 1000 600000
 	help
 	  The deadline of the step "storage access" (startup steps 3 and 4: the volume,
-	  the credential store and Access) and of the step "web management" (steps 6, 7
-	  and 10: configuration, status, the TLS key and certificate, which it makes
-	  when none is stored, sessions and the listener), each counted from its start.
+	  the credential store, Access and, with web management, the TLS key and
+	  certificate, which it makes when none is stored) and of the step "web
+	  management" (steps 6, 7 and 10: configuration, status, sessions and the
+	  listener), named "device services" without web management (steps 6 and 7),
+	  each counted from its start.
 	  Key generation can take long on a board. A starting value, not measured on a
 	  board.
 
@@ -148,6 +302,15 @@ config CRUX_FRAMEWORK_DEADLINE_CLI_MS
 	range 100 600000
 	help
 	  A starting value, not measured on a board.
+
+config CRUX_FRAMEWORK_DEADLINE_SSH_MS
+	int "Deadline of the SSH step in milliseconds"
+	default 60000
+	range 1000 600000
+	depends on CRUX_FRAMEWORK_SSH
+	help
+	  The first start generates the host key and saves the credential store, as the
+	  management step may. A starting value, not measured on a board.
 
 config CRUX_FRAMEWORK_DEADLINE_TIME_SYNC_MS
 	int "Deadline of the time synchronisation step in milliseconds"
@@ -266,7 +429,7 @@ config CRUX_FRAMEWORK_APP_ROOT_MAX_BYTES
 	int "Size limit of the application data root, in bytes"
 	default 1048576
 	range 4096 2147483647
-	depends on CRUX_FRAMEWORK_MANAGEMENT
+	depends on CRUX_FRAMEWORK_ACCESS
 	help
 	  The application's files share one volume with the credential store and
 	  the settings file, so Crux File refuses a write or a create that would take
@@ -280,16 +443,21 @@ config CRUX_FRAMEWORK_SERVICE_RELOAD_MS
 	int "Reload period of the channel of each Crux service thread, in milliseconds"
 	default 20000
 	range 2000 600000
-	depends on CRUX_FRAMEWORK_MANAGEMENT
+	depends on CRUX_FRAMEWORK_ACCESS
 	help
 	  Each Crux service thread that the framework starts (the security event drain,
-	  the web session and web management workers and the console) has its own task
+	  the web session and web management workers with web management, the network settings
+	  worker with network settings, and the console) has its own task
 	  watchdog channel, fed from Crux's progress function (gap C8), in an image with
 	  CRUX_THREAD; when Crux refuses the function, no channel is added. A thread
 	  reports at least about once a second when idle, and at the end of each piece
 	  of work, so the period must exceed the longest work of one pass, such as a
-	  password derivation or a save to storage. A factory reset runs on the
-	  framework's reboot thread, under that thread's channel, not under this one.
+	  password derivation or a save to storage. A save waits up to 5 s for
+	  another one and then writes; the network settings worker reports before
+	  each of its four saves. A factory reset runs on the
+	  framework's reboot thread, under that thread's channel, not under this one,
+	  but the console waits up to 6 s for that thread's answer (two waits of 3 s),
+	  so the period must exceed that wait too.
 	  A starting value, not measured.
 
 config CRUX_FRAMEWORK_START_WITHOUT_WATCHDOG
@@ -312,13 +480,14 @@ config CRUX_FRAMEWORK_FAULT_INJECTION
 
 endif # CRUX_FRAMEWORK_SUPERVISION
 
-# The framework's own task watchdog channels, seven at most (three framework threads: time
-# synchronisation, reboot and storage worker; and up to four Crux service threads, gap C8), and the
+# The framework's own task watchdog channels, eight at most (three framework threads: time
+# synchronisation, reboot and storage worker; and up to five Crux service threads, gap C8), and the
 # application's share of the table (specification section 4.4, "Capacity").
 # The module's Kconfig comes before Zephyr's subsys/Kconfig, so this default precedes Zephyr's 5; a
 # product that sets the value itself keeps it, and the framework's build refuses a value below its
 # own channels.
 configdefault TASK_WDT_CHANNELS
+	default 13 if CRUX_FRAMEWORK_NETWORK_SETTINGS
 	default 12 if CRUX_FRAMEWORK_SUPERVISION
 
 # The options of time synchronisation.

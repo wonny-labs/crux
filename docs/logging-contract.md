@@ -46,9 +46,11 @@ DEBUG source ceiling, visible severity, a native line boundary and the common Cr
 processing, UART TEXT output, autostart, drop-new, no capacity wait, no runtime
 native filter or extra backend. Each tag that Crux's own code writes prints as its
 own native source, `crux.<tag>`, or the tag itself when it starts with `crux.`:
-for example `<inf> crux.framework: text`. Any other tag prints under the source
-`crux_logging` as `tag: text`; a product tag equal to a Crux tag prints as the Crux
-source. An explicit single enabled chosen log UART is
+for example `<inf> crux.framework: text`. Crux's tags are `framework`, `time`, `cli`,
+`mgmt`, `network`, `recovery`, `supervisor`, `ssh` and `crux.security`; each has its
+own source. A line that a product writes with one of these tags, such as `network` or
+`ssh`, prints under that Crux source. Any other tag prints under the source
+`crux_logging` as `tag: text`. An explicit single enabled chosen log UART is
 required. On `native_sim` it is a UART emulator or Zephyr's native PTY UART
 (`zephyr,native-pty-uart`), such as `uart0`, the board's Console. For `uart0` the
 product overlay names it in `zephyr,log-uart` and sets `current-speed = <115200>`
