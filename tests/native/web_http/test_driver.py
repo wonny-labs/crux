@@ -1299,12 +1299,20 @@ def lose_plain_answer(client, request):
 
 def case_request_after_lost_plain_answer_closes():
     """The next request carries no cookie and no Host, so that neither a cookie kept from the lost request nor the
-    refusal of a second Host can hide behind the answer."""
+    refusal of a second Host can hide behind the answer. While a send waits for its timeout, the rest of the body
+    and the next request can both arrive, and the server then reads them together."""
     cookie = {"Cookie": ADMIN}
+    length = {**cookie, "Content-Length": "2"}
+    chunked = {**cookie, "Transfer-Encoding": "chunked"}
     bare = b"GET /api/v1/status HTTP/1.1\r\nAccept: */*\r\n\r\n"
     for name, lost, following in (("404", encode("GET", "/x", cookie), bare),
                                   ("404, then line ends", encode("GET", "/x", cookie), b"\r\n" + bare),
                                   ("404 to a whole body", encode("POST", "/x", cookie, b"{}"), bare),
+                                  ("404 to a head, then its body", encode("POST", "/x", length), b"{}" + bare),
+                                  ("404 to a head, then its chunks", encode("POST", "/x", chunked),
+                                   b"2\r\n{}\r\n0\r\n\r\n" + bare),
+                                  ("405 to a head, then its body", encode("PUT", "/api/v1/status", length),
+                                   b"{}" + bare),
                                   ("405", encode("PUT", "/api/v1/status", cookie), bare),
                                   ("426", encode("GET", "/x", {**cookie, **UPGRADE}), bare)):
         client = Client()
@@ -1316,14 +1324,16 @@ def case_request_after_lost_plain_answer_closes():
             client.close()
 
 
-def case_lost_plain_answer_goes_out_after_line_ends():
-    """Line ends start no request. The server sends the lost answer again, and the connection goes on."""
-    client = Client()
-    lose_plain_answer(client, encode("GET", "/x"))
-    client.send(b"\r\n")
-    check(client.read_exact(len(PLAIN_404)) == PLAIN_404, "the lost answer")
-    check(client.request("GET", "/api/v1/status", {"Cookie": ADMIN}).status == 200, "kept")
-    client.close()
+def case_lost_plain_answer_goes_out_without_another_request():
+    """Line ends and the rest of a body start no request. The server sends the lost answer again, and the
+    connection goes on."""
+    for lost, rest in ((encode("GET", "/x"), b"\r\n"), (encode("POST", "/x", {"Content-Length": "2"}), b"{}")):
+        client = Client()
+        lose_plain_answer(client, lost)
+        client.send(rest)
+        check(client.read_exact(len(PLAIN_404)) == PLAIN_404, f"the lost answer after {rest!r}")
+        check(client.request("GET", "/api/v1/status", {"Cookie": ADMIN}).status == 200, f"kept after {rest!r}")
+        client.close()
 
 
 # A send that returns -EAGAIN: the server swallows it, and holder and slot stay.
