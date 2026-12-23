@@ -36,6 +36,31 @@ add_library(crux_security_event INTERFACE)
 add_library(crux::security_event ALIAS crux_security_event)
 target_link_libraries(crux_security_event INTERFACE crux_security_event_api crux_security_event_core)
 
+# The file store, experimental: the drain's sink over Crux File. A composition links
+# crux::security_event_store and calls crux_security_event_store_attach() with its File root before
+# crux_security_event_start(). The Zephyr build takes the sizes from CONFIG_CRUX_SECURITY_EVENT_STORE_*
+# (zephyr/Kconfig), with the same defaults and ranges; the source refuses to compile outside them.
+# It exists only in a build with File.
+if(TARGET crux_file_api)
+    set(CRUX_SECURITY_EVENT_STORE_FILE_BYTES 16384 CACHE STRING
+        "Bytes at which the security event store starts a new file (1024 to 1048576)")
+    set(CRUX_SECURITY_EVENT_STORE_FILES 4 CACHE STRING
+        "Security event store files kept, the current one included (2 to 32)")
+    add_library(crux_security_event_store_core STATIC store/src/security_event_store.c)
+    target_include_directories(crux_security_event_store_core PUBLIC store/include)
+    target_link_libraries(crux_security_event_store_core
+        PUBLIC crux_security_event_api crux_file_api)
+    target_compile_definitions(crux_security_event_store_core PRIVATE
+        CRUX_SECURITY_EVENT_STORE_FILE_BYTES=${CRUX_SECURITY_EVENT_STORE_FILE_BYTES}
+        CRUX_SECURITY_EVENT_STORE_FILES=${CRUX_SECURITY_EVENT_STORE_FILES})
+    target_compile_options(crux_security_event_store_core PRIVATE -Wall -Wextra -Wpedantic -Werror)
+
+    add_library(crux_security_event_store INTERFACE)
+    add_library(crux::security_event_store ALIAS crux_security_event_store)
+    target_link_libraries(crux_security_event_store INTERFACE crux_security_event_store_core
+        crux::security_event crux::file)
+endif()
+
 # The provider of crux_access_port_event. crux_access does not link this component, so the targets
 # have no cycle, but a final link goes through the provider in both directions: Access calls the
 # port, and the read path calls crux_access_check. Objects resolve that for a composition, and this

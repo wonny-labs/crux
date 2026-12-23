@@ -91,6 +91,10 @@ def product_sources_with_warning_flags():
     if f"zephyr_library_compile_options({flags})" in module:
         for args in statements(module, "zephyr_library_sources"):
             flagged |= c_names(args)
+        # The record of the framework's commands, which the zone's file adds to the same library.
+        for args in statements((ROOT / "framework/compose/CMakeLists.txt").read_text(), "target_sources"):
+            if args.startswith("crux_framework "):
+                flagged |= c_names(args)
     # The starter image, which a product copies.
     template = (ROOT / "templates/product/app/CMakeLists.txt").read_text()
     if f"target_compile_options(app PRIVATE {flags})" in template:
@@ -177,16 +181,28 @@ class StaticAnalysisSection(unittest.TestCase):
         body = flat(section())
         analysed = host_built_sources()
         missing = set(not_analysed())
-        self.assertEqual(27, len(analysed))
-        self.assertEqual(34, len(missing))
+        # The factory reset's root_clear.c and its host test added two.
+        # The network settings of the framework, their host test and Crux's address rules added three.
+        # supervision_start.c, which a host test builds now, and that test added two.
+        # configuration_close.c, its test, the three Crux sources that the test builds and the fake lock
+        # added six.
+        # factory_reset.c, its test, the fakes that two tests share and Crux's reboot.c added four;
+        # time_types.c, for the total of the waits of configuration_close.c, added one.
+        self.assertEqual(51, len(analysed))
+        # access_start.c, the scenarios serial_only and identity_required and their variants
+        # status_refused, store_unusable and certificate_unread added six; ssh_start.c and the
+        # source of the scenario ssh added two.
+        # supervision_start.c left the list when a host test built it, and the source of the scenario
+        # network_settings joined it.
+        self.assertEqual(45, len(missing))
         self.assertIn("clang-tidy 18", body)
         for family in ("bugprone", "clang-analyzer", "performance", "portability"):
             self.assertIn(f"`{family}`", body)
         self.assertIn("warnings are errors", body)
-        self.assertIn("the 27 sources", body)
+        self.assertIn("the 51 sources", body)
         self.assertIn("`scripts/framework/analyze_host.py`", body)
-        self.assertIn("did not analyse, 34:", body)
-        self.assertIn("of the 34 sources above", body)
+        self.assertIn("did not analyse, 45:", body)
+        self.assertIn("of the 45 sources above", body)
         # Criterion 41, delivery stage 3: the Zephyr sources from the native_sim compile database.
         self.assertIn("`scripts/framework/analyze_zephyr.py`", body)
         self.assertIn("`static-analysis-zephyr`", body)
@@ -199,16 +215,16 @@ class StaticAnalysisSection(unittest.TestCase):
         body = flat(section())
         # By path: the template's main() and the base image's main() share the basename main.c.
         paths = [path.relative_to(ROOT).as_posix() for path in not_analysed()]
-        self.assertEqual(34, len(paths))
+        self.assertEqual(45, len(paths))
         flagged = product_sources_with_warning_flags()
         # The base image, in the fixture folder, and the starter image are product sources.
         fixtures = ("tests/framework/fixture/image/", "templates/product/app/")
         scenario_paths = {p for p in paths if p.startswith("tests/") and not p.startswith(fixtures)}
         scenario = {pathlib.PurePosixPath(p).name for p in scenario_paths}
         product = {pathlib.PurePosixPath(p).name for p in set(paths) - scenario_paths}
-        self.assertEqual(16, len(scenario_paths))
-        self.assertEqual(16, len(scenario), "a basename of a scenario source is not unique")
-        self.assertEqual(18, len(set(paths) - scenario_paths))
+        self.assertEqual(26, len(scenario_paths))
+        self.assertEqual(26, len(scenario), "a basename of a scenario source is not unique")
+        self.assertEqual(19, len(set(paths) - scenario_paths))
         # Each product source is built with the flags by the CMake files that name them.
         self.assertEqual(product, product & flagged, sorted(product - flagged))
         # No scenario source is in a COMPILE_OPTIONS list, and no scenario file sets the flags on
@@ -220,9 +236,9 @@ class StaticAnalysisSection(unittest.TestCase):
         for path in scenario_cmake_files():
             self.assertNotRegex(path.read_text(), r"target_compile_options\(app", path.name)
         # The text says exactly that.
-        self.assertIn("18 of those 34 are product sources", body)
+        self.assertIn("19 of those 45 are product sources", body)
         self.assertIn("`-Wall -Wextra -Werror`", body)
-        self.assertIn("The other 16 are the `native_sim` scenario sources", body)
+        self.assertIn("The other 26 are the `native_sim` scenario sources", body)
         self.assertIn("not on the scenario source", body)
         self.assertNotIn("Those 16 sources get compiler warnings only", body)
         self.assertNotRegex(body, r"(?i)twister")

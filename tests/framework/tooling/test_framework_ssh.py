@@ -1,0 +1,494 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Checks of the framework's start of SSH, with the command line over SSH and SFTP.
+
+The framework symbol CRUX_FRAMEWORK_SSH of framework/Kconfig starts the Crux SSH server through the
+composition interface <crux/ssh_zephyr.h>, after the serial command line, and with SFTP the Crux
+File service with one area on its own root. Crux's CONFIG_CRUX_SSH needs wolfSSH, so only the Wolf
+profile can carry it. The native_sim scenario tests/framework/ssh shows a login, a command and an
+SFTP transfer with OpenSSH; it runs on Linux only.
+"""
+
+import pathlib
+import re
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+SCENARIO = "tests/framework/ssh"
+
+
+def read(path):
+    return (ROOT / path).read_text()
+
+
+def c_code(text):
+    """C text without its comments."""
+    text = re.sub(r"/\*.*?\*/", " ", text, flags=re.DOTALL)
+    return re.sub(r"//[^\n]*", " ", text)
+
+
+def cmake_code(text):
+    """CMake text without its line comments."""
+    return re.sub(r"#[^\n]*", " ", text)
+
+
+def kconfig_entry(name):
+    text = read("framework/Kconfig")
+    match = re.search(rf"^config {name}\n(.*?)(?=^\S)", text, flags=re.DOTALL | re.MULTILINE)
+    assert match, f"framework/Kconfig has no config {name}"
+    return match.group(1)
+
+
+def depends(entry):
+    return " ".join(re.findall(r"^\s*depends on (.*)$", entry, flags=re.MULTILINE))
+
+
+def conf_values(path):
+    values = {}
+    for line in read(path).splitlines():
+        line = line.strip()
+        if line and not line.startswith("#") and "=" in line:
+            key, value = line.split("=", 1)
+            values[key] = value
+    return values
+
+
+def function_body(code, signature):
+    body = code[code.index(signature):]
+    return body[:body.index("\n}\n")]
+
+
+def guarded(code, position, symbol):
+    """True when the text at position lies inside an #if block that names symbol."""
+    opening = max(code.rfind(f"#ifdef {symbol}", 0, position),
+                  code.rfind(f"defined({symbol})", 0, position))
+    return opening > code.rfind("#endif", 0, position)
+
+
+class Kconfig(unittest.TestCase):
+    def test_ssh_is_a_service_on_by_default_when_its_crux_symbols_are_on(self):
+        entry = kconfig_entry("CRUX_FRAMEWORK_SSH")
+        self.assertIn("bool ", entry)
+        self.assertIn("default y", entry)
+        needed = depends(entry)
+        self.assertRegex(needed, r"\bCRUX_FRAMEWORK_ACCESS\b")
+        self.assertRegex(needed, r"\bCRUX_SSH\b")
+
+    def test_the_command_line_over_ssh_needs_the_serial_registry(self):
+        needed = depends(kconfig_entry("CRUX_FRAMEWORK_SSH"))
+        self.assertIn("CRUX_FRAMEWORK_CLI_SERIAL || !CRUX_SSH_CLI", needed)
+
+    def test_sftp_needs_the_file_service(self):
+        needed = depends(kconfig_entry("CRUX_FRAMEWORK_SSH"))
+        self.assertIn("CRUX_FILE_SERVICE || !CRUX_SSH_SFTP", needed)
+
+    def test_ssh_needs_nothing_of_tls_or_the_web(self):
+        needed = depends(kconfig_entry("CRUX_FRAMEWORK_SSH"))
+        for symbol in ("CRUX_FRAMEWORK_MANAGEMENT", "CRUX_TLS_CERTIFICATE", "CRUX_WEB", "MBEDTLS",
+                       "TLS_CREDENTIALS"):
+            self.assertNotRegex(needed, rf"\b{symbol}\b", symbol)
+
+    def test_the_step_deadline_and_the_area_limits_are_options(self):
+        deadline = kconfig_entry("CRUX_FRAMEWORK_DEADLINE_SSH_MS")
+        self.assertIn("default 60000", deadline)
+        self.assertRegex(depends(deadline), r"\bCRUX_FRAMEWORK_SSH\b")
+        for name, default in (("CRUX_FRAMEWORK_SFTP_AREA_MAX_BYTES", "4194304"),
+                              ("CRUX_FRAMEWORK_SFTP_FILE_MAX_BYTES", "2097152"),
+                              ("CRUX_FRAMEWORK_SFTP_MAX_ENTRIES", "16")):
+            entry = kconfig_entry(name)
+            self.assertIn(f"default {default}", entry, name)
+            needed = depends(entry)
+            self.assertRegex(needed, r"\bCRUX_FRAMEWORK_SSH\b", name)
+            self.assertRegex(needed, r"\bCRUX_SSH_SFTP\b", name)
+
+
+class Zone(unittest.TestCase):
+    def test_the_zone_builds_the_ssh_start_under_its_symbol_and_links_the_interface_once(self):
+        compose = cmake_code(read("framework/compose/CMakeLists.txt"))
+        block = re.search(r"if\(CONFIG_CRUX_FRAMEWORK_SSH\)(.*?)\nendif\(\)", compose, re.DOTALL)
+        self.assertIsNotNone(block)
+        self.assertIn("ssh_start.c", block.group(1))
+        self.assertIn("crux::ssh_zephyr", block.group(1))
+        self.assertIn("crux::file_service", block.group(1))
+        self.assertEqual(1, compose.count("crux::ssh_zephyr"))
+        self.assertEqual(1, compose.count("ssh_start.c"))
+
+    def test_the_start_uses_only_the_composition_interface_and_public_headers(self):
+        code = c_code(read("framework/compose/ssh_start.c"))
+        includes = re.findall(r"#\s*include\s*([<\"][^>\"]+[>\"])", code)
+        self.assertIn("<crux/ssh_zephyr.h>", includes)
+        for name in includes:
+            self.assertNotRegex(name, r"wolf|zephyr/|crux_ssh_|crux/web|tls", name)
+
+    def test_sftp_starts_the_file_service_before_the_server(self):
+        code = c_code(read("framework/compose/ssh_start.c"))
+        start = function_body(code, "ssh_port_status_t crux_framework_ssh_port_start(")
+        files = start.index("crux_file_service_start(")
+        self.assertLess(files, start.index("crux_ssh_start()"))
+        self.assertTrue(guarded(start, files, "CONFIG_CRUX_SSH_SFTP"))
+
+    def test_the_area_is_on_its_own_root_and_the_store_roots_are_reserved(self):
+        code = c_code(read("framework/compose/ssh_start.c"))
+        self.assertIn("STORAGE_PORT_FILES_ROOT", code)
+        self.assertIn("STORAGE_PORT_STORE_ROOT_A", code)
+        self.assertIn("STORAGE_PORT_STORE_ROOT_B", code)
+        self.assertIn("SSH_PORT_PERMISSION_FILE_READ", code)
+        self.assertIn("SSH_PORT_PERMISSION_FILE_WRITE", code)
+        for symbol in ("CONFIG_CRUX_FRAMEWORK_SFTP_AREA_MAX_BYTES",
+                       "CONFIG_CRUX_FRAMEWORK_SFTP_FILE_MAX_BYTES",
+                       "CONFIG_CRUX_FRAMEWORK_SFTP_MAX_ENTRIES"):
+            self.assertIn(symbol, code)
+        self.assertIn("no_credential_store = false", code)
+
+    def test_the_start_logs_the_public_fingerprint(self):
+        code = c_code(read("framework/compose/ssh_start.c"))
+        self.assertIn("crux_ssh_host_key_fingerprint(", code)
+
+    def test_the_stop_ends_the_server_for_good_and_never_while_it_starts(self):
+        self.assertIn("ssh_port_status_t crux_framework_ssh_port_stop(void);",
+                      read("framework/src/ssh_port.h"))
+        code = c_code(read("framework/compose/ssh_start.c"))
+        stop = function_body(code, "ssh_port_status_t crux_framework_ssh_port_stop(")
+        self.assertEqual(1, code.count("crux_ssh_stop("))
+        self.assertIn("crux_ssh_stop()", stop)
+        # A start in progress is not stopped: the reset fails, and the operator repeats it.
+        starting = stop.index("case SSH_STATE_STARTING:")
+        self.assertIn("return SSH_PORT_ERR_STOP;", stop[starting:stop.index("case", starting + 5)])
+        # A stop leaves the state closed, so the startup step cannot start the server afterwards.
+        self.assertIn("SSH_STATE_CLOSED", stop)
+        start = function_body(code, "ssh_port_status_t crux_framework_ssh_port_start(")
+        self.assertIn("atomic_compare_exchange_strong(&state, &idle, SSH_STATE_STARTING)", start)
+
+    def test_the_files_root_is_bound_in_every_image_with_access(self):
+        # The bind is called whenever Access is on (a runtime flag decides), so it must exist then.
+        storage = c_code(read("framework/compose/storage_mount.c"))
+        position = storage.index("storage_port_status_t crux_framework_storage_port_files_bind(void)")
+        self.assertFalse(guarded(storage, position, "CONFIG_CRUX_FRAMEWORK_SSH"))
+        self.assertFalse(guarded(storage, position, "CONFIG_CRUX_SSH_SFTP"))
+
+    def test_the_files_root_is_bound_in_the_core_part_with_sftp_only(self):
+        header = c_code(read("framework/src/storage_port.h"))
+        self.assertRegex(header, r"#define STORAGE_PORT_FILES_ROOT 4\b")
+        self.assertIn("crux_framework_storage_port_files_bind(void)", header)
+        core = function_body(c_code(read("framework/compose/access_start.c")),
+                             "management_port_status_t crux_framework_mgmt_port_core_start(")
+        bind = core.index("crux_framework_storage_port_files_bind()")
+        self.assertGreater(bind, core.index("crux_framework_storage_port_store_bind()"))
+        self.assertLess(bind, core.index("crux_credential_start("))
+        # The Access part names no framework symbol but web management (test_management.py): the
+        # framework says through the port whether the image serves SFTP.
+        self.assertIn("if (sftp_area && crux_framework_storage_port_files_bind() != "
+                      "STORAGE_PORT_OK)", core)
+        self.assertIn('"sftp root not bound: sftp is not available"', read(
+            "framework/compose/access_start.c"))
+
+    def test_a_factory_reset_stops_ssh_before_it_removes_anything(self):
+        # The Access part names no framework symbol but web management (test_management.py), so
+        # framework.c, which runs the reset on the reboot thread, stops SSH before it calls it.
+        code = c_code(read("framework/src/framework.c"))
+        reset = function_body(code, "static management_port_status_t factory_reset(void)")
+        stop = reset.index("crux_framework_ssh_port_stop()")
+        self.assertTrue(guarded(reset, stop, "CONFIG_CRUX_FRAMEWORK_SSH"))
+        self.assertIn("!= SSH_PORT_OK", reset[stop:stop + 60])
+        failed = reset.index("return MANAGEMENT_PORT_ERR_STEP_FAILED;", stop)
+        self.assertLess(failed, reset.index("crux_framework_mgmt_port_factory_reset()"))
+        planned = function_body(code, "void crux_framework_control_planned_reset(void)")
+        self.assertIn("say_factory_reset(factory_reset());", planned)
+        self.assertIn("if (crux_framework_factory_reset_take()) {", planned)
+        self.assertEqual(1, code.count("crux_framework_mgmt_port_factory_reset()"))
+
+    def test_a_factory_reset_removes_nothing_while_the_application_runs(self):
+        # A stop that returned an error leaves the contract in APP_RUNNING, and the supervisor's
+        # latch does not end the application's threads at once: the reset refuses before SSH stops
+        # and before anything is removed or erased (the decision: test_app_requests.c).
+        code = c_code(read("framework/src/framework.c"))
+        reset = function_body(code, "static management_port_status_t factory_reset(void)")
+        gate = reset.index("crux_framework_requests_quiet_for_reset(")
+        self.assertFalse(guarded(reset, gate, "CONFIG_CRUX_FRAMEWORK_SSH"))
+        self.assertIn("crux_framework_contract_state(&fw.app) == APP_RUNNING", reset[gate:gate + 120])
+        self.assertIn("application_present()", reset[:gate])
+        refused = reset.index("return MANAGEMENT_PORT_ERR_STEP_FAILED;", gate)
+        self.assertLess(refused, reset.index("crux_framework_ssh_port_stop()"))
+        self.assertLess(refused, reset.index("crux_framework_mgmt_port_factory_reset()"))
+        # The planned stop and the supervisor's reaction to a failed one stay as they were.
+        planned = function_body(code, "void crux_framework_control_planned_reset(void)")
+        self.assertLess(planned.index("crux_framework_app_port_call(REQUEST_PLANNED_STOP);"),
+                        planned.index("say_factory_reset(factory_reset());"))
+        report = function_body(code, "static void say_factory_reset(management_port_status_t result)")
+        self.assertIn('"failed, repeat it"', report)
+        stop = function_body(code, "static void run_stop(app_stop_reason_t reason)")
+        self.assertIn("crux_framework_supv_port_latch(BOOT_FAULT_STOP, CALL_STOP);", stop)
+
+    def test_a_factory_reset_removes_the_transferred_files_before_the_account_erase(self):
+        code = c_code(read("framework/compose/access_start.c"))
+        reset = function_body(code,
+                              "management_port_status_t crux_framework_mgmt_port_factory_reset(")
+        # Both roots in every image with Access, not only in an image with SFTP: an earlier image on
+        # the same volume can have left files (the host test test_root_clear.c runs the rule).
+        app = reset.index("!crux_framework_root_reset(STORAGE_PORT_APP_ROOT)")
+        files = reset.index("!crux_framework_root_reset(STORAGE_PORT_FILES_ROOT)")
+        self.assertLess(app, files)
+        self.assertLess(files, reset.index("crux_credential_erase_accounts()"))
+        self.assertFalse(guarded(reset, files, "CONFIG_CRUX_SSH_SFTP"))
+        self.assertNotIn("sftp_area", reset)
+        # The removal itself is the portable root_clear.c, tested on the host (test_root_clear.c).
+        self.assertNotIn("crux_file_remove_at(", code)
+        self.assertIn('"../src/root_clear.h"', code)
+        # The port lists and removes with the file system's own calls, which see every entry of any
+        # type and name; a Crux File listing hides directories and names it cannot decode. It binds
+        # and creates nothing, and checks the mount point before it takes -ENOENT for an absent
+        # directory.
+        storage = c_code(read("framework/compose/storage_mount.c"))
+        first = function_body(storage, "storage_port_status_t crux_framework_storage_port_first_entry(")
+        self.assertIn("fs_opendir(&reset_listing, reset_path)", first)
+        self.assertIn("fs_readdir(&reset_listing, &reset_entry)", first)
+        self.assertIn("fs_closedir(&reset_listing)", first)
+        mounted = first.index("fs_stat(volume()->mnt_point, &reset_entry)")
+        self.assertLess(mounted, first.index("return STORAGE_PORT_ERR_ABSENT;"))
+        removal = function_body(storage, "storage_port_status_t crux_framework_storage_port_remove_entry(")
+        self.assertIn("fs_unlink(reset_path)", removal)
+        self.assertIn("relative[0] == '\\0'", removal)
+        path = function_body(storage, "static int reset_path_of(")
+        self.assertIn("APP_DIRECTORY", path)
+        self.assertIn("SFTP_DIRECTORY", path)
+        for body in (first, removal, path):
+            self.assertNotIn("mkdir", body)
+            self.assertNotIn("make_directory", body)
+            self.assertNotIn("crux_file_", body)
+        self.assertNotIn("reset_bind", storage)
+        # The reset's buffers are static, not on the reboot thread's small stack.
+        self.assertIn("static struct fs_dirent reset_entry;", storage)
+        self.assertIn("static struct fs_dir_t reset_listing;", storage)
+
+    def test_the_removal_is_built_with_access_and_tested_on_the_host(self):
+        framework = cmake_code(read("framework/CMakeLists.txt"))
+        blocks = re.findall(r"if\(CONFIG_CRUX_FRAMEWORK_ACCESS\)(.*?)\n    endif\(\)", framework,
+                            re.DOTALL)
+        sources = [block for block in blocks if "management_policy.c" in block]
+        self.assertEqual(1, len(sources))
+        self.assertIn("framework/src/root_clear.c", sources[0])
+        # root_clear.c uses the storage port only, not Crux File.
+        self.assertNotIn("<crux/file.h>", read("framework/src/root_clear.c"))
+        host = cmake_code(read("tests/framework/host/CMakeLists.txt"))
+        self.assertIn("add_test(NAME root_clear COMMAND crux_framework_root_clear_test)", host)
+
+
+class Policy(unittest.TestCase):
+    """The portable policy names only the permissions every image checks (test_management.py); the
+    file permissions belong to the SSH port and are added to the roles in an image with SFTP."""
+
+    def test_the_file_permissions_have_their_names_in_the_ssh_port(self):
+        header = read("framework/src/ssh_port.h")
+        self.assertIn('#define SSH_PORT_PERMISSION_FILE_READ "file.read"', header)
+        self.assertIn('#define SSH_PORT_PERMISSION_FILE_WRITE "file.write"', header)
+        self.assertNotIn("file.", c_code(read("framework/src/management_policy.c")))
+
+    def test_the_framework_says_through_the_port_that_the_image_serves_sftp(self):
+        self.assertRegex(c_code(read("framework/src/management_port.h")), r"\bbool sftp_area;")
+        code = c_code(read("framework/src/framework.c"))
+        position = code.index("config.sftp_area = true;")
+        self.assertTrue(guarded(code, position, "CONFIG_CRUX_SSH_SFTP"))
+
+    def test_file_access_follows_what_a_role_may_already_do(self):
+        code = c_code(read("framework/compose/access_start.c"))
+        table = code[code.index("file_grants[] = {"):]
+        table = table[:table.index("};")]
+        # access.manage reads and writes, status.read reads, any other role gets nothing. The rule
+        # reads the role's permissions through the plain-C policy (host tests
+        # a_role_is_granted_... and a_role_list_gains_...), not its name.
+        self.assertEqual(
+            {("MANAGEMENT_PERMISSION_ACCESS_MANAGE", "SSH_PORT_PERMISSION_FILE_READ"),
+             ("MANAGEMENT_PERMISSION_ACCESS_MANAGE", "SSH_PORT_PERMISSION_FILE_WRITE"),
+             ("MANAGEMENT_PERMISSION_STATUS_READ", "SSH_PORT_PERMISSION_FILE_READ")},
+            set(re.findall(r"\{\s*(\w+)\s*,\s*(\w+)\s*\}", table)))
+        self.assertNotIn("strcmp(", code)
+
+    def test_one_function_builds_the_whole_list_of_a_role(self):
+        # A second function that started again from the policy's role would drop what the first one
+        # added, so every group of permissions joins one list, and the list is made once.
+        code = c_code(read("framework/compose/access_start.c"))
+        self.assertEqual(1, code.count("crux_framework_mgmt_role_with("))
+        self.assertEqual(1, code.count(".permissions = role_permissions["))
+        build = function_body(code, "static void add_permissions(")
+        self.assertRegex(build, r"if \(config->sftp_area\) \{\s*"
+                                r"added_count = crux_framework_mgmt_grants_for\(role, file_grants,")
+        self.assertIn("crux_framework_mgmt_grants_for(role, config->grants, config->grant_count,",
+                      build)
+        self.assertIn("crux_framework_mgmt_role_with(role, added, added_count,", build)
+        # A role that does not fit loses only what the image adds; the core part still starts.
+        self.assertIn("if (added_count == 0u)", build)
+        core = function_body(code, "management_port_status_t crux_framework_mgmt_port_core_start(")
+        self.assertIn("    copy_policy(config);", core)
+        self.assertLess(core.index("copy_policy(config)"), core.index("crux_access_init("))
+        self.assertIn("config->grant_count > MANAGEMENT_PORT_GRANTS_MAX", core)
+        self.assertNotIn("sftp permissions", core)
+
+
+class Identity(unittest.TestCase):
+    def test_ssh_stays_off_when_the_required_identity_is_missing(self):
+        # CONFIG_CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY promises that a boot without the identity
+        # writes nothing to the credential store; the SSH start would save a new host key there.
+        code = c_code(read("framework/src/framework.c"))
+        phase = function_body(code, "static int phase_ssh(void)")
+        refusal = phase.index("return PHASE_SSH_NO_IDENTITY;")
+        self.assertTrue(guarded(phase, refusal, "CONFIG_CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY"))
+        self.assertLess(refusal, phase.index("crux_framework_ssh_port_start("))
+        self.assertIn("identity_refused = true;", code)
+        self.assertIn("SSH", kconfig_entry("CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY"))
+
+
+class Start(unittest.TestCase):
+    def table(self):
+        code = c_code(read("framework/src/framework.c"))
+        table = code[code.index("static const startup_step_t steps[]"):]
+        return table[:table.index("\n};")]
+
+    def test_the_ssh_step_follows_the_command_line_and_precedes_time_synchronisation(self):
+        table = self.table()
+        step = table.index('{{"ssh", phase_ssh, false}, DEADLINE_SSH_MS, NULL}')
+        self.assertTrue(guarded(table, step, "CONFIG_CRUX_FRAMEWORK_SSH"))
+        self.assertGreater(step, table.index('{{"command line",'))
+        self.assertLess(step, table.index('{{"time synchronisation",'))
+
+    def test_the_step_needs_the_services_and_with_the_command_line_the_registry(self):
+        code = c_code(read("framework/src/framework.c"))
+        phase = function_body(code, "static int phase_ssh(void)")
+        self.assertIn("management_services_started", phase)
+        ready = phase.index("crux_framework_cli_port_registry_ready()")
+        self.assertTrue(guarded(phase, ready, "CONFIG_CRUX_SSH_CLI"))
+        self.assertLess(ready, phase.index("crux_framework_ssh_port_start("))
+
+    def test_the_registry_reads_ready_only_after_the_tables_were_accepted(self):
+        self.assertIn("bool crux_framework_cli_port_registry_ready(void);",
+                      read("framework/src/cli_port.h"))
+        start = function_body(c_code(read("framework/compose/cli_start.c")),
+                              "cli_port_status_t crux_framework_cli_port_start(")
+        self.assertGreater(start.index("registry_ready = true"), start.index("crux_cli_init("))
+        self.assertLess(start.index("registry_ready = true"), start.index("crux_cli_serial_start("))
+
+    def test_the_port_header_names_no_crux_or_zephyr_header(self):
+        header = c_code(read("framework/src/ssh_port.h"))
+        for name in re.findall(r"#\s*include\s*[<\"]([^>\"]+)[>\"]", header):
+            self.assertIn(name, ("stdbool.h", "stddef.h", "stdint.h"), name)
+
+
+class Boundary(unittest.TestCase):
+    def test_the_boundary_allows_the_ssh_composition_interface(self):
+        text = read("scripts/framework/check_boundary.py")
+        allowed = text[text.index("COMPOSITION_CRUX_HEADERS = frozenset("):]
+        allowed = allowed[:allowed.index(")\n")]
+        self.assertIn('"crux/ssh_zephyr.h"', allowed)
+
+    def test_the_zone_document_lists_the_interface(self):
+        for path in ("docs/framework/composition-zone.md", "docs/framework/contributing.md"):
+            self.assertIn("<crux/ssh_zephyr.h>", read(path), path)
+
+
+class Scenario(unittest.TestCase):
+    def test_the_scenario_is_the_wolf_profile_with_ssh_and_no_web(self):
+        values = conf_values(f"{SCENARIO}/prj.conf")
+        values.update(conf_values(f"{SCENARIO}/wolf.conf"))
+        for key in ("CONFIG_CRUX_FRAMEWORK", "CONFIG_CRUX_ACCESS", "CONFIG_CRUX_CLI_CONSOLE",
+                    "CONFIG_CRUX_FILE_SERVICE", "CONFIG_CRUX_SSH", "CONFIG_CRUX_SSH_CLI",
+                    "CONFIG_CRUX_SSH_SFTP", "CONFIG_WOLFSSH", "CONFIG_WOLFPSA_THREAD_SAFE"):
+            self.assertEqual("y", values.get(key), key)
+        for key in ("CONFIG_MBEDTLS", "CONFIG_PSA_CRYPTO_PROVIDER_MBEDTLS", "CONFIG_CRUX_WEB",
+                    "CONFIG_NET_SOCKETS_SOCKOPT_TLS"):
+            self.assertNotEqual("y", values.get(key), key)
+
+    def test_the_build_requires_the_framework_ssh_symbol_on_native_sim(self):
+        cmake = read(f"{SCENARIO}/CMakeLists.txt")
+        self.assertIn("NOT CONFIG_CRUX_FRAMEWORK_SSH", cmake)
+        self.assertIn("CONFIG_FAKE_ENTROPY_NATIVE_SIM", cmake)
+        self.assertIn("crux_framework_image()", cmake)
+
+    def test_the_image_makes_the_first_account_over_serial_and_says_when_it_is_ready(self):
+        # As the serial-only scenario does: the image types the setup into the console's emulated
+        # UART, then prints its log and a ready line on standard output for the host driver.
+        source = read(f"{SCENARIO}/src/test_ssh.c")
+        for text in ("crux_framework_start(NULL)", '"!setup"', "account created", "READY"):
+            self.assertIn(text, source, text)
+
+    def test_the_driver_logs_in_runs_a_command_and_transfers_a_file_both_ways(self):
+        driver = read(f"{SCENARIO}/run_ssh.py")
+        for text in ("READY", "PreferredAuthentications=password", '"help"', "sftp", "put ",
+                     "get ", "phase ssh ok", "SHA256:", "ssh-keyscan"):
+            self.assertIn(text, driver, text)
+
+    def test_the_sftp_batch_still_asks_for_the_password(self):
+        # sftp -b turns BatchMode on, which turns the password prompt off (OpenSSH sftp(1)); an
+        # option before -b turns it back on.
+        call = re.search(r"\[\"sftp\",(.*?)\]", read(f"{SCENARIO}/run_ssh.py"), re.DOTALL)
+        self.assertIsNotNone(call)
+        arguments = call.group(1)
+        self.assertLess(arguments.index('"BatchMode=no"'), arguments.index('"-b"'))
+
+    def test_the_driver_lists_the_area_so_the_long_name_path_runs(self):
+        # A listing makes the server build each entry's long name, which reads the local time
+        # (wolfSSH WLOCALTIME, localtime_r): the path that the C library must declare.
+        driver = read(f"{SCENARIO}/run_ssh.py")
+        self.assertIn('f"ls -l /{AREA}"', driver)
+        self.assertIn("lists the area", driver)
+
+    def test_the_readme_names_the_west_groups_that_the_scenario_needs(self):
+        readme = read(f"{SCENARIO}/README.md")
+        for group in ("crux-secure-management", "crux-framework-test"):
+            self.assertIn(group, readme, group)
+
+    def test_the_repository_says_that_no_ci_job_runs_the_scenario(self):
+        for path in (f"{SCENARIO}/CMakeLists.txt", f"{SCENARIO}/run_ssh.py"):
+            self.assertIn("No CI job runs this scenario", read(path), path)
+
+
+class WolfsshBuild(unittest.TestCase):
+    """wolfSSH calls strtok_r and localtime_r, which the C library declares only with a POSIX feature
+    macro under Zephyr's strict C standard. Undeclared, they return int: on native_sim/64 a pointer
+    is cut to 32 bits."""
+
+    def test_the_wolfssh_sources_get_the_posix_macro_and_fail_on_an_implicit_declaration(self):
+        cmake = read("components/ssh/ports/zephyr/wolf_ssh_settings.cmake")
+        start = cmake.index("set_source_files_properties(${wolfssh_sources}")
+        call = cmake[start:cmake.index(")", cmake.index("COMPILE_DEFINITIONS", start)) + 1]
+        self.assertIn("-Werror=implicit-function-declaration", call)
+        self.assertIn("_POSIX_C_SOURCE=200809L", call)
+        # After -Wno-error, so that the one warning stays an error.
+        self.assertLess(call.index("-Wno-error"), call.index("-Werror=implicit-function-declaration"))
+
+
+class Template(unittest.TestCase):
+    WOLF = "templates/product/app/prj_wolf_ssh.conf"
+    BOARD = "templates/product/app/boards/native_sim_native_64.conf"
+    WOLF_BOARD = "templates/product/app/boards/native_sim_native_64_wolf_ssh.conf"
+
+    def test_the_mbed_template_is_unchanged_and_has_no_ssh(self):
+        values = conf_values("templates/product/app/prj.conf")
+        self.assertEqual("y", values.get("CONFIG_MBEDTLS"))
+        self.assertNotIn("CONFIG_CRUX_SSH", values)
+
+    def test_the_wolf_configuration_turns_ssh_on_and_states_the_licence_boundary(self):
+        self.assertFalse((ROOT / "templates/product/app/wolf-ssh.conf").exists())
+        values = conf_values(self.WOLF)
+        for key in ("CONFIG_CRUX_SSH", "CONFIG_CRUX_SSH_CLI", "CONFIG_CRUX_SSH_SFTP",
+                    "CONFIG_CRUX_FILE_SERVICE", "CONFIG_WOLFSSH"):
+            self.assertEqual("y", values.get(key), key)
+        self.assertEqual("n", values.get("CONFIG_MBEDTLS"))
+        self.assertIn("GPL-3.0-or-later", read(self.WOLF))
+        readme = read("templates/product/README.md")
+        self.assertIn("app/prj_wolf_ssh.conf", readme)
+        self.assertIn("GPL-3.0-or-later", readme)
+
+    def test_the_build_keeps_a_board_file_with_the_suffix(self):
+        # With -DCONF_FILE Zephyr merges no boards/<board>.conf; with FILE_SUFFIX it takes
+        # prj_<suffix>.conf and boards/<board>_<suffix>.conf where they exist (Zephyr
+        # cmake/modules/configuration_files.cmake, zephyr_file_suffix() in extensions.cmake).
+        readme = read("templates/product/README.md")
+        self.assertIn("-DFILE_SUFFIX=wolf_ssh", readme)
+        self.assertNotIn("-DCONF_FILE=", readme)
+        board = conf_values(self.BOARD)
+        wolf_board = conf_values(self.WOLF_BOARD)
+        # The board file of the Wolf build is the native_sim board file without web management.
+        del board["CONFIG_CRUX_WEB_BIND_ADDRESS"]
+        self.assertEqual(board, wolf_board)
+
+
+if __name__ == "__main__":
+    unittest.main()

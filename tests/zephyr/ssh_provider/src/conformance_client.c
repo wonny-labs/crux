@@ -13,8 +13,8 @@
  *   comes before a session request, so the client holds it and sends it right after the grant. No
  *   client needs to send it sooner, and OpenSSH does not.
  * - drop_on_write and file_handle. These use the provider's test hooks.
- * - pass_read_timeout. A real wait, while the other SFTP connections keep sending requests, because
- *   otherwise each connection would poll on its own timer at the same moment.
+ * - pass_read_timeout. A real wait, while the other SFTP connections keep sending requests. The
+ *   provider polls those too.
  */
 #include "conformance.h"
 #include "crux_ssh_callbacks.h"
@@ -1137,7 +1137,7 @@ static void client_pass_auth_time(int id)
     k_msleep(CASE_AUTH_LIMIT_MS);
 }
 
-/* A request that any server answers, so that this connection is not waiting. */
+/* A request that any server answers, and that finishes in the provider without a file operation. */
 static void send_sftp_request(connection_t *connection)
 {
     uint8_t request[13] = {0};
@@ -1236,18 +1236,19 @@ static bool prepare_client(void)
     return true;
 }
 
-/* ---- A read during a flood must keep its timeout. ---- */
+/* ---- A read and a write during a flood must keep their timeout. ---- */
 
 #define FLOOD_PACKETS 2000u
 #define FLOOD_PAYLOAD_BYTES 8192u
 
 static volatile unsigned flood_sent;
-static volatile bool flood_read_returned;
+static volatile bool flood_returned;
 static volatile unsigned flood_sent_at_return;
-static crux_status_t flood_read_status;
+static crux_status_t flood_status;
+static bool flood_writes;
 
-static int flood_reader(void *context, crux_ssh_attachment_t *attachment,
-                        crux_ssh_channel_t *channel, bool terminal)
+static int flood_session(void *context, crux_ssh_attachment_t *attachment,
+                         crux_ssh_channel_t *channel, bool terminal)
 {
     char buffer[16];
     size_t count = 0;
@@ -1255,9 +1256,12 @@ static int flood_reader(void *context, crux_ssh_attachment_t *attachment,
     ARG_UNUSED(context);
     ARG_UNUSED(attachment);
     ARG_UNUSED(terminal);
-    flood_read_status = crux_ssh_wolf_provider()->read(channel, buffer, sizeof(buffer), &count);
+    memset(buffer, 'x', sizeof(buffer));
+    flood_status = flood_writes
+                       ? crux_ssh_wolf_provider()->write(channel, buffer, sizeof(buffer), &count)
+                       : crux_ssh_wolf_provider()->read(channel, buffer, sizeof(buffer), &count);
     flood_sent_at_return = flood_sent;
-    flood_read_returned = true;
+    flood_returned = true;
     return 0;
 }
 
@@ -1284,8 +1288,10 @@ static void flood_connection_closed(void *context, crux_ssh_attachment_t *attach
 }
 
 /* SSH_MSG_IGNORE after login. Without a limit on what one receive call takes, the read never
- * returns to its deadline while the client keeps sending. */
-static unsigned check_read_timeout_during_flood(void)
+ * returns to its deadline while the client keeps sending. A write waits for a window that never
+ * opens, and must return in the same way. The receive budget and the deadline give this together:
+ * tests/ssh/wait holds the rule for the deadline alone. */
+static unsigned check_timeout_during_flood(const char *name, bool writes)
 {
     static uint8_t message[FLOOD_PAYLOAD_BYTES + 16u];
     crux_ssh_callbacks_t callbacks = *crux_ssh_callback_table();
@@ -1308,43 +1314,124 @@ static unsigned check_read_timeout_during_flood(void)
 
     callbacks.password = flood_password;
     callbacks.connection_closed = flood_connection_closed;
-    callbacks.shell = flood_reader;
+    callbacks.shell = flood_session;
+    flood_writes = writes;
     flood_sent = 0u;
-    flood_read_returned = false;
+    flood_returned = false;
     message[0] = 2u; /* SSH_MSG_IGNORE */
     sys_put_be32(FLOOD_PAYLOAD_BYTES, message + 1);
     if (crux_ssh_wolf_provider()->start(&config, &callbacks) != CRUX_OK ||
         !client.connect(&client.peer_a, &id) || !client.password(id, "operator", 8, "secret") ||
         !client.open_channel(id, "session")) {
-        printf("FAIL flood: no session\n");
+        printf("FAIL %s: no session\n", name);
         reset_all();
         return 1u;
     }
     connection = &connections[id];
-    grant_window(connection);
+    if (!writes) {
+        grant_window(connection);
+    }
     request[at++] = MSG_CHANNEL_REQUEST;
     at += put_u32(request + at, connection->remote_channel);
     at += put_text(request + at, "shell");
     request[at++] = 1u;
     (void)send_packet(connection, request, at);
-    while (flood_sent < FLOOD_PACKETS && !flood_read_returned) {
+    while (flood_sent < FLOOD_PACKETS && !flood_returned) {
         if (!send_packet(connection, message, length)) {
             break;
         }
         flood_sent = flood_sent + 1u;
     }
     k_msleep(500);
-    if (!flood_read_returned || flood_sent_at_return >= FLOOD_PACKETS ||
-        flood_read_status != CRUX_ERR_TIMEOUT) {
-        printf("FAIL flood: returned %d after %u of %u packets, status %d\n",
-               (int)flood_read_returned, flood_sent_at_return, FLOOD_PACKETS,
-               (int)flood_read_status);
+    if (!flood_returned || flood_sent_at_return >= FLOOD_PACKETS ||
+        flood_status != CRUX_ERR_TIMEOUT) {
+        printf("FAIL %s: returned %d after %u of %u packets, status %d\n", name,
+               (int)flood_returned, flood_sent_at_return, FLOOD_PACKETS, (int)flood_status);
         ++failures;
     }
-    printf("%-48s %s (returned after %u packets)\n", "read_timeout_during_flood",
-           failures == 0u ? "ok" : "FAILED", flood_sent_at_return);
+    printf("%-48s %s (returned after %u packets)\n", name, failures == 0u ? "ok" : "FAILED",
+           flood_sent_at_return);
     reset_all();
     return failures;
+}
+
+/* ---- SFTP ends with its session, whatever its client does. ---- */
+
+#define SESSION_LIVES_MS 400
+#define SESSION_END_BOUND_MS 400 /* The poll period of 100 ms, and room for a loaded host. */
+
+static atomic_t ending_polls;
+static atomic_t ending_session_over;
+
+static bool ending_session_alive(void *context, crux_ssh_attachment_t *attachment)
+{
+    ARG_UNUSED(context);
+    ARG_UNUSED(attachment);
+    atomic_inc(&ending_polls);
+    return atomic_get(&ending_session_over) == 0;
+}
+
+/* Requests go on, one every BUSY_PERIOD_MS, so SFTP never waits for a whole io_timeout_ms. A live
+ * session has to outlast them, and one that is over must not. */
+static unsigned check_sftp_ends_between_requests(void)
+{
+    static const char name[] = "sftp_ends_between_requests";
+    crux_ssh_callbacks_t callbacks = *crux_ssh_callback_table();
+    crux_ssh_config_t config = {
+        .port = SERVER_PORT,
+        .max_connections = 1,
+        .max_auth_attempts = 1,
+        .auth_timeout_ms = 1000,
+        .io_timeout_ms = 100,
+        .host_key_type = CRUX_SSH_KEY_ED25519,
+        .host_key = host_key.host_key,
+        .host_key_length = host_key.host_key_length,
+    };
+    bool lived = false;
+    int64_t over_at;
+    int64_t took;
+    int id = -1;
+
+    /* This image's own SFTP entry points refuse every session. The stand-ins open one. */
+    test_sessions_fill(&callbacks);
+    callbacks.password = flood_password;
+    callbacks.connection_closed = flood_connection_closed;
+    callbacks.session_alive = ending_session_alive;
+    atomic_clear(&ending_polls);
+    atomic_clear(&ending_session_over);
+    if (crux_ssh_wolf_provider()->start(&config, &callbacks) != CRUX_OK ||
+        !client.connect(&client.peer_a, &id) || !client.password(id, "operator", 8, "secret") ||
+        !client.open_channel(id, "session") ||
+        !client.channel_request(id, "subsystem", "sftp", 4) || client.file_handle(id) == NULL) {
+        printf("FAIL %s: no SFTP session\n", name);
+        reset_all();
+        return 1u;
+    }
+    over_at = k_uptime_get() + SESSION_LIVES_MS;
+    while (!connections[id].closed && k_uptime_get() < over_at + SESSION_END_BOUND_MS) {
+        const int64_t next = k_uptime_get() + BUSY_PERIOD_MS;
+        int64_t left = BUSY_PERIOD_MS;
+
+        if (!lived && k_uptime_get() >= over_at) {
+            lived = true;
+            atomic_set(&ending_session_over, 1);
+        }
+        send_sftp_request(&connections[id]);
+        /* Everything the server sent is read before the next request, so a close is seen at once.
+         */
+        while (!connections[id].closed && left > 0) {
+            pump_once(&connections[id], (int32_t)left);
+            left = next - k_uptime_get();
+        }
+    }
+    took = k_uptime_get() - over_at;
+    lived = lived && atomic_get(&ending_polls) >= 2;
+    printf("%-48s %s (closed %d, %d ms after the session, %d polls)\n", name,
+           lived && connections[id].closed ? "ok" : "FAILED", (int)connections[id].closed,
+           (int)took, (int)atomic_get(&ending_polls));
+    lived = lived && connections[id].closed;
+    reset_all();
+    return lived ? 0u : 1u;
 }
 
 /* What this provider adds to the interface, which the shared cases cannot know about. */
@@ -1446,7 +1533,9 @@ int test_conformance_run(const char *only)
     reset_all();
     if (only == NULL) {
         failed += check_host_key_rules() != 0u;
-        failed += check_read_timeout_during_flood() != 0u;
+        failed += check_timeout_during_flood("read_timeout_during_flood", false) != 0u;
+        failed += check_timeout_during_flood("write_timeout_during_flood", true) != 0u;
+        failed += check_sftp_ends_between_requests() != 0u;
     }
     test_print_measurements();
     printf("%u cases, %u failed\n", ran, failed);

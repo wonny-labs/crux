@@ -101,6 +101,9 @@ config CRUX_REBOOT_WORKER_PRIORITY
 
 config CRUX_NETWORK_SETTINGS_WORKER_PRIORITY
 	int "Network settings service worker"
+	# The framework starts the worker in its device management band, below the application
+	# (framework/Kconfig). A default there would come after this one and not apply.
+	default 11 if CRUX_FRAMEWORK_NETWORK_SETTINGS
 	default 6
 	range 0 NUM_PREEMPT_PRIORITIES
 	help
@@ -521,6 +524,22 @@ config CRUX_UPDATE_AGENT_SERVICE
 	  functions are then not in the image. The functions authenticate no one. The configuration
 	  refuses it without CRUX_UPDATE_AGENT_COUNTER.
 
+config CRUX_UPDATE_AGENT_MANAGEMENT
+	bool "Crux update commands over an uploaded image file [EXPERIMENTAL]"
+	depends on CRUX_UPDATE_AGENT && CRUX_CLI_CONSOLE && CRUX_FILE_SERVICE
+	help
+	  Experimental (crux/update_agent_cli.h, docs/update-agent-contract.md#update-commands). Off
+	  by default, and nothing changes in an image that leaves it off. Builds the command table
+	  "update apply|status|confirm|acknowledge|cancel", which installs a signed image from a file
+	  in a File service area, and the provider of its security events. The application puts
+	  crux_update_agent_cli_commands() in crux_cli_init(). No command resets the device.
+	  The commands are not connected in a framework image (CRUX_FRAMEWORK), which registers
+	  no update command table.
+
+	  On the Mbed profile of PSA Crypto, which refuses CRUX_SSH, the commands are on the serial
+	  console only and there is no SFTP upload. On the Wolf profile beside CRUX_SSH they are on SSH
+	  too, for a session whose role holds the permission. No Zephyr build covers this option yet.
+
 config CRUX_FILE_SIMULATOR
 	bool "Crux File VFS simulator candidate"
 	depends on CRUX_MODULE && BOARD_NATIVE_SIM && FLASH_SIMULATOR && FILE_SYSTEM
@@ -800,8 +819,10 @@ config CRUX_WEB_BIND_ADDRESS
 	  address, and IPv6 as well when it is enabled. The RT1060-EVKB bench image sets the bench
 	  address (D10 of docs/rt1060-management-image-feasibility.md). The Zephyr server falls back to
 	  every address for a text that is not an address of an enabled family, so crux_web_start()
-	  returns CRUX_WEB_ERR_FAILED for such a text and the server does not start. The plain HTTP test
-	  build takes it too, so that tests/native/web_http can check both.
+	  returns CRUX_WEB_ERR_FAILED for such a text and the server does not start. A composition
+	  that knows the address only at run time gives it in crux_web_config_t.bind_address, which
+	  replaces this one. The plain HTTP test build takes it too, so that tests/native/web_http
+	  can check both.
 
 config CRUX_WEB_BACKLOG
 	int "Connections the listening socket queues"
@@ -937,12 +958,16 @@ config CRUX_ACCESS
 	  the portable targets crux::access, crux::credential_store and crux::security_event for their
 	  public headers (Experimental).
 
-	  The image needs the Mbed profile of PSA Crypto (CONFIG_PSA_CRYPTO_PROVIDER_MBEDTLS, with the
-	  locks of CONFIG_CRUX_PSA_THREADING, and the algorithms of profile-psa.conf), a Crux File
-	  provider for the store's two roots, Crux Logging for the events, and CONFIG_HWINFO for the
-	  device ID. The configuration refuses a missing profile, locks, File
-	  provider, Logging or HWINFO by name; a missing algorithm is not checked and fails at run time. No SSH provider and
-	  no other PSA profile is part of this symbol.
+	  The image needs a PSA Crypto provider of one of the two profiles, with locks for concurrent
+	  callers and the algorithms of profile-psa.conf: on the Mbed profile,
+	  CONFIG_PSA_CRYPTO_PROVIDER_MBEDTLS with the locks of CONFIG_CRUX_PSA_THREADING, or with
+	  locks of the product's own through CONFIG_TF_PSA_CRYPTO_USER_CONFIG_FILE; on the other
+	  profile, the provider and lock that docs/management-in-a-product.md names, on that library's
+	  own Kconfig settings: a settings file of the product, an external build of the library and a
+	  single-threaded build are refused. It also needs a Crux File provider for the store's two
+	  roots, Crux Logging for the events, and CONFIG_HWINFO for the device ID. The configuration
+	  refuses another provider, missing locks, File provider, Logging or HWINFO by name; a missing
+	  algorithm is not checked and fails at run time. No SSH provider is part of this symbol.
 
 config CRUX_CREDENTIAL
 	bool
@@ -957,6 +982,43 @@ config CRUX_SECURITY_EVENT
 	help
 	  Experimental. The security events of CONFIG_CRUX_ACCESS, selected by it. It has no prompt
 	  because the events cannot be linked without Access and the credential store.
+
+config CRUX_SECURITY_EVENT_STORE
+	bool "Security events kept in files [EXPERIMENTAL]"
+	depends on CRUX_MODULE && CRUX_ACCESS
+	help
+	  Experimental tier (ADR-0001 Decision 4): the symbol, and what it builds, may change in any
+	  release. Off by default, and nothing changes in an image that leaves it off.
+
+	  Builds the store that appends each security event line to files in a File root that the
+	  image binds and passes to crux_security_event_store_attach() before
+	  crux_security_event_start(). It keeps at most CONFIG_CRUX_SECURITY_EVENT_STORE_FILES files of
+	  at most CONFIG_CRUX_SECURITY_EVENT_STORE_FILE_BYTES each, and removes the oldest. It is not
+	  tamper-proof, shares its volume with the root's other users, and a reader that holds one of
+	  its files open stops it until the reader closes: see docs/security-event-contract.md.
+
+	  The store runs on the drain thread's stack (CONFIG_CRUX_THREAD_STACK_BYTES), with its
+	  buffers static. That stack with the store and a file system has not been measured; check
+	  it on the target before relying on the default.
+
+config CRUX_SECURITY_EVENT_STORE_FILE_BYTES
+	int "Bytes at which the security event store starts a new file"
+	depends on CRUX_SECURITY_EVENT_STORE
+	default 16384
+	range 1024 1048576
+	help
+	  A line that would take the current file past this size goes to a new file. The default holds
+	  at least 63 of the longest lines (256 bytes and a line feed), and about 160 of 100 bytes.
+
+config CRUX_SECURITY_EVENT_STORE_FILES
+	int "Security event store files kept, the current one included"
+	depends on CRUX_SECURITY_EVENT_STORE
+	default 4
+	range 2 32
+	help
+	  The store never keeps more than this many files, so its total is at most this times
+	  CONFIG_CRUX_SECURITY_EVENT_STORE_FILE_BYTES: 64 KiB with the defaults. The total size
+	  holds once files kept from an earlier, larger FILE_BYTES are gone.
 
 # ADR-0004 phase 0, slice 2: the Configuration service and the status service. Each needs Access and so
 # selects nothing of it. Each selects the Crux symbols that it links itself (ADR-0004 C6): both use Sync,
@@ -1022,9 +1084,10 @@ config CRUX_NETWORK_SETTINGS
 	  apply port is the application's (ADR-0004 C3): an application that applies settings to an
 	  interface implements crux_network_settings_port_apply() and crux_network_settings_port_running()
 	  declared in <crux/network_settings_apply_port.h> (Experimental), and an image without them does
-	  not link, unless CONFIG_CRUX_NETWORK_SETTINGS_NO_APPLY is set. It starts nothing and builds no
-	  serial command. The module defines the portable target crux::network_settings for
-	  <crux/network_settings.h> (Experimental).
+	  not link, unless CONFIG_CRUX_NETWORK_SETTINGS_NO_APPLY or
+	  CONFIG_CRUX_NETWORK_SETTINGS_APPLY_ZEPHYR is set. It starts nothing. Its commands
+	  are CONFIG_CRUX_NETWORK_SETTINGS_CLI. The module defines the portable target
+	  crux::network_settings for <crux/network_settings.h> (Experimental).
 
 config CRUX_NETWORK_SETTINGS_NO_APPLY
 	bool "Network settings apply port that applies nothing [EXPERIMENTAL]"
@@ -1035,6 +1098,33 @@ config CRUX_NETWORK_SETTINGS_NO_APPLY
 	  running values, so GET shows none. For native_sim and for an
 	  image whose application applies nothing. Do not set it in an image that implements the apply port
 	  itself: the two would define the same symbols twice.
+
+config CRUX_NETWORK_SETTINGS_APPLY_ZEPHYR
+	bool "Network settings apply port on the default Zephyr interface [EXPERIMENTAL]"
+	depends on CRUX_NETWORK_SETTINGS && NET_NATIVE_IPV4 && !CRUX_NETWORK_SETTINGS_NO_APPLY
+	depends on !NET_IPV4_AUTO
+	help
+	  Experimental. Builds Crux's implementation of the apply port of
+	  <crux/network_settings_apply_port.h> on the default interface (net_if_get_default()): at boot
+	  it stops DHCPv4 if the image has it, removes every IPv4 address, adds the decided address as
+	  a manual address with its netmask, and sets or clears the gateway. It reads the running
+	  values from the same interface. IPv4 autoconfiguration would add a second address beside
+	  the settings, so the two cannot be set together. Set at most one of this symbol,
+	  CONFIG_CRUX_NETWORK_SETTINGS_NO_APPLY and an application's own port: two definitions of one
+	  symbol do not link. See docs/network-settings-service.md.
+
+config CRUX_NETWORK_SETTINGS_CLI
+	bool "The network commands on the command line [EXPERIMENTAL]"
+	default y
+	depends on CRUX_NETWORK_SETTINGS && CRUX_CLI_CONSOLE
+	help
+	  Experimental. Puts network show, network set and network recover in the image, as the module
+	  record crux_network_settings (CRUX_CLI_MODULE() of <crux/cli_zephyr.h>). A composition that
+	  passes the records of its image to crux_cli_init() gets them with no further call. show and
+	  set are on serial and SSH, recover on serial only. A composition that passes
+	  crux_network_settings_cli_commands() to crux_cli_init() itself sets n, because the registry
+	  refuses a command that is there twice. Without the commands, a device whose saved address
+	  makes it unreachable needs another way to recover.
 
 config CRUX_TLS_CERTIFICATE
 	bool "Crux TLS certificate module [EXPERIMENTAL]"
@@ -1126,9 +1216,11 @@ menuconfig CRUX_SSH
 	depends on WOLFSSH
 	help
 	  Selects the wolfSSH provider behind the private provider interface, with the access adapter, and
-	  optionally the command line over SSH and SFTP. SSH has no public header and no crux:: target: a
-	  composition starts the provider itself, and provides the Access core, a host key, and the CLI
-	  core and file service that the two options below name. Only the Wolf profile can carry it: wolfSSH
+	  optionally the command line over SSH and SFTP. The module builds the server and defines the
+	  composition target crux::ssh_zephyr for <crux/ssh_zephyr.h> (Experimental, ADR-0033): a
+	  product links it and calls crux_ssh_start() and crux_ssh_stop(). The product provides the Access
+	  core, the credential store, which holds the host key, and the CLI core and file service that the
+	  two options below name. Only the Wolf profile can carry it: wolfSSH
 	  needs wolfSSL, and a build with CONFIG_MBEDTLS is refused at configuration. Without the
 	  crux-secure-management west group there is no wolfSSH, and the symbol cannot be set. The access
 	  adapter reports its two security events through the event core, so an image with this symbol must
@@ -1142,8 +1234,8 @@ config CRUX_SSH_CLI
 	default y
 	help
 	  Links the real CLI entry points. The composition then also links the CLI core and a provider of
-	  its event port, and calls crux_ssh_cli_set_provider(). Without this every shell and exec
-	  request is refused with exit status 255.
+	  its event port, and crux_ssh_start() hands the provider to them. Without this every shell and
+	  exec request is refused with exit status 255.
 
 config CRUX_SSH_SFTP
 	bool "SFTP, on the file service"
@@ -1157,16 +1249,16 @@ config CRUX_SSH_PORT
 	default 22
 	range 0 65535
 	help
-	  Like the four symbols below it, this is read by the composition's own start code, which fills
-	  crux_ssh_config_t. The module's CMake does not apply it.
+	  Like the four symbols below it, this is read by crux_ssh_start(), which passes it to the
+	  provider. The module's CMake does not apply it.
 
 config CRUX_SSH_BIND_ADDRESS
 	string "The one IPv4 address the SSH service listens on, or empty for every address"
 	default ""
 	help
 	  Dotted IPv4 text of a local address, which must already be on an interface when the service
-	  starts. Empty means every IPv4 address. Read by the composition's own start code, which
-	  passes it as crux_ssh_config_t.bind_address, NULL for an empty setting: the provider itself
+	  starts. Empty means every IPv4 address. Read by crux_ssh_start(), which passes it to the
+	  provider, NULL for an empty setting: the provider itself
 	  refuses an empty text, and any other text that is not an IPv4 address, so that a mistyped
 	  address never widens the listener. The RT1060-EVKB bench image sets the bench address (D10 of
 	  docs/rt1060-management-image-feasibility.md).

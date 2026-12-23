@@ -1,18 +1,21 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* The network settings service: the boot's decision and apply, the state, and the save with its
  * order. See docs/network-settings-service.md.
  *
  * The five parameters belong to the Configuration service once it has started, so this service
  * reads, updates and saves them through its application calls and never through the mechanism. A
- * save has three phases, each a save of its own, and so each a point where the power can fail:
+ * save has four phases, each a save of its own, and so each a point where the power can fail:
  *
- *   1. the address, prefix length and gateway,
- *   2. the check key over those three,
- *   3. the `use_saved` flag, set to true.
+ *   1. a check key of zero, which no set has,
+ *   2. the address, prefix length and gateway,
+ *   3. the check key over those three,
+ *   4. the `use_saved` flag, set to true.
  *
- * The check key and the flag are updated in memory and written only after the phase before them
- * has been acknowledged, whatever the order of the table. A set that is made of parts of two sets
- * therefore never has a check key that matches it, whether the cause is a power loss, a failed
- * write, or another session's save of the configuration landing between two steps. */
+ * The parameters of a phase are updated in memory and written only after the phase before has been
+ * acknowledged, whatever the order of the table. While the store holds parts of two sets its check
+ * key is therefore zero, whether the cause is a power loss, a failed write, or another session's
+ * save of the configuration landing between two steps. The first phase is needed because a set of
+ * mixed parts can have the same 32-bit key as the old set. */
 #include "network_settings_internal.h"
 #include "network_settings_port.h"
 
@@ -474,6 +477,24 @@ crux_network_result_t crux_network_settings_request(crux_access_session_t sessio
 
 /* The save. */
 
+/* True while the worker, and no other caller of crux_network_settings_work_once(), saves. Under
+ * op_lock. */
+static bool worker_saves;
+
+/* One save can wait for the Configuration service several times, so each step of a wait and each of
+ * its four saves counts as a pass of the worker: between two reports is at most one save of the
+ * Configuration service. */
+static void report_progress(void)
+{
+#ifdef CRUX_SERVICE_PRIORITY_PLACEMENT
+    if (worker_saves) {
+        crux_service_progress_report(CRUX_SERVICE_THREAD_NETWORK_SETTINGS_WORKER);
+    }
+#else
+    (void)worker_saves;
+#endif
+}
+
 static crux_network_failure_t failure_of_update(crux_config_service_result_t result)
 {
     return result == CRUX_CONFIG_SERVICE_ERR_BUSY ? CRUX_NETWORK_FAILURE_BUSY
@@ -502,6 +523,7 @@ static crux_config_service_result_t update_parameter(size_t index, uint32_t numb
         }
         (void)crux_semaphore_take(sleeper, CRUX_NETWORK_SETTINGS_BUSY_STEP_MS);
         waited += CRUX_NETWORK_SETTINGS_BUSY_STEP_MS;
+        report_progress();
     }
 }
 
@@ -510,8 +532,10 @@ static crux_config_service_result_t update_parameter(size_t index, uint32_t numb
 static crux_network_failure_t save_marks(void)
 {
     crux_config_service_save_report_t report;
-    crux_config_service_result_t result = crux_config_service_save_local(&report);
+    crux_config_service_result_t result;
 
+    report_progress();
+    result = crux_config_service_save_local(&report);
     switch (result) {
     case CRUX_CONFIG_SERVICE_OK:
         return CRUX_NETWORK_FAILURE_NONE;
@@ -526,9 +550,10 @@ static crux_network_failure_t save_marks(void)
     }
 }
 
-/* Updates the named parameters in memory, then saves. A failed update stops before any save. */
+/* Updates the named parameters in memory, then saves. A failed update stops before any save, and
+ * `*updated` is set only once every update is in memory. */
 static crux_network_failure_t phase(const size_t *indexes, const uint32_t *numbers, size_t count,
-                                    bool flag)
+                                    bool flag, bool *updated)
 {
     for (size_t position = 0; position < count; ++position) {
         crux_config_service_result_t result =
@@ -538,35 +563,76 @@ static crux_network_failure_t phase(const size_t *indexes, const uint32_t *numbe
             return failure_of_update(result);
         }
     }
+    *updated = true;
     return save_marks();
 }
 
-static crux_network_failure_t save_set(const crux_network_settings_t *set)
+/* What a save has put in the Configuration service's memory, and so perhaps in the store. A failed
+ * save has to take it back. */
+typedef struct {
+    bool key;  /* The check key of the new set. */
+    bool flag; /* The flag, set to true. */
+} save_progress_t;
+
+static crux_network_failure_t save_set(const crux_network_settings_t *set, save_progress_t *used)
 {
     const size_t values_at[3] = {P_ADDRESS, P_PREFIX, P_GATEWAY};
     const uint32_t values[3] = {set->address, set->prefix_length, set->gateway};
     const size_t check_at[1] = {P_CHECK};
+    const uint32_t no_check[1] = {0u};
     const uint32_t check[1] = {crux_network_settings_check_key(set)};
     const size_t flag_at[1] = {P_FLAG};
     const uint32_t flag_number[1] = {0u};
+    bool ignored = false; /* The zero and the values need no undoing: they never boot. */
     crux_network_failure_t failure;
 
-    failure = phase(values_at, values, 3u, false);
+    *used = (save_progress_t){false, false};
+    failure = phase(check_at, no_check, 1u, false, &ignored);
     if (failure != CRUX_NETWORK_FAILURE_NONE) {
         return failure;
     }
-    failure = phase(check_at, check, 1u, false);
+    failure = phase(values_at, values, 3u, false, &ignored);
     if (failure != CRUX_NETWORK_FAILURE_NONE) {
         return failure;
     }
-    return phase(flag_at, flag_number, 1u, true);
+    failure = phase(check_at, check, 1u, false, &used->key);
+    if (failure != CRUX_NETWORK_FAILURE_NONE) {
+        return failure;
+    }
+    return phase(flag_at, flag_number, 1u, true, &used->flag);
 }
 
-bool crux_network_settings_work_once(void)
+/* Makes the set of a failed save one that cannot boot: the flag false, if the save had set it, and
+ * a check key of zero, which no set has.
+ *
+ * In memory first, because the failed save left marks that a later save of any session would write,
+ * and they would complete the set that the display calls failed. The flag goes first, so that such
+ * a save between the two updates stores it false.
+ *
+ * Then in the store, which may hold the new values already: a failed write may have landed, or
+ * another session's save may have written the marks before they were taken back. No save is made
+ * when the zero is not in memory, because it would write the new check key.
+ *
+ * A save that failed before it used the check key needs none of this. The store holds the zero of
+ * the first phase, or the old set, which may still be whole, and no mark completes a set.
+ *
+ * Best effort. If the store refuses the zero too, the mark stays for the next save. */
+static void invalidate_failed_set(const save_progress_t *used)
+{
+    if (used->flag) {
+        (void)update_parameter(P_FLAG, 0u, false);
+    }
+    if (used->key && update_parameter(P_CHECK, 0u, false) == CRUX_CONFIG_SERVICE_OK) {
+        (void)save_marks();
+    }
+}
+
+static bool save_once(bool on_worker)
 {
     crux_network_settings_t set;
     crux_access_session_t session;
     crux_network_failure_t failure;
+    save_progress_t used;
 
     if (!svc.started || crux_mutex_lock(op_lock, CRUX_NETWORK_SETTINGS_WORKER_WAIT_MS) != CRUX_OK) {
         return false;
@@ -580,17 +646,16 @@ bool crux_network_settings_work_once(void)
         (void)crux_mutex_unlock(op_lock);
         return false;
     }
+    worker_saves = on_worker;
     svc.job = JOB_RUNNING;
     set = svc.pending;
     session = svc.session;
     unlock_state();
 
-    failure = save_set(&set);
+    failure = save_set(&set, &used);
     if (failure != CRUX_NETWORK_FAILURE_NONE) {
-        /* A failed save leaves marks that a later save of any session would write, among them the
-         * check key of this set, which would then complete a set that the display calls failed. The
-         * key is never zero, so a mark of zero makes the stored set one that cannot boot. */
-        (void)update_parameter(P_CHECK, 0u, false);
+        /* Before the failure is published, so that it is not told while the set can still boot. */
+        invalidate_failed_set(&used);
     }
 
     /* Nothing else ends a running save, so the state is still this thread's. A server-thread call
@@ -610,6 +675,7 @@ bool crux_network_settings_work_once(void)
     svc.failure = failure;
     svc.session.value = 0u;
     unlock_state();
+    worker_saves = false;
     (void)crux_mutex_unlock(op_lock);
 
     crux_network_settings_port_event(failure == CRUX_NETWORK_FAILURE_NONE
@@ -617,6 +683,11 @@ bool crux_network_settings_work_once(void)
                                          : CRUX_NETWORK_SETTINGS_EVENT_SAVE_FAILED,
                                      session);
     return true;
+}
+
+bool crux_network_settings_work_once(void)
+{
+    return save_once(false);
 }
 
 static void worker_main(void *argument)
@@ -628,11 +699,12 @@ static void worker_main(void *argument)
 #endif
     for (;;) {
 #ifdef CRUX_SERVICE_PRIORITY_PLACEMENT
-        /* Once per pass, which waits at most CRUX_NETWORK_SETTINGS_WORKER_WAIT_MS. */
+        /* Once per pass, which waits at most CRUX_NETWORK_SETTINGS_WORKER_WAIT_MS, and during a
+         * save (report_progress()). */
         crux_service_progress_report(CRUX_SERVICE_THREAD_NETWORK_SETTINGS_WORKER);
 #endif
         (void)crux_semaphore_take(work_signal, CRUX_NETWORK_SETTINGS_WORKER_WAIT_MS);
-        while (crux_network_settings_work_once()) {
+        while (save_once(true)) {
         }
     }
 }
@@ -694,11 +766,11 @@ crux_network_result_t crux_network_settings_recover(crux_access_session_t sessio
     /* Only the flag, and after a failed save also a check key of zero, which the failed save tried
      * to leave and may not have. The values stay stored and are not used until a save sets the flag
      * again. Without the zero, the check key that a failed save left marked would be written first,
-     * and a power loss after it would make the failed set bootable. */
-    if (failed_before) {
-        (void)update_parameter(P_CHECK, 0u, false);
+     * and a power loss after it would make the failed set bootable. So nothing is saved then. */
+    updated = failed_before ? update_parameter(P_CHECK, 0u, false) : CRUX_CONFIG_SERVICE_OK;
+    if (updated == CRUX_CONFIG_SERVICE_OK) {
+        updated = update_parameter(P_FLAG, 0u, false);
     }
-    updated = update_parameter(P_FLAG, 0u, false);
     failure = updated == CRUX_CONFIG_SERVICE_OK ? save_marks() : failure_of_update(updated);
     while (!lock_state(CRUX_NETWORK_SETTINGS_WORKER_WAIT_MS)) {
     }

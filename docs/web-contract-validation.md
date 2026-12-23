@@ -15,8 +15,8 @@ The current rules and limits are in [Web contract and private HTTP adapter](web-
 | Login, sessions, CSRF and `Origin` rules | **Built** in #186: see [web-session.md](web-session.md). This suite still uses stand-ins. | Host, and `native_sim` in `tests/native/web_session` |
 | Status, configuration and account routes | **Built** in #187: see [web-management-apis.md](web-management-apis.md). Host, and served over HTTPS by [the services image](native-management-services.md) on `native_sim`. | Host, `native_sim` |
 | Network settings routes | **Built** in #213: see [network-settings-service.md](network-settings-service.md). Host, and served by [the services image](native-management-services.md) on `native_sim`, which links no Configuration provider. | Host, `native_sim` |
-| Reboot routes | **Built** in #214: see [reboot-service.md](reboot-service.md). Host only: **no image composes it**, not even [the services image](native-management-services.md), and nothing calls a real reset. A composition that leaves the service out has no reboot route. | Host |
-| Access core on Zephyr | **Faked on `native_sim`** by a double, until #242. The real core and its fake ports run on Host | |
+| Reboot routes | **Built** in #214: see [reboot-service.md](reboot-service.md). Routes: Host only. No `native_sim` image serves them, not even [the services image](native-management-services.md). The [RT1060 Mbed management image](rt1060-mbed-management-image.md) composes them and has not run. A composition that leaves the service out has no reboot route. | Host |
+| Access core on Zephyr | **Faked** by a double in this suite. The real core runs on `native_sim` in [the services image](native-management-services.md), and its fake ports on Host | |
 | Socket shutdown on `native_sim` | **Shimmed in the test image**, see [below](web-contract.md#limits-of-native_sim) | |
 | A send that returns `-EAGAIN` on `native_sim` | **Injected in the test image** by a wrapped send, because the offload rarely produces one | |
 | TLS handshake stall | **Measured on both profiles in #185**, and bounded at 2 s: [HTTPS composition](https-composition.md#stalled-handshake) | `native_sim` |

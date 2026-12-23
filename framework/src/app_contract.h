@@ -17,8 +17,8 @@
  * crux_framework_contract_report_fault();
  *   - the supervisor thread calls crux_framework_contract_safe_state() once it has latched
  * a fault;
- *   - any thread reads crux_framework_contract_state() and
- * crux_framework_contract_items_available(). The fields that more than one thread reads are
+ *   - any thread reads crux_framework_contract_state(), crux_framework_contract_items_available()
+ * and crux_framework_contract_conditions(). The fields that more than one thread reads are
  * atomics; the others belong to the framework thread.
  *
  * A channel requirement is a name and a reload period that init registers; it becomes an active
@@ -31,6 +31,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "app_commands.h"
 #include "device_state.h"
 
 /* Most channel requirements of one application; the capacity given to
@@ -95,8 +96,11 @@ typedef struct {
     atomic_bool released;    /* registrations released: items and parameters unavailable */
     atomic_bool initialised; /* init succeeded in this boot */
     atomic_bool fault_reported;
-    atomic_int state; /* app_state_t */
-    app_hold_t hold;  /* the reason, while held */
+    atomic_bool fault_latched; /* a reset follows; never cleared */
+    atomic_bool stopping;      /* a stop began, and no start succeeded since */
+    bool stop_failed;          /* stop returned an error: it is not called again before the reset */
+    atomic_int state;          /* app_state_t */
+    app_hold_t hold;           /* the reason, while held */
 } app_contract_t;
 
 /*
@@ -159,14 +163,15 @@ app_run_t crux_framework_contract_start(app_contract_t *contract,
 typedef enum {
     APP_STOPPED_OK = 0, /* stop succeeded and the clean-up ran */
     APP_STOP_HANG,      /* stop returned an error: a hang, which the caller latches (section 4.8) */
-    APP_STOP_NOT_NOW,   /* not running */
+    APP_STOP_NOT_NOW,   /* not running, or an earlier stop returned an error */
 } app_stop_t;
 
 /*
  * Stop the running application. stop runs with the reason; on success safe_state runs and every
  * active channel is deleted. For an operator stop or a planned reset the requirements stay
  * registered and the state is stopped; for a fault the registrations are released too and the state
- * is fault. On an error nothing more runs and the state stays running until the reset.
+ * is fault. On an error nothing more runs and the state stays running until the reset: a later stop
+ * for another reason calls nothing, so that a factory reset keeps refusing (section 5.3).
  */
 app_stop_t crux_framework_contract_stop(app_contract_t *contract, app_stop_reason_t reason);
 
@@ -178,6 +183,19 @@ bool crux_framework_contract_take_fault(app_contract_t *contract);
 /* The supervisor, after it latched a fault: safe_state, when init has succeeded in this boot.
  * Returns true when it called safe_state. */
 bool crux_framework_contract_safe_state(app_contract_t *contract);
+
+/* The supervisor, first of all when it has latched a fault: from here until the reset no command of
+ * the application is allowed. A stop that returns an error does the same by itself. */
+void crux_framework_contract_latch_fault(app_contract_t *contract);
+
+/*
+ * What decides whether a command of an application module may run now (app_commands.h), for the
+ * guard of the command line, on the thread of any session. It reads atomics and takes no lock.
+ * safe_mode is the boot's, which the caller holds. With no contract or an absent application the
+ * conditions refuse every command.
+ */
+app_command_conditions_t crux_framework_contract_conditions(const app_contract_t *contract,
+                                                            bool safe_mode);
 
 app_state_t crux_framework_contract_state(const app_contract_t *contract);
 app_hold_t crux_framework_contract_hold(const app_contract_t *contract);

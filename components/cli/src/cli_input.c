@@ -156,6 +156,13 @@ crux_cli_input_action_t crux_cli_input_feed(crux_cli_context_t *context, uint8_t
     return classify_plain(context, byte);
 }
 
+bool crux_cli_session_over(crux_access_session_t session)
+{
+    char name[CRUX_ACCESS_NAME_SIZE];
+    return session.value != 0 &&
+           crux_access_session_user(session, name, sizeof(name)) != CRUX_ACCESS_OK;
+}
+
 crux_cli_result_t crux_cli_send(const crux_cli_io_t *io, crux_access_session_t session,
                                 const void *data, size_t length)
 {
@@ -172,18 +179,19 @@ crux_cli_result_t crux_cli_send(const crux_cli_io_t *io, crux_access_session_t s
             bytes += accepted;
             remaining -= (size_t)accepted;
             attempts = 0;
-            continue;
-        }
-        if (session.value != 0) {
-            char name[CRUX_ACCESS_NAME_SIZE];
-            if (crux_access_session_user(session, name, sizeof(name)) != CRUX_ACCESS_OK) {
-                return CRUX_CLI_ERR_OUTPUT;
+            /* A terminal's write always stops before a line end (crux_cli_write_terminal), whatever
+             * the client takes. The line end is one more attempt, and the check comes after it. */
+            if (remaining == 0 || (*bytes == '\n' && bytes[-1] != '\n')) {
+                continue;
             }
-        } else {
+        } else if (session.value == 0) {
             attempts += 1;
             if (attempts >= CRUX_CLI_WRITE_ATTEMPTS_NO_SESSION) {
                 return CRUX_CLI_ERR_OUTPUT;
             }
+        }
+        if (crux_cli_session_over(session)) {
+            return CRUX_CLI_ERR_OUTPUT;
         }
     }
     return CRUX_CLI_OK;
@@ -238,26 +246,39 @@ crux_cli_result_t crux_cli_send_retry(const crux_cli_io_t *io, crux_access_sessi
     return result == CRUX_CLI_OK ? crux_cli_send_text(io, session, " s\n") : result;
 }
 
-static bool session_is_over(crux_access_session_t session)
+/* Takes the echo of count bytes back, a few at a time. The client paces each write, so the session
+ * is checked before the next one. CRUX_CLI_READ_OK when all of it is gone. */
+static crux_cli_read_t erase_echo(const crux_cli_io_t *io, crux_access_session_t session,
+                                  size_t count)
 {
-    char name[CRUX_ACCESS_NAME_SIZE];
-    return session.value != 0 &&
-           crux_access_session_user(session, name, sizeof(name)) != CRUX_ACCESS_OK;
-}
+#define ERASE_ONE "\b \b"
+    static const char erase[] =
+        ERASE_ONE ERASE_ONE ERASE_ONE ERASE_ONE ERASE_ONE ERASE_ONE ERASE_ONE ERASE_ONE;
+    const size_t one = sizeof(ERASE_ONE) - 1u;
+#undef ERASE_ONE
+    const size_t most = (sizeof(erase) - 1u) / one;
 
-/* One edit of the input so far. Echo goes through the same send as all output. */
-static bool erase_echo(const crux_cli_io_t *io, crux_access_session_t session, size_t count)
-{
-    for (size_t index = 0; index < count; ++index) {
-        if (crux_cli_send_text(io, session, "\b \b") != CRUX_CLI_OK) {
-            return false;
+    while (count > 0) {
+        size_t step = count < most ? count : most;
+        if (crux_cli_send(io, session, erase, step * one) != CRUX_CLI_OK) {
+            return CRUX_CLI_READ_TRANSPORT;
+        }
+        count -= step;
+        if (count > 0 && crux_cli_session_over(session)) {
+            return CRUX_CLI_READ_SESSION;
         }
     }
-    return true;
+    return CRUX_CLI_READ_OK;
 }
 
 /* The one reader. A line and a secret differ in where the bytes go and whether they are echoed.
- * Bytes arrive one at a time, so nothing typed sits in a pending-input buffer here. */
+ * Bytes arrive one at a time, so nothing typed sits in a pending-input buffer here.
+ *
+ * The session is checked after every read, whether it brought a byte or timed out, and before the
+ * byte acts. So whatever the client types and however slowly it takes the echo, only one echo, one
+ * read and the echo of a line end can follow the session. A line end is not checked here, because
+ * crux_access_touch comes next for a line or a secret that it completes. After a secret that is too
+ * long, the next read or write checks. */
 static crux_cli_read_t read_input(crux_cli_context_t *context, const crux_cli_io_t *io,
                                   crux_access_session_t session, char *buffer, size_t limit,
                                   bool echo_bytes, unsigned idle_polls, size_t *length)
@@ -265,7 +286,6 @@ static crux_cli_read_t read_input(crux_cli_context_t *context, const crux_cli_io
     size_t used = 0;
     bool overflow = false;
     unsigned idle = 0;
-    unsigned unchecked = 0;
     uint8_t byte = 0;
     crux_cli_read_t outcome = CRUX_CLI_READ_TRANSPORT;
 
@@ -274,11 +294,13 @@ static crux_cli_read_t read_input(crux_cli_context_t *context, const crux_cli_io
         if (got < 0 || got > 1) {
             break;
         }
+        crux_cli_input_action_t action =
+            got == 0 ? CRUX_CLI_INPUT_NONE : crux_cli_input_feed(context, byte);
+        if (action != CRUX_CLI_INPUT_LINE_END && crux_cli_session_over(session)) {
+            outcome = CRUX_CLI_READ_SESSION;
+            break;
+        }
         if (got == 0) {
-            if (session_is_over(session)) {
-                outcome = CRUX_CLI_READ_SESSION;
-                break;
-            }
             idle += 1;
             if (idle_polls != 0 && idle >= idle_polls) {
                 outcome = !io->echo || crux_cli_send_text(io, session, "\n") == CRUX_CLI_OK
@@ -289,16 +311,6 @@ static crux_cli_read_t read_input(crux_cli_context_t *context, const crux_cli_io
             continue;
         }
         idle = 0;
-        /* A stream with no line end and no timeout must not outlive the session's limits. */
-        unchecked += 1;
-        if (unchecked >= CRUX_CLI_SESSION_CHECK_BYTES) {
-            unchecked = 0;
-            if (session_is_over(session)) {
-                outcome = CRUX_CLI_READ_SESSION;
-                break;
-            }
-        }
-        crux_cli_input_action_t action = crux_cli_input_feed(context, byte);
         if (action == CRUX_CLI_INPUT_LINE_END) {
             if (io->echo && crux_cli_send_text(io, session, "\n") != CRUX_CLI_OK) {
                 break;
@@ -312,19 +324,17 @@ static crux_cli_read_t read_input(crux_cli_context_t *context, const crux_cli_io
                           : CRUX_CLI_READ_TRANSPORT;
             break;
         }
-        if (action == CRUX_CLI_INPUT_ERASE) {
-            if (!overflow && used > 0) {
-                used -= 1;
-                if (echo_bytes && io->echo && !erase_echo(io, session, 1)) {
-                    break;
-                }
-            }
-        } else if (action == CRUX_CLI_INPUT_KILL) {
-            if (echo_bytes && io->echo && !erase_echo(io, session, used)) {
+        if (action == CRUX_CLI_INPUT_ERASE || action == CRUX_CLI_INPUT_KILL) {
+            bool all = action == CRUX_CLI_INPUT_KILL;
+            size_t count = all ? used : (size_t)(!overflow && used > 0);
+            crux_cli_read_t echoed =
+                echo_bytes && io->echo ? erase_echo(io, session, count) : CRUX_CLI_READ_OK;
+            if (echoed != CRUX_CLI_READ_OK) {
+                outcome = echoed;
                 break;
             }
-            used = 0;
-            overflow = false;
+            used -= count;
+            overflow = overflow && !all;
         } else if (action == CRUX_CLI_INPUT_BYTE) {
             if (used >= limit) {
                 overflow = true;

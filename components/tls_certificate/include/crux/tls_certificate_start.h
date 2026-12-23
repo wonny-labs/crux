@@ -2,10 +2,13 @@
  * @file
  * @brief Starting the TLS certificate module, and taking its certificate and key for a TLS stack.
  *
- * Status: Experimental (ADR-0001 decision 4). The TLS certificate module has no Zephyr composition
- * outside tests/ yet, and a change is listed in the release notes. This is the interface that
- * ADR-0004 (decisions C2 and C4) publishes so that a product's adapter can register the material
- * with its TLS stack. <crux/tls_certificate.h> keeps get, copy, request, install and regenerate.
+ * Status: Experimental (ADR-0001 decision 4). Outside tests/, the TLS certificate module has its
+ * Zephyr compositions in the framework's web management start
+ * (framework/compose/management_start.c) and in the web management sample
+ * (samples/boards/nxp/mimxrt1060_evk/web_management), and a change is listed in the release notes.
+ * This is the interface that ADR-0004 (decisions C2 and C4) publishes so that a product's adapter
+ * can register the material with its TLS stack. <crux/tls_certificate.h> keeps get, copy, request,
+ * install and regenerate.
  *
  * A TLS provider registers the material below with its stack, such as Zephyr's TLS credentials
  * through tls_credential_add(), which both the Mbed TLS and the wolfSSL socket backends read.

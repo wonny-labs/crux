@@ -13,14 +13,14 @@ a provider. [#242](https://github.com/wonny-labs/crux/issues/242) supplied the p
 | --- | --- |
 | Conformance cases, 45, against both providers | Built and run: Linux Host, `native_sim` |
 | Provider selection in a composition | Built for the test compositions in `tests/psa_crypto/` |
-| Host dependency, `cmake/CruxPsaCrypto.cmake` | Built. Used by the Host test composition, and the root build does not call it. |
+| Host dependency, `cmake/CruxPsaCrypto.cmake` | Built. Used by Host test compositions, and the default root build does not call it. |
 | Manifest and module arrangement | Adopted. The `crux-secure-management` group already holds the projects. |
 | PSA provider of the `crux_access` ports | Built, #242. `tests/access` keeps its fakes for fault injection. |
 | PSA provider of the credential store ports | Built, #242. `tests/credential` keeps its fakes for fault injection. |
 | A consumer calling a real provider | Run on `native_sim`, on both providers, in [the composition](native-management-composition.md#composition-results) |
 | TLS over PSA on the Mbed profile | **Not qualified.** Mbed TLS calls PSA itself, beyond this subset, in the same provider. It ran beside the Crux providers in the composition, which qualifies nothing beyond that run. See below. |
 | TLS and SSH on the Wolf profile | Not through PSA. They call wolfCrypt directly. |
-| RT1060-EVKB | Compile only. Nothing was flashed, reset or run. |
+| RT1060-EVKB | Compile only in this work. [The qualification record](psa-crypto-qualification.md#provider-declarations) holds one later board run of the TF-PSA-Crypto conformance image. |
 
 ## How a consumer reaches a provider
 
@@ -161,7 +161,7 @@ So a private key that a `native_sim` run generates is a test key, and it must no
 | --- | --- | --- | --- |
 | Linux Host | Run | The kernel, and two processes differ. Quality is the host's. | PSA providers, Host tests |
 | `native_sim` | Run | Test-only, as above | Management composition |
-| RT1060-EVKB | Compile only | TRNG, from sources and compile only | Needs separate hardware approval |
+| RT1060-EVKB | Compile only; one [board run](evidence/psa-crypto/rt1060-board-2026-11-07/README.md) with TF-PSA-Crypto | TRNG, from sources and compile only | Needs separate hardware approval |
 
 ## Decisions for review
 
@@ -169,7 +169,7 @@ Each was taken without asking the owner, as the task instructs, and the narrower
 
 | # | Decision | Why | If changed |
 | --- | --- | --- | --- |
-| 1 | The root build does not include PSA. Only `tests/psa_crypto/host` calls `cmake/CruxPsaCrypto.cmake`. | The default build stays free of cryptography, and Host CI keeps its current downloads. | A later Host provider test calls the module. |
+| 1 | The default root build does not include PSA. Only test compositions call `cmake/CruxPsaCrypto.cmake`; the root build does so only with `-DCRUX_TEST_SUITES_ON_PSA=ON`. | The default build stays free of cryptography, and Host CI keeps its current downloads. | A later Host provider test calls the module. |
 | 2 | Linux Host defaults to TF-PSA-Crypto, by archive, and wolfPSA on Host is a test built from the west workspace | A Host consumer can then build with no GPL stack and no west. The Wolf profile still runs on Host in this workflow. | A consumer that needs Ed25519 on Host uses the west path. |
 | 3 | Keep the projects in the `crux-secure-management` group and do not add them to `name-allowlist` | The record's earlier proposal predates #202, which put them in the group. An ordinary workspace fetches no cryptography. | One line per project in `west.yml`. |
 | 4 | Two provider results are declared deviations rather than passes. Each covers one assertion and one named status. | See [deviations](psa-crypto-qualification.md#provider-deviations). Both fail safe. The review of `00db0bf` found that a deviation hid every failure in its case, so the cases were split and the classifier narrowed. What each assertion expects did not change. | Remove the declaration when a provider changes, and the harness fails until that is done. |

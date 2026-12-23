@@ -12,7 +12,7 @@ Status: dated record, first written on 2026-11-07.
 | Issue | [#299](https://github.com/wonny-labs/crux/issues/299) "Investigate how a deployed bootloader is updated or recovered" |
 | Status | **Merged desk record, 7 November 2026 (PR [#302](https://github.com/wonny-labs/crux/pull/302)). Desk investigation.** Nothing in this record is adopted unless the owner has decided so. No build, hardware, debugger, fuse or manifest operation was performed, and no dependency checkout was altered. Independent review: round 1 REVISE, round 2 (the single re-check) ESCALATE, round 3 on the fix commit ESCALATE, round 4 (the narrow re-check of the round 3 fix) PASS; see the [Review record](#review-record). The owner decides. |
 | Target | RT1060-EVKB Rev B (`mimxrt1060_evk@B/mimxrt1062/qspi`) for the NOR configuration. RT1170-EVK Rev A1 only where the public sources show a difference. The eMMC configuration is a set of expectations, not a result for any device. |
-| Pinned upstream | Zephyr `684c9e8f32e4373a21098559f748f06915f950c9` (v4.4.0). MCUboot `ee39e2d694bd827ffd1bebbce2f571a9154e6ec2`. `hal_nxp` `2c2f28ac333e995d7279777409817c4b4f92c1ec`. The pins are those of the #141 record. |
+| Pinned upstream | Zephyr `684c9e8f32e4373a21098559f748f06915f950c9` (v4.4.0). MCUboot `ee39e2d694bd827ffd1bebbce2f571a9154e6ec2`. `hal_nxp` `2c2f28ac333e995d7279777409817c4b4f92c1ec`. The pins are those of the #141 record. The repository now pins Zephyr v4.5.0 and MCUboot 2.5.2; this record was not read again at them. |
 | Read on | 7 November 2026, against `main` at `3e0a5d7` |
 | Related | [#141](https://github.com/wonny-labs/crux/issues/141) and its [record](boot-update-investigation.md) (the boot and update investigation, merged 7 November 2026). [#165](https://github.com/wonny-labs/crux/issues/165) and [#22](https://github.com/wonny-labs/crux/issues/22) for NOR writes. [#297](https://github.com/wonny-labs/crux/issues/297) for the update path. [#298](https://github.com/wonny-labs/crux/issues/298) for eMMC. |
 | Evidence | [docs/evidence/boot-bootloader-update/](evidence/boot-bootloader-update/README.md) |
@@ -89,7 +89,7 @@ partition is 128 KiB (51,760 B and 53,940 B used in the two trial builds).
 | Recovery depends on boot ROM paths such as the serial downloader. | Partly answered from the manual. The ROM has several recovery paths, with conditions (next section). Which of them applies to a corrupted or defective bootloader on the EVKB is not tested. | Verified by public vendor document for the paths (B-1 to B-11). Inference for the application to a corrupt first sector (B-6). |
 | Recovery was not verified. | Still not verified on hardware. The documentary basis is now recorded. | Not verified on hardware. |
 | MCUboot validates images on every boot. | It validates slot images only. It never validates itself. With no bootable slot image it logs, then loops forever. No watchdog resets it unless one is enabled. | Verified on pinned source (A-20 to A-23). Watchdog effect: Inference (A-24). |
-| The Zephyr port holds exactly one signing key (#141 Stage 1). | Confirmed by the upstream problem statement: a leaked signing key can only be answered by a new bootloader with other keys. | Verified by public vendor document (A-34, an open proposal, not a shipped feature). |
+| The Zephyr port holds exactly one signing key (#141 Stage 1; at the pins of this record, while MCUboot 2.5.2 takes a key list, see [trusted keys](update-agent-contract.md#trusted-keys)). | Confirmed by the upstream problem statement: a leaked signing key can only be answered by a new bootloader with other keys. | Verified by public vendor document (A-34, an open proposal, not a shipped feature). |
 
 ## What "update or recover" has to cover
 
@@ -308,11 +308,11 @@ Every fuse write stays a product decision.
    current planning does not have: a custom first stage, irreversible fuses, or
    a protection policy. Each is an architecture or product decision, not
    routine work.
-2. Every option that writes NOR waits on #165, which is not scoped.
+2. Every option that writes NOR waits on #165, which was not scoped when this was written.
 3. The key trust benefit needs closed configuration, which is a product
    decision, and without it an updatable bootloader adds surface without a root
    of trust.
-4. The eMMC answer depends on #298, which has not reported.
+4. The eMMC answer depends on #298, which had not reported when this was written ([record](boot-emmc-investigation.md)).
 5. The one result that supports the baseline, the ROM fall-through for a
    damaged bootloader, is Inference and has not been tested.
 

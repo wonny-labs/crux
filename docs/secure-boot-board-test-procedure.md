@@ -7,7 +7,7 @@
 > **Not verified:** Every board result, including that the boot ROM accepts the MCUboot image, that any log line below appears, and that the recovery paths work.
 > **Read this first / then:** the [boot overview](boot-overview.md) and the [boot composition](boot-composition.md) page, then this page. What exists and what is open is in the [secure boot and update review](secure-boot-and-update-review.md).
 
-Labels: **Verified on pinned source** (MCUboot v2.4.0 at `6d3b3d2c38ab20c242e5b9abb04d050086383eb2`, or Zephyr v4.4.2 at `dccb09599635bdff17633fa7e9dab014b91dce90`, file and function named; line numbers are those of that revision). **Verified by build** (a build that exited 0, as the composition page records). **Verified in repository** (a repository file or page says so; a recorded observation of an earlier session on a board is marked as such and was not repeated by this procedure). **Verified by public vendor document** (a public NXP or SEGGER document, as the repository's pages cite it). **Operator-reported** (a person told the repository's record; no tool read it). **Estimate** (a figure of this page, not a source). **Inference** (derived, not run). **Not verified.** Placeholders in angle brackets are replaced as the table in section 3 says.
+Labels: **Verified on pinned source** (MCUboot v2.4.0 at `6d3b3d2c38ab20c242e5b9abb04d050086383eb2`, or Zephyr v4.4.2 at `dccb09599635bdff17633fa7e9dab014b91dce90`, file and function named; line numbers are those of that revision). **Verified by build** (a build that exited 0, as the composition page records). **Verified in repository** (a repository file or page says so; a recorded observation of an earlier session on a board is marked as such and was not repeated by this procedure). **Verified by public vendor document** (a public NXP or SEGGER document, as the repository's pages cite it). **Operator-reported** (a person told the repository's record; no tool read it). **Estimate** (a figure of this page, not a source). **Inference** (derived, not run). **Not verified.** Placeholders in angle brackets are replaced as the table in section 3 says. `west.yml` now pins Zephyr v4.5.0 and MCUboot 2.5.2; the source facts labelled with the older revisions were not read again at the pins (**Not verified**).
 
 ## 1. Purpose and scope
 
@@ -84,7 +84,7 @@ export PYTHONPATH=<crux>/tools
 cd <crux> && scripts/test-boot-composition.sh
 ```
 
-   Expected: `Boot composition: MCUboot 51668 bytes, signed application 33051 bytes (build only, not booted).` The sizes can differ by a few bytes at another revision. **Verified by build** (CI run named in the composition page).
+   Expected: `Boot composition: MCUboot 51668 bytes, signed application 33051 bytes (build only, not booted).` These are the sizes at Zephyr v4.4.2. At the pinned v4.5.0 the CI run on the [composition page](boot-composition.md) shows 55,004 bytes and 65,831 bytes. **Verified by build** (CI runs named on that page).
 
 2. **Generate the private development key** (decision 18) in `<keydir>`, in the Linux environment that builds. If you cannot make a directory outside every repository that is not shared, stop (section 2). Whether the development public key is committed is not part of this procedure: accepted decision 18 of the [boot and update investigation](boot-update-investigation.md) says: "Commit only the public key, at that point." Committing it is a separate change; the plan's target for it is `docs/evidence/boot-update/dev-public-key.pem` ([pre-M8 investigation plan](plans/pre-m8-investigation-plan.md)), under `docs/evidence/`, a protected path, so it needs a human approval ([`AGENTS.md`](../AGENTS.md)).
 
@@ -126,10 +126,10 @@ find <hwbuild>/zephyr -name zephyr.signed.bin
 
 | Artefact | Place | Expected size | Basis |
 | --- | --- | --- | --- |
-| MCUboot | `<hwbuild>/mcuboot/zephyr/zephyr.bin` | about 51,700 B | Verified by build for the public-key build (51,668 B) |
-| Unsigned application | `<app-out>/zephyr.bin` | about 32,900 B | Verified by build |
-| Signed application, unpadded | `<app-out>/zephyr.signed.bin` | about 33,050 B | Verified by build |
-| Signed, padded, confirmed | `<app-out>/zephyr.signed.confirmed.bin` | 3,145,728 B, the slot size | Verified by build in the earlier full build at Zephyr v4.4.2. `scripts/test-boot-composition.sh` fails if this file is missing or is not 3,145,728 B (wired in the change that adds this sentence, **Not verified** by a CI run until that change has run): if it is missing, stop |
+| MCUboot | `<hwbuild>/mcuboot/zephyr/zephyr.bin` | about 55,000 B | Verified by build for the public-key build at v4.5.0 (55,004 B) |
+| Unsigned application | `<app-out>/zephyr.bin` | not recorded at v4.5.0 (about 32,900 B at v4.4.2) | Verified by build at v4.4.2 |
+| Signed application, unpadded | `<app-out>/zephyr.signed.bin` | about 65,800 B | Verified by build at v4.5.0 (65,831 B) |
+| Signed, padded, confirmed | `<app-out>/zephyr.signed.confirmed.bin` | 3,145,728 B, the slot size | Verified by build in the earlier full build at Zephyr v4.4.2. `scripts/test-boot-composition.sh` fails if this file is missing or is not 3,145,728 B: if it is missing, stop |
 
 5. **Check the signature and the key.** The development key must verify both signed files, and the public test key must refuse them. Expected: `Image was correctly validated` and exit 0 for the first command; non-zero for the second (`imgtool` refusing a wrong key is **Verified by build** for another key type, and an **Inference** for the same type).
 
@@ -293,7 +293,7 @@ Load and verify times: the repository measured at most 4.52 s per 128 KiB range 
 
 - `dtr` and `rts` are `false` because the repository's own capture sets neither; the README says to check them on a new board, since a USB bridge can move the lines at open (an [open question](#10-open-questions-for-the-first-bench-session)). `ready_marker` is the last line of the periodic scenario (`tests/time_periodic/zephyr/main.c`, **Verified in repository**) and is matched literally. For T0 use a copy of the profile whose marker is `CRUX_TIME_READY composition=zephyr` and whose timeout is 10 (`samples/time/shell/zephyr/src/main.c`).
 - `identity_pattern` is left out, which the README allows. If it is set, `reset` compares a printed identity with the manifest's `build_id` and fails to start without one. Neither image prints a build identifier, so identity here is the artefact hashes in the manifest and the verify runs.
-- **`flash` and `verify` need two wrapper scripts that the repository does not have.** The tool requires the image path as an argument, and refuses a command whose arguments contain `erase` or `fuse`. A wrapper takes the image path, accepts only the file names of `<bench>/handoff/`, writes the matching command file (preamble, `loadfile` or `verifybin`, address by file name: `mcuboot.zephyr.bin` and `time-baseline.bin` at `0x60000000`, every `app.*` file at `0x60020000`), and runs Commander as above. Whoever approves the hardware steps also reviews these scripts. If you do not want to write them, drop the two sections and flash with Procedure P.
+- **`flash` and `verify` need two wrapper scripts:** [`jlink-load.sh`](../tests/target/boot-bench/jlink-load.sh) and [`jlink-verify.sh`](../tests/target/boot-bench/jlink-verify.sh) of the [bench session kit](secure-boot-bench-session.md), never run with a probe. The tool requires the image path as an argument, and refuses a command whose arguments contain `erase` or `fuse`. A wrapper takes the image path, accepts only the file names of `<bench>/handoff/`, writes the matching command file (preamble, `loadfile` or `verifybin`, address by file name: `mcuboot.zephyr.bin` and `time-baseline.bin` at `0x60000000`, `blank-slot0.bin` and every `app.*` file at `0x60020000`), and runs Commander as above. The wrappers need the probe's serial number in `BENCH_PROBE_SERIAL` and the path of the approved J-Link Commander in `JLINK` (without it they run the `JLinkExe` on the `PATH`), and they take their own folder as `<bench>`, so install them with `evidence_dir.py init-bench`. Whoever approves the hardware steps also reviews these scripts. If you do not want to use them, drop the two sections and flash with Procedure P.
 - The `reset` timeout of 30 s assumes the standard boot. For T5c boot 2 and T6 use a copy of the profile with `ready_timeout_seconds` 360, because the slot erase has no recorded duration (**Not verified**).
 
 The manifest lists every file in `<bench>/handoff/` with its SHA-256; the tool checks **every listed file at the start of every run** and only the listed files. That the list is complete and current is a rule of this procedure, not something the tool enforces. Fill in the revisions from `git -C <crux> rev-parse HEAD` and `git -C <workspace>/zephyr rev-parse HEAD`, and leave out `build_id` (it is required only with `identity_pattern`):
@@ -311,7 +311,7 @@ The manifest lists every file in `<bench>/handoff/` with its SHA-256; the tool c
 }
 ```
 
-(List all other files of `<bench>/handoff/` the same way.) Nothing writes this manifest for you ([README](../tools/device_control/README.md)).
+(List all other files of `<bench>/handoff/` the same way.) The device-control tool does not write this manifest ([README](../tools/device_control/README.md)); [`make_manifest.py`](../tests/target/boot-bench/make_manifest.py) of the kit writes and checks it.
 
 **Procedure R: reset and capture one boot.** Do it with the console free. Route A (the tool):
 
@@ -512,7 +512,7 @@ The repository does not answer these. Settle each and write the answer next to t
 - [ ] Which probe? The recorded flow is an external J-Link PLUS on J2 with J9/J10 removed and J-Link V9.86a on macOS. No flow is recorded for Linux, for the on-board DAPLink as debug probe, or for `west flash` (which would also flash the signed hex files; no board run of it is recorded).
 - [ ] Does the installed Commander accept `savebin "<file>", <address>, <size>` with commas, or only the form without them that the gate pages use?
 - [ ] DTR and RTS of the DAPLink serial port: does opening the port reset the board? The tool's README says to check on a new board.
-- [ ] Who writes and reviews the two wrapper scripts (`jlink-load.sh`, `jlink-verify.sh`), or is Procedure P used instead?
+- [ ] Who reviews the two wrapper scripts (`jlink-load.sh`, `jlink-verify.sh`), or is Procedure P used instead?
 - [ ] How long does a 3 MiB load, verify and slot erase take on this board? The figures here are extrapolated, and the erase duration is Not verified.
 - [ ] Are the fuses and lifecycle of this board open? No tool in the repository reads them.
 - [ ] Is the content of slot 1 (`0x320000` to `0x620000`) and of the storage range known? The backup stops at `0x60600000`, and slot 1 ends at `0x620000`.

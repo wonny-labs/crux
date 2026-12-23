@@ -56,8 +56,11 @@ class Kconfig(unittest.TestCase):
         self.assertIn("bool ", entry)
         self.assertIn("default y", entry)
         self.assertRegex(entry, r"depends on .*CRUX_CLI_CONSOLE")
-        # The console logs in against Access, which web management starts.
-        self.assertRegex(entry, r"depends on .*CRUX_FRAMEWORK_MANAGEMENT")
+        # Approved behaviour change (gap C7, work package of 22 December 2026): the console logs in
+        # against Access, which the framework's Access service starts with or without web
+        # management, so the console depends on that service and no longer on web management.
+        self.assertRegex(entry, r"depends on .*CRUX_FRAMEWORK_ACCESS")
+        self.assertNotRegex(entry, r"depends on .*CRUX_FRAMEWORK_MANAGEMENT")
 
     def test_the_service_sits_inside_the_framework_menu(self):
         text = read("framework/Kconfig")
@@ -84,6 +87,7 @@ class PortAndZone(unittest.TestCase):
         code = code_of(read("framework/compose/cli_start.c"))
         self.assertIn("#include <crux/cli_zephyr.h>", code)
         self.assertIn('#include "../src/cli_port.h"', code)
+        self.assertLess(code.index("crux_cli_set_guard("), code.index("crux_cli_init("))
         self.assertLess(code.index("crux_cli_init("), code.index("crux_cli_serial_start("))
         self.assertNotIn("crux_access_provision", code)
         self.assertNotRegex(code, r"#\s*include\s*<zephyr/")
@@ -101,6 +105,15 @@ class PortAndZone(unittest.TestCase):
             relative = path.relative_to(ROOT).as_posix()
             if relative.startswith(("build/", "framework/compose/")):
                 continue
+            # Approved behaviour change (module commands, specification section 3.2): a product
+            # module states its command record with CRUX_CLI_MODULE() of <crux/cli_zephyr.h>, so
+            # the commands scenario links the target for its record. No source of it starts a console.
+            if relative == "tests/framework/application/CMakeLists.txt":
+                for source in sorted((path.parent / "src").glob("*.[ch]")):
+                    code = code_of(source.read_text())
+                    self.assertNotIn("crux_cli_serial_start", code, source.name)
+                    self.assertEqual(source.name == "pump_record.c", "crux/cli_zephyr.h" in code, source.name)
+                continue
             with self.subTest(path=relative):
                 self.assertNotIn("crux::cli_zephyr", path.read_text())
 
@@ -110,13 +123,20 @@ class PortAndZone(unittest.TestCase):
         self.assertIn('#include "cli_port.h"', code)
         table = code[code.index("static const startup_step_t steps[]"):]
         table = table[:table.index("\n};")]
+        # The table as an image with web management builds it: without web management the services
+        # step is named "device services" (#elif branch, test_framework_access.py).
+        table = re.sub(r"#elif defined\(CONFIG_CRUX_FRAMEWORK_ACCESS\).*?(?=#endif)", "", table,
+                       flags=re.DOTALL)
         names = re.findall(r'\{\{"([^"]+)",', table)
         # Health supervision adds the supervisor (step 2) after the clock and the application step
         # (step 12) at the end; the command line stays after web management. Changed with the
         # application interface (specification section 4.1): the management step is split around the
         # application's init (step 5), and the start prerequisites (step 11) come before step 12.
+        # SSH, in an image on the Wolf profile, comes right after the command line, whose registry
+        # it needs (test_framework_ssh.py).
         self.assertEqual(["clock", "supervisor", "storage access", "app init", "web management",
-                          "command line", "time synchronisation", "start prerequisites", "application"],
+                          "command line", "ssh", "time synchronisation", "start prerequisites",
+                          "application"],
                          names)
 
     def test_the_first_account_gets_the_role_that_manages_accounts(self):
@@ -219,7 +239,16 @@ class NativeSimScenario(unittest.TestCase):
 
     # Crux's built-in commands at the pin (components/cli/src/cli_commands.c): every registry holds
     # them. The scenario's help case checks the full list against the registry at run time.
-    CRUX_BUILTIN_COMMANDS = ("help", "logout", "passwd", "account list")
+    CRUX_BUILTIN_COMMANDS = (
+        "help",
+        "logout",
+        "passwd",
+        "account list",
+        "account create",
+        "account remove",
+        "account role",
+        "account key",
+    )
     # Crux permission names at the pin: crux/reboot.h, crux/management_status.h and crux/access.h.
     CRUX_PERMISSIONS = {
         "CRUX_REBOOT_PERMISSION": "system.reboot",

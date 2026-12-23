@@ -33,7 +33,7 @@ script through the wrapper `check-includes.sh` of Crux, downloaded and checked t
 checks that the script in this repository has the same SHA-256. Each command ends with a pass line on success.
 
 Without `--crux-root`, `scripts/framework/check_boundary.py` checks the same rules but cannot tell that a `<crux/NAME.h>` name
-is not a public header. The check skips each absent tree as long as at least one of the seven exists. If none exists
+is not a public header. The check skips each absent tree as long as at least one of the eight exists. If none exists
 under `--repo`, because it ran from the wrong directory, the script exits with status 2 and says so, and it does not
 report a pass.
 
@@ -45,8 +45,9 @@ is for the code that also mounts the file system. Portable code stays on `<crux/
 portable core or `tests/framework/fixture/image/src` include the interface would let them name a provider, and a boundary without any way to
 include it would leave File unusable. So the include is allowed in one directory and nowhere else. The Web
 composition interface `<crux/web_zephyr.h>`, the console composition interface `<crux/cli_zephyr.h>`, the
-progress composition interface `<crux/service_priority_zephyr.h>` and the erase composition interface
-`<crux/credential_store_zephyr.h>` follow the same rule.
+progress composition interface `<crux/service_priority_zephyr.h>`, the erase composition interface
+`<crux/credential_store_zephyr.h>`, the configuration saving interface `<crux/configuration_zephyr.h>` and the SSH
+start `<crux/ssh_zephyr.h>` follow the same rule.
 
 The portable core declares the port header and calls it. The zone implements it. The link joins them;
 no include does. The port header lives in `framework/src`, so the rules of `framework/src` scan it, and it cannot
@@ -54,10 +55,10 @@ carry a Zephyr or composition include back into the core.
 
 ## The rules
 
-| Tree | ISO C | Sockets profile | Public `<crux/NAME.h>` | Composition interfaces (`<crux/file_zephyr.h>`, `<crux/web_zephyr.h>`, `<crux/cli_zephyr.h>`, `<crux/service_priority_zephyr.h>`, `<crux/credential_store_zephyr.h>`) | Zephyr headers | Own tree | Other trees |
+| Tree | ISO C | Sockets profile | Public `<crux/NAME.h>` | Composition interfaces (`<crux/file_zephyr.h>`, `<crux/web_zephyr.h>`, `<crux/cli_zephyr.h>`, `<crux/service_priority_zephyr.h>`, `<crux/credential_store_zephyr.h>`, `<crux/configuration_zephyr.h>`, `<crux/ssh_zephyr.h>`) | Zephyr headers | Own tree | Other trees |
 |---|---|---|---|---|---|---|---|
 | `tests/framework/fixture/image/src` | yes | no | yes, except the frozen three | no, and any `<crux/NAME_zephyr.h>` or `<crux/NAME_linux.h>` fails by its name | none | yes | `<crux/framework*.h>` and `<crux/app*.h>` |
-| `framework/compose` (the composition zone) | yes | no | yes | exactly those five (`COMPOSITION_CRUX_HEADERS`) | the allow-list below, nothing else | yes | header files (`.h`) of `framework/src` (the port headers) |
+| `framework/compose` (the composition zone) | yes | no | yes | exactly those seven (`COMPOSITION_CRUX_HEADERS`) | the allow-list below, nothing else | yes | header files (`.h`) of `framework/src` (the port headers) |
 | `framework/ports/zephyr` (the adapter zone) | yes | no | yes, except the frozen three | no | `FRAMEWORK_OS_ZEPHYR_HEADERS`, nothing else | yes | header files (`.h`) of `framework/src` (the port headers) |
 
 The rules of `include`, `framework/src`, the fixture application and the template are in
@@ -71,11 +72,11 @@ resolve inside the zone, or to a `.h` file of `framework/src`. The rules restric
 every tree: every file whatever its suffix, `#include`, `#include_next` and `#import`, continued lines, CRLF, digraph
 and trigraph, comments removed, and a macro operand is a violation.
 
-Without `--crux-root` any `<crux/NAME.h>` passes the shape test, and the five composition interfaces are denied
+Without `--crux-root` any `<crux/NAME.h>` passes the shape test, and the seven composition interfaces are denied
 outside the zone by name (`COMPOSITION_CRUX_HEADERS`); with it (CI always passes it), a `<crux/NAME.h>` that is not a
 header Crux publishes fails, including `<crux/file_native.h>`. Against a Crux checkout, `<crux/file_zephyr.h>`,
-`<crux/web_zephyr.h>`, `<crux/cli_zephyr.h>`, `<crux/service_priority_zephyr.h>` and
-`<crux/credential_store_zephyr.h>` must be headers that Crux publishes under `components/*/ports/*/include/crux/`, and
+`<crux/web_zephyr.h>`, `<crux/cli_zephyr.h>`, `<crux/service_priority_zephyr.h>`,
+`<crux/credential_store_zephyr.h>`, `<crux/configuration_zephyr.h>` and `<crux/ssh_zephyr.h>` must be headers that Crux publishes under `components/*/ports/*/include/crux/`, and
 any header found there is a composition interface that no other tree can include, whether or not this file names it.
 Any other composition interface that Crux publishes stays out of the zone until a reviewed change lists it. The other
 Web headers (`<crux/web.h>`, `<crux/web_session.h>`, `<crux/web_management.h>`), `<crux/tls_certificate.h>` and
@@ -90,7 +91,7 @@ wildcards. A header is on it only if mounting and binding the file system, or th
 
 | Header | Why the zone needs it |
 |---|---|
-| `zephyr/fs/fs.h` | The mount API: `struct fs_mount_t`, `fs_mount`, `fs_unmount`, `fs_mkfs`, `fs_mkdir`, and `FS_FSTAB_DECLARE_ENTRY` and `FS_FSTAB_ENTRY`, which take a mount described in the devicetree as a `zephyr,fstab,...` node. Crux does not mount a file system for a product. |
+| `zephyr/fs/fs.h` | The mount API: `struct fs_mount_t`, `fs_mount`, `fs_unmount`, `fs_mkfs`, `fs_mkdir`, and `FS_FSTAB_DECLARE_ENTRY` and `FS_FSTAB_ENTRY`, which take a mount described in the devicetree as a `zephyr,fstab,...` node. `fs_statvfs` for the data root's allocation unit, `fs_unlink` for the settings file, and, for the factory reset, which empties the directories `app` and `sftp` without Crux File, `fs_stat`, `fs_dir_t_init`, `fs_opendir`, `fs_readdir`, `fs_closedir` and `fs_unlink`. Crux does not mount a file system for a product. |
 | `zephyr/devicetree.h` | `DT_NODELABEL` and the other node-identifier macros that name the fstab node and read its `mount-point` and `disk-name`. `zephyr/fs/fs.h` does not include it (at the pinned Zephyr, `fs.h` includes only `sys/types.h`, `zephyr/sys/dlist.h` and `zephyr/fs/fs_interface.h`), yet its `FS_FSTAB_*` macros expand `DT_*` macros. The zone must include this header itself. |
 | `zephyr/net/tls_credentials.h` | The TLS credential store, for the HTTPS management composition (see below). The zone registers the server certificate and key under the security tag that the Web composition names, and the Crux Web interface does not do that for a product. |
 
@@ -138,10 +139,32 @@ with its login and its first-account setup, to the UART that the devicetree alia
 platform composition of a product calls it. That is the same reason as for `<crux/file_zephyr.h>` and
 `<crux/web_zephyr.h>`, and the same rule follows: the include is allowed in `framework/compose` and fails in every other tree, with or without `--crux-root`.
 
-The command tables go to `crux_cli_init()` of `<crux/cli.h>`, an ordinary public header. The zone needs no Zephyr
-header for the console: the UART is chosen by the alias in the devicetree, and Crux opens it. The Zephyr allow-list
-and the frozen headers do not change. `framework/compose/CMakeLists.txt` links `crux::cli_zephyr` to the zone's
-library only, as it links `crux::file_zephyr` and `crux::web_zephyr`.
+The same header gives the command records of the image, `crux_cli_zephyr_modules()`: each module, the framework's own
+included, states its command table with `CRUX_CLI_MODULE()`. The zone collects the records and gives them to the portable
+choice (`framework/src/cli_modules.c`); the tables that join go to `crux_cli_init()` of `<crux/cli.h>`, an ordinary
+public header, with a guard that asks the framework before each command of an application module.
+
+The zone names no Zephyr header for the console: the UART is chosen by the alias in the devicetree, and Crux opens it.
+The Zephyr allow-list and the frozen headers do not change. `framework/compose/CMakeLists.txt` links `crux::cli_zephyr`
+to the zone's library. Two record files need it outside that library, because a record must be in a source of the target
+`app` or of a library of a Zephyr module, which Zephyr links whole:
+
+- **The framework's own record,** `supervision_record.c`. The same build file compiles it into the Zephyr library
+  `crux_framework` and links `crux::cli_zephyr` to that library. The zone's library would lose an object that nothing
+  refers to.
+- **A product's record file.** The build file of the product links `crux::cli_zephyr` to the target that compiles it. The
+  `native_sim` scenario `commands` does so for its test module (`tests/framework/application`).
+
+## The SSH start
+
+SSH is composed in `framework/compose`, by `ssh_start.c`, under `CONFIG_CRUX_FRAMEWORK_SSH`. Crux publishes the start
+of its SSH server as a composition interface: `<crux/ssh_zephyr.h>` with the CMake target `crux::ssh_zephyr`
+([ADR-0033](../decisions/0033-ssh-start-as-a-composition-interface.md), built under `CONFIG_CRUX_SSH`, Wolf profile
+only). It declares `crux_ssh_start()`, which binds the Crux SSH entry points to the wolfSSH provider and the Zephyr
+sockets, so only the platform composition of a product calls it; the same rule as for `<crux/cli_zephyr.h>` follows.
+With SFTP the zone also starts the File service through the ordinary public header `<crux/file_service.h>`. The zone
+needs no Zephyr, wolfSSL or wolfSSH header. `framework/compose/CMakeLists.txt` links `crux::ssh_zephyr` to the zone's
+library only.
 
 ## The supervision of the Crux service threads
 
@@ -156,13 +179,26 @@ so the portable core names no Crux type.
 
 ## The factory reset
 
-The factory reset (specification section 5.3) erases the accounts in `framework/compose`, by `management_start.c`.
+The factory reset (specification section 5.3) erases the accounts in `framework/compose`, by `access_start.c`.
 Crux publishes the erase as a composition interface: `<crux/credential_store_zephyr.h>` with the CMake target
 `crux::credential_store_zephyr`. Its calls take no session and check no permission, so the caller's trigger is the whole
 protection, and only the platform composition calls them (gap C9 of the
 [platform gaps](design/framework-platform-gaps.md)). The same rule follows: the include is allowed in
 `framework/compose` and fails everywhere else. The header includes only `<crux/credential_store.h>`, so the Zephyr
 allow-list and the frozen headers do not change.
+
+## Configuration saving
+
+In an image with a Settings File selection of Crux Configuration, `access_start.c` in `framework/compose` makes the
+save provider ready once the volume is mounted and its roots are bound (gap C22 of the
+[platform gaps](design/framework-platform-gaps.md)). Crux publishes that start as a composition interface:
+`<crux/configuration_zephyr.h>` with the CMake target `crux::configuration_zephyr`, which exists only with a Settings
+File selection (`CONFIG_CRUX_CONFIGURATION_SETTINGS_PROVIDER`). It declares `crux_config_zephyr_init()`, which must run
+after the mount and before any load or save, so only the platform composition that mounts the volume calls it. The same
+rule follows: the include is allowed in `framework/compose` and fails everywhere else. The header includes only
+`<crux/configuration.h>`, so the Zephyr allow-list and the frozen headers do not change.
+`framework/compose/CMakeLists.txt` links `crux::configuration_zephyr` to the zone's library only, under the same
+symbol. No other Crux composition interface is on the list.
 
 ## The adapter zone
 
@@ -235,7 +271,7 @@ of its scenarios has a sixth tree and the template application a seventh (both b
 |---|---|---|
 | `framework/include` | The interface headers `<crux/framework.h>`, `<crux/app.h>` and `<crux/app_management.h>`, which a product includes; `framework/test/include` holds the test-only `<crux/framework_test.h>` | ISO C, public `<crux/NAME.h>` headers except the frozen three, its own tree |
 | `framework/src` | The portable core: the startup sequence and the start function, the time synchronisation glue and policy, the management policy, the supervision rules and the port headers | ISO C, public `<crux/NAME.h>` headers except the frozen three, its own tree, `<crux/framework*.h>` and `<crux/app*.h>`; no Zephyr header and no Sockets profile |
-| `framework/compose` | The composition zone of the module: the storage mount, the start of web management, the start of the serial command line and the status items and commands of health supervision | see [The rules](#the-rules) |
+| `framework/compose` | The composition zone of the module: the storage mount, the start of Access and configuration saving, the start of web management, the start of the serial command line and the status items and commands of health supervision | see [The rules](#the-rules) |
 | `framework/ports/zephyr` | The adapter zone of the module: the SNTP query and its thread, the health supervision (supervisor thread, task watchdog, retained region, fatal error handler, reboot thread), the storage worker and the application thread | see [The adapter zone](#the-adapter-zone) |
 | `tests/framework/fixture/image/src` | `main()` of the base image and of `minimal` | see [The rules](#the-rules) |
 
@@ -295,8 +331,9 @@ hook, so the public interface is not enough for these. `FRAMEWORK_OS_ZEPHYR_HEAD
 
 - The CMake side. The check reads includes only and does not see include paths from CMake. The
   composition zone is built as its own library (`framework/compose/CMakeLists.txt`) that links `crux::file_zephyr`
-  privately, so no other target gets an include path from it. `tests/framework/tooling/test_boundary.py`
+  privately, so no other target gets an include path to it. `crux::cli_zephyr` has the two exceptions
+  [above](#the-serial-command-line). `tests/framework/tooling/test_boundary.py`
   keeps checking that `tests/framework/fixture/image/CMakeLists.txt` adds none, and `tests/framework/tooling/test_file.py` checks that
-  only the composition zone's library links the composition interface and that the zone adds no
+  only the composition zone's library links `crux::file_zephyr` and that the zone adds no
   include path.
 - Whether a mount works. The check does not run anything.

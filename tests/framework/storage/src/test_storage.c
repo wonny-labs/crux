@@ -1,24 +1,29 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
-/* The storage scenario of the framework on native_sim. One run, three boots, on LittleFS
+/* The storage scenario of the framework on native_sim. One run, four boots, on LittleFS
  * over the flash simulator, whose file on the host keeps the volume across the restarts. main() is
- * the application: it passes its own descriptor and writes under its data root through Crux File,
- * as a product would. Each boot prints what the console harness of testcase.yaml matches, in order:
+ * the application: it passes its own descriptor with one parameter, and writes under its data root
+ * through Crux File, as a product would. Configuration is saved on the same volume through Crux's
+ * Settings File provider, which the framework makes ready after the mount (gap C22). Each boot
+ * prints what the console harness of testcase.yaml matches, in order:
  *
  *   1. The blank volume is formatted. The first account is set up on the serial command line. The
  *      application fills its data root until Crux File refuses a write at the size limit; the
- * status service then shows storage degraded and a credential save (a second account) still
- * succeeds (criterion 24, gap C15; the parameter save needs a save provider, gap C22). The
+ *      status service then shows storage degraded, and a credential save (a second account) and a
+ *      parameter save through the configuration service still succeed (criterion 24, gap C15). The
  *      read-only account does not see the factory reset command; the administrator changes its
  *      role and resets its password, then runs the factory reset, and the power is cut before the
  *      account erase (criterion 42). Crux's security events of these steps (first-account setup,
  *      login, account creation, logout, role change and password reset) are in the log before the
  *      scenario line that follows them (criterion 44, without persistence).
- *   2. The accounts are still in place: the administrator logs in. The data root is empty. The
- *      factory reset runs again and completes.
+ *   2. The accounts are still in place: the administrator logs in. The data root is empty, and the
+ *      parameter has its default, because the factory reset removed the settings file before the
+ *      cut. The factory reset runs again and completes.
  *   3. First-account setup is open again, the data root is empty, and the device identity was kept.
  *      Wrong passwords on the serial command line and on web management are delayed and recorded as
- *      security events (criterion 43).
+ *      security events (criterion 43). A parameter is saved through the configuration service, and
+ *      the process restarts.
+ *   4. The application's init loads the saved value (criterion 12).
  */
 
 #include <stdbool.h>
@@ -29,9 +34,12 @@
 
 #include <crux/access.h>
 #include <crux/app.h>
+#include <crux/app_management.h>
 #include <crux/config_service.h>
+#include <crux/configuration.h>
 #include <crux/credential_store.h>
 #include <crux/file.h>
+#include <crux/management_status.h>
 #include <crux/security_event.h>
 
 #include <crux_access_adapter.h>
@@ -56,8 +64,32 @@
 #define LOGIN_ATTEMPTS 10
 #define DRAIN_POLLS 200
 
+/* The application's one parameter, saved in boot 1 and boot 3 and loaded at each init. */
+#define LEVEL_KEY "storage.level"
+#define LEVEL_DEFAULT 10u
+#define LEVEL_BOOT_1 "25"
+#define LEVEL_BOOT_3 "40"
+#define LEVEL_BOOT_3_VALUE 40u
+
 static int boot;
 static crux_app_context_t *app_context;
+
+static const crux_config_spec_t level_spec = {
+    .key = LEVEL_KEY,
+    .schema_version = 1u,
+    .default_value = {.type = CRUX_CONFIG_U32, .data = {.u32 = LEVEL_DEFAULT}},
+    .validate = NULL,
+    .validation_context = NULL,
+};
+static crux_config_param_t level;
+/* What crux_config_load() answered in this boot's init: CRUX_CONFIG_OK for a stored value,
+ * CRUX_CONFIG_DEFAULT_MISSING when the settings file has none. */
+static crux_config_result_t level_loaded = CRUX_CONFIG_ERR_INVALID_STATE;
+
+static const crux_config_service_entry_t parameters[] = {
+    {&level, CRUX_MGMT_STATUS_PERMISSION_READ, CRUX_CONFIG_SERVICE_PERMISSION_SAVE, false,
+     CRUX_CONFIG_ACTIVATION_APPLICATION},
+};
 
 static void fail(const char *what)
 {
@@ -76,12 +108,16 @@ static bool expect(const char *text)
     return true;
 }
 
-/* --- the application: four entries that do nothing but succeed --- */
+/* --- the application: init loads and registers the parameter; the other entries succeed --- */
 
 static int app_init(crux_app_context_t *context)
 {
     app_context = context;
-    return 0;
+    if (crux_config_init(&level, &level_spec) != CRUX_CONFIG_OK) {
+        return -1;
+    }
+    level_loaded = crux_config_load(&level);
+    return crux_app_parameters_register(context, parameters, 1u) == CRUX_APP_OK ? 0 : -1;
 }
 
 static int app_start(crux_app_context_t *context)
@@ -203,7 +239,7 @@ static bool storage_health_is(const char *value)
     return false;
 }
 
-/* --- Crux Access in the administrator's name (no command makes a second account, gap C21) --- */
+/* --- Crux Access in the administrator's name (not the account commands, gap C21) --- */
 
 static bool admin_session(crux_access_session_t *session)
 {
@@ -282,6 +318,46 @@ static bool data_root_empty(void)
     return result == CRUX_FILE_OK && end;
 }
 
+/* Update the application's parameter through the configuration service and save it, as an
+ * operator would. On success, saved_count holds how many parameters the save wrote. */
+static crux_config_service_result_t level_saved(crux_access_session_t session, const char *text,
+                                                size_t *saved_count)
+{
+    crux_config_service_item_t applied;
+    crux_config_service_save_report_t report;
+
+    memset(&applied, 0, sizeof applied);
+    memset(&report, 0, sizeof report);
+    const crux_config_service_result_t updated =
+        crux_config_service_update(session, LEVEL_KEY, text, strlen(text), &applied);
+
+    if (updated != CRUX_CONFIG_SERVICE_OK) {
+        return updated;
+    }
+    const crux_config_service_result_t saved = crux_config_service_save(session, &report);
+
+    *saved_count = report.saved;
+    return saved;
+}
+
+/* What this boot's init loaded: the default with no stored value, or the stored value. */
+static bool level_loaded_is(crux_config_result_t expected, uint32_t value)
+{
+    crux_config_value_t current;
+
+    memset(&current, 0, sizeof current);
+    if (level_loaded != expected || crux_config_read(&level, &current) != CRUX_CONFIG_OK ||
+        current.type != CRUX_CONFIG_U32 || current.data.u32 != value) {
+        char text[96];
+
+        (void)snprintf(text, sizeof text, "the loaded parameter load=%d value=%u",
+                       (int)level_loaded, (unsigned)current.data.u32);
+        fail(text);
+        return false;
+    }
+    return true;
+}
+
 /* --- the boots --- */
 
 static void boot_1(void)
@@ -315,22 +391,25 @@ static void boot_1(void)
     }
     scenario_say("storage scenario: a credential save succeeds with the data root full");
 
-    /* A parameter save. This application registers no parameter, so the save has nothing to write
-     * and answers OK; a save that writes needs a save provider, which the framework does not
-     * initialise yet (gap C22), so criterion 24's parameter save is not shown here. */
+    /* A parameter save with the data root full (criterion 24): the settings file is outside the
+     * data root, so its size limit does not refuse it. */
     crux_access_session_t session = {0u};
-    crux_config_service_save_report_t report;
+    size_t saved_count = 0u;
 
-    memset(&report, 0, sizeof report);
     if (!admin_session(&session)) {
         fail("the administrator's session for the parameter save");
         return;
     }
-    const crux_config_service_result_t saved = crux_config_service_save(session, &report);
+    const crux_config_service_result_t saved = level_saved(session, LEVEL_BOOT_1, &saved_count);
 
     crux_access_logout(&session);
-    (void)snprintf(text, sizeof text, "storage scenario: parameter save result=%d", (int)saved);
+    (void)snprintf(text, sizeof text, "storage scenario: parameter save result=%d saved=%u",
+                   (int)saved, (unsigned)saved_count);
     scenario_say(text);
+    if (saved != CRUX_CONFIG_SERVICE_OK || saved_count != 1u) {
+        fail("a parameter save with the data root full");
+        return;
+    }
 
     /* The read-only account does not see the factory reset; the administrator runs it. */
     logout();
@@ -346,7 +425,7 @@ static void boot_1(void)
     if (!login(USER, PASSWORD)) {
         return;
     }
-    /* Account changes that no command or route makes in the base image (gap C21), in the
+    /* Account changes made through Crux Access, not with the account commands (gap C21), in the
      * administrator's name, for their security events. The factory reset erases the account. */
     if (!admin_session(&session)) {
         fail("the administrator's session for the account changes");
@@ -406,8 +485,16 @@ static void boot_2(void)
         return;
     }
     scenario_say("storage scenario: the data root is empty");
+    /* The factory reset removed the settings file before the cut. */
+    if (!level_loaded_is(CRUX_CONFIG_DEFAULT_MISSING, LEVEL_DEFAULT)) {
+        return;
+    }
+    scenario_say("storage scenario: the parameter has its default after the power cut");
     scenario_console_type("factory reset");
-    if (!expect("restart requested")) {
+    /* The command emits its event before this answer. The restart follows 1 s later, before the
+     * deferred log thread writes the event's line by itself: crux_system_reset() then writes it to
+     * the emulated UART, which nobody reads any more. So bring it out here. */
+    if (!expect("restart requested") || !events_drained()) {
         return;
     }
     scenario_say("storage scenario: factory reset requested again");
@@ -502,6 +589,31 @@ static void boot_3(void)
         return;
     }
     scenario_say("storage scenario: the device identity was kept");
+    if (!level_loaded_is(CRUX_CONFIG_DEFAULT_MISSING, LEVEL_DEFAULT)) {
+        return;
+    }
+    scenario_say("storage scenario: the parameter has its default after the factory reset");
+    /* The save comes before the delayed logins, which also delay the administrator's next login on
+     * the serial channel. Boot 4 reads it back. */
+    crux_access_session_t session = {0u};
+    size_t saved_count = 0u;
+
+    if (!admin_session(&session)) {
+        fail("the administrator's session for the parameter save");
+        return;
+    }
+    const crux_config_service_result_t saved = level_saved(session, LEVEL_BOOT_3, &saved_count);
+
+    crux_access_logout(&session);
+    if (saved != CRUX_CONFIG_SERVICE_OK || saved_count != 1u) {
+        char text[96];
+
+        (void)snprintf(text, sizeof text, "a parameter save result=%d saved=%u", (int)saved,
+                       (unsigned)saved_count);
+        fail(text);
+        return;
+    }
+    scenario_say("storage scenario: parameter saved before a restart");
     logout();
     if (!serial_login_delayed()) {
         fail("a delayed login on the serial command line");
@@ -513,8 +625,19 @@ static void boot_3(void)
         return;
     }
     scenario_say("storage scenario: web management delays failed logins");
-    /* Let the security event thread drain the events to the log before the last line. */
+    /* Let the security event thread drain the events to the log before the restart. */
     k_msleep(2000);
+    scenario_say("storage scenario: restart to read the saved parameter");
+    sys_reboot(SYS_REBOOT_COLD);
+}
+
+static void boot_4(void)
+{
+    /* The application's init loaded the parameter saved in boot 3 (criterion 12, gap C22). */
+    if (!level_loaded_is(CRUX_CONFIG_OK, LEVEL_BOOT_3_VALUE)) {
+        return;
+    }
+    scenario_say("storage scenario: the saved parameter kept its value after the restart");
     scenario_say("storage scenario done");
 }
 
@@ -538,6 +661,9 @@ int main(void)
         break;
     case 3:
         boot_3();
+        break;
+    case 4:
+        boot_4();
         break;
     default:
         fail("more boots than planned");

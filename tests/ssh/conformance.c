@@ -68,6 +68,7 @@ typedef struct {
     bool withhold_attachment;
     bool sftp_withhold_handle;
     bool session_alive_result;
+    int session_over_attachment; /* This attachment's session is over. Zero names none. */
 } crux_state_t;
 
 static crux_state_t state;
@@ -123,6 +124,16 @@ static const event_t *find_event(event_kind_t kind)
         }
     }
     return NULL;
+}
+
+static bool has_event_of(event_kind_t kind, int attachment_id)
+{
+    for (size_t i = 0; i < state.event_count; ++i) {
+        if (state.events[i].kind == kind && state.events[i].attachment_id == attachment_id) {
+            return true;
+        }
+    }
+    return false;
 }
 
 static crux_ssh_attachment_t *new_attachment(void)
@@ -277,7 +288,8 @@ static bool on_session_alive(void *context, crux_ssh_attachment_t *attachment)
 {
     (void)context;
     record(EVENT_SESSION_ALIVE, attachment);
-    return state.session_alive_result;
+    return state.session_alive_result &&
+           (attachment == NULL || attachment->id != state.session_over_attachment);
 }
 
 static void on_connection_closed(void *context, crux_ssh_attachment_t *attachment)
@@ -466,6 +478,30 @@ static void case_start_copies_its_arguments(const crux_ssh_test_client_t *client
 
     connection = connect_ok(client, &client->peer_a);
     CHECK(!client->password(connection, "operator", 8, "wrong"));
+    CHECK(count_events(EVENT_PASSWORD) == 1);
+    CHECK(client->is_connected(connection));
+}
+
+/* The caller wipes its copy of the host key once start() returns, and the server still serves:
+ * the provider holds its own copy (crux_ssh_server.c relies on this). */
+static void case_start_copies_the_host_key(const crux_ssh_test_client_t *client)
+{
+    uint8_t host_key[128];
+    crux_ssh_config_t config = valid_config(client);
+    crux_ssh_callbacks_t callbacks = all_callbacks();
+    int connection;
+
+    CHECK(client->host_key_length <= sizeof(host_key));
+    if (client->host_key_length > sizeof(host_key)) {
+        return;
+    }
+    memcpy(host_key, client->host_key, client->host_key_length);
+    config.host_key = host_key;
+    state.client = client;
+    CHECK(client->provider->start(&config, &callbacks) == CRUX_OK);
+    memset(host_key, 0, sizeof(host_key));
+
+    connection = session_connection(client, &client->peer_a);
     CHECK(count_events(EVENT_PASSWORD) == 1);
     CHECK(client->is_connected(connection));
 }
@@ -1904,16 +1940,15 @@ static void case_session_alive_belongs_to_its_connection(const crux_ssh_test_cli
     CHECK(client->channel_request(first, "subsystem", "sftp", 4));
     CHECK(client->channel_request(second, "subsystem", "sftp", 4));
 
-    /* The poll names the connection that waited, and its answer ends that connection alone. */
-    state.session_alive_result = false;
+    /* The poll names its connection, and the answer ends that connection alone. A provider may poll
+     * the first connection too meanwhile, and gets another answer for it. */
+    state.session_over_attachment = 2;
     client->pass_read_timeout(second);
-    event = last_event(EVENT_SESSION_ALIVE);
-    CHECK(event != NULL && event->attachment_id == 2);
+    CHECK(has_event_of(EVENT_SESSION_ALIVE, 2));
     CHECK(!client->is_connected(second));
     CHECK(client->is_connected(first));
     CHECK(client->file_handle(first) == &state.handles[0]);
 
-    state.session_alive_result = true;
     client->pass_read_timeout(first);
     event = last_event(EVENT_SESSION_ALIVE);
     CHECK(event != NULL && event->attachment_id == 1);
@@ -1965,6 +2000,7 @@ const crux_ssh_conformance_case_t crux_ssh_conformance_cases[] = {
     CASE(start_rejects_bad_arguments),
     CASE(start_and_stop_lifecycle),
     CASE(start_copies_its_arguments),
+    CASE(start_copies_the_host_key),
     CASE(password_accept_attaches),
     CASE(password_denied_keeps_trying),
     CASE(unknown_result_denies),

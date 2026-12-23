@@ -22,8 +22,10 @@
  * never spins on a preempted holder. The state is written only under that lock, so there is one
  * writer at a time. The status snapshot is published with a sequence counter (a seqlock) whose
  * fields are atomics: the reader never blocks the writer, and it retries a few times before it
- * reports CRUX_UPDATE_ERR_BUSY. Cancel is an atomic flag that the writer polls between two sector
- * operations.
+ * reports CRUX_UPDATE_ERR_BUSY. Cancel changes one atomic word from "running" to "cancel requested"
+ * in a single compare-and-exchange, and the writer polls that word between two sector operations.
+ * The check and the request are therefore one step: a cancel reaches the attempt that runs at that
+ * instant or is refused, and it never reaches an attempt that begins after the call returns.
  */
 #include "update_agent_image.h"
 #include "update_agent_port.h"
@@ -139,8 +141,13 @@ static counter_view_t counter_view;
 #endif
 
 static atomic_flag lock = ATOMIC_FLAG_INIT;
-static atomic_bool in_attempt;
-static atomic_bool cancel_requested;
+
+/*
+ * Whether an attempt runs, and whether it was asked to stop. The lock holder sets RUNNING and NONE;
+ * crux_update_cancel(), which takes no lock, only changes RUNNING to CANCEL_REQUESTED.
+ */
+enum { ATTEMPT_NONE, ATTEMPT_RUNNING, ATTEMPT_CANCEL_REQUESTED };
+static atomic_int attempt_phase = ATTEMPT_NONE;
 
 /* The snapshot: one writer (the lock holder), any number of readers. */
 #define FLAG_ATTEMPT_PRESENT 1u
@@ -214,7 +221,7 @@ static crux_update_result_t fail(crux_update_result_t reason)
 
 static bool cancelled(void)
 {
-    return atomic_load_explicit(&cancel_requested, memory_order_acquire);
+    return atomic_load_explicit(&attempt_phase, memory_order_acquire) == ATTEMPT_CANCEL_REQUESTED;
 }
 
 static void progress(crux_update_state_t phase, uint32_t done, uint32_t total)
@@ -256,8 +263,7 @@ void crux_update_core_reset(void)
     }
     memset(&agent, 0, sizeof(agent));
     agent.state = CRUX_UPDATE_STATE_NOT_STARTED;
-    atomic_store(&in_attempt, false);
-    atomic_store(&cancel_requested, false);
+    atomic_store(&attempt_phase, ATTEMPT_NONE);
     publish();
     lock_give();
 }
@@ -327,6 +333,17 @@ static bool geometry_ok(const crux_update_port_slot_geometry_t *geo)
            geo->sector_size % geo->write_block == 0;
 }
 
+/* Whether a source is longer than the 32-bit lengths of the image format can say. */
+static bool source_too_long(size_t size)
+{
+#if SIZE_MAX > UINT32_MAX
+    return size > UINT32_MAX;
+#else
+    (void)size; /* size_t cannot hold more */
+    return false;
+#endif
+}
+
 /* G1, G2, G3 and G4 on the header and the two metadata information headers. */
 static crux_update_result_t check_layout(const crux_update_source_t *source, attempt_t *a,
                                          uint8_t fields[UPDATE_IMAGE_HEADER_FIELDS_SIZE])
@@ -334,7 +351,7 @@ static crux_update_result_t check_layout(const crux_update_source_t *source, att
     if (source->size < UPDATE_IMAGE_HEADER_FIELDS_SIZE) {
         return CRUX_UPDATE_ERR_FORMAT;
     }
-    if ((uint64_t)source->size > UINT32_MAX) {
+    if (source_too_long(source->size)) {
         return CRUX_UPDATE_ERR_LENGTH;
     }
     if (!source->read(source->context, 0, fields, UPDATE_IMAGE_HEADER_FIELDS_SIZE)) {
@@ -1102,8 +1119,7 @@ static crux_update_result_t begin_locked(const crux_update_source_t *source)
         return CRUX_UPDATE_ERR_BUSY; /* TR7: requested, or inside an attempt */
     }
 
-    atomic_store_explicit(&cancel_requested, false, memory_order_release);
-    atomic_store_explicit(&in_attempt, true, memory_order_release);
+    atomic_store_explicit(&attempt_phase, ATTEMPT_RUNNING, memory_order_release);
 #if defined(CRUX_UPDATE_AGENT_COUNTER)
     crux_update_result_t result = counter_prepare(&counter_view); /* TR6, before the candidate */
     if (result == CRUX_UPDATE_OK) {
@@ -1121,7 +1137,8 @@ static crux_update_result_t begin_locked(const crux_update_source_t *source)
         set_state(CRUX_UPDATE_STATE_CHECKED);
         result = stage(source, &current);
     }
-    atomic_store_explicit(&in_attempt, false, memory_order_release);
+    /* Also drops a request that came after the last cancel point. */
+    atomic_store_explicit(&attempt_phase, ATTEMPT_NONE, memory_order_release);
     return result;
 }
 
@@ -1140,11 +1157,13 @@ crux_update_result_t crux_update_begin(const crux_update_source_t *source)
 
 crux_update_result_t crux_update_cancel(void)
 {
-    if (!atomic_load_explicit(&in_attempt, memory_order_acquire)) {
-        return CRUX_UPDATE_ERR_STATE;
+    int found = ATTEMPT_RUNNING;
+    if (atomic_compare_exchange_strong_explicit(&attempt_phase, &found, ATTEMPT_CANCEL_REQUESTED,
+                                                memory_order_acq_rel, memory_order_acquire)) {
+        return CRUX_UPDATE_OK;
     }
-    atomic_store_explicit(&cancel_requested, true, memory_order_release);
-    return CRUX_UPDATE_OK;
+    /* A second cancel of the same attempt finds the first one's request. */
+    return found == ATTEMPT_CANCEL_REQUESTED ? CRUX_UPDATE_OK : CRUX_UPDATE_ERR_STATE;
 }
 
 /* ---- TR14 and TR15 ---- */
@@ -1375,7 +1394,7 @@ recovery_check_locked(const crux_update_counter_recovery_request_t *request,
         return CRUX_UPDATE_COUNTER_RECOVERY_NOT_NEEDED;
     }
     verified_image_t image = {0};
-    if (release == NULL || release->read == NULL || (uint64_t)release->size > UINT32_MAX ||
+    if (release == NULL || release->read == NULL || source_too_long(release->size) ||
         !verified_counter(source_read, release, &image) || image.total != release->size) {
         return CRUX_UPDATE_COUNTER_RECOVERY_IMAGE; /* service programs exactly what was verified */
     }

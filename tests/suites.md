@@ -28,7 +28,7 @@ Twister builds and runs the C17 Ztest application on three `native_sim/native/64
 scripts/test-zephyr-time.sh 'mimxrt1060_evk@B//qspi'
 ```
 
-This runs the `native_sim` Ztests, builds the clock shell sample (`samples/time/shell`) for simulation and cross-builds its EVKB image.
+This runs the `native_sim` Ztests, builds the clock shell sample (`samples/time/shell`) for simulation, cross-builds its EVKB image and cross-builds `samples/hello_crux/zephyr` for the same board.
 
 ## Build tools: `build/`
 
@@ -56,6 +56,7 @@ Each tool has a `tests/build/test_<tool>.py` that runs on throwaway repositories
 | `zephyr/boot/hab_fuse_record.py` | [HAB signing of MCUboot offline, step 6](../docs/boot-hab-signing.md#6-write-the-fuse-record-and-verify-against-it) |
 | `tests/target/compare_boot_builds.py`, `check_boot_reproducibility.sh` | [Boot reproducibility](../docs/boot-reproducibility.md) |
 | `scripts/check-boot-config.py` | [Boot composition](../docs/boot-composition.md) |
+| `scripts/check-secure-boot-settings.py`, `scripts/check-hab-signing.py` | [Secure boot settings and HAB signing checks](#secure-boot-settings-and-hab-signing-checks) |
 | `tests/target/compare-mcuboot-crypto-backends.sh` | [Comparison record](../docs/plans/mcuboot-crypto-backend-comparison.md) |
 
 `tests/build/test_hab_signing.py` signs a synthetic image with throwaway HAB keys that it creates in a temporary directory and deletes, using a pinned SPSDK (`tests/target/hab-requirements.txt` and `hab-constraints.txt`), and runs the structure checker on the result. It is skipped when SPSDK is not installed, and the `hab-signing` workflow installs it and requires it. It needs no board, fuse or stored key and verifies no signature. See the [HAB status page](../docs/boot-hab-status.md).
@@ -70,6 +71,12 @@ Each tool has a `tests/build/test_<tool>.py` that runs on throwaway repositories
 
 `tests/build/test_hab_sign_provider.py` tests the signer strings of the signing step and the independent signature check that it runs before it writes an image, with stand-ins for the SPSDK commands and for the check and the standard library, so the `build-tests` check runs it. The tests that sign through a signature provider are in `tests/build/hab_signature_provider_spsdk/test_hab_signing.py`, named and run like the signing tests above. They use the test-only provider `tests/target/hab_signature_provider.py`, which calls no signing service, register it for SPSDK in a temporary directory, sign synthetic NOR and eMMC images with throwaway RSA-3072 key sets and delete everything.
 
+### Secure boot settings and HAB signing checks
+
+`scripts/check-secure-boot-settings.py --mcuboot-config <file> --app-config <file>` reads the resolved `.config` of both images of a sysbuild product build. It fails a build without the update agent's security counter check (gate G8), without signature validation, with MCUboot serial recovery, with a published MCUboot test key, or with fewer than two different trusted keys. It reads ECDSA P-256 keys only and boots nothing. `tests/build/test_check_secure_boot_settings.py` tests it with stand-in keys. No CI job runs it on a build.
+
+`scripts/check-hab-signing.py <unsigned image> --medium {nor,emmc}` HAB-signs a first-stage image with throwaway keys, verifies the signature, and requires a wrong root of trust and a changed image to be refused. It needs the pinned SPSDK and does not show that a boot ROM accepts the image. `tests/build/test_check_hab_signing.py` tests its logic without SPSDK; `tests/build/check_hab_signing_spsdk/test_hab_signing.py`, named and run like the signing tests above, runs it on synthetic images. No CI job runs it on a built MCUboot image.
+
 ### Boot composition: `scripts/test-boot-composition.sh`
 
 This script builds, signs and checks the MCUboot RAM-load composition of [boot composition](../docs/boot-composition.md) for the RT1060-EVK Rev B. It is build only: it programs, boots, debugs and resets nothing, and it signs with MCUboot's published public test key, so its images must never be programmed to a board. It needs the Linux Dev Container and a workspace made by `scripts/bootstrap-zephyr.sh`. CI runs it in the `runtime` shard. It calls `tests/target/check_boot_images.sh` and `scripts/check-boot-config.py` on its own build; the approval of that wiring is recorded in the header of each of those two scripts.
@@ -81,6 +88,8 @@ Outside CI it changes your local workspace:
 - It writes under `build/zephyr/boot-composition/`.
 
 It checks the bootloader and application configuration, that the signed image verifies with the public key, that a key of another type and images changed after signing are refused, the padded confirmed image size and the image inspector. It also prints a report-only FlexSPI closure listing that never fails the run. Use a throw-away workspace or virtual environment to keep the group filter and the pip installs out of your main one.
+
+`scripts/test-boot-composition-emmc.sh` builds and checks the [eMMC boot composition](../docs/boot-emmc-boot-path.md). It is also build only, signs with the same public test key and changes the local workspace in the same way. CI runs it in the `storage` shard.
 
 ### Boot profile check
 
@@ -101,13 +110,13 @@ scripts/check-boot-profile.py --profile bench \
 
 ## Update agent: `update_agent/`
 
-CTest runs the update agent's Host suites (`ctest --preset host-debug -R '^UpdateAgent\.'`) over test fakes of its ports and the image state contract's Host double. The fake digest and signature are not SHA-256 and ECDSA. `UpdateAgent.negative` offers tampered images, a signature by an untrusted fake key, truncated or malformed headers and metadata, and slot geometries that cannot hold the image; each must be refused with no medium operation and with the active slot, the staging slot, the attempt record and the state unchanged. `UpdateAgent.power_cut_replay.<geometry>` cuts the power at every medium operation of an attempt, in three ways, for each slot geometry in `tests/update_agent/CMakeLists.txt`; those geometries are provisional until [the product inputs that the secure boot development plan collects before it fixes the slot layout](../docs/plans/secure-boot-development-plan.md#6-decisions-the-owner-needs-to-make). Both run over a simulated medium and a hand model of the bootloader: they do not show how a real eMMC device or flash part behaves on a power cut, or what the real bootloader does. Rollback protection is not enabled, so no suite covers it. The update agent's experimental security counter check (gate G8) runs in `UpdateAgent.counter`, `UpdateAgent.power_cut.counter_on` and the `.counter_on` replays, over a fake counter store; `UpdateAgent.counter_off` shows the default build calls none of its ports, and `UpdateAgent.security_events` checks its security event provider against `crux_security_event_fake`. The provisioning and recovery functions are in the suites `UpdateAgent.counter`, `UpdateAgent.counter_provisioned` and `UpdateAgent.counter_recovery`; `tests/build/test_update_agent_service.py` checks their option, usage target and header. `UpdateAgent.counter_store` tests the two-copy store that the Zephyr flash-area provider uses, over a fake medium that cuts the power at every write and erase; the fake is not an eMMC device. The fuzz targets of the image parser in `update_agent/fuzz/` run without libFuzzer as `UpdateAgent.fuzz_image`, `UpdateAgent.fuzz_image_counter_on` and `UpdateAgent.fuzz_signature`: each replays its seed corpus and fixed mutations of every seed (bit flips, truncations, an appended byte, boundary values) and aborts on a broken property. `UpdateAgent.fuzz_seeds` checks that the committed corpus is what `seeds.c` builds from the test data. A build with `-DCRUX_HOST_FUZZ=ON` and Clang with libFuzzer adds the coverage-guided targets; `update_agent/fuzz/CMakeLists.txt` gives the commands. No CI check runs those yet, and the replay builds carry the sanitizers only in the `host-sanitize` preset.
+CTest runs the update agent's Host suites (`ctest --preset host-debug -R '^UpdateAgent\.'`) over test fakes of its ports and the image state contract's Host double. The fake digest and signature are not SHA-256 and ECDSA. `UpdateAgent.negative` offers tampered images, a signature by an untrusted fake key, truncated or malformed headers and metadata, and slot geometries that cannot hold the image; each must be refused with no medium operation and with the active slot, the staging slot, the attempt record and the state unchanged. `UpdateAgent.power_cut_replay.<geometry>` cuts the power at every medium operation of an attempt, in three ways, for each slot geometry in `tests/update_agent/CMakeLists.txt`; those geometries are provisional until [the product inputs that the secure boot development plan collects before it fixes the slot layout](../docs/plans/secure-boot-development-plan.md#6-decisions-the-owner-needs-to-make). Both run over a simulated medium and a hand model of the bootloader: they do not show how a real eMMC device or flash part behaves on a power cut, or what the real bootloader does. Rollback protection is not enabled, so no suite covers it. The update agent's experimental security counter check (gate G8) runs in `UpdateAgent.counter`, `UpdateAgent.power_cut.counter_on` and the `.counter_on` replays, over a fake counter store; `UpdateAgent.counter_off` shows the default build calls none of its ports, and `UpdateAgent.security_events` checks its security event provider against `crux_security_event_fake`. The provisioning and recovery functions are in the suites `UpdateAgent.counter`, `UpdateAgent.counter_provisioned` and `UpdateAgent.counter_recovery`; `tests/build/test_update_agent_service.py` checks their option, usage target and header. `UpdateAgent.cancel_race` and `.cancel_race.counter_on` run a cancel against the end of its attempt and the begin of the next one. `UpdateAgent.management.commands` and `.commands.counter_on` run the update commands on the real command line registry, File service and update agent over fakes, and `UpdateAgent.management.events` checks their security event provider; all are Host only. `UpdateAgent.counter_store` tests the two-copy store that the Zephyr flash-area provider uses, over a fake medium that cuts the power at every write and erase; the fake is not an eMMC device. The fuzz targets of the image parser in `update_agent/fuzz/` run without libFuzzer as `UpdateAgent.fuzz_image`, `UpdateAgent.fuzz_image_counter_on` and `UpdateAgent.fuzz_signature`: each replays its seed corpus and fixed mutations of every seed (bit flips, truncations, an appended byte, boundary values) and aborts on a broken property. `UpdateAgent.fuzz_seeds` checks that the committed corpus is what `seeds.c` builds from the test data. A build with `-DCRUX_HOST_FUZZ=ON` and Clang with libFuzzer adds the coverage-guided targets; `update_agent/fuzz/CMakeLists.txt` gives the commands. No CI check runs those yet, and the replay builds carry the sanitizers only in the `host-sanitize` preset.
 
 `scripts/test-update-agent-native.sh` runs the agent on `native_sim` over its Zephyr providers and the real MCUboot bootutil library, including an image signed with a foreign ECDSA key, the change of the image signing key to the standby key and sampled power cuts on the flash simulator. A second configuration (`emmc.overlay`) puts the slots on the eMMC model through the `crux,flash-disk` driver at a write block of 512, keeps the attempt record on the flash simulator, and runs the same cases without the power cuts. It adds a case that checks the 512-byte write block, that `BOOT_MAX_ALIGN` covers it, and that the staged header block reads back.
 
 ## Execution and the periodic scenario
 
-`tests/execution` compares the pinned native Zephyr/POSIX subset; its POSIX cases also run on Linux. `tests/time_periodic_core` verifies scenario-owned Time observations, recovery and monotonic phase logic. The boundary-negative and host-runner failure checks are under `tests/build`. Host CTest includes the finite periodic scenario. `scripts/test-time-periodic.sh` validates normal and RTC-absent `native_sim` compositions and cross-builds EVKB; its conditions are in [`tests/time_periodic/README.md`](time_periodic/README.md).
+`tests/execution` compares the pinned native Zephyr/POSIX subset; its POSIX cases also run on Linux. `scripts/test-execution.sh` runs it on `native_sim` and cross-builds its native and POSIX profiles. `tests/time_periodic_core` verifies scenario-owned Time observations, recovery and monotonic phase logic. The boundary-negative and host-runner failure checks are under `tests/build`. Host CTest includes the finite periodic scenario. `scripts/test-time-periodic.sh` validates normal and RTC-absent `native_sim` compositions and cross-builds EVKB; its conditions are in [`tests/time_periodic/README.md`](time_periodic/README.md). `scripts/test-integrated-smoke.sh` runs `tests/integrated_smoke` on `native_sim`, cross-builds it and writes ROM and RAM reports.
 
 `scripts/test-integration-probe.sh` runs the device, networking and integrated probe Zephyr scenarios and EVKB cross-builds, with Python validators on the captured simulation output. Physical device, network and integrated probe evidence comes from the `tests/target/capture_probe*.py` command-line runners on a controlled setup; they are not pytest tests and GitHub Actions does not run them. Their fixtures, commands, firmware identities and results are in the integrated board-run record that the [integration probe README](board_images/integration_probe/README.md) links.
 
@@ -186,6 +195,8 @@ The Host debug and sanitizer CTests include `Configuration.Conformance` (with th
 | `scripts/test-web.sh target` | A compile for RT1060 on the TLS profiles; Mbed TLS runs in the PSA workflow, wolfSSL does not |
 | `scripts/test-web.sh https` | The native suite over TLS on the management composition, with `tests/native/web_https`, on each profile: Mbed in the PSA workflow, Wolf locally |
 | `scripts/test-web-session.sh native` | Login and sessions on the management composition over plain HTTP on `native_sim`, with the real Access core on its PSA ports; CI runs it in the PSA workflow |
+
+`scripts/test-network-settings-native.sh` runs the Zephyr apply port of the network settings service (`tests/network_settings/zephyr`) on `native_sim`, on the loopback interface, so no address reaches another host. The Zephyr CI job runs it. The scenario `tests/framework/network_settings` runs the commands, a saved address across restarts and the listener on it in a framework image; the framework CI job runs it with the other scenarios.
 
 See the [web contract](../docs/web-contract.md), the [HTTPS composition](../docs/https-composition.md) and [web login and sessions](../docs/web-session.md). Session entropy in these tests is test-only.
 
@@ -267,6 +278,10 @@ The sample that these suites cover is in the [samples overview](../samples/READM
 
 `scripts/test-file-emmc-compile.sh` links `samples/boards/nxp/mimxrt1060_evk/emmc_file` and the `tests/board_images/sd_card_power_cut_sequence` images for the RT1060-EVKB, reads each generated `.config`, and checks which drivers, the formatter and the entry points are linked. Configurations without the cache flush, with the fixture-only controls or in the wrong place must fail at CMake. It needs the optional west group `crux-reliance`, builds no image that is kept, and runs nothing; the sizes are in the [link record](../docs/evidence/emmc-reliance/rt1060-link/README.md).
 
+## i.MX RT TRNG driver model
+
+`tests/native/entropy_mcux_trng/test_driver.py` compiles the patched TRNG driver on the Host against a model of its registers, the `k_mutex` and a preempting second caller. The `zephyr-storage` CI job runs it. It is a model result, not a board run. See [patches/zephyr](../patches/zephyr/README.md#imx-rt-trng-driver-lock).
+
 ## Monotonic timing
 
 Time owns typed monotonic observation and deadlines, and Thread owns sleep. Their common and Linux error, rounding, overflow and early-wake tests run with the Host checks, including `Thread.TypedLinuxIntegration`. Native 128-Hz deadline and ISR checks are in `tests/thread/zephyr_fractional`, which `scripts/test-messaging.sh` runs with the periodic timing consumer in `tests/messaging_consumer`. `tests/build/test_consumer_boundary.py` checks that the Queue targets are absent. See the [messaging contract](../docs/messaging-contract.md).
@@ -303,15 +318,19 @@ The root Host suite includes the common lifecycle and real Linux monotonic-provi
 
 The root Host suite runs `tests/access` as `Access.*` with fake ports, a controllable clock and fault injection. The fakes exist only when Crux builds its own tests. `scripts/test-access.sh` also runs them under the sanitizer preset, runs clang-tidy and runs `scripts/check-access-boundary.py`, which builds `tests/access_consumer` in both directions: a project cannot reach the adapter header, and a service that links the adapter target privately is accepted. No real provider exists, so none of this covers entropy, storage or timing on a target. See the [Access contract](../docs/access-contract.md).
 
+`python3 tests/native/access_wolfpsa/run_access_wolfpsa.py --workspace <west workspace> --output <folder>` runs Access, the credential store and the security events on wolfPSA on `native_sim`, twice on one disk, and checks that the build refuses a Wolf image whose lock would not lock. It needs Linux and the `crux-secure-management` group. No workflow runs it, so run it by hand.
+
 `tests/bench_first_account` runs `BenchFirstAccount.provision` on the same fake ports for the [first account of the RT1060-EVKB bench image](../docs/rt1060-bench-first-account.md). The password file rules and the scan for the password in build outputs are Python tests (`tests/build/test_bench_first_account_file.py`, `test_bench_first_account_build.py`) that make every password at run time.
 
 ## Portable command line
 
-The root Host suite runs `tests/cli` as `Cli.*` with a scripted transport, a recording event port, a scripted Serial, and either a scripted access control or the real `crux_access` on its fake ports. `scripts/test-cli.sh` also runs them under the sanitizer preset, runs clang-tidy, `scripts/check-cli-boundary.py` (which builds `tests/cli_consumer` both ways) and `scripts/check-cli-session-commands.py`, and the shell rule's Host tests in `tests/build/test_management_shell.py`. `scripts/test-cli.sh --zephyr`, in the Zephyr CI job, runs `tests/build/test_cli_composition.py`: refused compositions, accepted ones built on `native_sim`, and `tests/zephyr/cli_serial_compile` linked for the RT1060-EVKB with LPUART3. See the [command line contract](../docs/cli-contract.md).
+The root Host suite runs `tests/cli` as `Cli.*` with a scripted transport, a recording event port, a scripted Serial, and either a scripted access control or the real `crux_access` on its fake ports. `scripts/test-cli.sh` also runs them under the sanitizer preset, runs clang-tidy, `scripts/check-cli-boundary.py` (which builds `tests/cli_consumer` both ways) and `scripts/check-cli-session-commands.py`, the tests of the build's command list in `tests/build/test_cli_commands.py`, and the shell rule's Host tests in `tests/build/test_management_shell.py`. `scripts/test-cli.sh --zephyr`, in the Zephyr CI job, runs `tests/build/test_cli_composition.py`: refused compositions, accepted ones built on `native_sim`, and `tests/zephyr/cli_serial_compile` linked for the RT1060-EVKB with LPUART3.
+
+The build of each image with the serial console lists and checks its commands with `scripts/check-cli-commands.py`. `tests/native/cli_console/modules/run.sh` builds `native_sim` images whose modules register commands, compares each list with the expected one, runs the commands, and requires the wrong images to be refused. `tests/native/cli_console/run.sh` runs it, and `scripts/test-management-module.sh`, in the PSA workflow, runs that. See the [command line contract](../docs/cli-contract.md).
 
 ## Command line over SSH
 
-`Ssh.cli_*` in the root Host suite run the entry points in `tests/ssh/cli`. `Ssh.cli_session` compares them through the fake provider with the real serial console byte for byte, `Ssh.cli_real_access` runs them on the real `crux_access` core, `Ssh.cli_concurrency` shows one stuck client holding only itself, and `Ssh.cli_entry_symbols` reads what the object files can reach. `tests/ssh/cli/test-compile.sh`, in the Zephyr CI job, compiles them for `native_sim` and the RT1060-EVKB with no wolfSSH. `tests/ssh/cli/test-openssh.sh` runs them on the wolfSSH provider against a real OpenSSH client on `native_sim`; it needs the optional stacks, so no default workflow runs it. See [the CLI over SSH](../docs/cli-over-ssh.md).
+`Ssh.cli_*` in the root Host suite run the entry points in `tests/ssh/cli`. `Ssh.cli_session` compares them through the fake provider with the real serial console byte for byte, `Ssh.cli_real_access` runs them on the real `crux_access` core, `Ssh.cli_concurrency` shows one stuck client holding only itself, and `Ssh.cli_entry_symbols` reads what the object files can reach. `tests/ssh/cli/test-compile.sh`, in the Zephyr CI job, compiles them for `native_sim` and the RT1060-EVKB with no wolfSSH. `tests/ssh/cli/test-openssh.sh` runs them on the wolfSSH provider against a real OpenSSH client on `native_sim`; it needs the optional stacks, so no default workflow runs it. `tests/ssh/cli/test-thread-sanitizer.sh`, in the host CI job, runs `Ssh.cli_concurrency` under ThreadSanitizer. See [the CLI over SSH](../docs/cli-over-ssh.md).
 
 ## Portable credential store
 
@@ -320,6 +339,8 @@ The root Host suite runs `tests/credential` as `Credential.*`, on the File fake 
 ## Portable Security events
 
 The root Host suite runs `tests/security_event` as `SecurityEvent.*`. Most suites control the clocks and the log through linker wraps; `rejections`, `read`, `waits` and `secrets` use the real Access core and provider, and `integration` links the product cores with real Logging, Thread, Sync and Time. `crux_security_event_fake` is a recording fake of the public contract for consumers' Host tests. `scripts/test-security-event.sh` also runs the sanitizer preset, clang-tidy and `scripts/check-security-event-boundary.py`. On `native_sim` the events run in `tests/native/management_composition` and `tests/native/management_services` (see [Management composition on `native_sim`](#management-composition-on-native_sim)). See the [Security event contract](../docs/security-event-contract.md).
+
+The [file store](../docs/security-event-contract.md#file-store) has its own Host suites, `SecurityEventStore.*`. `scripts/test-security-event-store.sh` runs `tests/native/security_event_store`, the store on LittleFS over a RAM disk, on both `native_sim` widths; the Zephyr CI job runs it. It cuts no power.
 
 ## TLS certificate
 
@@ -331,7 +352,7 @@ The web frontend has its own tools under `web/` and needs Node.js. Its commands,
 
 ## SSH provider
 
-The standard Host CTest includes `Ssh.ProviderConformance` (the cases in `tests/ssh/conformance.c` against a fake provider), `Ssh.ConformanceCatchesDefects` (each deliberate defect must fail its named case), `Ssh.Boundaries` (`scripts/check-ssh-boundaries.py`, with `tests/build/test_ssh_boundaries.py` showing it rejects each violation), `Ssh.FakeProvider`, `Ssh.AttachmentDouble`, `Ssh.CallbackTable` and `Ssh.admission` (which connection makes room for a new client: every state of up to four slots, and clients that reconnect without a pause). The fake runs every callback on the calling thread, so it shows no concurrency, timing or protocol behaviour.
+The standard Host CTest includes `Ssh.ProviderConformance` (the cases in `tests/ssh/conformance.c` against a fake provider), `Ssh.ConformanceCatchesDefects` (each deliberate defect must fail its named case), `Ssh.Boundaries` (`scripts/check-ssh-boundaries.py`, with `tests/build/test_ssh_boundaries.py` showing it rejects each violation), `Ssh.FakeProvider`, `Ssh.AttachmentDouble`, `Ssh.CallbackTable`, `Ssh.admission` (which connection makes room for a new client: every state of up to four slots, and clients that reconnect without a pause), `Ssh.wait` (how long a provider's loop waits for a client that is silent, never stops sending, or does both) and `Ssh.server` (the start and stop of `<crux/ssh_zephyr.h>` on the fake provider: each result, `CRUX_ERR_BUSY` for a start, stop or fingerprint read made from a provider call inside another, and the host key buffer wiped on every path). The fake runs every callback on the calling thread, so it shows no concurrency, timing or protocol behaviour.
 
 The runners below need the optional `crux-secure-management` west group, and no default workflow runs them:
 
@@ -343,6 +364,8 @@ The runners below need the optional `crux-secure-management` west group, and no 
 | `scripts/test-ssh-provider.sh` | The wolfSSH provider: conformance with a scripted client, a real OpenSSH client over the native socket offload, repeated boots with the host key from the credential store on its PSA ports, resource use, an RT1060 compile, and a refusal of the Mbed profile. `Ssh.wire` and `Ssh.wire_mutations` check client input with seeded mutations against an oracle. See [the wolfSSH provider](../docs/ssh-wolf-provider.md) |
 
 `Ssh.sftp` runs the SFTP operations through the fake provider on the real file service and Access core, and `Ssh.sftp_port_shape` calls the port's macros as wolfSSH does.
+
+`tests/framework/ssh` runs the framework with SSH and SFTP on `native_sim` and drives it with the host's OpenSSH client. No CI job runs it; its [README](framework/ssh/README.md) gives the west groups and the commands to run it by hand.
 
 ## PSA Crypto qualification
 
@@ -365,6 +388,18 @@ The runners below need the optional `crux-secure-management` west group, and no 
 | `tests/native/management_ssh` | The services image with the wolfSSH provider beside the HTTPS listener (Wolf profile only), driven by OpenSSH and curl; see [the integrated image](../docs/ssh-integrated-image.md) |
 
 `scripts/test-tls-offload-probe.sh [all|mbed|wolf]` and `scripts/test-native-composition.sh [host|mbed|wolf|target-mbed|target-wolf|all]` run them; `e2e-mbed` and `e2e-wolf` run `server_checks.py` and the browser cases of `web/e2e`. `mbed` needs the `mbedtls` and `tf-psa-crypto` projects, and the `psa-crypto` workflow runs it. `wolf` needs the `crux-secure-management` group and runs locally. `mbed` and `wolf` also build the services image and check it with `scripts/check-composition-image.py --services`. `target-*` only compiles. `scripts/test-ssh-integrated.sh [guards|build|controls|run|all]` builds and drives the SSH image and needs the same group. See the [composition](../docs/native-management-composition.md).
+
+## Sample, image and entropy checks
+
+Each runner below is build only or runs on `native_sim`; none operates a board.
+
+| Runner | What it checks | CI |
+| --- | --- | --- |
+| `scripts/test-hello-crux.sh [--host\|--zephyr]` | Builds and runs the starter samples (`samples/hello_crux`, and on Zephyr `samples/file/basic` too) and checks their output | The script is not in the checks list |
+| `scripts/test-rtt-development.sh` | Cross-builds the [RTT development images](../docs/rtt-development-console.md) and checks the release rule; it adds the `crux-rtt` group to the workspace | Zephyr CI, `io` shard |
+| `scripts/test-management-mbed-rt1060.sh [static\|build\|all]` | Cross-builds and inspects the [Mbed TLS management image](../docs/rt1060-mbed-management-image.md) for the RT1060-EVKB | `build` in the `psa-management` job |
+| `scripts/test-isn-fail-closed.sh [unpatched\|patched\|all]` | The [TCP initial sequence number with a failed random read](../docs/rt1060-isn-fail-closed.md) on `native_sim`; needs `mbedtls` and `tf-psa-crypto` | Not in the checks list |
+| `scripts/test-wolf-entropy.sh [build\|run\|all]` | The [Wolf random source with a failing entropy device](../docs/rt1060-wolf-entropy.md) on `native_sim`; needs `crux-secure-management` | No default workflow |
 
 ## Test-only scenarios and board test images
 

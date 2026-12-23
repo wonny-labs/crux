@@ -11,7 +11,8 @@ It supports the CRUD/sync/recovery concerns from
 [#15](https://github.com/wonny-labs/crux/issues/15), without granting physical
 Flash access. The existing [Flash safety work](flash-safety-acceptance.md) and
 [storage assessment](storage-configuration-assessment.md) remain separate evidence.
-QSPI/LittleFS/NVS are candidates, not selected production providers.
+QSPI/LittleFS/NVS were candidates then, not selected production providers; the
+storage decision named in the [storage assessment](storage-configuration-assessment.md) replaced that selection.
 
 ## Implementation and configuration
 

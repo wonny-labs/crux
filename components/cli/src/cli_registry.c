@@ -1,12 +1,19 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 #include "cli_internal.h"
 
 #include <string.h>
 
-static struct {
+/* A composition's tables. The built-in commands always come before them. */
+typedef struct {
     const crux_cli_command_t *const *tables;
     const size_t *counts;
     size_t table_count;
+} table_set_t;
+
+static struct {
+    table_set_t set;
     const char *password_rule;
+    crux_cli_guard_t guard;
     bool ready;
 } registry;
 
@@ -107,61 +114,103 @@ static bool names_clash(const char *first, const char *second)
     return first_length == second_length || second[first_length] == ' ';
 }
 
-const crux_cli_command_t *crux_cli_registry_at(size_t index)
+/* The command at an index over the built-ins and then the tables, or NULL past the last. *table is
+ * its table, and stays unchanged for a built-in. */
+static const crux_cli_command_t *command_at(const table_set_t *set, size_t index, size_t *table)
 {
     if (index < crux_cli_builtin_command_count) {
         return &crux_cli_builtin_commands[index];
     }
     index -= crux_cli_builtin_command_count;
-    for (size_t table = 0; table < registry.table_count; ++table) {
-        if (index < registry.counts[table]) {
-            return &registry.tables[table][index];
+    for (size_t current = 0; current < set->table_count; ++current) {
+        if (index < set->counts[current]) {
+            *table = current;
+            return &set->tables[current][index];
         }
-        index -= registry.counts[table];
+        index -= set->counts[current];
     }
     return NULL;
 }
 
-static bool commands_are_valid(void)
+const crux_cli_command_t *crux_cli_registry_at(size_t index)
 {
+    size_t table = 0;
+    return command_at(&registry.set, index, &table);
+}
+
+/* The first table that is missing although it has commands, or table_count. */
+static size_t first_missing_table(const table_set_t *set)
+{
+    size_t table = 0;
+    while (table < set->table_count && (set->counts[table] == 0 || set->tables[table] != NULL)) {
+        table += 1;
+    }
+    return table;
+}
+
+/* True when every command is valid and none clashes with an earlier one. Otherwise *failed is the
+ * first table that breaks this. */
+static bool tables_are_valid(const table_set_t *set, size_t *failed)
+{
+    /* The commands before a missing table are still checked, so that the first fault is named. */
+    const table_set_t present = {set->tables, set->counts, first_missing_table(set)};
     const crux_cli_command_t *command;
-    for (size_t index = 0; (command = crux_cli_registry_at(index)) != NULL; ++index) {
-        if (!command_is_valid(command)) {
+    size_t table = 0;
+    for (size_t index = 0; (command = command_at(&present, index, &table)) != NULL; ++index) {
+        bool valid = command_is_valid(command);
+        for (size_t earlier = 0; valid && earlier < index; ++earlier) {
+            size_t unused = 0;
+            valid = !names_clash(command_at(&present, earlier, &unused)->name, command->name);
+        }
+        if (!valid) {
+            *failed = table;
             return false;
         }
-        const crux_cli_command_t *other;
-        for (size_t earlier = 0; earlier < index; ++earlier) {
-            other = crux_cli_registry_at(earlier);
-            if (names_clash(other->name, command->name)) {
-                return false;
-            }
-        }
     }
-    return true;
+    *failed = present.table_count;
+    return present.table_count == set->table_count;
+}
+
+crux_cli_result_t crux_cli_check(const crux_cli_command_t *const *tables, const size_t *counts,
+                                 size_t table_count, size_t *failed_table)
+{
+    const table_set_t set = {tables, counts, table_count};
+    size_t failed = table_count;
+    if ((table_count == 0 || (tables != NULL && counts != NULL)) &&
+        tables_are_valid(&set, &failed)) {
+        return CRUX_CLI_OK;
+    }
+    if (failed_table != NULL) {
+        *failed_table = failed;
+    }
+    return CRUX_CLI_ERR_INVALID_ARGUMENT;
 }
 
 crux_cli_result_t crux_cli_init(const crux_cli_command_t *const *tables, const size_t *counts,
                                 size_t table_count)
 {
-    if (registry.ready || (table_count > 0 && (tables == NULL || counts == NULL))) {
+    if (registry.ready || crux_cli_check(tables, counts, table_count, NULL) != CRUX_CLI_OK) {
         return CRUX_CLI_ERR_INVALID_ARGUMENT;
     }
-    for (size_t table = 0; table < table_count; ++table) {
-        if (counts[table] > 0 && tables[table] == NULL) {
-            return CRUX_CLI_ERR_INVALID_ARGUMENT;
-        }
-    }
-    registry.tables = tables;
-    registry.counts = counts;
-    registry.table_count = table_count;
-    if (!commands_are_valid()) {
-        registry.tables = NULL;
-        registry.counts = NULL;
-        registry.table_count = 0;
-        return CRUX_CLI_ERR_INVALID_ARGUMENT;
-    }
+    registry.set.tables = tables;
+    registry.set.counts = counts;
+    registry.set.table_count = table_count;
     registry.ready = true;
     return CRUX_CLI_OK;
+}
+
+crux_cli_result_t crux_cli_set_guard(crux_cli_guard_t guard)
+{
+    if (guard == NULL || registry.guard != NULL || registry.ready) {
+        return CRUX_CLI_ERR_INVALID_ARGUMENT;
+    }
+    registry.guard = guard;
+    return CRUX_CLI_OK;
+}
+
+bool crux_cli_registry_guard_allows(const crux_cli_command_t *command)
+{
+    return registry.guard == NULL || registry.guard(command);
 }
 
 crux_cli_result_t crux_cli_set_password_rule(const char *text)

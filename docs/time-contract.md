@@ -329,7 +329,7 @@ The function needs `<errno.h>`, `<crux/time.h>`, `<crux/time_authority.h>`,
 `<crux/time_calendar.h>`, `<zephyr/device.h>` and `<zephyr/drivers/rtc.h>`. The product's Kconfig
 needs `CONFIG_RTC` with a driver for its device, and `CONFIG_CRUX_TIME=y`, which the
 `crux_realtime_*` calls need and which defaults to y when `CONFIG_RTC` is set
-(`zephyr/Kconfig:9-11`). Crux's own test does a similar sequence with the private adapter's read:
+(`zephyr/Kconfig:10-12`). Crux's own test does a similar sequence with the private adapter's read:
 it sets MANUAL time, stores and reads the RTC, then sets the RTC value with source RTC
 (`tests/time/zephyr/main.c:184-216`).
 

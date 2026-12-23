@@ -84,7 +84,7 @@ static void test_put_success(void)
     web_net_expect_body(web_net_get(jar), 200,
                         "{" DEFAULT_RUNNING ",\"saved\":" SET_A_JSON
                         ",\"source\":\"default\",\"reboot_required\":true}");
-    CHECK(config_fault_write_log_count() == 5u);
+    CHECK(config_fault_write_log_count() == 6u);
     CHECK(net_events_of(CRUX_NETWORK_SETTINGS_EVENT_CHANGED) == 1u);
     /* No gateway, and a white-space body. */
     web_net_expect_body(

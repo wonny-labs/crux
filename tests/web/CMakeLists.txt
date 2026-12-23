@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # The real web core and the real Access core, on fake Access ports, a fake session lookup and a fake
 # transport. All of these exist only when Crux builds its own tests.
 find_package(Threads REQUIRED)
@@ -11,7 +12,7 @@ target_link_libraries(crux_web_test_core PUBLIC crux_web_adapter crux_web_api cr
 target_compile_options(crux_web_test_core PRIVATE -Wall -Wextra -Wpedantic -Werror)
 crux_web_routes(crux_web_test_core SOURCES routes_fixture.c FAKE_MANIFEST)
 
-foreach(suite IN ITEMS routing enforcement requests)
+foreach(suite IN ITEMS routing enforcement requests bind)
     add_executable(web_${suite} ${suite}.c)
     target_link_libraries(web_${suite} PRIVATE crux_web_test_core)
     target_compile_options(web_${suite} PRIVATE -Wall -Wextra -Wpedantic -Werror -UNDEBUG)

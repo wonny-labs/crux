@@ -75,6 +75,11 @@ class Layout(unittest.TestCase):
         allowed = set(zephyr_board_names("native_sim", "native/64")) | set(
             zephyr_board_names("mimxrt1060_evk", "mimxrt1062/qspi", "B"))
         self.assertNotIn("native_sim", allowed)
+        # The SSH build's file suffix, wolf_ssh (README.md, "Serve SSH and SFTP"): Zephyr takes
+        # boards/<name>_wolf_ssh.conf in its place with -DFILE_SUFFIX=wolf_ssh, and only then
+        # (zephyr_file_suffix() of Zephyr's cmake/modules/extensions.cmake).
+        self.assertTrue((BOARDS.parent / "prj_wolf_ssh.conf").is_file())
+        allowed |= {f"{name}_wolf_ssh" for name in allowed}
         files = sorted(BOARDS.iterdir())
         self.assertTrue(files)
         for path in files:

@@ -4,16 +4,20 @@
 
 /*
  * A minimal HTTPS client of the native_sim scenarios: one request per TLS 1.3 connection to the
- * listener of web management on the loopback address, and the browser login of Crux's session
- * routes (POST /api/v1/session, then the attempt poll, which hands over the session cookies). The
- * client does not verify the server's certificate: the scenarios test the routes, and the
- * management_listener scenario tests the certificate.
+ * listener of web management, on the loopback address unless https_use_address() names another, and
+ * the browser login of Crux's session routes (POST /api/v1/session, then the attempt poll, which
+ * hands over the session cookies). The client does not verify the server's certificate: the
+ * scenarios test the routes, and the management_listener scenario tests the certificate.
  */
 
 #include <stddef.h>
 
 /* The host name of the requests, a name in the framework's certificate. */
 #define HTTPS_HOST "crux"
+
+/* The IPv4 address of the next requests, as text that stays valid. 127.0.0.1 before the first call.
+ */
+void https_use_address(const char *address);
 
 /*
  * Send one request and read the answer into response (NUL-terminated). extra_headers is NULL or

@@ -113,7 +113,7 @@ the capability has no logic of its own.
       zephyr_library_sources(
           "${crux_framework_root}/framework/src/time_sync.c"
           "${crux_framework_root}/framework/src/time_sync_policy.c"
-          "${crux_framework_root}/framework/os/time_sync_zephyr.c")
+          "${crux_framework_root}/framework/ports/zephyr/time_sync_zephyr.c")
   endif()
   ```
 
@@ -219,7 +219,7 @@ Use this at the end. `<NAME>` is the name of the service, short and in capitals.
 - [ ] `scripts/check-format.sh` passes, with clang-format 18.1.8.
 - [ ] `CLANG_TIDY=clang-tidy-18 python3 scripts/framework/analyze_host.py` passes. A new plain-C source that the host tests
       build is analysed. A new source that needs Zephyr or Crux headers shows up in the list of sources that are not
-      analysed, without failing, and the counts in `CONTRIBUTING.md` change.
+      analysed, without failing, and the counts in [framework checks](contributing.md#static-analysis-and-coding-standard) change.
 - [ ] `scripts/check-patch.sh` (the `Patch style` job: Zephyr's checkpatch, rule BRACES, on the changed C lines)
       passes. It needs a prepared Zephyr checkout in `ZEPHYR_BASE`, so CI is the practical place to run it.
 - [ ] The documents of section 2.6 are updated.
@@ -238,7 +238,7 @@ at the top of each covered file. Put it on the first line, or on the second line
 | `CMakeLists.txt`, `Kconfig`, `.cmake`, `.py` and `.sh` | `# SPDX-License-Identifier: Apache-2.0` |
 
 `.conf` files, devicetree overlays, documents, JSON, YAML and the web assets of the management page are not covered.
-The script keeps a list of two older scripts that lack the line, and an entry that no longer applies is an error, so the
+The script keeps a list of one older script that lacks the line, and an entry that no longer applies is an error, so the
 list can only get shorter. Do not add to it.
 
 ### 4.2 Format, static analysis and patch style

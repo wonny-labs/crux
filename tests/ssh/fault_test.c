@@ -18,6 +18,7 @@ typedef struct {
 static const expectation_t expectations[] = {
     {CRUX_SSH_FAKE_FAULT_START_ACCEPTS_NO_HOST_KEY, "start_rejects_bad_arguments"},
     {CRUX_SSH_FAKE_FAULT_START_BORROWS_CALLBACKS, "start_copies_its_arguments"},
+    {CRUX_SSH_FAKE_FAULT_START_BORROWS_HOST_KEY, "start_copies_the_host_key"},
     {CRUX_SSH_FAKE_FAULT_RESTART_REFUSED, "start_and_stop_lifecycle"},
     {CRUX_SSH_FAKE_FAULT_UNKNOWN_RESULT_ACCEPTS, "unknown_result_denies"},
     {CRUX_SSH_FAKE_FAULT_NO_USER_CHECK, "bad_user_never_reaches_a_callback"},

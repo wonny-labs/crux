@@ -27,6 +27,7 @@ Crux has two starting points for a product: this application template, and the [
 | `app/src/main.c` | `main()`, which passes the product's descriptor to the start function of `<crux/framework.h>` |
 | `app/src/app.c`, `app/src/app.h` | The product's descriptor with its four entries (`init`, `start`, `stop`, `safe_state`): the place for the product's own work |
 | `app/prj.conf` | The configuration on every board: the framework's Kconfig symbol and the services |
+| `app/prj_wolf_ssh.conf`, `app/boards/native_sim_native_64_wolf_ssh.conf` | The configuration on the Wolf profile, in place of `prj.conf` and the `native_sim` board file: SSH with the command line and SFTP, and no web management. See [Serve SSH and SFTP](#serve-ssh-and-sftp) |
 | `app/boards/native_sim_native_64.conf`, `.overlay` | The values of `native_sim`, for development and CI only |
 | `app/boards/mimxrt1060_evk_mimxrt1062_qspi.conf`, `.overlay` | The values of the reference board, the RT1060-EVKB (`mimxrt1060_evk@B/mimxrt1062/qspi`) |
 | `app/sysbuild.conf`, `app/sysbuild/mcuboot.conf`, `.overlay` | The [signed build](#build-a-signed-image) with MCUboot on the reference board, read only by `west build --sysbuild` |
@@ -106,6 +107,152 @@ A new board needs the devicetree roles that the framework looks up: the aliases 
 Kconfig in this repository depends on generic or `DT_HAS_<compatible>_ENABLED` symbols, as `drivers/sensor/example_temp/Kconfig` does, never on a board or SoC symbol.
 The [porting guide](https://github.com/wonny-labs/crux/blob/main/docs/porting-to-a-new-board.md#board-neutral-conventions) (`docs/porting-to-a-new-board.md` in `crux`) lists the conventions with their Zephyr references.
 
+## Serve SSH and SFTP
+
+SSH runs only on Crux's Wolf profile, so it replaces web management: `app/prj_wolf_ssh.conf` is the whole configuration, in place of `prj.conf`.
+With it the framework starts the Crux SSH server after the serial command line, with the command line over SSH and an SFTP area named `files` (`CONFIG_CRUX_FRAMEWORK_SSH`).
+[SSH and SFTP](https://github.com/wonny-labs/crux/blob/main/docs/framework/capabilities.md#ssh-and-sftp) says which role may do what, which commands an SSH session has, and the limits of the area; [Factory reset](https://github.com/wonny-labs/crux/blob/main/docs/framework/capabilities.md#factory-reset) says what a factory reset removes.
+
+- **Licence.** wolfSSL, wolfPSA and wolfSSH are GPL-3.0-or-later or commercial. An image that links them is under GPL-3.0-or-later unless the product holds a commercial licence for all three. Decide this before you ship.
+- **Manifest.** Remove `wolfssl`, `wolfssh` and `wolfpsa` from `name-blocklist` in `west.yml`, then run `west update`.
+- **Build.** `west build -b native_sim/native/64 -d product-x/build/ssh product-x/app -- -DFILE_SUFFIX=wolf_ssh`. Zephyr then takes `prj_wolf_ssh.conf` and `boards/native_sim_native_64_wolf_ssh.conf` in place of `prj.conf` and `boards/native_sim_native_64.conf`, and keeps the board overlay. Do not use `-DCONF_FILE`: Zephyr then reads no board file.
+
+### Where the template stops
+
+**The template's build cannot be logged in to.** On `native_sim` the console is an emulated UART that no terminal reaches, so nobody can make the first account, and the network is Zephyr's loopback, which no SSH client of the host reaches.
+Crux's scenario `tests/framework/ssh` runs SSH on `native_sim` with its own configuration and types the setup from its own source ([its page](https://github.com/wonny-labs/crux/blob/main/tests/framework/ssh/README.md)).
+
+For a login you need a board, and the template has no board file for SSH: only `native_sim` has a `_wolf_ssh` board file. A build for RT1060-EVKB compiles and links, which is build evidence only.
+A board needs:
+
+- its own `app/boards/<board>_wolf_ssh.conf`: the values of its `boards/<board>.conf` without the web listen address, which exists only with web management;
+- the devicetree roles of [Boards](#boards), with a console UART that a person reaches, and a network interface with an IPv4 address;
+- a real entropy source and a watchdog, as [a product build](#make-a-product-build) requires;
+- persistent storage. On a RAM disk, a reset loses the accounts and the SSH host key;
+- RAM for wolfSSH: `prj_wolf_ssh.conf` sets `CONFIG_COMMON_LIBC_MALLOC_ARENA_SIZE=262144`. No size, stack or timeout in it was measured on a board;
+- a main thread stack large enough for the SSH start and the host key: `prj_wolf_ssh.conf` does not set `CONFIG_MAIN_STACK_SIZE`. The `native_sim` file for SSH sets 32768 and the RT1060-EVKB file sets 16384; neither was measured with SSH on a board.
+
+### The first login on such a board
+
+1. Open the serial console (`crux-serial0`). At `login:` type `!setup`, then a user name (here `operator`) and a password, twice. This first account is the administrator.
+2. Note the log line `ssh started on port 22 host key SHA256:...` on the log UART.
+3. From your computer run `ssh operator@<device-address> help`. Accept the host key only if the fingerprint that the client shows equals the one in the log. Then type the password.
+4. `ssh operator@<device-address>` opens a shell, and `logout` ends it.
+5. For a key login, run `ssh-keygen -t ed25519 -f operator-key` on your computer. On the console, or in an SSH shell, type `account key add operator ssh-ed25519 <base64>`, where `<base64>` is the second field of `operator-key.pub`. Then `ssh -i operator-key operator@<device-address>`.
+6. To move files, run `sftp operator@<device-address>`, then `put update.bin /files/update.bin`, `ls -l /files` or `get /files/update.bin copy.bin`.
+
+Crux's scenario covers the password login, `help` and SFTP upload, listing and download on `native_sim`, not the key login.
+
+## Add a command
+
+A module of your product adds commands to the command line at build time. This example adds `pump show` and `pump start` to the template application. The rules are in the framework's [specification](https://github.com/wonny-labs/crux/blob/main/docs/framework/design/framework-spec.md#32-context) and in [Registering module commands](https://github.com/wonny-labs/crux/blob/main/docs/cli-contract.md#registering-module-commands-at-build-time).
+
+Create `app/src/pump.h`:
+
+```c
+/* SPDX-License-Identifier: Apache-2.0 */
+#ifndef PUMP_H
+#define PUMP_H
+
+#include <crux/cli.h>
+
+#define PUMP_COMMAND_COUNT 2
+
+/* The size is part of the declaration, because the record needs it at compile time. */
+extern const crux_cli_command_t pump_commands[PUMP_COMMAND_COUNT];
+
+#endif
+```
+
+Create `app/src/pump.c`. It holds the table and the handlers and includes no Zephyr header. The application thread that acts on the request is not part of the example:
+
+```c
+/* SPDX-License-Identifier: Apache-2.0 */
+#include "pump.h"
+
+#include <stdatomic.h>
+#include <string.h>
+
+#include <crux/app_management.h>
+
+/* A handler runs on the thread of its session, so it only stores a request. An application thread,
+ * which start creates and stop ends, carries it out; start clears it before that thread runs. */
+static atomic_bool run_requested;
+
+static crux_cli_result_t say(crux_cli_call_t *call, const char *text)
+{
+    return crux_cli_write(call, text, strlen(text));
+}
+
+static crux_cli_result_t pump_show(crux_cli_call_t *call, size_t argc, const char *const *argv,
+                                   void *context)
+{
+    (void)argc;
+    (void)argv;
+    (void)context;
+    return say(call, atomic_load(&run_requested) ? "run requested\n" : "no request\n");
+}
+
+static crux_cli_result_t pump_start(crux_cli_call_t *call, size_t argc, const char *const *argv,
+                                    void *context)
+{
+    (void)argc;
+    (void)argv;
+    (void)context;
+    /* Store the request before any output. */
+    atomic_store(&run_requested, true);
+    return say(call, "the pump will run\n");
+}
+
+/* Name, help line, permission, fewest and most arguments, channels, handler, context. */
+const crux_cli_command_t pump_commands[PUMP_COMMAND_COUNT] = {
+    CRUX_CLI_COMMAND("pump show", "Show the pump", CRUX_CLI_PERMISSION(CRUX_APP_PERMISSION_READ),
+                     0u, 0u, CRUX_CLI_CHANNEL_SERIAL, pump_show, NULL),
+    CRUX_CLI_COMMAND("pump start", "Start the pump", CRUX_CLI_PERMISSION(CRUX_APP_PERMISSION_WRITE),
+                     0u, 0u, CRUX_CLI_CHANNEL_SERIAL, pump_start, NULL),
+};
+```
+
+Create `app/src/pump_record.c`. The record puts the table into the image:
+
+```c
+/* SPDX-License-Identifier: Apache-2.0 */
+#include "pump.h"
+
+#include <crux/cli_zephyr.h>
+
+CRUX_CLI_MODULE(pump, pump_commands);
+```
+
+Create `app/Kconfig`, so that a build can leave the commands out and keep the module:
+
+```kconfig
+config PUMP_CLI
+	bool "pump commands"
+	default y
+	depends on CRUX_CLI_CONSOLE
+
+source "Kconfig.zephyr"
+```
+
+Add to `app/CMakeLists.txt`, after the existing `target_link_libraries`. The record must be in the target `app`, or in a library that a Zephyr module declares, or the linker drops it:
+
+```cmake
+target_sources(app PRIVATE src/pump.c)
+target_sources_ifdef(CONFIG_PUMP_CLI app PRIVATE src/pump_record.c)
+target_link_libraries(app PRIVATE crux::cli crux::cli_zephyr)
+```
+
+Build as usual. The build prints the command list, which now holds the two commands, and fails on a module that breaks a rule. On `native_sim` only that printed list shows the result: the console there is an emulated UART that no terminal reaches, so a login needs a board ([why](#where-the-template-stops)). On a board, log in on the console and type `help`, then `pump show`.
+
+- **Permissions.** A product command needs `app.read` when it only shows something and `app.write` when it changes something. The administrator has both, the read-only role has `app.read`.
+- **When a command answers "service unavailable".** `pump show` needs a successful `init`, no safe mode and no fault. `pump start` also needs the application running.
+- **SSH.** To offer a command over SSH, in the `wolf_ssh` build (the option `CONFIG_CRUX_FRAMEWORK_APP_COMMANDS_SSH` exists only there) set it to `y` and add `| CRUX_CLI_CHANNEL_SSH` to its channels. Without the option the build fails on such a command.
+- **Names.** The names of the commands of Crux and of the framework, such as `account create` and `network set`, are taken: the build refuses a command with the same name.
+- **Id.** `pump` is the module id: 1 to 24 characters of `[a-z0-9_]`, not starting with `crux_`, once in the image.
+
+This example follows the module of Crux's commands scenario (`tests/framework/application/src/pump.c`). The template has no such module, and this exact code was not built.
+
 ## Make a product build
 
 `app/prj.conf` is a development configuration: with `boards/native_sim_native_64.conf` it runs with the simulator's test entropy (`CONFIG_FAKE_ENTROPY_NATIVE_SIM`) and starts without a watchdog (`CONFIG_CRUX_FRAMEWORK_START_WITHOUT_WATCHDOG`).
@@ -113,7 +260,7 @@ A product build, on the product's board, follows criteria 19 and 38 of the frame
 
 - It has none of `CONFIG_CRUX_FRAMEWORK_START_WITHOUT_WATCHDOG`, `CONFIG_FAKE_ENTROPY_NATIVE_SIM`, `CONFIG_TEST_RANDOM_GENERATOR`, `CONFIG_CRUX_DEVELOPMENT_IMAGE`, `CONFIG_SHELL`, `CONFIG_CRUX_WEB_PLAIN_HTTP_FOR_TESTS` and the debug snippet.
 - It keeps `CONFIG_TASK_WDT_HW_FALLBACK=n`, `CONFIG_STACK_CANARIES=y` and, where the SoC supports it, `CONFIG_HW_STACK_PROTECTION=y`, with a watchdog timeout inside the range of its watchdog.
-- It stores its data on a persistent medium in place of the RAM disk, and sets its own MAC address, IP address and SNTP server.
+- It stores its data on a persistent medium in place of the RAM disk, and sets its own MAC address, IP address and SNTP server. To let an operator change the IP address, the medium must also save configuration ([network address](https://github.com/wonny-labs/crux/blob/main/docs/framework/capabilities.md#network-address)).
 
 The reference board files already meet the first two rules; the `native_sim` files never do.
 

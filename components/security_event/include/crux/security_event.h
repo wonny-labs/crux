@@ -2,8 +2,10 @@
  * @file
  * @brief Bounded records of management activity, with stable identifiers and no secrets.
  *
- * Status: Experimental (ADR-0001 decision 4). The events have no Zephyr composition outside tests/
- * yet, and a change is listed in the release notes.
+ * Status: Experimental (ADR-0001 decision 4). Outside tests/, the events have their Zephyr
+ * compositions in the framework's Access start (framework/compose/access_start.c) and in the web
+ * management sample (samples/boards/nxp/mimxrt1060_evk/web_management), and a change is listed in
+ * the release notes.
  *
  * Thread context only. Strings are copied and not retained. An emit never waits on storage: it
  * copies a record into a RAM ring under a short leaf lock, and a low-priority thread hands the ring
@@ -11,8 +13,9 @@
  * composition calls crux_security_event_init() and crux_security_event_start() from one thread.
  *
  * Records are a record for an operator, not tamper-proof and not guaranteed complete. Code in the
- * image can emit false records or none. The ring is RAM only, so a reset loses it. See
- * docs/security-event-contract.md.
+ * image can emit false records or none. The ring is RAM only, so a reset loses it; an optional
+ * sink, such as the file store of <crux/security_event_store.h>, keeps the lines that reached it.
+ * See docs/security-event-contract.md.
  */
 #ifndef CRUX_SECURITY_EVENT_H
 #define CRUX_SECURITY_EVENT_H
@@ -102,6 +105,11 @@ enum {
     CRUX_SECURITY_EVENT_ID_SYSTEM_REBOOT_REFUSED = 0x0901,
     CRUX_SECURITY_EVENT_ID_SYSTEM_REBOOT_FAILED = 0x0902,
     CRUX_SECURITY_EVENT_ID_UPDATE_COUNTER_CORRUPT = 0x0A00,
+    CRUX_SECURITY_EVENT_ID_UPDATE_REQUESTED = 0x0A01,
+    CRUX_SECURITY_EVENT_ID_UPDATE_REFUSED = 0x0A02,
+    CRUX_SECURITY_EVENT_ID_UPDATE_FAILED = 0x0A03,
+    CRUX_SECURITY_EVENT_ID_UPDATE_CANCELLED = 0x0A04,
+    CRUX_SECURITY_EVENT_ID_UPDATE_CONFIRMED = 0x0A05,
     CRUX_SECURITY_EVENT_ID_EVENT_UNKNOWN = 0x0F00,
     CRUX_SECURITY_EVENT_ID_EVENT_LOST = 0x0F01, /**< A line only. An emit cannot use it. */
     CRUX_SECURITY_EVENT_ID_PROJECT_FIRST = 0x8000
@@ -194,8 +202,47 @@ typedef struct {
     uint32_t delivered;  /**< Lines for which crux_log_write returned CRUX_OK. Not on the wire. */
     uint32_t log_errors; /**< Lines for which crux_log_write returned an error. */
     uint32_t invalid_fields;
-    uint32_t high_water; /**< Most records ever pending. */
+    uint32_t high_water;  /**< Most records ever pending. */
+    uint32_t sink_errors; /**< Lines for which the sink's write returned false. */
 } crux_security_event_stats_t;
+
+/** Longest line that a sink receives, in bytes, without a terminator. */
+#define CRUX_SECURITY_EVENT_LINE_MAX 256u
+
+/**
+ * Receives each line after the drain has written it to Logging. Experimental.
+ *
+ * Both functions run on the drain thread only, and no lock of this component is held, so a sink may
+ * wait on storage. A slow sink slows the drain as a slow log does: the ring then fills, and events
+ * are dropped and reported as for a slow log.
+ */
+typedef struct {
+    /**
+     * Keep one line: length bytes of text, 1 to CRUX_SECURITY_EVENT_LINE_MAX, with no terminator
+     * and no line feed. The text is the log line's, borrowed for the call.
+     * @return true if the line was kept. false is counted in sink_errors, and the line is not
+     * offered again.
+     */
+    bool (*write)(void *context, const char *line, size_t length);
+    /** Releases what the sink holds, such as an open file. Called at the end of each drain pass
+     * that handed it a line, and when the drain ends. May be NULL. */
+    void (*close)(void *context);
+    void *context; /**< Passed to both functions. */
+} crux_security_event_sink_t;
+
+/**
+ * Hand every line, records and event.lost reports alike, to a sink as well as to Logging.
+ *
+ * The line reaches the sink after crux_log_write has returned, whatever it returned, and before
+ * the line is counted in delivered or log_errors. Call this before crux_security_event_start(),
+ * from the thread that calls it. Experimental.
+ *
+ * @param sink Borrowed for the program's life. A later call before the start replaces it.
+ * @retval CRUX_OK The sink is set.
+ * @retval CRUX_ERR_INVALID_ARGUMENT sink or its write function is NULL. Nothing changed.
+ * @retval CRUX_ERR_INVALID_STATE The drain has started. Nothing changed.
+ */
+crux_status_t crux_security_event_set_sink(const crux_security_event_sink_t *sink);
 
 /**
  * Prepare the ring. Call it first, before any component that emits.

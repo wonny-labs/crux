@@ -9,8 +9,8 @@
 
 /* The handle of each thread's channel, or -1 while it has none. Written once, on the start
  * function's thread; read on the service threads. */
-static atomic_int handles[SERVICE_THREAD_COUNT] = {-1, -1, -1, -1};
-_Static_assert(SERVICE_THREAD_COUNT == 4, "handles lists every thread");
+static atomic_int handles[SERVICE_THREAD_COUNT] = {-1, -1, -1, -1, -1};
+_Static_assert(SERVICE_THREAD_COUNT == 5, "handles lists every thread");
 
 static const service_progress_port_t *progress_port;
 static uint32_t progress_reload_ms;
@@ -19,10 +19,7 @@ static uint32_t progress_reload_ms;
 static atomic_bool withdrawn;
 
 static const char *const names[SERVICE_THREAD_COUNT] = {
-    "event drain",
-    "web session",
-    "web management",
-    "console",
+    "event drain", "web session", "web management", "console", "network settings",
 };
 
 static bool known(service_thread_t thread)

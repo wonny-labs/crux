@@ -23,10 +23,10 @@ Someone who can read the card and the chip ID can read every secret. See [Limits
 | Store port of `crux_access` | Implemented, target `crux_credential_access_store` | The real Access core on the real store, on Host |
 | Slot access | Crux File, unchanged | Host on the Linux provider and on the fake. See [native\_sim](#tests) for FatFs. |
 | Fake ports | **Test only.** CRC in place of a tag, a keystream that is not encryption, deterministic randomness and key generation | Refuses to compile outside a test composition, and a product core refuses it at start |
-| Device-ID protection through PSA | Implemented for a composition, `components/credential/ports/psa`, with the device ID from `hwinfo` in `ports/zephyr`. The root build has no PSA, so no target holds it. | [`tests/psa_ports`](native-management-composition.md#provider-results) on both providers, and [this store on it](native-management-composition.md#composition-results) on a file-backed disk on `native_sim`. No target run. |
+| Device-ID protection through PSA | Implemented for a composition, `components/credential/ports/psa`, with the device ID from `hwinfo` in `ports/zephyr`. The root build has no PSA. On Zephyr, `CONFIG_CRUX_ACCESS` builds them with the store into a target image. | [`tests/psa_ports`](native-management-composition.md#provider-results) on both providers, and [this store on it](native-management-composition.md#composition-results) on a file-backed disk on `native_sim`. No target run. |
 | Event identifiers | Six private event types, mapped to the `credential.*` records by `crux_credential_security_events`, which a composition links | `ManagementProviders.events`, and the composition |
 | Reserved roots in the file service | `crux_credential_roots` feeds the reserved list of the file service from #232 | `credential_file_service_roots`, on the real service |
-| Card layout on a target, target runs | Not implemented. Target and physical work is out of scope and needs separate approval. A Zephyr composition on `native_sim` exists: [management composition](native-management-composition.md). | Gap on a target |
+| Card layout on a target, target runs | No card layout is qualified and nothing has run on a target. Target and physical work is out of scope and needs separate approval. Zephyr compositions exist on `native_sim` ([management composition](native-management-composition.md)) and, cross-built only, in `samples/boards/nxp/mimxrt1060_evk/web_management`. | Gap on a target |
 
 Host tests show contract behaviour. They do not establish confidentiality, entropy quality, or behaviour across real
 power loss.
@@ -263,7 +263,7 @@ These are the proposal's, and each has a test where a Host test can show it.
 | A reset can undo an interrupted erase. Erase zeroes slot A, then slot B, then removes both files. A reset after slot A is zeroed and before slot B is reached leaves slot B valid, and the next start reads `VALID` with slot B's records, until erase runs again. Only an erase that returned `OK` reached both slots. | `test_interrupted_erase_states` |
 | The account-only erase keeps the device's private keys, which are as readable as the rest of the store on the planned basis. A previous owner who copied the medium could impersonate the device, so a transfer of ownership uses the full erase. | By documentation: the header and the [account-only reset](management-in-a-product.md#account-only-reset) |
 | A reset between the two writes of an account-only erase leaves the accounts in the older slot. The next start removes them. If that repair fails too and the newest slot is then damaged before the next save, the accounts return. | The cut walk and `test_repair_removes_stale_accounts` show the repair. The double failure is **not shown**. |
-| No unauthenticated wipe (S4). Crux has no command and no trigger for erase: a product wires `crux_credential_erase()` to a button or to a command that needs a login ([factory reset](management-in-a-product.md#factory-reset)). Without one, recovery uses a card reader. | By absence: `crux_credential_erase` has no caller in Crux outside `tests/` |
+| No unauthenticated wipe (S4). Crux has no command and no trigger for a full erase (the framework's `factory reset` command needs a login with `access.manage`; in this store it erases the accounts only and keeps the device keys and the certificate, and it also removes the application data, the SFTP files and the settings file): a product wires `crux_credential_erase()` to a button or to a command that needs a login ([factory reset](management-in-a-product.md#factory-reset)). Without one, recovery uses a card reader. | By absence: `crux_credential_erase` has no caller in Crux outside `tests/` |
 
 ## Tests
 
@@ -307,5 +307,5 @@ providers through the composition header and restarts on the same disk (`scripts
 
 ### Gaps to close before this is usable on a target
 
-1. `samples/boards/nxp/mimxrt1060_evk/sd_card_file` checking `secure-a` and `secure-b` through a build setting, and a Zephyr composition.
+1. `samples/boards/nxp/mimxrt1060_evk/sd_card_file` checking `secure-a` and `secure-b` through a build setting.
 2. Target runs, under separate approval: cuts during a save on the card, entropy and timing.

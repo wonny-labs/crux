@@ -26,7 +26,7 @@ if [[ $# -ne 0 ]]; then
 fi
 
 tidy="${CLANG_TIDY:-clang-tidy-18}"
-targets=(crux_cli_core crux_cli_console cli_parser cli_registry cli_rejection cli_permissions cli_login
+targets=(crux_cli_core crux_cli_console cli_parser cli_registry cli_module cli_rejection cli_permissions cli_login
     cli_login_real cli_ssh_shape cli_fuzz cli_console cli_console_log cli_console_shared cli_console_pty
     cli_cpp_headers)
 
@@ -43,4 +43,5 @@ done
 
 python3 "$repo/scripts/check-cli-boundary.py"
 python3 "$repo/scripts/check-cli-session-commands.py"
+python3 -m unittest discover -s "$repo/tests/build" -p 'test_cli_commands.py' -v
 python3 -m unittest discover -s "$repo/tests/build" -p 'test_management_shell.py' -v

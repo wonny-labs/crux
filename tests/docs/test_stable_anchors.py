@@ -104,6 +104,7 @@ TARGETS = (
     ("docs/psa-crypto-qualification.md", "anchor", "decisions", "cmake/CruxPsaCrypto.cmake"),
     ("tests/README.md", "anchor", "board-input", "scripts/ci/checks.toml, scripts/lib/board.sh, .github/workflows/zephyr.yml"),
     ("patches/zephyr/README.md", "anchor", "tcp-initial-sequence-number-that-fails-closed", "scripts/prepare-tcp-isn.py"),
+    ("patches/zephyr/README.md", "anchor", "imx-rt-trng-driver-lock", "zephyr/prepare_entropy_mcux_trng.py"),
     ("docs/framework/repository-readme.md", "anchor", "supported-boards",
      "tests/framework/tooling/test_tutorial_and_board.py, tests/framework/tooling/test_board_support.py"),
     ("docs/rt1060-bench-freeze-and-capture-design.md", "prefix", "Part 1",
@@ -121,6 +122,7 @@ TARGETS = (
     ("docs/ssh-wolf-provider.md", "anchor", "resource-use",
      "tests/native/management_composition/composition/crux_native_management_ssh.h"),
     ("docs/ssh-wolf-provider.md", "anchor", "room-for-a-new-client", "components/ssh/src/crux_ssh_admission.h"),
+    ("docs/ssh-wolf-provider.md", "anchor", "waiting-for-a-client", "components/ssh/src/crux_ssh_wait.h"),
     ("docs/ssh-wolf-provider.md", "anchor", "wire-checks", "components/ssh/src/crux_ssh_wire.h"),
     ("tests/suites.md", "anchor", "test-coverage",
      "scripts/coverage-host.sh, scripts/coverage-summary.py, tests/framework/host/CMakeLists.txt, "

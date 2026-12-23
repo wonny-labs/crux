@@ -8,7 +8,9 @@
 #   - the library crux_framework, with the portable core (framework/src) and the
 #     sources of the adapter zone (framework/ports/zephyr) of the services the build turns on;
 #   - the library crux_framework_compose of the composition zone (framework/compose), linked by the framework
-#     library only, so that no other target gets the composition interfaces of Crux.
+#     library only, so that no other target gets the composition interfaces of Crux from it. One exception:
+#     the one of the serial console is also linked to crux_framework, for the record of the framework's commands
+#     (framework/compose/CMakeLists.txt), and a product links it to the target of its own record file.
 # The boundary check (scripts/framework/check_boundary.py) reads the includes of these trees; this file adds
 # no include path to them beyond the interface headers, and a source includes the headers of the
 # core with a relative quoted path.
@@ -49,7 +51,7 @@ if(CONFIG_CRUX_FRAMEWORK)
     add_library(crux::framework ALIAS crux_framework_api)
     # <crux/app_management.h> takes the Crux types of the status and configuration
     # services, so an image that includes it gets their public headers.
-    if(CONFIG_CRUX_FRAMEWORK_MANAGEMENT)
+    if(CONFIG_CRUX_FRAMEWORK_ACCESS)
         target_link_libraries(crux_framework_api INTERFACE crux::mgmt_status crux::config_service)
     endif()
 
@@ -65,9 +67,11 @@ if(CONFIG_CRUX_FRAMEWORK)
                             "and the build gave none (KERNEL_VERSION_STRING)")
     endif()
 
-    if(CONFIG_CRUX_FRAMEWORK_MANAGEMENT)
+    if(CONFIG_CRUX_FRAMEWORK_ACCESS)
         zephyr_library_sources(
+            "${crux_framework_root}/framework/src/configuration_close.c"
             "${crux_framework_root}/framework/src/management_policy.c"
+            "${crux_framework_root}/framework/src/root_clear.c"
             "${crux_framework_root}/framework/src/service_progress.c")
         zephyr_library_compile_definitions(
             CRUX_FRAMEWORK_PLATFORM_VERSION="zephyr-${KERNEL_VERSION_STRING}"
@@ -75,6 +79,14 @@ if(CONFIG_CRUX_FRAMEWORK)
         add_subdirectory("${crux_framework_root}/framework/compose" crux_framework_compose)
         # crux::security_event: the framework's own events (framework/src/framework_events.h).
         zephyr_library_link_libraries(crux_framework_compose crux::security_event)
+    endif()
+
+    # The choice of the command modules, over the public command table of Crux (<crux/cli.h>), and the same
+    # rules for the build check of the commands.
+    if(CONFIG_CRUX_FRAMEWORK_CLI_SERIAL)
+        zephyr_library_sources("${crux_framework_root}/framework/src/cli_modules.c")
+        zephyr_library_link_libraries(crux::cli)
+        include("${crux_framework_root}/framework/cmake/cli_commands.cmake")
     endif()
 
     if(CONFIG_CRUX_FRAMEWORK_TIME_SYNC)
@@ -99,6 +111,7 @@ if(CONFIG_CRUX_FRAMEWORK)
     # identity).
     if(CONFIG_CRUX_FRAMEWORK_SUPERVISION)
         zephyr_library_sources(
+            "${crux_framework_root}/framework/src/app_commands.c"
             "${crux_framework_root}/framework/src/app_contract.c"
             "${crux_framework_root}/framework/src/app_requests.c"
             "${crux_framework_root}/framework/src/boot_record.c"
@@ -109,7 +122,7 @@ if(CONFIG_CRUX_FRAMEWORK)
             "${crux_framework_root}/framework/ports/zephyr/fatal_zephyr.c"
             "${crux_framework_root}/framework/ports/zephyr/retained_zephyr.c"
             "${crux_framework_root}/framework/ports/zephyr/supervisor_zephyr.c")
-        if(CONFIG_CRUX_FRAMEWORK_MANAGEMENT)
+        if(CONFIG_CRUX_FRAMEWORK_ACCESS)
             zephyr_library_sources("${crux_framework_root}/framework/ports/zephyr/storage_worker_zephyr.c")
         endif()
         zephyr_library_link_libraries(crux::system)
@@ -123,9 +136,9 @@ if(CONFIG_CRUX_FRAMEWORK)
         # unsatisfied dependency into an error in CMake.
         set(crux_framework_services
             "NETWORK:CRUX_NETIF:network (Crux NetIf)"
-            "STORAGE:CRUX_FRAMEWORK_MANAGEMENT:storage (web management)"
-            "ACCESS:CRUX_FRAMEWORK_MANAGEMENT:Access (web management)"
-            "CONFIGURATION:CRUX_FRAMEWORK_MANAGEMENT:configuration (web management)"
+            "STORAGE:CRUX_FRAMEWORK_ACCESS:storage (the framework's Access service)"
+            "ACCESS:CRUX_FRAMEWORK_ACCESS:Access (the framework's Access service)"
+            "CONFIGURATION:CRUX_FRAMEWORK_ACCESS:configuration (the framework's Access service)"
             "TIME:CRUX_FRAMEWORK_TIME_SYNC:time synchronisation"
             "WEB:CRUX_FRAMEWORK_MANAGEMENT:web management"
             "CLI:CRUX_FRAMEWORK_CLI_SERIAL:the serial command line")
@@ -141,6 +154,13 @@ if(CONFIG_CRUX_FRAMEWORK)
                 endif()
             endforeach()
         endforeach()
+        # The network settings service: the portable rules, and what the image must not set.
+        if(CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS)
+            include("${crux_framework_root}/framework/cmake/network_settings.cmake")
+            crux_framework_network_settings_check()
+            zephyr_library_sources("${crux_framework_root}/framework/src/network_settings_start.c")
+            zephyr_library_link_libraries(crux::network_settings)
+        endif()
         find_package(Git QUIET)
         set(crux_framework_commit "unknown")
         if(GIT_FOUND)
@@ -168,6 +188,7 @@ if(CONFIG_CRUX_FRAMEWORK)
             CRUX_FRAMEWORK_IMAGE_ID_TEXT="${crux_framework_commit}-${crux_framework_application_commit}-${crux_framework_config_hash}")
         if(CONFIG_CRUX_FRAMEWORK_REBOOT)
             zephyr_library_sources(
+                "${crux_framework_root}/framework/src/factory_reset.c"
                 "${crux_framework_root}/framework/src/reboot_policy.c"
                 "${crux_framework_root}/framework/ports/zephyr/reboot_zephyr.c")
             zephyr_library_link_libraries(crux::reboot)

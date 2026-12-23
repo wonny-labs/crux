@@ -4,11 +4,11 @@
     "issue": 10
   },
   "docs/architecture.md": {
-    "issue": 14
+    "issue": 11
   },
   "docs/board-image-profiles.md": {
-    "date": 18,
-    "issue": 3
+    "date": 17,
+    "issue": 2
   },
   "docs/boot-composition.md": {
     "issue": 3
@@ -106,7 +106,7 @@
     "issue": 2
   },
   "docs/management-in-a-product.md": {
-    "issue": 11
+    "issue": 10
   },
   "docs/microsd-physical-gate.md": {
     "issue": 5
@@ -153,7 +153,7 @@
   },
   "docs/secure-management-review.md": {
     "date": 5,
-    "issue": 33
+    "issue": 32
   },
   "docs/security-event-contract.md": {
     "date": 1,

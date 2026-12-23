@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 #include "fake_access.h"
 
 #include <string.h>
@@ -188,4 +189,68 @@ crux_access_result_t crux_access_account_list(crux_access_session_t session,
     }
     *count = cli_fake_access.account_count;
     return CRUX_ACCESS_OK;
+}
+
+// NOLINTBEGIN(bugprone-easily-swappable-parameters): the contract fixes this signature.
+crux_access_result_t crux_access_account_create(crux_access_session_t session, const char *user,
+                                                const char *role, const char *password,
+                                                size_t length)
+// NOLINTEND(bugprone-easily-swappable-parameters)
+{
+    cli_fake_access.create_calls += 1;
+    cli_fake_access.last_session = session;
+    copy_text(cli_fake_access.last_user, user);
+    copy_text(cli_fake_access.last_role, role);
+    copy_bytes(cli_fake_access.last_password, password, length);
+    cli_fake_access.last_length = length;
+    return cli_fake_access.create_result;
+}
+
+crux_access_result_t crux_access_account_remove(crux_access_session_t session, const char *user)
+{
+    cli_fake_access.remove_calls += 1;
+    cli_fake_access.last_session = session;
+    copy_text(cli_fake_access.last_user, user);
+    return cli_fake_access.remove_result;
+}
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the contract fixes this signature.
+crux_access_result_t crux_access_account_set_role(crux_access_session_t session, const char *user,
+                                                  const char *role)
+{
+    cli_fake_access.role_calls += 1;
+    cli_fake_access.last_session = session;
+    copy_text(cli_fake_access.last_user, user);
+    copy_text(cli_fake_access.last_role, role);
+    return cli_fake_access.role_result;
+}
+
+static void copy_key(const uint8_t *key, size_t key_length)
+{
+    size_t length = key_length < CLI_FAKE_ACCESS_TEXT_MAX ? key_length : CLI_FAKE_ACCESS_TEXT_MAX;
+    memset(cli_fake_access.last_key, 0, sizeof(cli_fake_access.last_key));
+    if (key != NULL && length > 0) {
+        memcpy(cli_fake_access.last_key, key, length);
+    }
+    cli_fake_access.last_key_length = key_length;
+}
+
+crux_access_result_t crux_access_account_add_key(crux_access_session_t session, const char *user,
+                                                 const uint8_t *key, size_t key_length)
+{
+    cli_fake_access.key_add_calls += 1;
+    cli_fake_access.last_session = session;
+    copy_text(cli_fake_access.last_user, user);
+    copy_key(key, key_length);
+    return cli_fake_access.key_add_result;
+}
+
+crux_access_result_t crux_access_account_remove_key(crux_access_session_t session, const char *user,
+                                                    const uint8_t *key, size_t key_length)
+{
+    cli_fake_access.key_remove_calls += 1;
+    cli_fake_access.last_session = session;
+    copy_text(cli_fake_access.last_user, user);
+    copy_key(key, key_length);
+    return cli_fake_access.key_remove_result;
 }

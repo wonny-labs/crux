@@ -6,6 +6,7 @@ Purpose: the reference for `components/cli`: registry, input rules, serial conso
 In short:
 
 - A project registers command tables with `<crux/cli.h>`. Each command has an access class, and an unknown, hidden or wrong-channel command looks the same.
+- On Zephyr, a module registers its table at build time with `CRUX_CLI_MODULE()`. The build lists every command of the image and refuses an invalid one: [below](#registering-module-commands-at-build-time).
 - A product starts the serial console with `crux_cli_serial_start()` of `<crux/cli_zephyr.h>` (target `crux::cli_zephyr`, ADR-0004 phase 1b, Experimental). It owns the console thread and the UART of the devicetree alias `crux-serial0`.
 - The console also runs over SSH: see [the CLI over SSH](cli-over-ssh.md).
 - Physical verification of the serial login is not done: [Component readiness](component-readiness.md) records the board state.
@@ -29,14 +30,17 @@ Owner: `components/cli`.
 | --- | --- |
 | Registry, bounded parser and line editor (no history, L6), session entry points, transport | Built |
 | Built-in commands `help`, `logout`, `passwd`, `account list` | Built |
+| Built-in [account commands](#account-commands) `account create`, `account remove`, `account role`, `account key` | Built. Host tests only |
 | Serial login loop, first-account setup `!setup` (L4) and serial console over `crux_serial` (L1) | Built. Host tests, and `native_sim` in `tests/native/cli_console` and the scenario `crux.framework.native_sim.interactive` |
 | Security events | `crux_cli_security_events`: [below](#connecting-the-real-security-events) |
 | Zephyr shell rule (L5) | [Below](#zephyr-shell-rule) |
 | SSH shell and exec | Built in [the CLI over SSH](cli-over-ssh.md) |
-| Console compositions | `CONFIG_CRUX_CLI_CONSOLE` in `tests/native/cli_console`, the framework's `native_sim` images and `templates/product/app/prj.conf`. `crux_access` needs a composition that lists the PSA ports. |
+| Console compositions | `CONFIG_CRUX_CLI_CONSOLE` in `tests/native/cli_console`, the framework's `native_sim` images and `templates/product/app/prj.conf`. On Zephyr, `CONFIG_CRUX_ACCESS` brings the PSA ports. |
+| Module commands registered at build time, the command list and its check | Built, Experimental. [Below](#registering-module-commands-at-build-time) |
 | LPUART3 wiring | Compile only (`tests/zephyr/cli_serial_compile`). **Never flashed, and not evidence of a console.** |
-| `status`, `config *`, `device fingerprint` | Not built. They register in a command table when added. |
-| Network recovery command | `crux_network_settings_cli_commands()`: [below](#registering-the-network-recovery-command) |
+| `status` | Not in this component. A [framework image](framework/capabilities.md) registers it, serial only. |
+| `config *`, `device fingerprint` | Not built. They register in a command table when added. |
+| Network commands `network recover`, `network show`, `network set` | The module record `crux_network_settings`: [below](#registering-the-network-recovery-command) |
 | Physical serial login | Not done. Hardware was not approved. |
 
 ## Structure
@@ -77,7 +81,7 @@ Defaults, each a build setting: `CRUX_CLI_LINE_MAX` and `CRUX_CLI_TOKENS_MAX` as
 
 A build check refuses a line limit below the 301 bytes that `config set <31-byte name> "<128-byte value>"` needs with every value byte escaped. That size comes from the proposal: no `config set` command is registered yet.
 
-Memory: a `crux_cli_context_t` is about 800 bytes on 64-bit Linux, with the line, the argument pointers and three password buffers, and it belongs to the caller, one per session. Keeping the secrets there rather than on the stack makes "cleared on every path" testable. No session allocates. **Stack use is unmeasured.** `account list` holds up to 8 account records on the stack, about 640 bytes. No image's cost on a target is measured.
+Memory: a `crux_cli_context_t` is about 800 bytes on 64-bit Linux, with the line, the argument pointers and three password buffers, and it belongs to the caller, one per session. Keeping the secrets there rather than on the stack makes "cleared on every path" testable. No session allocates. **Stack use is unmeasured.** `account list` holds up to 8 account records on the stack, about 640 bytes, and `account key` holds a decoded key of up to 192 bytes. No image's cost on a target is measured.
 
 ## Input
 
@@ -96,7 +100,17 @@ Bytes arrive one at a time, through one state machine shared by lines and secret
 
 `crux_cli_exec` has no line editing, so a control byte in its line is `invalid line`, not dropped.
 
-The session is checked at each read timeout and every 256 bytes, so a stream with no line end and no timeout cannot outlive the idle and absolute limits. Only a complete line refreshes the idle timer. Finishing a secret prompt does too.
+The session is checked after each read, whether it brought a byte or timed out, and before the byte acts. A line end is not checked here, because `crux_access_touch` follows a complete line. After a secret that is too long, the next read or write checks. Ctrl-U takes the echo of a long line back eight bytes at a time, with a check between the writes. So a session ends at its limits whatever the client types and however slowly it takes the echo. Only a complete line refreshes the idle timer. Finishing a secret prompt does too.
+
+## Output and the session
+
+- **A write goes on for as long as its session lasts.** However little the transport takes at a time, the CLI sends the rest, so a slow client still gets the whole output.
+- **The session is checked between attempts**: after an attempt that timed out, after one that took only a part, and at the start of each `crux_cli_write`. An ended session therefore stops a command's output after at most two more attempts. The second is a terminal's line end, which is an attempt of its own.
+- **The time this takes is a number of transport waits**, each at most the write or read timeout. After the session ends, only these can still follow, in this order: the write in progress with its line end, which a terminal gets as two writes, CR and LF; a fixed answer of the CLI, such as a usage line; the prompt; one read; and the echo of a line end that this read brings. That is at most 13 waits on a terminal. A command that writes again stops sooner, after at most 3. `session ended` then takes at most three more.
+- **Once a write has found the session ended, further writes of the command return at once**, and its exit status is a failure, even if the handler ignores the result. They do not ask Access again, so it does not record an event for each write.
+- **The answer of a module's command is not guaranteed.** A command that made its change while its session ended shows `session ended` and status 1. The change stands. Check the state in a new session, for example with `update status`.
+- **Output is no user activity.** Neither the check nor the bytes that a client takes refresh the idle timer.
+- **A fixed answer of the CLI is always started**, because a command such as `account remove` can end its own session, and the answer still belongs to it.
 
 ## Dispatch
 
@@ -120,10 +134,14 @@ flowchart TD
     exec -- yes --> notexec["not available for exec, status 2"]
     exec -- no --> args{"argument count?"}
     args -- wrong --> usage["usage line, status 2"]
-    args -- right --> run["Handler"]
+    args -- right --> guard{"guard set, and it refuses?"}
+    guard -- yes --> refused["service unavailable, status 1"]
+    guard -- no --> run["Handler"]
 ```
 
 Rule L3 is the fan-in to `unknown command`: hidden, wrong channel, forced change and unknown give the same words and status 127. Every limit comes before the lookup, so it cannot tell them apart either. Only a command the session can run reaches `not available for exec` or a usage line. Output timing is not equalised, as the proposal says.
+
+The guard is one function that a composition sets with `crux_cli_set_guard()`, once and before `crux_cli_init()`. It runs on every call that passed all the checks above, and it can only refuse. It must be quick and take no lock, because sessions on several threads call it. `help` still lists a command that the guard refuses.
 
 | Handler result | Line | `exec` status |
 | --- | --- | --- |
@@ -145,6 +163,41 @@ Rule L3 is the fan-in to `unknown command`: hidden, wrong channel, forced change
 | `cli.console_error`, outcome `FAILED` | A port that will not open, a transport failure, or a failed close | Channel |
 
 `help` uses `crux_access_permitted`, so it leaves no denial, whatever it hides, and `help <hidden>` leaves no event at all.
+
+## Account commands
+
+Each command needs `access.manage`, on serial and SSH, and calls one `crux_access` function. Access decides every rule: names, roles, password policy, the last administrator, key types and table limits. The command adds no rule of its own. To a session without `access.manage`, each is an `unknown command` (rule L3), and Access records `access.permission_denied`. During a forced password change each is also an `unknown command`, but the command line refuses it before the permission check, so it records `cli.line_rejected` with outcome `DENIED` and Access records no `access.permission_denied`. Access also records one event per change (`access.account_created`, `access.account_removed`, `access.role_changed`, `access.key_added`, `access.key_removed`) and `access.change_rejected` for a refusal, as the [security event contract](security-event-contract.md) lists. Their fields hold no password and no key.
+
+| Command | Access call | Notes |
+| --- | --- | --- |
+| `account create <user> <role>` | `crux_access_account_create` | Prompts `password: ` and `repeat: `, with no echo. Entries that differ give `passwords differ`, and nothing is created. A password is never an argument. Interactive only: `exec` gives `not available for exec`. |
+| `account remove <user>` | `crux_access_account_remove` | Access ends the account's sessions. Removing your own account ends your session. |
+| `account role <user> <role>` | `crux_access_account_set_role` | |
+| `account key add <user> <key line>` | `crux_access_account_add_key` | The key line is `<type> <base64> [comment]` |
+| `account key remove <user> <key line>` | `crux_access_account_remove_key` | The same line as was added. The comment may differ. |
+
+Lines for Access's answers. Any other answer is `command failed`. Each refusal has `exec` status 1.
+
+| Answer | `create` | `remove` | `role` | `key add` | `key remove` |
+| --- | --- | --- | --- | --- | --- |
+| `OK` (status 0) | `account created` | `account removed` | `role set` | `key added` | `key removed` |
+| `ALREADY_EXISTS` | `account exists` | | | `key already added` | |
+| `NOT_FOUND` | | `no such account` | `no such account` | `no such account` | `no such account or key` |
+| `INVALID_ARGUMENT` | `invalid name or role` | `invalid name` | `invalid name or role` | `invalid name or key` | `invalid name or key` |
+| `NO_RESOURCES` | `account table full` | | | `key table full` | |
+| `LAST_ADMINISTRATOR` | | `last administrator, not changed` | `last administrator, not changed` | | |
+| `PASSWORD_REJECTED` | `password not accepted`, then the rule's text | | | | |
+| `DENIED`, `BUSY`, `STORE`, `NOT_READY` | `permission denied`, `busy, try again`, `could not save, a later boot may use either`, `service unavailable` | The same | The same | The same | The same |
+| `SESSION_INVALID` | `session ended`, and the session stops | The same | The same | The same | The same |
+
+The key line follows the OpenSSH `authorized_keys` form, without options ([sshd(8)](https://man.openbsd.org/sshd.8), "AUTHORIZED_KEYS FILE FORMAT"). The base64 text is decoded strictly ([RFC 4648](https://www.rfc-editor.org/rfc/rfc4648) sections 3.3 and 3.5): whole groups of four, padding only at the end, no other character, and zero pad bits. The decoded key must start with the type name of the line ([RFC 4253](https://www.rfc-editor.org/rfc/rfc4253) section 6.6), and the type name must not be empty ([RFC 4251](https://www.rfc-editor.org/rfc/rfc4251) section 6). A line that fails gives `invalid key line`, status 1, and calls nothing. On `add`, Access accepts `ssh-ed25519` ([RFC 8709](https://www.rfc-editor.org/rfc/rfc8709)) and `ecdsa-sha2-nistp256` with an uncompressed point ([RFC 5656](https://www.rfc-editor.org/rfc/rfc5656)), and refuses other types as `invalid name or key`. On `remove`, Access does not check the type: it removes the stored key with the same bytes, and a key the account does not hold, of any type, gives `no such account or key`.
+
+Limits:
+
+- A decoded key over 192 bytes, Access's own limit, is `invalid key line`. Each supported type fits.
+- The longest supported line without a comment is 211 bytes: `account key remove`, a 31-byte user and an ECDSA key (`account key add` gives 208). It fits the smallest allowed line limit, 301 bytes, and a build check keeps it so.
+- `account key` needs at least 6 tokens. With `CRUX_CLI_TOKENS_MAX` below 6 it is not registered. Each comment word uses one token, so the default of 10 allows four; more is `invalid line`.
+- Access holds up to 8 accounts and 2 keys for each.
 
 ## Serial console
 
@@ -285,23 +338,99 @@ The provider is `components/cli/src/cli_security_events.c`, the object target `c
 The emit needs no session and does not wait on storage. Nothing else in `components/cli` names a security event.
 `tests/management_providers` tests the provider, and it runs in the [services image](native-management-services.md).
 
+## Registering module commands at build time
+
+On Zephyr, a module puts its commands in the image itself. The command set is fixed at link time, in the image's constant data, and no function adds or removes a command at run time. This part is Experimental and needs `CONFIG_CRUX_CLI_CONSOLE`.
+
+```c
+/* pump_cli.h, private to the module */
+#define PUMP_COMMAND_COUNT 2
+extern const crux_cli_command_t pump_commands[PUMP_COMMAND_COUNT];
+
+/* pump_cli_record.c, the one file that includes a Zephyr-side header */
+#include <crux/cli_zephyr.h>
+#include "pump_cli.h"
+CRUX_CLI_MODULE(pump, pump_commands);
+```
+
+The table itself stays portable, so a Host test passes it to `crux_cli_init()`. The whole example is `tests/native/cli_console/modules`.
+
+| Rule | Reason |
+| --- | --- |
+| Add the record file to the target `app` with `target_sources(app PRIVATE ...)`, or to a library that a Zephyr module declares | Zephyr links only those whole. It chooses them before an application's `CMakeLists.txt` continues, so a library that the application declares comes too late, with `zephyr_library_named()` too, and the linker drops its record without a message |
+| An id has 1 to 24 characters of `[a-z0-9_]`, written as itself and not as a macro | The id names a symbol, so the image has room for one record of an id. The linker or the check refuses a second one |
+| An id starts with `crux_` exactly when the source is under `components/` or `framework/` of Crux | The place of the source decides, because a naming rule alone cannot stop a product. A generated `crux_` record is refused, so Crux checks its record files in |
+| Give the record a Kconfig option, for example `CONFIG_PUMP_CLI`, with `default y` and `depends on CRUX_CLI_CONSOLE` | The option leaves the commands out and keeps the module |
+
+The composition reads the records with `crux_cli_zephyr_modules()` and passes their tables to `crux_cli_init()`. `crux_cli_check()` validates tables in the same way, changes nothing, and names the table at fault, so a composition can drop one module and keep the others.
+
+### The command list
+
+The build of an image with the console prints its commands and stores them in `build/zephyr/crux_cli_commands.tsv`. The check that does this is part of the final link on a board, and it runs again when a library, an argument of the check or its script changes. A build that changes none of them does not print the list again, and the file stays. On `native_sim` the check runs in every build.
+
+The file has a header line and one line for each command, with tabs between the columns, in ASCII with LF line ends. The built-in commands come first, then Crux's modules, then the others, each group sorted by id.
+
+| Column | Content |
+| --- | --- |
+| `module` | The id, or `-` for a built-in command |
+| `command` | One or two words |
+| `access` | `session` or `permission` |
+| `permission` | The permission, or `-` |
+| `channels` | The channels that can reach the command in this image: `serial`, `ssh` or `serial,ssh`. `ssh` appears only with `CONFIG_CRUX_SSH_CLI`. `-` is an SSH-only command in an image without it |
+| `flags` | `interactive`, `forced-change-ok`, both with a comma, or `-` |
+| `min_args`, `max_args` | The argument count |
+
+### What the build refuses
+
+`scripts/check-cli-commands.py` reads the linked image. A refused image fails the build, also when it is repeated, and leaves no list. Its ELF, `.hex` and `.bin` files stay in the build folder and must not be used. The message names the module and the command.
+
+An image without a module record is valid, and its list holds the built-in commands. The check still compares it with the libraries that the build linked or declared, so a lost record is refused there too.
+
+- Everything that `crux_cli_check()` refuses, in the built-in commands too. `tests/cli/command_vectors.txt` keeps the two rule sets equal.
+- A permission that is not printable ASCII, because the list could not show it. This rule is the build's own: `crux_cli_check()` takes any byte in a permission.
+- A malformed id, and an id that breaks the `crux_` rule.
+- One id from two objects of the image. The message names both source files. The linker stops such a pair only when it links both objects. The check does not run then, so the list of an earlier build stays.
+- A lost record: one in a library that the link reads or that the build declares as a Zephyr library, and that the image lacks. On `native_sim` this includes the records of an image that never calls `crux_cli_zephyr_modules()`, because the final link drops them. A record that is compiled into any other library is accepted and not listed, because such a library is no part of the image.
+- A record in a file that is compiled with link-time optimisation, which hides it from the check.
+- An image without symbols or without debug information, which the check reads the table layout from.
+
+A composition adds rules for the modules whose id does not start with `crux_`, through a global CMake property. It must be set before the `CMakeLists.txt` of the application ends:
+
+```cmake
+set_property(GLOBAL APPEND PROPERTY CRUX_CLI_COMMANDS_ARGUMENTS
+    --modules-max 16
+    --application-permission app.read --application-permission app.write
+    --application-ssh-refused-by CONFIG_MY_COMMANDS_SSH)
+```
+
+| Argument | Refuses |
+| --- | --- |
+| `--modules-max` | More modules than the number, Crux's included |
+| `--application-permission`, once for each permission | An application command that is session-only, names another permission, or has `CRUX_CLI_FLAG_FORCED_CHANGE_OK` |
+| `--application-ssh-refused-by` | An application command on the SSH channel of an image with SSH. The message names the option. Pass it only while the option is `n` |
+
+### Limits of the list and the check
+
+- **They cover the built-in commands and the records only.** A table that a composition passes to `crux_cli_init()` itself is not listed or checked at build time. A record that the composition does not pass on is listed and does not run. If nothing calls `crux_cli_zephyr_modules()`, `native_sim` refuses the record instead.
+- They need `pyelftools`, which Zephyr's Python requirements install.
+- The records are in flash and read-only on Arm. On `native_sim` their section is writable, as Zephyr's own iterable sections are there.
+- Code that is loaded at run time cannot add a command. Its commands come from a module that is built into the image.
+
 <a id="registering-the-recovery-command-of-213"></a>
 
 ## Registering the network recovery command
 
-The command is `crux_network_settings_cli_commands()` of `<crux/network_settings_cli.h>`: a two-word, serial-only permission command with its own context.
-`NetworkSettings.cli` tests it through the real registry, and `tests/cli/registry.c` tests the shape. It is this entry:
+`CONFIG_CRUX_NETWORK_SETTINGS_CLI` (on by default with the service and a console) puts the commands in the image as the module record `crux_network_settings`. A composition that passes its table to `crux_cli_init()` itself takes `crux_network_settings_cli_commands()` of `<crux/network_settings_cli.h>` and sets the symbol to `n`, because the registry refuses a command that is there twice. The table holds three two-word permission commands. Their output and refusals are in the [network settings contract](network-settings-service.md#commands).
+`NetworkSettings.cli` tests them through the real registry, and `tests/cli/registry.c` tests the shape of the recovery command.
 
-```c
-static const crux_cli_command_t commands[] = {
-    CRUX_CLI_COMMAND("network recover", "ignore the saved address at the next boot",
-                     CRUX_CLI_PERMISSION(CRUX_NETWORK_SETTINGS_PERMISSION_WRITE), 0, 0,
-                     CRUX_CLI_CHANNEL_SERIAL, recover, NULL),
-};
-```
+| Command | Permission | Channels | Arguments |
+| --- | --- | --- | --- |
+| `network recover` | `network.write` | Serial only | None |
+| `network show` | `network.read` | Serial and SSH | None |
+| `network set` | `network.write` | Serial and SSH | `<address>/<prefix length> [<gateway>]` |
 
-It needs a session and its permission, so it cannot run before login. It does not exist on SSH, in any form.
-A forced password change holds it back, and its failed save reaches the user as one fixed line.
+Each needs a session and its permission, so none can run before login. `network recover` does not exist on SSH, in any form.
+A forced password change holds all three back, and a failed save of `network recover` reaches the user as one fixed line.
 A command that needs its own wording for a failed save prints it and returns `CRUX_CLI_OK`.
 
 ## Zephyr shell rule
@@ -335,16 +464,20 @@ Every image, with or without management, may set `CONFIG_USE_SEGGER_RTT` or any 
 
 ## Tests
 
-`scripts/test-cli.sh` runs the suites under `host-debug` and `host-sanitize`, clang-tidy on the CLI sources, the boundary and session-only checks, and the shell rule's Host tests. The root build also runs them as `Cli.*` under `scripts/check-host.sh`. `scripts/test-cli.sh --zephyr` runs the rule on real builds and compiles the wiring.
+`scripts/test-cli.sh` runs the suites under `host-debug` and `host-sanitize`, clang-tidy on the CLI sources, the boundary and session-only checks, the tests of the command list, and the shell rule's Host tests. The root build also runs them as `Cli.*` under `scripts/check-host.sh`. `scripts/test-cli.sh --zephyr` runs the rule on real builds and compiles the wiring.
 
 | Suite | Covers |
 | --- | --- |
 | `tests/cli/parser.c` | Limits at and over the bound, quotes, escapes, line ends, backspace at the start, Ctrl-U, Ctrl-C, ANSI sequences split across reads, bytes above 0x7F, NUL, embedded controls, an overlong line followed by a good one, the longest `config set`, the line buffer cleared afterwards, the `exec` form |
 | `tests/cli/registry.c` | Each refused entry and table, a zero-initialised entry, built-in clashes, not ready, a retried and a repeated init, the recovery command's shape |
+| `tests/cli/module.c` | `crux_cli_check()`: the table at fault, clashes, and a registry left unchanged |
+| `tests/cli/guard.c` | The guard runs after every other check and can only refuse, and it is set once, before the registry |
+| `tests/cli/vectors.c`, `tests/build/test_cli_commands.py` | The same cases, `tests/cli/command_vectors.txt`, against the registry and against the build check. The second also runs the check on a saved image and on small linked images, which need `pyelftools` and a compiler that links ELF files |
+| `tests/native/cli_console/modules` | Records found, sorted and run on `native_sim`, the leave-out option, the list, and each kind of image that the build refuses |
 | `tests/cli/rejection.c` | L3 on both channels and in both forms: unknown, hidden, wrong channel, with wrong counts, interactive under `exec`, a hidden two-word name beside a visible first word, `help` on each, the limits, and the Zephyr shell's built-in names |
-| `tests/cli/permissions.c` | Each class with no session, expired, unpermitted and permitted, a forced change for every class, `help` leaving no event, each handler result, prompts, the output path, a stuck write ended by expiry, `passwd` and `account list` |
+| `tests/cli/permissions.c` | Each class with no session, expired, unpermitted and permitted, a forced change for every class, `help` leaving no event, each handler result, prompts, the output path, a stuck write, a slow write and a series of writes each ended by expiry, a slow client that gets everything, input without a pause and a slow echo each ended by expiry, `passwd`, `account list`, and for each account command its hiding, each answer's line, its prompts or key lines, and passwords absent from output, events and the context, and key lines absent from the output of a session with echo off and from events (a public key is not treated as a secret: [declared limits](#declared-limits)) |
 | `tests/cli/login.c` | Every row of both tables on a scripted access control, prompts, and each buffer cleared on each path |
-| `tests/cli/login_real.c` | Every row again on the real `crux_access` with a fake store, login delay, forced change, permission denial with Access's event, expiry, a lost lock at each point, and known secrets absent from output, events and memory |
+| `tests/cli/login_real.c` | Every row again on the real `crux_access` with a fake store, login delay, forced change, permission denial with Access's event, expiry, a lost lock at each point, and known secrets absent from output, events and memory. Each account command on both channels: the change in the next `account list`, one Access event per change, refusal without `access.manage`, and Access's own refusals |
 | `tests/cli/console.c` | A scripted Serial: open and close, CR LF across short writes, waits, the `IO` latch, a quarantined binding, a refused close, the run loop |
 | `tests/cli/console_pty.c` | The real Linux Serial provider on a pseudo-terminal, from login to hang-up |
 | `tests/cli/ssh_shape.c` | The SSH adapter's transport mapping, and the same output as serial |
@@ -363,10 +496,11 @@ These apply. Their reasons are in the [record](cli-validation.md).
 | Where the console's types live | `crux_cli_console.h` and target `crux_cli_console`, not the adapter header |
 | Field order of `crux_cli_command_t` | Pointers first, so a table entry has no padding worth the name. `CRUX_CLI_COMMAND`'s argument order is the proposal's. |
 | Line ends on a terminal | Added `crux_cli_write_terminal` and `crux_cli_line_ends_t` to the adapter header |
-| Built-in commands | `help`, `logout`, `passwd` and `account list` are always registered by `crux_cli_init` |
+| Built-in commands | `help`, `logout`, `passwd`, `account list` and the [account commands](#account-commands) are always registered by `crux_cli_init`, `account key` only with 6 or more tokens. A project table cannot reuse their names. |
 | Added result | `CRUX_CLI_ERR_CANCELLED`, for Ctrl-C at a prompt |
 | Session over, from `crux_cli_run` and `crux_cli_exec` | `CRUX_CLI_ERR_DENIED`, with `session ended` |
-| Output of a stuck write ended by expiry | `CRUX_CLI_ERR_OUTPUT` |
+| Output of a stuck or slow write ended by expiry | `CRUX_CLI_ERR_OUTPUT` |
+| Output ended by expiry between two writes | `CRUX_CLI_ERR_DENIED`, with `session ended` |
 | Words the proposal did not give | `line too long`, `invalid line`, `not available for exec`, `command failed`, `permission denied`, `service unavailable`, `session ended`, `input too long`, `password change required, use passwd`, `password changed`, `password not changed`, and the prompts `login: `, `password: `, `new user: `, `repeat: `, `current password: `, `new password: `, `> ` |
 | "Prompt" for `passwords differ` in the setup table | The setup prompt |
 | The rule's text after `password not accepted` | `crux_cli_set_password_rule`, one setting for setup and `passwd` |
@@ -375,7 +509,7 @@ These apply. Their reasons are in the [record](cli-validation.md).
 | A password over 128 bytes at the login prompt | `crux_access_login_password` with length 129 and a zeroed buffer |
 | An abandoned password prompt | Gives up after 60 read timeouts, and clears |
 | One byte per read | Always. A paste can outrun the receive ring sooner. |
-| Session check while reading a stream | Every 256 bytes |
+| Session check while reading | After each read |
 | Writes with no session | Three timed-out attempts, then a transport failure |
 | Retry pause | 5 s, after every cycle, with an event per attempt |
 | A serial close that returns `BUSY` | Keeps the handle and closes it first in the next cycle |
@@ -389,9 +523,13 @@ These apply. Their reasons are in the [record](cli-validation.md).
 - **Clearing covers the CLI's own buffers only.** The context's line and secret buffers are zeroed on every path, and the byte being read too. Typed password bytes also pass through buffers the CLI cannot reach, and they stay there until overwritten. On Zephyr, that is Serial's RX ring, `native.rx_storage` in `components/serial/ports/zephyr/serial_zephyr.c`, which neither `ring_buf_get` nor `ring_buf_reset` clears, and neither does close. It is also the UART driver's FIFO. On Linux, it is the Serial provider's staging buffer and the kernel's TTY queues. On SSH, it is the provider's and the SSH library's buffers. See the follow-up below.
 - **A session-only command can set `CRUX_CLI_FLAG_FORCED_CHANGE_OK`.** Nothing refuses that, so a project's such command runs during a forced password change, before the new password is set, without a permission check. Only the review of its name in `session-only-commands.txt` would notice, and that list covers Crux's own code. Access still refuses a service's own check during a forced change, so the handler's service is what stops it.
 - All of the proposal's limits stand: the serial wire is not encrypted, a session survives an unplugged cable until the idle limit, a paste beyond the receive ring can latch `IO` and end the session, a quarantined binding keeps the console down until a reset, a sensitive value cannot be set through `exec`, and a project handler's output is its own responsibility.
+- **A new account is not made to change its password.** `crux_access_account_create` has no such option, so `account create` cannot ask for it. The administrator who sets the password knows it until the user changes it with `passwd`.
+- **A public key is not treated as a secret.** An `account key` line is typed as an ordinary line, so a terminal with echo shows it, on serial and on an SSH shell with a terminal. The CLI zeroes its line buffer after the line, but the decoded key (up to 192 bytes) lives on the handler's stack and is not cleared. The serial console also records echoed bytes of the current line to redraw it, and a line end resets that record's length without erasing the bytes. Only a password is read with no echo and cleared on every path. The tests check a public key only in events and in the output of a session with echo off, not in memory or on a terminal with echo.
+- A key is removed by its full line, because Access lists no keys and gives no fingerprint. `account list` shows only the number of keys.
+- Only `access.manage` can add or remove keys from the command line, although Access also lets `access.self` change its own keys.
 - A handler that returns success after a failed write still ends the session when it returns, because the failure is remembered.
 - Two threads must not share a context. Nothing detects it.
-- `crux_cli_init` and `crux_cli_set_password_rule` must return before any session starts. They take no lock.
+- `crux_cli_init`, `crux_cli_set_guard` and `crux_cli_set_password_rule` must return before any session starts. They take no lock.
 - `tests/zephyr/cli_serial_compile` does not call the console, so it does not show that the console fits a stack or links with real providers.
 - A development image must say so in its identifier and in its evidence, as the proposal requires. Nothing checks that yet, because no image identifier carries the mark.
 - `scripts/check-cli-session-commands.py` reads Crux's components and samples, with no preprocessor. It fails on what it cannot read, but a raw table entry whose class is a bare number or a cast is not found.

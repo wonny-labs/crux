@@ -24,7 +24,7 @@ frontend tracks rebase onto.
 | Fuzz of the reader, the routes and oversized input | **Built**, deterministic with fixed seeds | Host, and `host-sanitize` in CI |
 | A composition that serves these routes | **Not in #187.** [The services image](native-management-services.md) of #242 does, over HTTPS. | `native_sim` |
 | `native_sim` | **Not run by #187.** Run later in [the services image](native-management-services.md), and in the browser cases of [#220](web-e2e-native.md). | `native_sim` |
-| RT1060 compile of the new sources | **Not run.** | |
+| RT1060 compile of the new sources | **Compiled in CI.** The [Mbed management image](rt1060-mbed-management-image.md), which `psa-crypto.yml` cross-builds, compiles them. | |
 | Anything on a board | Not run. No hardware was operated. | |
 
 ## Routes
@@ -289,7 +289,7 @@ Local runs in container `crux-187`, image `crux-pilot-devcontainer:local` under 
   poll or a list on the server thread.
 - Concurrent clients. The Host suites drive one request at a time through the fake transport. A real worker thread runs in one case.
 - Safari, and whatever #186 left open.
-- The Wolf profile, and RT1060 compile of the new sources.
+- The Wolf profile. These runs did not compile the new sources for RT1060; CI compiles them in the [Mbed management image](rt1060-mbed-management-image.md).
 - A frontend against the routes. #243 adds the Angular scenarios, and the mock now serves the same routes.
 - The `validators run quickly` assumption, which nothing enforces.
 

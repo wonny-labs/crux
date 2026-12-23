@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 message(STATUS "Crux Zephyr integration module discovered")
 
 # Crux's own targets are not product code. This directory definition reaches the targets that
@@ -177,6 +178,13 @@ if(CONFIG_NET_NATIVE_TCP AND CONFIG_NET_TCP_ISN_RFC6528)
     include("${CMAKE_CURRENT_LIST_DIR}/tcp_isn_fail_closed.cmake")
 endif()
 
+# Every image with the i.MX RT TRNG driver gets the build-local driver whose entropy reads and
+# power-management re-initialisation hold one mutex, as the entropy API's thread-safety note requires.
+# There is no option: a driver it does not know stops the configuration.
+if(CONFIG_ENTROPY_MCUX_TRNG)
+    include("${CMAKE_CURRENT_LIST_DIR}/entropy_mcux_trng_lock.cmake")
+endif()
+
 if(CONFIG_CRUX_FS_RELIANCE_EDGE)
     add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/fs/reliance_edge"
         "${CMAKE_CURRENT_BINARY_DIR}/fs_reliance_edge")
@@ -231,11 +239,19 @@ endif()
 # components/access/ports/zephyr/CMakeLists.txt. What the three need from the rest of the image is
 # refused here, at configuration, with the missing piece named.
 if(CONFIG_CRUX_ACCESS)
-    if(NOT CONFIG_PSA_CRYPTO_PROVIDER_MBEDTLS)
-        message(FATAL_ERROR "CONFIG_CRUX_ACCESS needs the Mbed profile of PSA Crypto "
-                            "(CONFIG_PSA_CRYPTO_PROVIDER_MBEDTLS): its ports are the PSA ports")
+    # The provider: the Mbed profile or wolfPSA, each with what locks it (access_psa_profile.cmake).
+    include("${CMAKE_CURRENT_LIST_DIR}/access_psa_profile.cmake")
+    crux_access_psa_profile(crux_access_profile)
+    # wolfPSA's multipart AES-GCM, which the credential store uses, is NOT_SUPPORTED unless wolfCrypt has its
+    # streaming API, and the wolfSSL module's Kconfig has no option for it. Image-wide, so that every translation
+    # unit that includes wolfCrypt's AES header sees the same structure.
+    if(crux_access_profile STREQUAL "wolf")
+        zephyr_compile_definitions(WOLFSSL_AESGCM_STREAM)
+        # A SINGLE_THREADED that no Kconfig value shows is refused when the two wolf libraries compile.
+        include("${CMAKE_CURRENT_LIST_DIR}/access_psa_lock.cmake")
+        crux_access_psa_lock_check()
     endif()
-    if(NOT CONFIG_TF_PSA_CRYPTO_USER_CONFIG)
+    if(crux_access_profile STREQUAL "mbed" AND NOT CONFIG_TF_PSA_CRYPTO_USER_CONFIG)
         message(FATAL_ERROR "CONFIG_CRUX_ACCESS needs the locks that the Mbed profile's core calls "
                             "(CONFIG_TF_PSA_CRYPTO_USER_CONFIG): set CONFIG_CRUX_PSA_THREADING=y, or "
                             "give the core locks of your own through CONFIG_TF_PSA_CRYPTO_USER_CONFIG_FILE")
@@ -254,6 +270,20 @@ if(CONFIG_CRUX_ACCESS)
         "${CMAKE_CURRENT_BINARY_DIR}/credential")
     add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/../components/security_event/ports/zephyr"
         "${CMAKE_CURRENT_BINARY_DIR}/security_event")
+endif()
+
+# The security event store (experimental): the drain's sink over Crux File, under its own symbol,
+# which needs CONFIG_CRUX_ACCESS and so a File provider. The image calls
+# crux_security_event_store_attach() with its File root before crux_security_event_start(). It is a
+# Zephyr library with its header on the Zephyr include path, and no crux:: target of its own.
+if(CONFIG_CRUX_SECURITY_EVENT_STORE)
+    zephyr_library_named(crux_security_event_store)
+    zephyr_library_sources(../components/security_event/store/src/security_event_store.c)
+    zephyr_include_directories(../components/security_event/store/include)
+    zephyr_library_compile_definitions(
+        CRUX_SECURITY_EVENT_STORE_FILE_BYTES=${CONFIG_CRUX_SECURITY_EVENT_STORE_FILE_BYTES}
+        CRUX_SECURITY_EVENT_STORE_FILES=${CONFIG_CRUX_SECURITY_EVENT_STORE_FILES})
+    zephyr_library_link_libraries(crux::security_event crux::file)
 endif()
 
 # ADR-0004 phase 0, slice 2: the Configuration core, the Configuration service and the status service.
@@ -302,6 +332,11 @@ if(CONFIG_CRUX_REBOOT)
     add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/../components/reboot/ports/zephyr"
         "${CMAKE_CURRENT_BINARY_DIR}/reboot")
 endif()
+# The update commands (Experimental), after the update agent, the console and the File service.
+if(CONFIG_CRUX_UPDATE_AGENT_MANAGEMENT)
+    add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/../components/update_agent/management/ports/zephyr"
+        "${CMAKE_CURRENT_BINARY_DIR}/update_agent_management")
+endif()
 
 # ADR-0004 phase 0, slice 4: the web session and web management cores. Each is off by default and added only
 # under its symbol. The route sources are not built here: the application names them to crux_web_routes().
@@ -314,10 +349,11 @@ if(CONFIG_CRUX_WEB_MANAGEMENT)
         "${CMAKE_CURRENT_BINARY_DIR}/web_management")
 endif()
 
-# SSH has no crux:: target and no public header, so the module builds nothing for it. It refuses what no
-# composition could make work, at configuration, and a composition then calls crux_ssh_wolf_settings() from
-# components/ssh/ports/zephyr/wolf_ssh_settings.cmake, which reads CONFIG_CRUX_SSH_CLI, CONFIG_CRUX_SSH_SFTP
-# and the sizes of the provider from the Kconfig symbols.
+# SSH (ADR-0033, Experimental): the composition interface crux::ssh_zephyr, for <crux/ssh_zephyr.h>, and,
+# at the end of the application's directory, the server, the provider and the entry points. The build waits
+# for that point because the wolfSSH module and the application add sources that the settings read. It reads
+# CONFIG_CRUX_SSH_CLI, CONFIG_CRUX_SSH_SFTP and the sizes of the provider from the Kconfig symbols. Without
+# CONFIG_CRUX_SSH the module builds nothing for SSH.
 if(CONFIG_CRUX_SSH)
     # The design gives the Mbed profile no SSH provider, and two TLS stacks are not a supported image.
     if(CONFIG_MBEDTLS OR CONFIG_PSA_CRYPTO_PROVIDER_MBEDTLS)
@@ -332,6 +368,10 @@ if(CONFIG_CRUX_SSH)
         message(FATAL_ERROR "CONFIG_CRUX_SSH needs CONFIG_WOLFSSH_SETTINGS_FILE=\"crux_wolfssh_settings.h\": "
                             "add components/ssh/ports/zephyr/wolf-ssh.conf to EXTRA_CONF_FILE")
     endif()
+    include("${CMAKE_CURRENT_LIST_DIR}/../components/ssh/ports/zephyr/composition.cmake")
+    crux_ssh_zephyr_composition()
+    # The directory is expanded now and the call runs later (cmake_language(DEFER), CMake 3.19).
+    cmake_language(EVAL CODE "cmake_language(DEFER DIRECTORY [[${CMAKE_SOURCE_DIR}]] CALL crux_ssh_zephyr_compose)")
 endif()
 
 # The optional framework (ADR-0032). Added in every build so that crux_framework_image() exists and

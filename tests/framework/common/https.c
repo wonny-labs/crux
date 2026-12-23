@@ -20,6 +20,13 @@
 #define POLLS 50
 #define POLL_MS 100
 
+static const char *server_address = "127.0.0.1";
+
+void https_use_address(const char *address)
+{
+    server_address = address;
+}
+
 static int connect_tls(void)
 {
     struct net_sockaddr_in address = {
@@ -28,7 +35,7 @@ static int connect_tls(void)
     };
     const int none = ZSOCK_TLS_PEER_VERIFY_NONE;
 
-    if (zsock_inet_pton(NET_AF_INET, "127.0.0.1", &address.sin_addr) != 1) {
+    if (zsock_inet_pton(NET_AF_INET, server_address, &address.sin_addr) != 1) {
         return -1;
     }
     for (int attempt = 0; attempt < CONNECT_ATTEMPTS; attempt++) {

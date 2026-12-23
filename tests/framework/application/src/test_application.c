@@ -47,6 +47,7 @@
 
 #include <crux/access.h>
 #include <crux/app.h>
+#include <crux/config_service.h>
 #include <crux/framework_test.h>
 #include <crux/tls_certificate_start.h>
 #include <crux/web.h>
@@ -182,8 +183,8 @@ static bool relogin(const char *user, const char *password)
     return login(user, password);
 }
 
-/* Make the read-only account in the administrator's name. Crux offers no command or route that
- * makes a second account, so the test logs in through Crux Access itself. */
+/* Make the read-only account in the administrator's name. The test makes it through
+ * Crux Access itself and not with the `account create` command. */
 static bool reader_created(void)
 {
     const crux_access_origin_t origin = {CRUX_ACCESS_CHANNEL_SERIAL, {0}, 0u};
@@ -346,6 +347,49 @@ static bool parameter_shown(void)
 
     if (status != 200 || strstr(response, "fixture.period") == NULL) {
         fail("the parameter route");
+        return false;
+    }
+    return true;
+}
+
+/* Gap C20: once the framework has released the application's registrations, the configuration
+ * service answers its parameter as missing, to the application's own read and to the configuration
+ * route (404 not_found, Crux web_management_routes.c). The withdrawal may wait for the service's
+ * lock, so the read is repeated for up to five seconds. */
+#define WITHDRAWAL_ATTEMPTS 50
+#define WITHDRAWAL_POLL_MS 100
+
+static bool parameter_withdrawn(void)
+{
+    crux_config_value_t value;
+    crux_config_service_result_t result = CRUX_CONFIG_SERVICE_OK;
+
+    for (int attempt = 0; attempt < WITHDRAWAL_ATTEMPTS; attempt++) {
+        result = crux_config_service_try_read("fixture.period", &value, NULL, 0u);
+        if (result == CRUX_CONFIG_SERVICE_ERR_NOT_FOUND) {
+            break;
+        }
+        k_msleep(WITHDRAWAL_POLL_MS);
+    }
+    if (result != CRUX_CONFIG_SERVICE_ERR_NOT_FOUND) {
+        printk("try_read result=%d\n", (int)result);
+        fail("the withdrawn parameter's read");
+        return false;
+    }
+    char cookie[512];
+    char headers[600];
+
+    if (https_login(USER, PASSWORD, cookie, sizeof cookie) != 0) {
+        fail("the web login after the fault");
+        return false;
+    }
+    (void)snprintf(headers, sizeof headers, "%sX-Crux-Request: 1\r\n", cookie);
+    const int status = https_request("GET", "/api/v1/config/fixture.period", headers, NULL,
+                                     response, sizeof response);
+
+    if (status != 404 || strstr(response, "\"not_found\"") == NULL) {
+        printk("route status=%d\n", status);
+        fail("the withdrawn parameter's route");
         return false;
     }
     return true;
@@ -526,6 +570,10 @@ static void boot_contract(void)
         return;
     }
     say("the status service shows the application in fault and its item released");
+    if (!parameter_withdrawn()) {
+        return;
+    }
+    say("the configuration service answers the released parameter as missing");
     if (command("reboot", "restart requested")) {
         say("restart requested");
     }
