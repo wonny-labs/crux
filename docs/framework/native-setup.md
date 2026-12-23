@@ -146,6 +146,9 @@ which needs the run-test requirements installed above.
 | `storage_port` | `crux.framework.native_sim.storage_port.no_format`, `.store_root_refused` |
 | `time_sync` | `crux.framework.native_sim.time_sync` |
 
+The scenario `update` needs MCUboot and has no Twister entry. `scripts/framework/check-update-image.sh native-sim`,
+the command of the check `update-image-native-sim`, fetches MCUboot, builds the scenario and runs it.
+
 The scenarios of a volume on Reliance Edge are in `tests/native/framework_reliance_volume` and run from
 `scripts/test-storage-emmc.sh` ([test suites](../../tests/suites.md#emmc-simulator-on-native_sim)), because
 the framework's workspace does not fetch that file system.
@@ -193,10 +196,11 @@ CMake 3.20 or newer, Ninja and a C compiler; the virtual environment above provi
 
 The host tests are the programs `tests/framework/host/test_*.c`: `time_sync_policy`, `startup`, `management_policy`,
 `root_clear`, `boot_record`, `recovery`, `supervision`, `device_state`, `reboot_policy`, `app_contract`, `app_requests`,
-`app_commands`, `cli_modules`, `cli_start` (three tests), `network_settings_start`, `supervision_commands`,
+`app_commands`, `cli_modules`, `cli_start` (three tests), `file_area_start` (eleven tests), `network_settings_start`, `storage_mount` (three tests),
+`update_start`, `update_interlock`, `supervision_commands` (three tests),
 `configuration_close` (twelve tests), `factory_reset`, `image_trial` and `service_progress`, and the two corpus runs of the fuzz targets, `crux_framework_fuzz_boot_record_corpus` and
-`crux_framework_fuzz_management_text_corpus` (`tests/framework/host/CMakeLists.txt`). CTest lists these 35 and ends with
-`100% tests passed, 0 tests failed out of 35`.
+`crux_framework_fuzz_management_text_corpus` (`tests/framework/host/CMakeLists.txt`). CTest lists these 53 and ends with
+`100% tests passed, 0 tests failed out of 53`.
 
 ## Run the tooling tests and the boundary check
 

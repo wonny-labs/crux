@@ -3,8 +3,8 @@
 /*
  * The composition zone of SSH: the one place that starts the Crux SSH server, through the
  * composition interface <crux/ssh_zephyr.h>. With SFTP it first starts the file area that SFTP
- * reads and writes through (file_area_port.h). It implements the port that framework/src declares
- * (ssh_port.h).
+ * reads and writes through (file_area_port.h), except with the update commands. It implements the
+ * port that framework/src declares (ssh_port.h).
  *
  * The server's settings are Crux's CONFIG_CRUX_SSH_* symbols, and its host key is the device's,
  * from the credential store, which Crux generates at the first start. Crux's CONFIG_CRUX_SSH needs
@@ -14,7 +14,8 @@
 
 #include "../src/ssh_port.h"
 
-#ifdef CONFIG_CRUX_SSH_SFTP
+/* In an image with the update commands the step "file area" has started the area. */
+#if defined(CONFIG_CRUX_SSH_SFTP) && !defined(CONFIG_CRUX_FRAMEWORK_UPDATE)
 #include "../src/file_area_port.h"
 #endif
 
@@ -59,7 +60,7 @@ ssh_port_status_t crux_framework_ssh_port_start(void)
         return SSH_PORT_ERR_ALREADY_STARTED;
     }
 
-#ifdef CONFIG_CRUX_SSH_SFTP
+#if defined(CONFIG_CRUX_SSH_SFTP) && !defined(CONFIG_CRUX_FRAMEWORK_UPDATE)
     const int area = crux_framework_file_area_port_start();
 
     if (area != 0) {

@@ -3,8 +3,9 @@
 /* The start of the file area, against fakes of the Crux File service, the Crux SSH server and
  * Logging. CMakeLists.txt builds one program per image: "alone" has no SSH and starts the area
  * itself (framework/compose/file_area_start.c), "ssh_sftp" starts it through the SSH step
- * (framework/compose/ssh_start.c), and "ssh" has no SFTP and so no area. The start runs once per
- * program, so the first argument picks the scenario of a run. */
+ * (framework/compose/ssh_start.c), "ssh" has no SFTP and so no area, and "ssh_sftp_update" has the
+ * update commands, whose image starts the area in a step before the SSH step. The start runs once
+ * per program, so the first argument picks the scenario of a run. */
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -23,7 +24,8 @@
 #include <crux/ssh_zephyr.h>
 #include <crux/status.h>
 
-#ifdef CONFIG_CRUX_FRAMEWORK_FILE_AREA
+/* The area that the SSH step starts. */
+#if defined(CONFIG_CRUX_FRAMEWORK_FILE_AREA) && !defined(CONFIG_CRUX_FRAMEWORK_UPDATE)
 #define WITH_AREA true
 #else
 #define WITH_AREA false

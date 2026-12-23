@@ -12,9 +12,9 @@
  * the Access start also adds the two permissions below to the roles (management_port.h, file_area).
  */
 
-/* Defined in an image that the framework serves SFTP from: the SSH step then starts the area, and
- * the texts for the operator speak of SFTP. CONFIG_CRUX_SSH_SFTP alone does not start the server.
- */
+/* Defined in an image that the framework serves SFTP from: the SSH step then starts the area,
+ * unless the image has the update commands, and the texts for the operator speak of SFTP.
+ * CONFIG_CRUX_SSH_SFTP alone does not start the server. */
 #if defined(CONFIG_CRUX_FRAMEWORK_SSH) && defined(CONFIG_CRUX_SSH_SFTP)
 #define FILE_AREA_PORT_SFTP 1
 #endif
@@ -28,7 +28,8 @@
  * Start the File service with the area. It runs once, from thread context, after the services part
  * started Access and the security events, and it returns before any operation of the File service
  * may run (<crux/file_service.h>). In an image with SFTP the SSH step calls it before the server
- * starts (ssh_port.h); in any other image the startup step "file area" calls it. It can wait on
+ * starts (ssh_port.h); in any other image, and in every image with the update commands, the startup
+ * step "file area" calls it. It can wait on
  * storage: it lists the area and clears what an interrupted upload left behind.
  *
  * Returns 0, or the crux_file_service_result_t of the refused start; no area is then available.

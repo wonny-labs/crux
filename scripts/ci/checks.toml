@@ -1794,6 +1794,26 @@ grep -qE ' [BbDd] _k_thread_obj_crux_base_measurement$' measurement-symbols.txt 
   || { echo "not linked: the report thread of src/base_measurement.c" >&2; exit 1; }
 '''
 
+# The update commands of a framework image (CONFIG_CRUX_FRAMEWORK_UPDATE): the scenario
+# tests/framework/update on native_sim, and a build that must refuse product code that calls the
+# update agent. The script fetches MCUboot (west group crux-boot) for its own time.
+[[check]]
+id = "update-image-native-sim"
+job = "framework-base"
+run = '''
+cd ..
+crux/scripts/framework/check-update-image.sh native-sim
+'''
+
+# The base image with the update commands for the board. Build only: nothing is programmed or run.
+[[check]]
+id = "update-image-board-build"
+job = "framework-base"
+run = '''
+cd ..
+crux/scripts/framework/check-update-image.sh board
+'''
+
 # Known vulnerabilities of the base image (criterion 36, delivery stage 2): every night, the SBOM of
 # base-sbom against a public vulnerability database, report only.
 [[check]]

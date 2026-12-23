@@ -114,6 +114,8 @@ CTest runs the update agent's Host suites (`ctest --preset host-debug -R '^Updat
 
 `scripts/test-update-agent-native.sh` runs the agent on `native_sim` over its Zephyr providers and the real MCUboot bootutil library, including an image signed with a foreign ECDSA key, the change of the image signing key to the standby key and sampled power cuts on the flash simulator. A second configuration (`emmc.overlay`) puts the slots on the eMMC model through the `crux,flash-disk` driver at a write block of 512, keeps the attempt record on the flash simulator, and runs the same cases without the power cuts. It adds a case that checks the 512-byte write block, that `BOOT_MAX_ALIGN` covers it, and that the staged header block reads back.
 
+`scripts/framework/check-update-image.sh native-sim` runs `tests/framework/update`, the update commands in a framework image: an operator installs and confirms a signed image on the serial console over two restarts of the simulated process, and a second build shows that product code that calls the agent is refused. A hand model stands in for the bootloader.
+
 ## Execution and the periodic scenario
 
 `tests/execution` compares the pinned native Zephyr/POSIX subset; its POSIX cases also run on Linux. `scripts/test-execution.sh` runs it on `native_sim` and cross-builds its native and POSIX profiles. `tests/time_periodic_core` verifies scenario-owned Time observations, recovery and monotonic phase logic. The boundary-negative and host-runner failure checks are under `tests/build`. Host CTest includes the finite periodic scenario. `scripts/test-time-periodic.sh` validates normal and RTC-absent `native_sim` compositions and cross-builds EVKB; its conditions are in [`tests/time_periodic/README.md`](time_periodic/README.md). `scripts/test-integrated-smoke.sh` runs `tests/integrated_smoke` on `native_sim`, cross-builds it and writes ROM and RAM reports.
@@ -427,6 +429,7 @@ They teach no single thing, so they live under `tests/board_images/`, not under 
 | [`tests/board_images/flash_safety_check/`](board_images/flash_safety_check/README.md) | none: `scripts/test-flash-safety-check.sh` builds and inspects it and never programs it |
 | [`tests/board_images/integration_probe/`](board_images/integration_probe/README.md) | The EVKB device, network and integrated images; see its README |
 | [`tests/board_images/base_measurement/`](board_images/base_measurement/README.md) | none: a measurement build of the base image (stack, heap and start time), built by hand; `tests/build/test_base_measurement.py` checks its files |
+| [`tests/board_images/framework_update/`](board_images/framework_update/README.md) | none: the base image with the update commands; `scripts/framework/check-update-image.sh board` builds it and never programs it |
 
 ## Test coverage
 

@@ -335,9 +335,10 @@ class Counts(NativePage):
     FRAMEWORK = ROOT / "tests" / "framework"
     # Folders of tests/framework that the one-shot Twister run of this page does not run: they moved
     # in beside the Twister scenarios when the framework joined the Crux repository. fixture holds
-    # the scenarios' fixture application and the base image. The starter image, with its first test,
-    # is templates/product/app, outside tests/framework (ADR-0032 M2).
-    NOT_TWISTER = ("host", "tooling", "template", "product_integration", "fixture")
+    # the scenarios' fixture application and the base image. The scenario update needs MCUboot, so it has
+    # no testcase.yaml and scripts/framework/check-update-image.sh runs it. The starter image, with its
+    # first test, is templates/product/app, outside tests/framework (ADR-0032 M2).
+    NOT_TWISTER = ("host", "tooling", "template", "product_integration", "fixture", "update")
     TEMPLATE = ROOT / "templates" / "product" / "app"
 
     def scenario_folders(self):
