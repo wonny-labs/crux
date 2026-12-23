@@ -1,6 +1,6 @@
 --- a/subsys/net/lib/http/http_server_core.c
 +++ b/subsys/net/lib/http/http_server_core.c
-@@ -68,6 +68,123 @@ static const char *const alpn_list[] = {"h2", "http/1.1"};
+@@ -68,6 +68,146 @@ static const char *const alpn_list[] = {"h2", "http/1.1"};
  
  static void close_client_connection(struct http_client_ctx *client);
  
@@ -102,6 +102,29 @@
 +	return true;
 +}
 +
++/* Whether the client starts another request although the server's own answer to the last one was
++ * lost: its send timed out. The server takes that -EAGAIN for "wait for more data" and stays in the
++ * request state with a complete request, so it would add the next URL and headers to the old ones.
++ * A fresh start is no way out. The client can take the next answer for the lost one, and an Mbed TLS
++ * session still holds the lost answer and takes the next send for a repeat of it. Line ends start
++ * no request: the server then sends the lost answer again. Only the `received` new bytes count,
++ * because the buffer can still hold parsed ones.
++ */
++static bool request_after_lost_answer(const struct http_client_ctx *client, size_t received)
++{
++	if (!header_phase[ARRAY_INDEX(server_ctx.clients, client)].active ||
++	    client->server_state != HTTP_SERVER_REQUEST_STATE ||
++	    client->parser_state != HTTP1_MESSAGE_COMPLETE_STATE) {
++		return false;
++	}
++	for (size_t i = client->data_len - received; i < client->data_len; i++) {
++		if (client->buffer[i] != '\r' && client->buffer[i] != '\n') {
++			return true;
++		}
++	}
++	return false;
++}
++
 +/* Send timeout, set on every accepted socket. The server sends on a blocking socket, and it sends
 + * some answers itself before any callback, such as its plain 404 or 405. Without a timeout, a
 + * client that never reads them can block the server thread, and so every client, in one send.
@@ -124,7 +147,7 @@
  HTTP_SERVER_CONTENT_TYPE(html, "text/html")
  HTTP_SERVER_CONTENT_TYPE(css, "text/css")
  HTTP_SERVER_CONTENT_TYPE(js, "text/javascript")
-@@ -280,6 +397,14 @@ static int accept_new_client(int server_fd)
+@@ -280,6 +420,14 @@ static int accept_new_client(int server_fd)
  		return new_socket;
  	}
  
@@ -139,7 +162,7 @@
  	const char * const addrstr =
  		net_sprint_addr(sa.ss_family, &net_sin((struct net_sockaddr *)&sa)->sin_addr);
  	LOG_DBG("New client from %s:%d", addrstr != NULL ? addrstr : "<unknown>",
-@@ -439,6 +564,7 @@ static void init_client_ctx(struct http_client_ctx *client, const struct http_se
+@@ -439,6 +587,7 @@ static void init_client_ctx(struct http_client_ctx *client, const struct http_se
  
  	memset(client->buffer, 0, sizeof(client->buffer));
  	memset(client->url_buffer, 0, sizeof(client->url_buffer));
@@ -147,7 +170,17 @@
  	k_work_init_delayable(&client->inactivity_timer, client_timeout);
  	http_client_timer_restart(client);
  
-@@ -735,6 +861,8 @@ static int http_server_run(struct http_server_ctx *ctx)
+@@ -720,7 +869,8 @@ static int http_server_run(struct http_server_ctx *ctx)
+ 
+ 			http_client_timer_restart(client);
+ 
+-			ret = handle_http_request(client);
++			ret = request_after_lost_answer(client, ret) ? -ECONNABORTED :
++								       handle_http_request(client);
+ 			if (ret < 0 && ret != -EAGAIN) {
+ 				if (ret == -ENOTCONN) {
+ 					LOG_DBG("Client closed connection while handling request");
+@@ -735,6 +885,8 @@ static int http_server_run(struct http_server_ctx *ctx)
  				 */
  				LOG_ERR("RX buffer too small to handle request");
  				close_client_connection(client);
@@ -156,7 +189,7 @@
  			}
  		}
  	}
-@@ -1041,6 +1169,16 @@ void populate_request_ctx(struct http_request_ctx *req_ctx, uint8_t *data, 
+@@ -1041,6 +1193,16 @@ void populate_request_ctx(struct http_request_ctx *req_ctx, uint8_t *data, 
  	req_ctx->data = data;
  	req_ctx->data_len = len;
  
