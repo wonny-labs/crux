@@ -579,11 +579,22 @@ run = "scripts/test-zephyr-time.sh \"$CRUX_BOARD_TARGET\""
 # driver above. The script enables the optional west group crux-boot itself, so it is the last
 # check of this job. Build only: the EVKB has no eMMC, the application is signed with MCUboot's
 # published public test key, and nothing is programmed or booted. No output is uploaded.
+# The MCUboot image of that build is then HAB-signed with throwaway keys and verified
+# (scripts/check-hab-signing.py, which deletes the keys and the signed image). This runs here and not
+# in the job hab-signing, which has no Zephyr workspace. SPSDK has the pins of hab-spsdk-install, in an
+# environment of this job's own workspace: on Jenkins, parallel jobs share the cache folder.
 [[check]]
 id = "boot-composition-emmc"
 job = "zephyr-storage"
 scope = "not-docs"
-run = "scripts/test-boot-composition-emmc.sh"
+run = """
+scripts/test-boot-composition-emmc.sh
+venv="$CRUX_WORKSPACE/.hab-tools"
+python3 -m venv "$venv"
+"$venv/bin/pip" install --disable-pip-version-check -r tests/target/hab-requirements.txt -c tests/target/hab-constraints.txt
+build=build/zephyr/boot-composition-emmc
+PATH="$venv/bin:$PATH" python3 scripts/check-hab-signing.py "$build/mcuboot.emmc.bin" --medium emmc --mcuboot-config "$build/mcuboot/zephyr/.config"
+"""
 
 # --- zephyr-file --------------------------------------------------------------------------------
 

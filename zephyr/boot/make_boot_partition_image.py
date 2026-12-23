@@ -15,13 +15,20 @@ sector that the primary copy's secondary image table names, with zeros between t
 - a copy whose boot data length is not its own length, or not a whole number of 512-byte sectors,
   because the boot ROM copies the whole boot data length and one signed file must hold one copy only;
 - a primary copy without the table, or a first sector below ceil(primary boot data length / 512);
+- a copy whose CSF commands hab_verify_image.py refuses. That is every Unlock command, because a boot
+  partition holds release images and only a dedicated revocation image may carry one; no option allows it. It
+  is also a CSF that does not hold exactly the five commands of a release image, in order and with their key
+  slots, formats and flags, a CSF that cannot be read, and a boot data start that is not the self pointer
+  minus 0x400. The commands of the DCD are not read;
 - a copy that does not fit the partition size, which is the eMMC part's boot partition size;
 - with --bench, a pair of byte-identical copies, because bench results must name the copy that ran.
 
-extract reads the table and the two boot data lengths and writes each copy, with the same checks and
-also refusing a first sector inside the primary copy or one path for both copies, for
-tests/target/check_hab_structure.py and hab_verify_image.py. Neither command signs, verifies a signature
-or says what a boot ROM accepts. Nothing is written to a device.
+extract reads the table and the two boot data lengths and writes each copy, with the same checks except those
+of the CSF commands and the boot data start, so that a read-out can be inspected. It also refuses a first
+sector inside the primary copy or one path for both copies. It prints a note, and still writes the copies,
+when a byte between or behind them is not 0x00 or 0xFF fill, because no check of a copy reads that byte. Check
+each copy with tests/target/check_hab_structure.py and hab_verify_image.py, which makes those checks. Neither
+command signs, verifies a signature or says what a boot ROM accepts. Nothing is written to a device.
 
 Exit status: 0 done, 1 refused, 2 a usage error or an unreadable file. The standard library only.
 """
@@ -32,9 +39,10 @@ import struct
 import sys
 
 
-def _load_image_tool():
-    path = Path(__file__).resolve().parent / "make_emmc_boot_image.py"
-    spec = importlib.util.spec_from_file_location("make_emmc_boot_image_for_partition", path)
+def _load(tool):
+    """A tool of this folder, imported without writing __pycache__ beside it."""
+    path = Path(__file__).resolve().parent / f"{tool}.py"
+    spec = importlib.util.spec_from_file_location(f"{tool}_for_partition", path)
     module = importlib.util.module_from_spec(spec)
     previous, sys.dont_write_bytecode = sys.dont_write_bytecode, True
     try:
@@ -44,7 +52,8 @@ def _load_image_tool():
     return module
 
 
-_image = _load_image_tool()
+_image = _load("make_emmc_boot_image")
+_verifier = _load("hab_verify_image")
 SECTOR = _image.SECTOR
 IVT_OFFSET, IVT_TAG = _image.IVT_OFFSET, _image.IVT_TAG
 TABLE_OFFSET, TABLE, TAG = _image.SECONDARY_TABLE_OFFSET, _image.SECONDARY_TABLE, _image.SECONDARY_TAG
@@ -82,6 +91,18 @@ def check_copy(data, where):
         raise BootPartitionError(f"{where}: the IVT has no CSF pointer; sign the copy first")
 
 
+def check_commands(data, where):
+    """Refuse a copy whose CSF does not hold exactly the commands of a release image, so also one with an Unlock
+    command. The checks are those of hab_verify_image.py, which need only the standard library for this step.
+    check_fields is needed too: both Install Key commands have one tag, so check_order accepts them swapped."""
+    try:
+        commands = _verifier.read_image(data, "emmc")["commands"]
+        _verifier.check_order(commands)
+        _verifier.check_fields(commands)
+    except _verifier.Refused as error:
+        raise BootPartitionError(f"{where}: {error}; {error.action}") from error
+
+
 def first_sector(primary):
     """The first sector of the secondary copy, from the primary copy's secondary image table."""
     _, _, tag, sector, _ = TABLE.unpack_from(primary, TABLE_OFFSET)
@@ -95,8 +116,9 @@ def assemble(primary, secondary, partition_size, bench=False):
     """The boot-partition image: the primary copy at sector 0, the secondary at the table's sector."""
     if partition_size <= 0 or partition_size % SECTOR:
         raise BootPartitionError(f"the partition size {partition_size} is not a positive multiple of {SECTOR}")
-    check_copy(primary, "the primary copy")
-    check_copy(secondary, "the secondary copy")
+    for data, where in ((primary, "the primary copy"), (secondary, "the secondary copy")):
+        check_copy(data, where)
+        check_commands(data, where)
     sector = first_sector(primary)
     needed = len(primary) // SECTOR
     if sector < needed:
@@ -123,6 +145,17 @@ def extract(image):
     for data, where in ((primary, "the primary copy"), (secondary, "the secondary copy")):
         check_copy(data, where)
     return primary, secondary
+
+
+def first_stray_byte(image, copies):
+    """The offset of the first byte between or behind the two copies that is not fill, or None."""
+    primary, secondary = copies
+    start = first_sector(image) * SECTOR
+    for low, high in ((len(primary), start), (start + len(secondary), len(image))):
+        for offset in range(low, high):
+            if image[offset] not in _verifier.FILL:
+                return offset
+    return None
 
 
 def main(argv=None):
@@ -170,6 +203,10 @@ def main(argv=None):
               f"bytes at sector {first_sector(primary)}")
     else:
         print(f"{args.primary}: {len(copies[0])} bytes; {args.secondary}: {len(copies[1])} bytes")
+        stray = first_stray_byte(image, copies)
+        if stray is not None:
+            print(f"note: the byte at offset 0x{stray:x} is outside both copies and is not 0x00 or 0xFF fill; no "
+                  "check of the two copies reads it", file=sys.stderr)
     return 0
 
 

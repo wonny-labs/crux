@@ -87,11 +87,11 @@ class SignedBootPartition(unittest.TestCase):
         return output.read_bytes().hex()
 
     @classmethod
-    def sign(cls, name, data):
+    def sign(cls, name, data, extra=()):
         source, output = cls.work / f"{name}.bin", cls.work / f"{name}.signed.bin"
         source.write_bytes(data)
         if tool.main(["sign", str(source), "--medium", "emmc", "--keys", str(cls.work / "keys"),
-                      "--key-size", "3072", "-o", str(output)]) != 0:
+                      "--key-size", "3072", "-o", str(output), *extra]) != 0:
             raise AssertionError(f"signing the {name} copy failed")
         return output.read_bytes()
 
@@ -127,6 +127,17 @@ class SignedBootPartition(unittest.TestCase):
         with self.assertRaises(partition.BootPartitionError) as caught:
             partition.assemble(signed, self.signed["secondary"], PARTITION)
         self.assertIn("first sector", str(caught.exception))
+
+    def test_the_whole_boot_partition_image_does_not_pass_as_one_signed_image(self):
+        code, text = self.verify(partition.assemble(self.signed["primary"], self.signed["secondary"], PARTITION))
+        self.assertEqual(1, code, text)
+        self.assertIn("make_boot_partition_image.py extract", text)
+
+    def test_a_revocation_image_is_refused_as_either_copy(self):
+        revocation = self.sign("revocation", self.unsigned["primary"], ("--unlock-srk-revocation",))
+        for copies in ((revocation, self.signed["secondary"]), (self.signed["primary"], revocation)):
+            with self.assertRaisesRegex(partition.BootPartitionError, "an Unlock command at CSF offset"):
+                partition.assemble(*copies, PARTITION)
 
     def test_the_bench_option_refuses_two_signatures_of_the_same_copy(self):
         with self.assertRaises(partition.BootPartitionError):
