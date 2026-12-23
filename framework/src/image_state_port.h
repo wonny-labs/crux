@@ -22,15 +22,22 @@ typedef enum {
     IMAGE_STATE_TEST,        /* the running image is a test image that is not confirmed yet */
 } image_state_t;
 
+/* Whether the boot loader has an image to return to. */
+typedef enum {
+    IMAGE_RETURN_UNKNOWN = 0, /* it cannot be found out now: ask again later */
+    IMAGE_RETURN_POSSIBLE,    /* a confirmed image whose content was verified in this boot */
+    IMAGE_RETURN_IMPOSSIBLE,  /* no such image, or it could not be read or verified */
+} image_return_t;
+
 /* The state of the running image. */
 image_state_t crux_framework_image_port_read(void);
 
 /* Confirm the running image, so that the boot loader keeps it. False when it failed. */
 bool crux_framework_image_port_confirm(void);
 
-/* True when the boot loader has a confirmed image to return to. When this is not so, or could not
- * be read, no reset is requested. */
-bool crux_framework_image_port_can_return(void);
+/* The first call that finds a confirmed image reads and verifies all of it, so it can block for
+ * long. A reset is requested only when a return is possible. */
+image_return_t crux_framework_image_port_can_return(void);
 
 /*
  * Request a planned reset, at which the boot loader reverts the test image. The reset carries no

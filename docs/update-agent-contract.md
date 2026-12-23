@@ -17,6 +17,7 @@ One attempt at a time, on the caller's thread. The agent never resets the device
 | `crux_update_cancel()` | TR16, TR19 | Stops the attempt that runs when the call takes effect, between two sector operations and before the request. It never affects an attempt that begins after the call returns. |
 | `crux_update_confirm()` | TR14 | Confirms the running image on trial. With G8, then raises the stored minimum, best effort. |
 | `crux_update_acknowledge()` | TR15 | Clears the attempt record after an outcome or a failure. |
+| `crux_update_previous_verify()` | | On trial: checks the content of the previous image ([Before a return to the previous image](#before-a-return-to-the-previous-image)). |
 | `crux_update_status_get()` | | A consistent snapshot, readable from another thread during an attempt. |
 | `crux_update_reset_prepare()`, `crux_update_reset_abandon()` | | Reserve the agent for a restart, and give it back ([Restart during an update](#restart-during-an-update)). |
 
@@ -29,12 +30,35 @@ Code that resets the device calls `crux_update_reset_prepare()` right before the
 | Result | Meaning | What the caller does |
 | --- | --- | --- |
 | `CRUX_UPDATE_OK` | No call of the agent runs, and none can start | Reset. If the reset does not happen, call `crux_update_reset_abandon()`, from any thread |
-| `CRUX_UPDATE_ERR_BUSY` | An attempt, a confirm, an acknowledge or a service function runs, or a restart has already reserved the agent | Do not reset, and try later |
+| `CRUX_UPDATE_ERR_BUSY` | An attempt, a confirm, an acknowledge, a check of the previous image or a service function runs, or a restart has already reserved the agent | Do not reset, and try later |
 
 - While the agent is reserved, a new begin, confirm, acknowledge, start or provisioning returns `BUSY`, and the recovery functions return `NOT_READY`. The status and the cancel still work.
 - The call does not judge the update. In `TESTING` a reset ends the trial, and in `WAITING_RESET` it starts one. The caller reads the state and decides.
 - `crux_update_reset_abandon()` gives back any reservation, whoever made it. So only one piece of code in an image reserves the agent. In a framework image that is [the framework](framework/capabilities.md#update-commands).
 - An attempt that hangs in the storage never gives the lock back. A caller that resets the device in spite of `BUSY` cuts the attempt as a power loss does, and the staging order below covers that. A reset during a confirm can leave the stored minimum at its old value ([Known limits](#known-limits-of-the-check)). The [progress reports](#progress) show whether an attempt still moves.
+
+### Before a return to the previous image
+
+The state of a slot comes from the trailer and the image header. It does not show damage in the rest of the image. Code that resets the device on purpose, so that the bootloader returns to the previous image, first calls `crux_update_previous_verify()`. In a framework image that is [the health check of a new image](framework/capabilities.md#health-check-of-a-new-image).
+
+The function reads the whole image in the inactive slot and checks the SHA-256 (G6) and the signature (G7) with the agent's trusted keys. It writes nothing and works in `TESTING` only. It does not read the state of the slot.
+
+| Result | Meaning |
+| --- | --- |
+| `CRUX_UPDATE_OK` | The image verifies |
+| `CRUX_UPDATE_ERR_VERIFY` | It does not verify, or it cannot be read. Do not reset for a return |
+| `CRUX_UPDATE_ERR_BUSY` | Another call of the agent runs. Nothing is known about the image |
+
+What MCUboot checks when it starts that image can differ (read in `loader.c` and `image_validate.c` at the pinned revision):
+
+| Check | Agent | MCUboot |
+| --- | --- | --- |
+| SHA-256 and signature | Yes | Yes |
+| Keys | The keys that the running image trusts | The keys embedded in the bootloader. An image signed with a key that only the bootloader trusts is refused here |
+| Security counter | Not checked | Only with its own rollback protection, which this agent does not use |
+| Load address and trailer | Not checked | Yes. The digest covers the load address, and the slot's state covers the trailer |
+
+*Label: project-specific.* MCUboot verifies an image when it starts it (`loader.c`). This check comes earlier, before the reset.
 
 ### Checks before the first erase or write
 
@@ -206,7 +230,7 @@ This holds with Crux's own boot data reader (`CONFIG_CRUX_IMAGE_STATE_BLINFO`) a
 
 ### Progress
 
-The agent reports progress on the thread that called it. A report comes once when a begin, a confirm or an acknowledge starts its work, between two sector operations, and at every step of a read of a whole image for the security counter check, in the service functions too. A call that the agent refuses with `BUSY` reports nothing.
+The agent reports progress on the thread that called it. A report comes once when a begin, a confirm, an acknowledge or a check of the previous image starts its work, between two sector operations, and at every step of a read of a whole image, for the security counter check, in the service functions and for the check of the previous image. A call that the agent refuses with `BUSY` reports nothing.
 
 On Zephyr a product receives the reports with `crux_service_progress_register()` of [`<crux/service_priority_zephyr.h>`](composition-interfaces.md#the-service-thread-progress), as `CRUX_SERVICE_THREAD_UPDATE`:
 
@@ -263,7 +287,7 @@ west build --sysbuild ... -- \
 - Keep `CONFIG_BOOT_BYPASS_KEY_MATCH` off: MCUboot's Kconfig help says the key list does not work with it, or with `CONFIG_BOOT_HW_KEY` or `CONFIG_BOOT_BUILTIN_KEY`.
 - The product returns the same two public keys, as uncompressed points, from `crux_update_zephyr_public_key()` and `crux_update_zephyr_standby_public_key()`.
 
-**Moving to the standby key.** Sign the next release with the standby key: put the standby key pair first in the list, then the active public key, so that sysbuild signs with it. The keys that MCUboot embeds stay the same. The bootloader and the agent on devices in the field accept it with no other change. In that release, the product may return the standby key from `crux_update_zephyr_public_key()` and false from `crux_update_zephyr_standby_public_key()`; the agent then refuses images signed by the retired key.
+**Moving to the standby key.** Sign the next release with the standby key: put the standby key pair first in the list, then the active public key, so that sysbuild signs with it. The keys that MCUboot embeds stay the same. The bootloader and the agent on devices in the field accept it with no other change. In that release, the product may return the standby key from `crux_update_zephyr_public_key()` and false from `crux_update_zephyr_standby_public_key()`; the agent then refuses images signed by the retired key. That includes the previous image, so [the health check of a new image](framework/capabilities.md#health-check-of-a-new-image) does not return to it at the trial deadline. To keep that return, let this release return the retired key as its standby key, and drop it in the next release.
 
 **Limits.**
 
@@ -457,6 +481,7 @@ A CRA point in this table is an engineering mapping to Annex I of the EU Cyber R
 | `UpdateAgent.counter_recovery`, `UpdateAgent.counter_recovery.provisioned`, `UpdateAgent.counter_recovery.manufacturing` | The counter recovery, with the counter option, with the provisioned-product option, and with the manufacturing option added. (a) With M, the stored minimum becomes the release image's counter and is at or above M, also for a counter equal to M and an empty store. (b) A release image below M is refused before any write, and the finish refuses a running image below M. (c) Without M the route writes nothing, resets nothing and reports `SERVICE_OR_QUARANTINE`. (d) An authenticated session without M writes nothing either; M without an authenticated session is refused. (e) A cut at every write and erase of the route, the service's modelled steps (programming, erasing each copy) and the device's provisioning writes, as landed, torn and lost: afterwards the unit is as service found it, or holds no valid copy below M and refuses a candidate below M; the route then runs again to the release image's counter. Also: a valid store is not reset; with one valid and one unreadable copy, in both orders, the check compares the image with M alone; a source or a running image that cannot be read, an unverified image or one without a counter or with extra bytes is refused, a copy that was not erased fails the finish, a failed write is retried, and a copy that cannot be read back, or reads back below the value that the store should now hold, fails the finish without changing `*stored`. The service tool's steps are modelled in the test, not Crux code |
 | `UpdateAgent.security_events` | The corrupt-store provider against the recording fake of the security event contract: one `update.counter_corrupt` record, `FAILED`, subject `recovered` or `refused`, no user or channel |
 | `UpdateAgent.reset_interlock`, `UpdateAgent.reset_interlock.counter_on` | A reservation refuses every call that takes the lock, a call in progress refuses the reservation, and the abandon gives it back, also from another thread |
+| `UpdateAgent.previous`, `UpdateAgent.previous.counter_on` | The previous image verifies when it is intact, also without a counter entry. One changed bit, a new digest without the key, an untrusted key, a length beyond the slot, a read error and an erased slot are refused. The check writes nothing, holds the lock and works in `TESTING` only |
 | `UpdateAgent.progress`, `UpdateAgent.management.progress` | The Zephyr sources of the progress port over a recording stand-in: the update's identifier once per report, and the console's only while a serial command is inside the agent |
 | `UpdateAgent.counter_off` | Without the option: no counter port is called, an image without an entry, with a lower counter or with a larger protected area is accepted as before, and both status fields stay false |
 | `UpdateAgent.power_cut.counter_on`, `UpdateAgent.power_cut_replay.<geometry>.counter_on` | The power-cut suites above, repeated with the counter option |

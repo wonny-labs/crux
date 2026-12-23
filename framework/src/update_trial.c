@@ -26,6 +26,8 @@ static bool begun; /* the state of the image was read */
 static bool ended;
 static uint64_t confirm_at_ms;
 static uint64_t reset_at_ms;
+/* The content of the previous image, once it was read. */
+static enum { PREVIOUS_NOT_CHECKED, PREVIOUS_VERIFIED, PREVIOUS_REFUSED } previous;
 /* Said and recorded once in a boot. */
 static bool confirm_failure_said;
 static bool deadline_said;
@@ -54,6 +56,7 @@ void crux_framework_update_trial_start(const image_trial_config_t *config,
     ended = false;
     confirm_at_ms = 0u;
     reset_at_ms = 0u;
+    previous = PREVIOUS_NOT_CHECKED;
     confirm_failure_said = false;
     deadline_said = false;
     reset_refusal_said = NULL;
@@ -116,14 +119,41 @@ bool crux_framework_image_port_confirm(void)
     return false;
 }
 
-bool crux_framework_image_port_can_return(void)
+/* Read and verify the previous image. The answer holds for the rest of the boot, because nothing
+ * writes that slot while the running image is on trial. */
+static void verify_previous(void)
+{
+    say(CRUX_LOG_INFO, "checking the previous image before the reset");
+    const crux_update_result_t result = crux_update_previous_verify();
+
+    if (result == CRUX_UPDATE_OK) {
+        previous = PREVIOUS_VERIFIED;
+    } else if (result == CRUX_UPDATE_ERR_VERIFY) {
+        previous = PREVIOUS_REFUSED;
+        record(CRUX_SECURITY_EVENT_ID_UPDATE_FAILED, CRUX_SECURITY_EVENT_FAILED, "previous_image");
+        say(CRUX_LOG_ERROR, "the previous image cannot be read or does not verify: no reset, the "
+                            "running image goes on");
+    }
+    /* Otherwise an operation has the agent, or a command confirmed the image. */
+}
+
+image_return_t crux_framework_image_port_can_return(void)
 {
     crux_image_boot_record_t boot;
     crux_image_slot_info_t slot;
 
-    return crux_image_boot_record_get(&boot) == CRUX_IMAGE_OK &&
-           crux_image_slot_get(boot.inactive_slot, &slot) == CRUX_IMAGE_OK &&
-           slot.state == CRUX_IMAGE_SLOT_STANDBY_CONFIRMED;
+    if (crux_image_boot_record_get(&boot) != CRUX_IMAGE_OK ||
+        crux_image_slot_get(boot.inactive_slot, &slot) != CRUX_IMAGE_OK ||
+        slot.state != CRUX_IMAGE_SLOT_STANDBY_CONFIRMED) {
+        return IMAGE_RETURN_IMPOSSIBLE;
+    }
+    if (previous == PREVIOUS_NOT_CHECKED) {
+        verify_previous();
+    }
+    if (previous == PREVIOUS_NOT_CHECKED) {
+        return IMAGE_RETURN_UNKNOWN;
+    }
+    return previous == PREVIOUS_VERIFIED ? IMAGE_RETURN_POSSIBLE : IMAGE_RETURN_IMPOSSIBLE;
 }
 
 static void say_deadline(void)
@@ -150,7 +180,7 @@ static void say_deadline(void)
 
 bool crux_framework_image_port_request_reset(void)
 {
-    const char *refused = "no confirmed previous image";
+    const char *refused;
     char text[CRUX_LOG_TEXT_MAX];
 
     /* A command may have confirmed the image since the start of this pass. The next pass sees it.
@@ -161,8 +191,17 @@ bool crux_framework_image_port_request_reset(void)
     if (!deadline_said) {
         say_deadline();
     }
-    if (crux_framework_image_port_can_return()) {
+    /* Before the reset stops the application, which must run on when there is no return. */
+    const image_return_t can_return = crux_framework_image_port_can_return();
+
+    if (can_return == IMAGE_RETURN_POSSIBLE) {
         refused = port->reset();
+    } else if (can_return == IMAGE_RETURN_UNKNOWN) {
+        refused = "the previous image could not be checked while the update agent is busy";
+    } else if (previous == PREVIOUS_REFUSED) {
+        refused = reset_refusal_said; /* verify_previous() said it */
+    } else {
+        refused = "no confirmed previous image";
     }
     reset_at_ms = now_ms + UPDATE_TRIAL_RETRY_MS;
     if (refused != reset_refusal_said) {

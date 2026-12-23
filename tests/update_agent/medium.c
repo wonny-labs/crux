@@ -58,6 +58,7 @@ static size_t counter_corrupt_calls;
 static bool counter_corrupt_recovered;
 static uint32_t counter_corrupt_value;
 static bool running_read_fails;
+static bool slot_read_fails;
 static size_t running_read_calls;
 
 /* ---- fake digest: four FNV-1a lanes, streaming ---- */
@@ -248,6 +249,7 @@ void medium_init(void)
     counter_corrupt_recovered = false;
     counter_corrupt_value = 0;
     running_read_fails = false;
+    slot_read_fails = false;
     running_read_calls = 0;
 
     static uint8_t image[MEDIUM_IMAGE_MAX];
@@ -532,6 +534,11 @@ void medium_running_read_fails(bool fails)
     running_read_fails = fails;
 }
 
+void medium_fail_slot_reads(bool fails)
+{
+    slot_read_fails = fails;
+}
+
 size_t medium_running_read_calls(void)
 {
     return running_read_calls;
@@ -640,7 +647,7 @@ bool crux_update_port_slot_read(crux_image_slot_t slot, uint32_t offset, void *d
                                 uint32_t length)
 {
     quiet_call();
-    if (slot >= CRUX_IMAGE_SLOT_COUNT || offset + length > MEDIUM_SLOT_SIZE) {
+    if (slot_read_fails || slot >= CRUX_IMAGE_SLOT_COUNT || offset + length > MEDIUM_SLOT_SIZE) {
         return false;
     }
     memcpy(data, &bytes[slot][offset], length);

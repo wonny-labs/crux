@@ -15,7 +15,9 @@
  *
  * With CONFIG_CRUX_FRAMEWORK_UPDATE_HEALTH_CONFIRM the thread also runs the health check of a new
  * image after each pass (update_trial.h), on a feed of its own: the confirmation writes flash, and
- * the reset at the trial deadline waits, stops the application and resets the device.
+ * the reset at the trial deadline waits, stops the application and resets the device. Before that
+ * reset it reads a whole image, for which the progress reports of the update agent feed the
+ * channel.
  *
  * Status: built in CI for the board and run on native_sim; never run on a board.
  */
@@ -56,11 +58,17 @@
 #define REBOOT_STACK_BYTES CONFIG_CRUX_THREAD_STACK_BYTES
 /* The symbol goes down to 1024. By reading, the buffers and frames of Crux and the framework take
  * about 1.7 KB on this path, before the settings back end, the file system and the disk driver, so
- * the floor is the smallest default of the symbol. */
+ * the floor is the smallest default of the symbol. The health check of a new image also verifies an
+ * ECDSA signature here, as "update apply" does on the console thread, so its floor is the default
+ * of an image with that console. */
+#ifdef CONFIG_CRUX_FRAMEWORK_UPDATE_HEALTH_CONFIRM
+#define REBOOT_STACK_FLOOR_BYTES 8192
+#else
 #define REBOOT_STACK_FLOOR_BYTES 4096
+#endif
 BUILD_ASSERT(REBOOT_STACK_BYTES >= REBOOT_STACK_FLOOR_BYTES,
-             "CONFIG_CRUX_THREAD_STACK_BYTES is too small for a factory reset, which saves the "
-             "configuration on the reboot thread");
+             "CONFIG_CRUX_THREAD_STACK_BYTES is too small for the reboot thread, which saves the "
+             "configuration in a factory reset and verifies an image in the health check");
 /* The pause between two calls when no request waits. */
 #define REBOOT_IDLE_MS 500
 /* Longer than one call of crux_reboot_work_once() at Crux's defaults (17 s) plus its polls. The
@@ -93,6 +101,8 @@ BUILD_ASSERT(REBOOT_STACK_BYTES >= REBOOT_STACK_FLOOR_BYTES,
 static K_THREAD_STACK_DEFINE(reboot_stack, REBOOT_STACK_BYTES);
 static struct k_thread reboot_thread;
 static bool started;
+/* The watchdog channel of the thread, which alone writes it and feeds it. */
+static int channel = -1;
 
 static bool on_reboot_thread(void)
 {
@@ -225,7 +235,7 @@ static void reboot_run(void *unused0, void *unused1, void *unused2)
     ARG_UNUSED(unused0);
     ARG_UNUSED(unused1);
     ARG_UNUSED(unused2);
-    const int channel = crux_framework_supv_port_add_channel("reboot", REBOOT_RELOAD_MS);
+    channel = crux_framework_supv_port_add_channel("reboot", REBOOT_RELOAD_MS);
 
     for (;;) {
         crux_framework_supv_port_feed_channel(channel);
@@ -241,6 +251,13 @@ static void reboot_run(void *unused0, void *unused1, void *unused2)
 #endif
         /* The pass returned, so no reset happened. */
         crux_framework_control_reset_abandoned();
+    }
+}
+
+void crux_framework_reboot_port_progress(void)
+{
+    if (k_current_get() == &reboot_thread) {
+        crux_framework_supv_port_feed_channel(channel);
     }
 }
 

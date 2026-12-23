@@ -282,6 +282,16 @@ class HealthCheck(unittest.TestCase):
         self.assertIn("inputs->fault_latched = now.fault_latched;", health[last:])
         self.assertIn("inputs->application_stopping = now.stopping;", health[last:])
 
+    def test_the_read_of_an_image_feeds_the_reboot_thread(self):
+        progress = function_body(self.thread, "void crux_framework_reboot_port_progress(void)")
+        self.assertRegex(progress, r"if \(k_current_get\(\) == &reboot_thread\) \{\s*"
+                                   r"crux_framework_supv_port_feed_channel\(channel\);\s*\}")
+
+    def test_the_reboot_thread_has_the_stack_of_a_signature_check(self):
+        floor = self.thread[self.thread.index("#ifdef CONFIG_CRUX_FRAMEWORK_UPDATE_HEALTH_CONFIRM\n"
+                                              "#define REBOOT_STACK_FLOOR_BYTES"):]
+        self.assertEqual(["8192", "4096"], re.findall(r"#define REBOOT_STACK_FLOOR_BYTES (\d+)", floor))
+
     def test_the_check_runs_on_the_reboot_thread_between_two_feeds(self):
         loop = function_body(self.thread, "static void reboot_run(")
         check = loop.index("crux_framework_update_trial_pass()")

@@ -129,9 +129,10 @@ void crux_update_port_counter_corrupt(bool recovered, uint32_t value);
  * Progress port: shows that the call that holds the agent's lock goes on, so that a supervisor can
  * feed a watchdog. A refused call does not report. The agent calls it
  *
- * - once when a begin, a confirm or an acknowledge starts its work;
+ * - once when a begin, a confirm, an acknowledge or a check of the previous image starts its work;
  * - between two sector operations, with the bytes of the phase;
- * - at every step of a read of a whole image for the security counter check.
+ * - at every step of a read of a whole image, for the security counter check or of the previous
+ *   image.
  *
  * In the first and the last case @p total is 0, there is no byte count, and @p phase is the state
  * before the call. It may call crux_update_cancel(). It must not call any other function of the

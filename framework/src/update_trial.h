@@ -12,12 +12,18 @@
  *   - Everything runs on the reboot thread. It may block in flash, it has a watchdog channel, and
  *     the restarts of operators run there too, so this confirmation and a restart do not overlap.
  *     The update agent's interlock holds the confirmation of a command. When that one hangs beyond
- *     the stall limit, the reset goes on over it: if it still ends, the bootloader keeps the image.
+ *     the stall limit, the reset goes on over it, if the previous image was verified before: if it
+ *     still ends, the bootloader keeps the image.
  *   - The command "update confirm" stays: an administrator who confirms the image first ends the
  *     check.
- *   - Without a confirmed previous image there is no reset, because it could leave nothing to
- *     boot. The check goes on, and a later healthy verdict still confirms. With one, an image that
- *     is healthy only after the deadline is not confirmed.
+ *   - Before the reset, and before the application stops for it, the previous image is read and
+ *     verified (crux_update_previous_verify()), once in a boot. That read of a whole image blocks
+ *     this thread and holds the update agent: a command or a restart is refused as busy meanwhile.
+ *     Its progress reports feed the watchdog channel of the thread.
+ *   - Without a confirmed previous image that verifies there is no reset, because it could leave
+ *     nothing to boot. The check goes on, and a later healthy verdict still confirms. With one, an
+ *     image that is healthy only after the deadline is not confirmed. While the agent is busy, so
+ *     that the previous image cannot be read, neither happens.
  *   - When the agent did not start, the state of the image is not known, and nothing is confirmed
  *     or reset.
  *   - A reset for any other reason before the confirmation also returns to the previous image.

@@ -41,13 +41,14 @@ static struct {
     int resets;
     bool confirm_fails;
     bool reset_fails;
-    bool no_previous_image;
+    image_return_t can_return;
 } fake;
 
 static void fake_reset(image_state_t state)
 {
     memset(&fake, 0, sizeof fake);
     fake.state = state;
+    fake.can_return = IMAGE_RETURN_POSSIBLE;
 }
 
 image_state_t crux_framework_image_port_read(void)
@@ -72,9 +73,9 @@ bool crux_framework_image_port_request_reset(void)
     return !fake.reset_fails;
 }
 
-bool crux_framework_image_port_can_return(void)
+image_return_t crux_framework_image_port_can_return(void)
 {
-    return !fake.no_previous_image;
+    return fake.can_return;
 }
 
 /* --- helpers --- */
@@ -486,13 +487,32 @@ static void test_an_image_that_was_healthy_in_time_is_confirmed_later(void)
 
 /* With nothing to return to there is no reset, so a late healthy verdict is worth a confirmation.
  */
+/* The previous image could not be looked at yet, so a late image is not confirmed on a guess. */
+static void test_a_late_healthy_image_waits_while_the_return_is_not_known(void)
+{
+    image_trial_t trial = trial_new();
+    image_health_inputs_t inputs = healthy();
+
+    fake_reset(IMAGE_STATE_TEST);
+    fake.reset_fails = true;
+    fake.can_return = IMAGE_RETURN_UNKNOWN;
+    inputs.application = APP_ABSENT;
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS + 1u) ==
+          IMAGE_TRIAL_WAITING);
+    CHECK(fake.confirms == 0);
+    fake.can_return = IMAGE_RETURN_IMPOSSIBLE;
+    CHECK(crux_framework_image_trial_poll(&trial, &inputs, DEADLINE_MS + 501u) ==
+          IMAGE_TRIAL_CONFIRMED);
+    CHECK(fake.confirms == 1);
+}
+
 static void test_a_late_healthy_image_with_nothing_to_return_to_is_confirmed(void)
 {
     image_trial_t trial = trial_new();
     image_health_inputs_t inputs = healthy();
 
     fake_reset(IMAGE_STATE_TEST);
-    fake.no_previous_image = true;
+    fake.can_return = IMAGE_RETURN_IMPOSSIBLE;
     fake.reset_fails = true;
     inputs.application = APP_ABSENT;
     inputs.device = CRUX_FRAMEWORK_DEVICE_DEGRADED;
@@ -654,6 +674,7 @@ int main(void)
     test_a_healthy_verdict_at_the_deadline_confirms();
     test_a_first_healthy_verdict_after_the_deadline_confirms_nothing();
     test_an_image_that_was_healthy_in_time_is_confirmed_later();
+    test_a_late_healthy_image_waits_while_the_return_is_not_known();
     test_a_late_healthy_image_with_nothing_to_return_to_is_confirmed();
     test_an_operator_stopped_application_runs_into_the_deadline();
     test_a_build_without_web_management_is_confirmed_on_the_same_conditions();

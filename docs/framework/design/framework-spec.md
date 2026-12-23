@@ -540,7 +540,8 @@ MCUboot reverts a test image that is not confirmed only when the device next res
 - **Trial deadline** (update component, on the framework's verdict): when the verdict is not healthy by the trial deadline (Kconfig, counted on the monotonic clock from the start of the boot), the update component requests a planned reset, and the boot loader reverts the image at that reset; the configuration rules after a rollback are in section 5.4.
   This planned reset carries no operator reset marker, so it counts as a fault reset, which has no effect because the reverted image clears the counter (section 5.1).
   A verdict that is healthy for the first time after the deadline is too late and confirms nothing.
-  Without a confirmed previous image there is no such reset, because the boot loader could be left with nothing to boot; the check goes on and a later healthy verdict still confirms the image.
+  Before that reset the update component reads the whole previous image and checks its digest and signature, before the application stops.
+  Without a confirmed previous image that verifies there is no such reset, because the boot loader could be left with nothing to boot; the check goes on and a later healthy verdict still confirms the image.
 - **Operator confirmation**: an administrator can confirm the image with `update confirm` before the verdict, which ends the trial.
 - **In an image**: `CONFIG_CRUX_FRAMEWORK_UPDATE_HEALTH_CONFIRM` ([capabilities](../capabilities.md#health-check-of-a-new-image)); the update component is Crux's update agent with `framework/src/update_trial.c`.
 - **Anti-rollback** (U1): the update component refuses to request a test boot of an image whose security counter is below the running image's. Anti-rollback is an application-side check only.

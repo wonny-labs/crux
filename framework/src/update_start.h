@@ -51,10 +51,11 @@
 extern const management_grant_t crux_framework_update_grants[UPDATE_GRANTS];
 
 /* Start the agent, log it, and record what became of the last update as the security event
- * update.outcome, which repeats at every boot until an operator confirms or acknowledges. Once, on
- * the start function's thread, after the security events run and before a command can run. A
- * failure refuses nothing: the device runs on, and the commands answer that the agent is not ready.
- * stall_ms is the stall limit; 0 never allows a restart over an operation that runs. */
+ * update.outcome, which repeats at every boot until the image is confirmed, by an operator or by
+ * the health check (update_trial.h), or an operator acknowledges. Once, on the start function's
+ * thread, after the security events run and before a command can run. A failure refuses nothing:
+ * the device runs on, and the commands answer that the agent is not ready. stall_ms is the stall
+ * limit; 0 never allows a restart over an operation that runs. */
 void crux_framework_update_start(const crux_update_config_t *config, uint32_t stall_ms);
 
 /* A progress report of the agent, on the thread that called the agent. It takes no lock and never

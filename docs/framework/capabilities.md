@@ -382,12 +382,14 @@ and `crux_app_report_fault()`.
 | The image is healthy | The framework confirms it: `update.confirmed`, with no user |
 | An operator uses `update confirm` first | The image is confirmed, and the check ends |
 | The image is not healthy `CONFIG_CRUX_FRAMEWORK_UPDATE_TRIAL_DEADLINE_S` after the start of the boot | The log names the first unmet condition, `update.failed` has the subject `not_healthy`, the application stops, and the device resets. The bootloader returns to the previous image |
+| The same, before the application stops | The framework reads the whole previous image and checks its SHA-256 and its signature, once in a boot |
 | The same, and the image becomes healthy before the reset | It is too late: the image is not confirmed, and the reset follows |
 | The image is not healthy in time, but there is no confirmed previous image | The log and the event only: a reset could leave nothing to boot. The check goes on, and a later healthy image is still confirmed |
+| The image is not healthy in time, but the previous image cannot be read or does not verify | The same, with one more `update.failed`, subject `previous_image` |
+| The image is not healthy in time, but another operation holds the update agent | No reset and no confirmation. The framework tries again every 10 s |
 | The device resets before the confirmation, for any reason | The bootloader returns to the previous image, when that one is confirmed. Without one it can be left with nothing to boot |
 
-The check before the reset reads the state of the previous image, not its content. If its flash is damaged, the reset can
-leave nothing to boot. An image without an application has no stable period and is confirmed as soon as it is operational.
+An image without an application has no stable period and is confirmed as soon as it is operational.
 
 **Limits:**
 
@@ -396,12 +398,19 @@ leave nothing to boot. An image without an application has no stable period and 
 - The start checks the start prerequisites once and does not wait for them. One that becomes healthy later, such as a
   network link, leaves the application held, and the update goes back at the deadline, unless an operator starts the
   application in time or uses `update confirm`.
+- Only the reset at the trial deadline checks the previous image. A restart by an operator, a watchdog reset or a power
+  cut does not.
+- The check of the previous image uses the keys that the running image trusts, and the bootloader uses its own. A release
+  that does not trust the key of the previous image does not go back to it at the deadline
+  ([trusted keys](../update-agent-contract.md#trusted-keys)).
+- While the framework reads the previous image, `update confirm` answers `busy` and a restart is refused. The time for a
+  large image is not measured.
 - When the network is a start prerequisite or a runtime dependency, an unplugged cable takes back a good update. When it
   is not, an image whose network does not work is confirmed.
 - When web management is in the image and its TLS certificate is refused, no new image is healthy. `update confirm` then
   keeps a good one.
-- An `update confirm` that hangs longer than `CONFIG_CRUX_FRAMEWORK_UPDATE_STALL_S` does not stop the reset at the deadline.
-  If it still ends before the reset, the device restarts all the same, and the bootloader keeps the confirmed image.
+- An `update confirm` that hangs before the previous image was checked keeps the device running: there is no reset at the
+  deadline. When it hangs after that check, the reset follows after `CONFIG_CRUX_FRAMEWORK_UPDATE_STALL_S`. If it still ends before the reset, the device restarts all the same, and the bootloader keeps the confirmed image.
   This restart is the first fault reset of the image, so it does not reach the default safe mode threshold of 3
   (`CONFIG_CRUX_FRAMEWORK_SAFE_MODE_THRESHOLD`).
 - A hang before the framework starts its watchdog is not caught, unless the bootloader starts one.

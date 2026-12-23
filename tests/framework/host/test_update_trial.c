@@ -464,27 +464,75 @@ static void a_busy_agent_is_no_failure(void)
     CHECK_INT(1, device.confirmed_events);
 }
 
+/* At the deadline the previous image is verified, and the reset is refused for another reason. The
+ * next try is at RETRY_MS. */
+#define RETRY_MS (DEADLINE_MS + UPDATE_TRIAL_RETRY_MS)
+
+static void the_reset_is_refused_once(void)
+{
+    boot_on_trial();
+    device.health.device = CRUX_FRAMEWORK_DEVICE_DEGRADED;
+    device.startup_ended = false;
+    run_to(DEADLINE_MS);
+    CHECK_INT(0, device.resets);
+    device.startup_ended = true;
+}
+
 /* The command's write hangs: the passes of the reboot thread go on inside it. */
 static void the_deadline_passes_in_the_write(void)
 {
     image_state_host_set_write_hook(NULL);
-    device.now_ms = DEADLINE_MS;
+    device.now_ms = RETRY_MS;
     crux_framework_update_progress();
-    pass_at(DEADLINE_MS);
+    pass_at(RETRY_MS);
     CHECK_INT(0, device.resets);
-    pass_at(DEADLINE_MS + STALL_MS);
+    pass_at(RETRY_MS + STALL_MS);
     CHECK_INT(1, device.resets);
 }
 
 static void a_confirmation_that_hangs_does_not_keep_the_image(void)
 {
     CASE("a command whose confirmation hangs holds the reset only for the stall limit");
-    boot_on_trial();
-    device.health.device = CRUX_FRAMEWORK_DEVICE_DEGRADED;
-    run_to(DEADLINE_MS - 1000u);
+    the_reset_is_refused_once();
     image_state_host_set_write_hook(the_deadline_passes_in_the_write);
     CHECK_INT(CRUX_UPDATE_OK, crux_update_confirm());
     CHECK(logged("an update hangs: the restart goes on over it\n"));
+}
+
+static void the_deadline_passes_before_the_check(void)
+{
+    image_state_host_set_write_hook(NULL);
+    device.now_ms = DEADLINE_MS;
+    crux_framework_update_progress();
+    pass_at(DEADLINE_MS);
+    device.health.device = CRUX_FRAMEWORK_DEVICE_OPERATIONAL;
+    pass_at(DEADLINE_MS + 2u * STALL_MS);
+    CHECK_INT(0, device.resets);
+    CHECK_INT(0, device.stops);
+    CHECK_INT(0, device.confirmed_events);
+    CHECK_INT(1, logged_times("the previous image could not be checked"));
+}
+
+static void without_the_check_there_is_no_reset(void)
+{
+    CASE("a command that hangs before the previous image was checked keeps the device running");
+    boot_on_trial();
+    device.health.device = CRUX_FRAMEWORK_DEVICE_DEGRADED;
+    run_to(DEADLINE_MS - 1000u);
+    image_state_host_set_write_hook(the_deadline_passes_before_the_check);
+    CHECK_INT(CRUX_UPDATE_OK, crux_update_confirm());
+    CHECK_INT(1, slot_after_a_reset());
+
+    CASE("an agent that is free again is asked again, and the reset follows");
+    boot_on_trial();
+    device.health.device = CRUX_FRAMEWORK_DEVICE_DEGRADED;
+    CHECK_INT(CRUX_UPDATE_OK, crux_update_reset_prepare());
+    run_to(DEADLINE_MS);
+    CHECK_INT(0, device.resets);
+    crux_update_reset_abandon();
+    run_to(RETRY_MS);
+    CHECK_INT(1, device.resets);
+    CHECK_INT(0, slot_after_a_reset());
 }
 
 /* A command on its own thread, whose write waits until the application stops. */
@@ -532,19 +580,17 @@ static void the_write_goes_on(void)
 static void a_confirmation_that_goes_on_during_the_stop_keeps_the_image(void)
 {
     CASE("a hung confirmation that ends while the application stops keeps the image");
-    boot_on_trial();
-    device.health.device = CRUX_FRAMEWORK_DEVICE_DEGRADED;
-    run_to(DEADLINE_MS - 1000u);
+    the_reset_is_refused_once();
     image_state_host_set_write_hook(wait_in_the_write);
     CHECK_INT(0, pthread_create(&command.thread, NULL, confirm_on_a_thread, NULL));
     (void)pthread_mutex_lock(&command.lock);
     wait_for(&command.in_write);
     (void)pthread_mutex_unlock(&command.lock);
     image_state_host_set_write_hook(NULL);
-    pass_at(DEADLINE_MS);
+    pass_at(RETRY_MS);
     CHECK_INT(0, device.resets);
     device.at_stop = the_write_goes_on;
-    pass_at(DEADLINE_MS + STALL_MS);
+    pass_at(RETRY_MS + STALL_MS);
     CHECK_INT(CRUX_UPDATE_OK, command.result);
     CHECK_INT(1, device.stops);
     /* The restart starts the stopped application again, in the image that was confirmed. */
@@ -575,6 +621,90 @@ static void without_a_previous_image_nothing_is_reset(void)
     pass_at(device.now_ms + 500u);
     CHECK_INT(1, device.confirmed_events);
     CHECK_INT(0, device.resets);
+}
+
+/* The previous image keeps the state of a confirmed one, and one bit of its body changes. */
+static void damage_the_previous_image(void)
+{
+    static uint8_t damaged[MEDIUM_IMAGE_MAX];
+    const size_t size = build_image(damaged, 1, 0, 0);
+
+    damaged[MEDIUM_HEADER_SIZE] ^= 0x01u;
+    medium_slot_load(0, damaged, size, true);
+    CHECK(medium_slot_state(0) == CRUX_IMAGE_SLOT_STANDBY_CONFIRMED);
+}
+
+static void a_damaged_previous_image_keeps_the_device_running(void)
+{
+    CASE("a previous image that does not verify is not returned to: no reset, no stop, one record");
+    boot_on_trial();
+    damage_the_previous_image();
+    device.health.device = CRUX_FRAMEWORK_DEVICE_DEGRADED;
+    run_to(DEADLINE_MS);
+    const size_t reports = medium_progress_count();
+
+    run_to(DEADLINE_MS + 3u * UPDATE_TRIAL_RETRY_MS);
+    CHECK_INT(0, device.resets);
+    CHECK_INT(0, device.stops);
+    CHECK_INT(2, device.failed_events); /* not_healthy, then previous_image */
+    CHECK(strcmp(device.subject, "previous_image") == 0);
+    CHECK(!device.event_named_somebody);
+    CHECK_INT(1, logged_times("the previous image cannot be read or does not verify"));
+    CHECK_INT(reports, medium_progress_count()); /* it is read once */
+    CHECK_INT(CRUX_UPDATE_STATE_TESTING, state_now());
+
+    CASE("a later healthy verdict still confirms the running image");
+    device.health.device = CRUX_FRAMEWORK_DEVICE_OPERATIONAL;
+    pass_at(device.now_ms + 500u);
+    CHECK_INT(1, device.confirmed_events);
+    CHECK_INT(1, slot_after_a_reset());
+
+    CASE("a previous image that cannot be read is not returned to either");
+    boot_on_trial();
+    medium_fail_slot_reads(true);
+    device.health.device = CRUX_FRAMEWORK_DEVICE_DEGRADED;
+    run_to(RETRY_MS);
+    medium_fail_slot_reads(false);
+    CHECK_INT(0, device.resets);
+    CHECK(strcmp(device.subject, "previous_image") == 0);
+
+    CASE("an image that is healthy too late is confirmed when the previous one is damaged");
+    boot_on_trial();
+    damage_the_previous_image();
+    device.health.application = APP_ABSENT;
+    device.health.device = CRUX_FRAMEWORK_DEVICE_DEGRADED;
+    run_to(DEADLINE_MS - 500u);
+    device.health.device = CRUX_FRAMEWORK_DEVICE_OPERATIONAL;
+    pass_at(DEADLINE_MS + 2000u);
+    CHECK_INT(1, device.confirmed_events);
+    CHECK_INT(1, device.failed_events);
+    CHECK_INT(0, device.resets);
+}
+
+static bool stopped_during_the_check;
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the medium fixes this signature.
+static void during_the_check(crux_update_state_t phase, uint32_t done, uint32_t total)
+{
+    on_progress(phase, done, total);
+    stopped_during_the_check = stopped_during_the_check || device.stops != 0;
+}
+
+static void the_previous_image_is_checked_before_the_stop(void)
+{
+    CASE("the previous image is checked at the deadline, not before, and before the stop");
+    boot_on_trial();
+    device.health.device = CRUX_FRAMEWORK_DEVICE_DEGRADED;
+    size_t reports = medium_progress_count();
+    run_to(DEADLINE_MS - 1u);
+    CHECK_INT(reports, medium_progress_count());
+    stopped_during_the_check = false;
+    medium_set_progress_hook(during_the_check);
+    run_to(DEADLINE_MS);
+    CHECK(medium_progress_count() > reports);
+    CHECK(!stopped_during_the_check);
+    CHECK_INT(1, device.stops);
+    CHECK_INT(1, device.resets);
 }
 
 static void a_refused_reset_is_tried_again(void)
@@ -619,7 +749,10 @@ int main(void)
     a_busy_agent_is_no_failure();
     a_confirmation_that_hangs_does_not_keep_the_image();
     a_confirmation_that_goes_on_during_the_stop_keeps_the_image();
+    without_the_check_there_is_no_reset();
     without_a_previous_image_nothing_is_reset();
+    a_damaged_previous_image_keeps_the_device_running();
+    the_previous_image_is_checked_before_the_stop();
     a_refused_reset_is_tried_again();
     an_unknown_image_state_changes_nothing();
     return harness_finish("framework_update_trial");

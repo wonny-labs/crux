@@ -122,6 +122,8 @@ void medium_fail_slot_erase_after(size_t erases);
  * restores the medium's own. The medium's bytes keep their size: only the report changes.
  */
 void medium_set_reported_geometry(uint32_t size, uint32_t sector_size, uint32_t trailer_size);
+/** The slot port's reads fail while @p fails is true. */
+void medium_fail_slot_reads(bool fails);
 /** The slot port's geometry call fails while @p fails is true. */
 void medium_fail_slot_geometry(bool fails);
 

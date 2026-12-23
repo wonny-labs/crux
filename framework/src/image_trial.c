@@ -140,8 +140,10 @@ image_trial_phase_t crux_framework_image_trial_poll(image_trial_t *trial,
     }
     const bool healthy = poll_verdict(trial, inputs, now_ms);
 
-    /* Too late counts only while there is an image to return to. */
-    if (healthy && (!trial->deadline_missed || !crux_framework_image_port_can_return()) &&
+    /* Too late counts unless there is certainly no image to return to. */
+    if (healthy &&
+        (!trial->deadline_missed ||
+         crux_framework_image_port_can_return() == IMAGE_RETURN_IMPOSSIBLE) &&
         crux_framework_image_port_confirm()) {
         trial->phase = IMAGE_TRIAL_CONFIRMED;
     } else if (now_ms >= trial->config.deadline_ms && crux_framework_image_port_request_reset()) {
