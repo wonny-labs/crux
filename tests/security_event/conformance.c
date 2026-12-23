@@ -80,6 +80,8 @@ static const expected_id_t expected_ids[] = {
     {0x0A03, "update.failed", C},
     {0x0A04, "update.cancelled", C},
     {0x0A05, "update.confirmed", C},
+    {0x0A07, "update.outcome", C},
+    {0x0A08, "update.acknowledged", C},
     {0x0F00, "event.unknown", R},
     {0x0F01, "event.lost", R},
 };
@@ -113,6 +115,8 @@ _Static_assert(CRUX_SECURITY_EVENT_ID_SYSTEM_REBOOT_FAILED == 0x0902, "stable va
 _Static_assert(CRUX_SECURITY_EVENT_ID_UPDATE_COUNTER_CORRUPT == 0x0A00, "stable value");
 _Static_assert(CRUX_SECURITY_EVENT_ID_UPDATE_REQUESTED == 0x0A01, "stable value");
 _Static_assert(CRUX_SECURITY_EVENT_ID_UPDATE_CONFIRMED == 0x0A05, "stable value");
+_Static_assert(CRUX_SECURITY_EVENT_ID_UPDATE_OUTCOME == 0x0A07, "stable value");
+_Static_assert(CRUX_SECURITY_EVENT_ID_UPDATE_ACKNOWLEDGED == 0x0A08, "stable value");
 _Static_assert(CRUX_SECURITY_EVENT_ID_EVENT_UNKNOWN == 0x0F00, "stable value");
 _Static_assert(CRUX_SECURITY_EVENT_ID_EVENT_LOST == 0x0F01, "stable value");
 _Static_assert(CRUX_SECURITY_EVENT_ID_PROJECT_FIRST == 0x8000, "stable value");
