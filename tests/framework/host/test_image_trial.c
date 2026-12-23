@@ -485,8 +485,6 @@ static void test_an_image_that_was_healthy_in_time_is_confirmed_later(void)
     CHECK(fake.confirms == 1);
 }
 
-/* With nothing to return to there is no reset, so a late healthy verdict is worth a confirmation.
- */
 /* The previous image could not be looked at yet, so a late image is not confirmed on a guess. */
 static void test_a_late_healthy_image_waits_while_the_return_is_not_known(void)
 {
@@ -506,6 +504,8 @@ static void test_a_late_healthy_image_waits_while_the_return_is_not_known(void)
     CHECK(fake.confirms == 1);
 }
 
+/* With nothing to return to there is no reset, so a late healthy verdict is worth a confirmation.
+ */
 static void test_a_late_healthy_image_with_nothing_to_return_to_is_confirmed(void)
 {
     image_trial_t trial = trial_new();

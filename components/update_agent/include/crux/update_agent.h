@@ -240,8 +240,9 @@ CRUX_UPDATE_NODISCARD crux_update_result_t crux_update_acknowledge(void);
  * Checks the content of the previous image while the running image is on trial, for a caller that
  * is about to reset the device so that the bootloader returns to that image. It reads the whole
  * image in the inactive slot and checks the SHA-256 and the signature with the agent's trusted
- * keys, as crux_update_begin() checks a candidate. It reads no security counter and changes
- * nothing.
+ * keys, as crux_update_begin() checks a candidate. It also requires the key-hash entry by which
+ * MCUboot finds the key: one, before the signature entry, with the SHA-256 of the key that made the
+ * signature. It reads no security counter and changes nothing.
  *
  * It does not look at the state of the slot (crux_image_slot_get()), and it cannot know what the
  * bootloader of the device checks beyond this: its own keys and, where it has one, its security

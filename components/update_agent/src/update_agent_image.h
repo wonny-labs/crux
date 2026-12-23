@@ -24,6 +24,7 @@
 #define UPDATE_IMAGE_TLV_PROT_INFO_MAGIC 0x6908u
 #define UPDATE_IMAGE_TLV_INFO_SIZE 4u
 #define UPDATE_IMAGE_TLV_ENTRY_HEADER_SIZE 4u
+#define UPDATE_IMAGE_TLV_KEYHASH 0x01u /* the SHA-256 of the public key, which selects the key */
 #define UPDATE_IMAGE_TLV_SHA256 0x10u
 #define UPDATE_IMAGE_TLV_ECDSA_SIG 0x22u
 #define UPDATE_IMAGE_TLV_SEC_CNT 0x50u /* the security counter, a 4-byte value */

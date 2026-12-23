@@ -538,9 +538,13 @@ static crux_update_result_t hash_pass(const crux_update_source_t *source, attemp
     return CRUX_UPDATE_OK;
 }
 
-/* G6 and G7 on a copied unprotected metadata area of @p total bytes and the image's digest. */
-static crux_update_result_t check_metadata(uint16_t total,
-                                           const uint8_t digest[CRUX_UPDATE_DIGEST_SIZE])
+/*
+ * G6 and G7 on a copied unprotected metadata area of @p total bytes and the image's digest. With
+ * @p bootable also the key-hash entry: MCUboot takes the key from it and skips a signature entry
+ * that no such entry precedes (image_validate.c), so it refuses an image without a good one.
+ */
+static crux_update_result_t
+check_metadata(uint16_t total, const uint8_t digest[CRUX_UPDATE_DIGEST_SIZE], bool bootable)
 {
     const uint8_t *value = NULL;
     uint16_t length = 0;
@@ -556,7 +560,19 @@ static crux_update_result_t check_metadata(uint16_t total,
     if (found < 0) {
         return CRUX_UPDATE_ERR_FORMAT;
     }
-    if (found == 0 || !crux_update_port_signature_verify(digest, value, length)) {
+    if (found == 0) {
+        return CRUX_UPDATE_ERR_SIGNATURE;
+    }
+    const uint8_t *key_hash = NULL;
+    if (bootable) {
+        uint16_t key_hash_length = 0;
+        found = update_image_tlv_find(tlv_area, total, UPDATE_IMAGE_TLV_KEYHASH, &key_hash,
+                                      &key_hash_length);
+        if (found != 1 || key_hash_length != CRUX_UPDATE_DIGEST_SIZE || key_hash > value) {
+            return CRUX_UPDATE_ERR_SIGNATURE;
+        }
+    }
+    if (!crux_update_port_signature_verify(digest, value, length, key_hash)) {
         return CRUX_UPDATE_ERR_SIGNATURE; /* G7, required (W5) */
     }
     return CRUX_UPDATE_OK;
@@ -564,7 +580,7 @@ static crux_update_result_t check_metadata(uint16_t total,
 
 static crux_update_result_t check_integrity(const attempt_t *a)
 {
-    return check_metadata(a->tlv_total, a->image_digest);
+    return check_metadata(a->tlv_total, a->image_digest, false);
 }
 
 /* Reads of a whole image, from its first byte: the running or the inactive slot, or a release
@@ -580,9 +596,10 @@ typedef struct {
 /*
  * Verifies an image as G6 and G7 verify a candidate, over @p read: the layout, the SHA-256 and the
  * signature. The pass uses the image hash context, the chunk and the metadata copies, so it runs
- * under the lock and finishes before a candidate pass begins.
+ * under the lock and finishes before a candidate pass begins. @p bootable: see check_metadata().
  */
-static bool image_verifies(image_read_t read, const void *context, verified_image_t *image)
+static bool image_verifies(image_read_t read, const void *context, bool bootable,
+                           verified_image_t *image)
 {
     uint8_t fields[UPDATE_IMAGE_HEADER_FIELDS_SIZE];
     if (!read(context, 0, fields, sizeof(fields))) {
@@ -652,7 +669,7 @@ static bool image_verifies(image_read_t read, const void *context, verified_imag
 #endif
     image->total = total;
     image->protected_total = h.protect_tlv_size;
-    return check_metadata(tlv_total, digest) == CRUX_UPDATE_OK;
+    return check_metadata(tlv_total, digest, bootable) == CRUX_UPDATE_OK;
 }
 
 #if defined(CRUX_UPDATE_AGENT_COUNTER)
@@ -702,7 +719,7 @@ static crux_update_result_t check_counter(const attempt_t *a)
 static bool verified_counter(image_read_t read, const void *context, verified_image_t *image,
                              uint32_t *counter)
 {
-    return image_verifies(read, context, image) &&
+    return image_verifies(read, context, false, image) &&
            counter_entry(image->protected_total, counter) == CRUX_UPDATE_OK;
 }
 
@@ -1319,8 +1336,9 @@ static crux_update_result_t previous_verify_locked(void)
     }
     verified_image_t image = {0};
     progress_alive();
-    return image_verifies(slot_read, &agent.boot.inactive_slot, &image) ? CRUX_UPDATE_OK
-                                                                        : CRUX_UPDATE_ERR_VERIFY;
+    return image_verifies(slot_read, &agent.boot.inactive_slot, true, &image)
+               ? CRUX_UPDATE_OK
+               : CRUX_UPDATE_ERR_VERIFY;
 }
 
 crux_update_result_t crux_update_previous_verify(void)

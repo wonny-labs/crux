@@ -506,11 +506,17 @@ static void the_deadline_passes_before_the_check(void)
     crux_framework_update_progress();
     pass_at(DEADLINE_MS);
     device.health.device = CRUX_FRAMEWORK_DEVICE_OPERATIONAL;
-    pass_at(DEADLINE_MS + 2u * STALL_MS);
+    pass_at(DEADLINE_MS + ((uint64_t)2u * STALL_MS));
     CHECK_INT(0, device.resets);
     CHECK_INT(0, device.stops);
     CHECK_INT(0, device.confirmed_events);
     CHECK_INT(1, logged_times("the previous image could not be checked"));
+    /* Every later pass finds the agent busy again, and says nothing. */
+    memset(device.logged, 0, sizeof device.logged);
+    for (unsigned int i = 1u; i <= 4u; i++) {
+        pass_at(DEADLINE_MS + ((uint64_t)2u * STALL_MS) + ((uint64_t)i * 500u));
+    }
+    CHECK(strcmp(device.logged, "") == 0);
 }
 
 static void without_the_check_there_is_no_reset(void)

@@ -112,6 +112,37 @@ static void damaged(void)
     CHECK_INT(CRUX_UPDATE_OK, crux_update_confirm());
 }
 
+/* MCUboot takes the key from the key-hash entry in front of the signature entry. Without it the
+ * bootloader refuses an image whose digest and signature are right. */
+static void key_hash(void)
+{
+    CASE("PREVIOUS: a changed bit in the key-hash entry is found: its value, then its type");
+    on_trial();
+    const size_t size = build_image(previous, 1, 0, 0);
+    const size_t value = medium_image_tlv_value_offset(previous, size, 0x01u);
+    const size_t offsets[] = {value, value + CRUX_UPDATE_DIGEST_SIZE - 1u, value - 4u};
+    CHECK(value != 0);
+    for (size_t i = 0; i < sizeof(offsets) / sizeof(offsets[0]); i++) {
+        previous[offsets[i]] ^= 0x04u;
+        previous_is(size);
+        expect_refused();
+        previous[offsets[i]] ^= 0x04u;
+    }
+    previous_is(size);
+    CHECK_INT(CRUX_UPDATE_OK, crux_update_previous_verify());
+
+    CASE("PREVIOUS: no key-hash entry, two, a short one and one after the signature are refused");
+    const medium_key_hash_entry_t entries[] = {
+        MEDIUM_KEY_HASH_ENTRY_NONE, MEDIUM_KEY_HASH_ENTRY_DUPLICATE, MEDIUM_KEY_HASH_ENTRY_SHORT,
+        MEDIUM_KEY_HASH_ENTRY_LAST};
+    for (size_t i = 0; i < sizeof(entries) / sizeof(entries[0]); i++) {
+        medium_image_spec_t spec = medium_image_default(1, 0, 0);
+        spec.key_hash_entry = entries[i];
+        previous_is(medium_image_build(&spec, previous, sizeof(previous)));
+        expect_refused();
+    }
+}
+
 static void only_on_trial(void)
 {
     CASE("PREVIOUS: before the start and in every state but TESTING it reads nothing");
@@ -160,6 +191,7 @@ int main(void)
 {
     intact();
     damaged();
+    key_hash();
     only_on_trial();
     holds_the_lock();
     return harness_finish("update_agent_previous");

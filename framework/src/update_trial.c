@@ -123,11 +123,11 @@ bool crux_framework_image_port_confirm(void)
  * writes that slot while the running image is on trial. */
 static void verify_previous(void)
 {
-    say(CRUX_LOG_INFO, "checking the previous image before the reset");
     const crux_update_result_t result = crux_update_previous_verify();
 
     if (result == CRUX_UPDATE_OK) {
         previous = PREVIOUS_VERIFIED;
+        say(CRUX_LOG_INFO, "the previous image was read and verifies");
     } else if (result == CRUX_UPDATE_ERR_VERIFY) {
         previous = PREVIOUS_REFUSED;
         record(CRUX_SECURITY_EVENT_ID_UPDATE_FAILED, CRUX_SECURITY_EVENT_FAILED, "previous_image");

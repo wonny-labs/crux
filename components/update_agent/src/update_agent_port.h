@@ -59,7 +59,10 @@ bool crux_update_port_record_clear(void);
 /*
  * Verify port: SHA-256 in two independent contexts and the signature check over a digest. The
  * public key is the provider's composition input. The signature is the value of the image's
- * ECDSA signature entry as the image carries it.
+ * ECDSA signature entry as the image carries it. @p key_hash is NULL, and then any trusted key may
+ * have made the signature, or it is the value of the image's key-hash entry: then the key that made
+ * the signature must also have this SHA-256, taken over its DER SubjectPublicKeyInfo as MCUboot
+ * does (bootutil_find_key()).
  */
 #define CRUX_UPDATE_DIGEST_SIZE 32u
 
@@ -74,7 +77,8 @@ bool crux_update_port_hash_update(crux_update_hash_context_t context, const void
 bool crux_update_port_hash_finish(crux_update_hash_context_t context,
                                   uint8_t digest[CRUX_UPDATE_DIGEST_SIZE]);
 bool crux_update_port_signature_verify(const uint8_t digest[CRUX_UPDATE_DIGEST_SIZE],
-                                       const uint8_t *signature, size_t signature_length);
+                                       const uint8_t *signature, size_t signature_length,
+                                       const uint8_t *key_hash);
 
 /*
  * Security counter ports, used only when the core is built with CRUX_UPDATE_AGENT_COUNTER

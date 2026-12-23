@@ -200,6 +200,21 @@ ZTEST(update_agent_native, test_previous_image_is_verified)
     other[SUITE_HEADER_SIZE] ^= 0x01u;
     model_install_confirmed(0, other, running_size);
     zassert_equal(crux_update_previous_verify(), CRUX_UPDATE_ERR_VERIFY, "a changed body byte");
+
+    /* The key-hash entry follows the metadata header and the SHA-256 entry. Byte 10 of the image
+     * header holds the size of the protected area. */
+    memcpy(other, running_image, running_size);
+    const size_t key_hash = SUITE_HEADER_SIZE + SUITE_BODY_SIZE + other[10] + 4u + 36u;
+    zassert_equal(other[key_hash], 0x01u, "not the key-hash entry");
+    other[key_hash + 4u] ^= 0x01u;
+    model_install_confirmed(0, other, running_size);
+    zassert_equal(crux_update_previous_verify(), CRUX_UPDATE_ERR_VERIFY, "a changed key hash");
+
+    /* An image of the standby key carries the hash of that key. */
+    const size_t size = image_build_signed(other, sizeof(other), 1, 0, 0, IMAGE_SIGNER_STANDBY,
+                                           IS_ENABLED(CONFIG_CRUX_UPDATE_AGENT_COUNTER), 1u);
+    model_install_confirmed(0, other, size);
+    zassert_equal(crux_update_previous_verify(), CRUX_UPDATE_OK, "the standby key's image");
     zassert_equal(status().state, CRUX_UPDATE_STATE_TESTING, "the check ended the trial");
     zassert_equal(crux_update_confirm(), CRUX_UPDATE_OK, "confirm failed");
 }

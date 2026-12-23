@@ -183,6 +183,15 @@ typedef enum {
     MEDIUM_COUNTER_ENTRY_SHORT = 4        /**< A 2-byte entry in the protected area. */
 } medium_counter_entry_t;
 
+/** The key-hash entry (type 0x01) of the unprotected area, as imgtool writes it or not. */
+typedef enum {
+    MEDIUM_KEY_HASH_ENTRY_PRESENT = 0, /**< One 32-byte entry before the signature entry. */
+    MEDIUM_KEY_HASH_ENTRY_NONE = 1,
+    MEDIUM_KEY_HASH_ENTRY_DUPLICATE = 2,
+    MEDIUM_KEY_HASH_ENTRY_SHORT = 3, /**< The first 31 bytes. */
+    MEDIUM_KEY_HASH_ENTRY_LAST = 4   /**< After the signature entry. */
+} medium_key_hash_entry_t;
+
 /** Image builder. Returns the size. The digest and the signature are those of the fake verify. */
 typedef struct {
     crux_image_version_t version;
@@ -193,9 +202,10 @@ typedef struct {
     bool protected_area; /**< false: no protected area at all. */
     bool sha256;
     bool signature;
-    uint32_t security_counter;            /**< 1 by default. */
-    medium_counter_entry_t counter_entry; /**< PROTECTED by default. */
-    uint16_t protected_extra;             /**< Value bytes of one more protected entry, or 0. */
+    uint32_t security_counter;              /**< 1 by default. */
+    medium_counter_entry_t counter_entry;   /**< PROTECTED by default. */
+    uint16_t protected_extra;               /**< Value bytes of one more protected entry, or 0. */
+    medium_key_hash_entry_t key_hash_entry; /**< PRESENT by default. */
 } medium_image_spec_t;
 
 medium_image_spec_t medium_image_default(uint8_t major, uint8_t minor, uint16_t revision);

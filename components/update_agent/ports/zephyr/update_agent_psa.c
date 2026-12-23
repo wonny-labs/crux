@@ -5,7 +5,8 @@
  * (update_agent_zephyr.h), under the trusted key rule of update_agent_keys.h. The signature entry
  * holds DER, as MCUboot's image tool writes it and as bootutil parses it; PSA takes raw r and s, so
  * it is converted first (update_agent_der.h). Each present key is imported for every check and
- * destroyed after it.
+ * destroyed after it. The key hash of an image is that of the DER SubjectPublicKeyInfo, which is
+ * what the image tool and bootutil hash.
  */
 #include "update_agent_der.h"
 #include "update_agent_keys.h"
@@ -13,6 +14,7 @@
 #include "update_agent_zephyr.h"
 
 #include <psa/crypto.h>
+#include <string.h>
 
 _Static_assert(CRUX_UPDATE_ZEPHYR_PUBLIC_KEY_SIZE == UPDATE_TRUSTED_KEY_SIZE,
                "the composition's key size is the trusted key size");
@@ -54,7 +56,27 @@ bool crux_update_port_hash_finish(crux_update_hash_context_t context,
 typedef struct {
     const uint8_t *digest;
     const uint8_t *raw;
+    const uint8_t *key_hash; /* the image's, or NULL */
 } signature_check_t;
+
+/* The DER SubjectPublicKeyInfo of a P-256 key up to its point (RFC 5480): id-ecPublicKey with
+ * prime256v1, then a bit string of 65 bytes. The point follows, as PSA exports it. */
+static const uint8_t spki_header[] = {0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48,
+                                      0xce, 0x3d, 0x02, 0x01, 0x06, 0x08, 0x2a, 0x86, 0x48,
+                                      0xce, 0x3d, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00};
+
+static bool key_has_hash(const uint8_t *key, size_t key_length, const uint8_t *key_hash)
+{
+    psa_hash_operation_t hash = psa_hash_operation_init();
+    uint8_t digest[CRUX_UPDATE_DIGEST_SIZE];
+    size_t length = 0;
+    const bool done = psa_hash_setup(&hash, PSA_ALG_SHA_256) == PSA_SUCCESS &&
+                      psa_hash_update(&hash, spki_header, sizeof(spki_header)) == PSA_SUCCESS &&
+                      psa_hash_update(&hash, key, key_length) == PSA_SUCCESS &&
+                      psa_hash_finish(&hash, digest, sizeof(digest), &length) == PSA_SUCCESS;
+    (void)psa_hash_abort(&hash);
+    return done && length == sizeof(digest) && memcmp(digest, key_hash, sizeof(digest)) == 0;
+}
 
 /*
  * The check with one key: update_key_verify_t of update_agent_keys.h. A key that PSA does not
@@ -76,11 +98,16 @@ static update_key_result_t verify_with_key(const uint8_t *key, size_t key_length
         psa_verify_hash(id, PSA_ALG_ECDSA(PSA_ALG_SHA_256), check->digest, CRUX_UPDATE_DIGEST_SIZE,
                         check->raw, UPDATE_ECDSA_P256_RAW_SIZE);
     (void)psa_destroy_key(id);
-    return status == PSA_SUCCESS ? UPDATE_KEY_MATCH : UPDATE_KEY_NO_MATCH;
+    if (status != PSA_SUCCESS ||
+        (check->key_hash != NULL && !key_has_hash(key, key_length, check->key_hash))) {
+        return UPDATE_KEY_NO_MATCH;
+    }
+    return UPDATE_KEY_MATCH;
 }
 
 bool crux_update_port_signature_verify(const uint8_t digest[CRUX_UPDATE_DIGEST_SIZE],
-                                       const uint8_t *signature, size_t signature_length)
+                                       const uint8_t *signature, size_t signature_length,
+                                       const uint8_t *key_hash)
 {
     uint8_t raw[UPDATE_ECDSA_P256_RAW_SIZE];
     if (!update_ecdsa_der_to_raw(signature, signature_length, raw) ||
@@ -91,6 +118,6 @@ bool crux_update_port_signature_verify(const uint8_t digest[CRUX_UPDATE_DIGEST_S
     update_trusted_key_t keys[UPDATE_TRUSTED_KEYS] = {{false, NULL, 0}, {false, NULL, 0}};
     keys[0].present = crux_update_zephyr_public_key(&keys[0].key, &keys[0].length);
     keys[1].present = crux_update_zephyr_standby_public_key(&keys[1].key, &keys[1].length);
-    signature_check_t check = {digest, raw};
+    signature_check_t check = {digest, raw, key_hash};
     return update_trusted_keys_verify(keys, verify_with_key, &check);
 }
