@@ -68,6 +68,7 @@ class PartitionsApartTest(unittest.TestCase):
 class DevicetreeCheck(unittest.TestCase):
     """nodes: path -> (compatible, enabled, properties)."""
 
+    DRIVER = DRIVER
     SCRIPT = None
     FLASH = {"/flash": ("crux,flash-disk", True, {"disk-name": "MMC"})}
     STAND_INS = """
@@ -80,19 +81,30 @@ endfunction()
 function(dt_prop var)
   set(${var} "${value_${ARGV2}_${ARGV4}}" PARENT_SCOPE)
 endfunction()
+function(dt_reg_addr var)
+  list(GET "value_${ARGV2}_reg" 0 value)
+  set(${var} "${value}" PARENT_SCOPE)
+endfunction()
+function(dt_reg_size var)
+  list(GET "value_${ARGV2}_reg" 1 value)
+  set(${var} "${value}" PARENT_SCOPE)
+endfunction()
 """
 
-    def check(self, nodes, fat=True, ext2=True):
+    def check(self, nodes, fat=True, ext2=True, settings=None):
         lines = [self.STAND_INS]
         by_compatible = {}
         for path, (compatible, enabled, properties) in nodes.items():
             by_compatible.setdefault(compatible, []).append(path)
             lines.append(f'set("enabled_{path}" {"TRUE" if enabled else "FALSE"})')
+            if "reg" in properties:
+                properties = {**properties, "reg": ";".join(map(hex, properties["reg"]))}
             lines += [f'set("value_{path}_{name}" "{value}")' for name, value in properties.items()]
         lines += [f'set("paths_{name}" "{";".join(paths)}")' for name, paths in by_compatible.items()]
         lines.append(f"set(CONFIG_FAT_FILESYSTEM_ELM {'y' if fat else ''})")
         lines.append(f"set(CONFIG_FILE_SYSTEM_EXT2 {'y' if ext2 else ''})")
-        lines.append(f'include("{DRIVER}/{self.SCRIPT}")')
+        lines += [f"set({name} {value})" for name, value in (settings or {}).items()]
+        lines.append(f'include("{self.DRIVER}/{self.SCRIPT}")')
         with tempfile.TemporaryDirectory() as folder:
             script = Path(folder) / "check.cmake"
             script.write_text("\n".join(lines) + "\n")

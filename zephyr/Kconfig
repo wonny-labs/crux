@@ -654,8 +654,8 @@ config CRUX_FILE_RELIANCE_EDGE
 	  Link the File provider over the Reliance Edge file system of the Zephyr VFS. It
 	  works on any board that has the file system, and names are stored as they are, with no
 	  encoding. It mounts and formats nothing by itself; the composition owns the mount, the
-	  format and the recovery. The image links GPLv2 source, so it is for testing and is not
-	  distributed. No physical-board result exists for this selection.
+	  format and the recovery. The source of the optional west group is GPLv2, so an image that links
+	  it is for testing and is not distributed. No physical-board result exists for this selection.
 
 # LittleFS on a block device, chosen by the same generic disk facts. A RAM disk is volatile, so it
 # counts on native_sim only, for tests.

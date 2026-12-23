@@ -10,9 +10,10 @@ description: |
 
   This is a prototype. The partitions must not overlap or have subpartitions, and a disk has one
   enabled node only, which the build checks. A file system on the same disk belongs on a partition
-  of its own. The build refuses a zephyr,fstab,fatfs or zephyr,fstab,ext2 entry on the disk, because
-  they take the whole disk. Any other volume that is not a partition of this device must lie outside the partitions,
-  which nothing checks here.
+  of its own: a zephyr,fstab,littlefs or a crux,fstab,reliance-edge entry. The build refuses a
+  zephyr,fstab,fatfs or zephyr,fstab,ext2 entry on the disk, because they take the whole disk, and a
+  Reliance Edge volume without an entry that can cover a partition. Any other volume that is not a
+  partition of this device must lie outside the partitions, which nothing checks.
 
 compatible: "crux,flash-disk"
 

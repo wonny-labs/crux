@@ -3,9 +3,10 @@
 /* The mount of the framework's volume (framework/compose/storage_mount.c) against a fake file
  * system. CMakeLists.txt builds one program per image: "keep" has
  * CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP, "format" is an image without it, and "format_fatfs" the same
- * with a FAT volume. The question of every case is whether a volume that does not mount is
- * formatted. What a real file system does with the calls is for the native_sim scenario
- * tests/framework/persistent_volume. */
+ * with a FAT volume, and "format_reliance_edge" with a Reliance Edge volume, whose device is the
+ * name of a disk and which takes no configuration. The question of every case is whether a volume
+ * that does not mount is formatted. What a real file system does with the calls is for the
+ * native_sim scenario tests/framework/persistent_volume. */
 
 #include <errno.h>
 #include <stdbool.h>
@@ -54,7 +55,7 @@ int fs_mount(struct fs_mount_t *mount)
 int fs_mkfs(int type, uintptr_t device, void *config, int flags)
 {
     CHECK(type == 7 && flags == 0);
-#ifdef STAND_IN_FATFS
+#if defined(STAND_IN_FATFS) || defined(STAND_IN_RELIANCE_EDGE)
     CHECK(config == NULL);
 #else
     CHECK(config == &file_system_data);

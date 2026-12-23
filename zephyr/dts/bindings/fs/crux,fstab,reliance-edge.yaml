@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: Apache-2.0
+
+description: |
+  A volume of the Reliance Edge file system on a partition of a crux,flash-disk device, such as the
+  eMMC that also holds the image slots. Experimental: this binding may change in any release, and the
+  release notes list the change.
+
+  With CONFIG_CRUX_FS_RELIANCE_EDGE, the entry defines a mount object as Zephyr's own fstab bindings do,
+  so that code declares it with FS_FSTAB_DECLARE_ENTRY() and mounts it with fs_mount(). The Crux
+  framework does this for the entry with the node label crux_framework_storage. The volume is exactly the
+  partition: the file system can neither read nor write a sector outside it.
+
+  The first sector and the sector count of CONFIG_CRUX_FS_RELIANCE_EDGE_SECTOR_OFFSET and _SECTOR_COUNT
+  come from the partition of the node crux_framework_storage. An entry with another label needs the two
+  values in the image's configuration.
+
+  The build refuses a second enabled entry, a partition that is not an enabled child of the partitions node
+  of an enabled crux,flash-disk device, the property automount, Kconfig values that differ from the
+  partition, and LittleFS on a block device in the same image. A mount never formats, so no-format changes
+  nothing.
+
+  Example:
+
+    crux_framework_storage: crux-framework-storage {
+            compatible = "crux,fstab,reliance-edge";
+            mount-point = "/data";
+            partition = <&volume_partition>;
+    };
+
+compatible: "crux,fstab,reliance-edge"
+
+include: "zephyr,fstab-common.yaml"
+
+properties:
+  partition:
+    type: phandle
+    required: true
+    description: |
+      The partition of the volume: a child of the partitions node of the crux,flash-disk device. Its
+      place and size cannot change on a prepared device without a new preparation, which deletes the data.
