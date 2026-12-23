@@ -469,7 +469,12 @@ The option `CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP` makes an image follow D11, with 
 The Access start then ends at the medium: nobody can log in, web management and the file area stay off, and the log says "storage volume not mounted (error N), not formatted: restart first, prepare only if it stays", with the error of the file system.
 A read error (-5) can be temporary, so restart the device before anything else; preparing it again deletes the data, so read the data out first if it is needed.
 Zephyr's own mounts can format too, so with the option the build refuses a LittleFS entry without the property `no-format`, a second LittleFS entry on the partition of the volume, and `CONFIG_FS_FATFS_MOUNT_MKFS` with a FAT volume; it does not see a mount that C code sets up.
-The option is on by default with the File provider for a partition of a flash disk ([File contract](../../file-contract.md#littlefs-on-a-flash-disk-partition)), and off otherwise.
+A mount of Reliance Edge never formats, and with the option its formatter (`CONFIG_CRUX_FS_RELIANCE_EDGE_FORMAT`) cannot be compiled outside `native_sim`.
+The option is on by default with the File providers for a partition of a flash disk, [LittleFS](../../file-contract.md#littlefs-on-a-flash-disk-partition) and [Reliance Edge](../../file-contract.md#reliance-edge-on-a-flash-disk-partition), and off otherwise.
+
+**Open for a release: service recovery.** A volume that stays damaged leaves the device without a login, a web server and an upload, and nothing in the image repairs it.
+This is accepted for the present development stage only (owner, 23 December 2026).
+A product release needs a service recovery procedure first: how service recognises a damaged volume, reads out what it can, and prepares the device again.
 
 Known deviation from D11 (project-specific workaround; no external source), accepted until device preparation exists: without that option the Access start mounts with the policy that formats a volume that does not mount (`STORAGE_PORT_FORMAT_ON_FAILED_MOUNT`, `framework/compose/access_start.c`), so an image with `CONFIG_FILE_SYSTEM_MKFS` formats a volume whose mount fails, unless it is mounted already; the keep policy becomes the default together with device preparation (section 5.5).
 
@@ -490,7 +495,7 @@ FatFs stays a selectable Crux File provider for other products, and a build with
 ### 5.5 Device preparation (D11)
 
 - A preparation image or a host tool (littlefs-python, littlefs-fuse) writes the volume and its layout, and the device makes and stores its TLS key and certificate (its device identity) during preparation.
-- Until such an image or tool exists, an image with `CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP=n` and `CONFIG_FILE_SYSTEM_MKFS=y` makes the volume at its first start.
+- Until such an image or tool exists, an image with `CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP=n` and `CONFIG_FILE_SYSTEM_MKFS=y` makes the volume at its first start; with Reliance Edge it also needs `CONFIG_CRUX_FS_RELIANCE_EDGE_FORMAT=y`.
   It formats the volume whenever its first mount fails, also after a temporary read error, so it must not stay on a device that leaves the preparation.
 - A normal boot makes no key, except in a development or reference build with the TLS identity option (section 7.1).
 - In any other build, a prepared volume without a device identity, or one whose identity's presence the boot cannot establish, puts the boot into safe mode, the status service and the serial log report the missing identity, and the recovery is device preparation again.

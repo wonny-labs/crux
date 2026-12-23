@@ -378,6 +378,54 @@ That an eMMC damages a whole page is an assumption, not a measurement.
 No physical-board result exists for this selection. The scenario `tests/framework/persistent_volume` runs it against an eMMC model.
 It cuts the power at each write and flush command of one upload and one removal, always between two commands and from one start state of the volume.
 
+### Reliance Edge on a flash disk partition
+
+An enabled `crux,fstab,reliance-edge` entry (Experimental) puts the Reliance Edge volume of `CONFIG_CRUX_FILE_RELIANCE_EDGE` on a partition of its own of a `crux,flash-disk` device.
+Use it when the volume shares an eMMC with image slots.
+[The eMMC composition](emmc-reliance-composition.md#selection) describes the file system, its source and its licence.
+
+```dts
+/ {
+    crux_framework_storage: crux-framework-storage {
+        compatible = "crux,fstab,reliance-edge";
+        mount-point = "/data";
+        partition = <&volume_partition>;   /* as in the LittleFS example above */
+    };
+};
+```
+
+The entry defines a mount object, as Zephyr's own `zephyr,fstab,...` entries do. The framework mounts the entry with the label `crux_framework_storage` by itself; an application mounts another entry with `FS_FSTAB_DECLARE_ENTRY()` and `fs_mount()`.
+The volume is exactly the partition: the adapter adds its start, and refuses a mount, a format, a read and a write outside it.
+With that label, `CONFIG_CRUX_FS_RELIANCE_EDGE_SECTOR_OFFSET` and `_SECTOR_COUNT` get their values from the partition, so leave them out of the configuration.
+
+The build refuses:
+
+| What | Why |
+| --- | --- |
+| A second enabled entry | The adapter serves one volume |
+| A partition that is not an enabled child of the `partitions` node of an enabled `crux,flash-disk` device, or `CONFIG_CRUX_FLASH_DISK` off | Only that driver checks that the partitions do not overlap |
+| Sector values that differ from the partition | The volume would be another range than the one that the overlap check covers |
+| The property `automount` | The framework or the application mounts |
+| `CONFIG_FS_LITTLEFS_BLK_DEV` | LittleFS on a block device takes the whole disk |
+| A `crux,flash-disk` device and a volume without an entry whose sector range covers a partition of the device, or runs to the end of the disk | The volume would destroy the partition. Set `CONFIG_CRUX_FS_RELIANCE_EDGE_OTHER_DISK` (Experimental) when the volume is on another disk; a mount and a format then refuse the disk of the device |
+| A Reliance Edge configuration without atomic rename, without a commit on create, mkdir, rename, unlink, sync or close, or with a block size below 4096 or not a multiple of the device's `erase-block-size` | A replaced settings file, an acknowledged upload or both copies of the root record could be lost |
+
+**What fixes the stored format.** The block size, the name length limit, the numbers of direct and indirect pointers, the stored options such as timestamps and owners, and the sector count belong to the formatted volume.
+An image with another value does not mount the volume and writes nothing. A change therefore needs a new preparation of the device, which deletes its accounts, keys and files. Choose the size before the first device.
+
+**Size.** Replacing an image needs room for the old and the new file together. The File service limits must allow it too (`CONFIG_CRUX_FRAMEWORK_SFTP_FILE_MAX_BYTES`, `CONFIG_CRUX_FRAMEWORK_SFTP_AREA_MAX_BYTES`).
+
+**When data is durable.** An upload is durable when its close returned success, and its final name when the rename returned success.
+After an error from a sync, a close or a rename, a restart shows the state before the call or the state after it.
+The file system has no checksum for file content, so a consumer that needs integrity, such as the update agent, checks a digest itself.
+
+**After an I/O error** the volume is read-only until the next mount: reads work, and uploads, account changes and a factory reset fail. The framework does not mount again by itself, so restart the device.
+
+**Threads and handles.** Each thread that ever uses the volume takes one of `CONFIG_CRUX_FS_RELIANCE_EDGE_TASK_COUNT` entries (16 in a framework image, 8 otherwise), and a thread beyond them gets `-ENOMEM`.
+Open files and directories share `CONFIG_CRUX_FS_RELIANCE_EDGE_HANDLE_COUNT` handles (12 and 8). Raise both for a product with more threads or larger File pools.
+
+No physical-board result exists for this selection. `tests/native/framework_reliance_volume` runs it in the framework against an eMMC model, with the cuts of the LittleFS scenario above, and `tests/zephyr/framework_reliance_link` links it for the RT1060.
+
 ## Recipes for consumers
 
 This section is guidance. It restates the contract above and adds no function, option or

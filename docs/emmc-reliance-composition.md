@@ -72,6 +72,11 @@ the physical gate is approved for the current task.
   default: `west config manifest.group-filter -- +crux-reliance`, then `west update reliance-edge`. A configuration
   without the tree fails and names the group. The sample's CMake fails if the File selection did not take effect, because
   Kconfig only warns.
+- **A partition beside image slots.** This sample's volume takes the whole disk. On a disk that also holds image slots, use the
+  devicetree entry `crux,fstab,reliance-edge`, which the framework mounts by itself
+  ([File contract](file-contract.md#reliance-edge-on-a-flash-disk-partition)). The adapter adds the volume's first
+  sector itself, so a replaced configuration folder cannot place the volume elsewhere, and it checks the commit points,
+  the atomic rename and the block size of that folder when it is compiled.
 - **The flush option.** `CONFIG_CRUX_MMC_CACHE_FLUSH` replaces `subsys/sd/mmc.c` in the SD library with a copy
   generated from `patches/zephyr/mmc-cache-flush.patch`, so that `DISK_IOCTL_CTRL_SYNC` sends `FLUSH_CACHE` when the
   stack has turned the eMMC cache on. The Zephyr checkout is never edited, and a source whose hash differs fails the
@@ -191,7 +196,8 @@ Everything about a device: the eMMC's initialisation, speed modes and timing; wh
 simulator models; the device's cache and power-loss behaviour; the DMA and D-cache behaviour of the USDHC with
 alignment 32, which no board has run on FatFs or here; the bounce path's effect on speed; the pin, voltage and clock
 setup of a real board; stack use at run time; wear and endurance; the commercial kit; the File service and the
-credential store on this profile (a separate assessment issue); and the Settings File target provider on a device,
+credential store on this profile, which have run on the simulator only
+([test suites](../tests/suites.md#emmc-simulator-on-native_sim)); and the Settings File target provider on a device,
 which has run on a RAM disk and on the simulator's replay only. The boot partition, RPMB and reliable write are out of
 scope.
 

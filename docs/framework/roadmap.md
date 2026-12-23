@@ -122,8 +122,10 @@ public way.
 | Network settings service | Composed under `CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS`, with the commands `network show`, `network set` and `network recover`, in an image with a Settings File selection ([network address](capabilities.md#network-address)); the base image has none. The `native_sim` scenario `network_settings` runs it on the loopback interface. | A board run, and a board image that saves its configuration (gap C4). |
 | Reboot on request | The `base` image has the serial commands `reboot`, `recovery clear`, `recovery exit` and `factory reset`, each behind an Access login and a permission, through Crux Reboot (`framework/compose/supervision_start.c`). A missed watchdog feed ends in the watchdog's own reset. | A web route for reboot is not built. |
 
-Out of scope: GPIO, I2C and SPI, direct use of Crux Thread, Sync, Queue and Serial, Reliance Edge, and any
-firmware image in public form. These are recorded positions, not commitments.
+Out of scope: GPIO, I2C and SPI, direct use of Crux Thread, Sync, Queue and Serial, and any
+firmware image in public form. The framework mounts a volume on Reliance Edge
+([File contract](../file-contract.md#reliance-edge-on-a-flash-disk-partition)), and no default build has it.
+These are recorded positions, not commitments.
 
 Nothing has been filed in Crux, and filing a request there needs the owner's approval.
 
