@@ -41,7 +41,7 @@ The split is close to the "functional core, imperative shell" pattern (documente
    implementations and bind hardware resources, such as Kconfig, providers and device bindings
    ([architecture](architecture.md#architecture-model)).
 2. The [composition zone](#boundary-and-zones), the directory `framework/compose`, where the framework holds the
-   code that does that for File, for HTTPS management and for the serial command line.
+   code that does that for File, for HTTPS management, for SSH and for the serial command line.
 3. A [composition interface](#boundary-and-zones), a Crux header such as `<crux/file_zephyr.h>` that only
    composition code may include.
 4. `tests/framework/fixture/image/src/composition.c`, with `composition_start()`: the clock check of `minimal`. It is not the composition zone
@@ -88,14 +88,16 @@ Twister ids `crux.framework.*`. Static functions need no prefix. The names that 
 prefix that check B-4 refuses, map to these in `scripts/framework/rename-map.tsv`.
 
 **Service.** One part of the framework that a product can leave out with its Kconfig switch: health supervision, web
-management over HTTPS, the serial command line, SSH and SFTP, time synchronisation over SNTP and the operator reboot
-(`CRUX_FRAMEWORK_*` in `framework/Kconfig`). A service composes one or more Crux components.
+management over HTTPS, the serial command line, SSH and SFTP, time synchronisation over SNTP, network settings and the
+operator reboot (`CRUX_FRAMEWORK_*` in `framework/Kconfig`). A service composes one or more Crux components.
 
 **Build configuration.** A named set of Kconfig fragments and devicetree overlays that builds one image of `tests/framework/fixture/image/`.
 The framework has two, each with a CI build job named after it, its own row in the `Budget` matrix and in
 `tests/framework/fixture/image/budgets/limits.json`, and a row in the [capabilities](framework/capabilities.md#build-configurations) table:
 
-- `base`: the image with every framework service and no application; the image that products build on and testers run.
+- `base`: the image with web management, the serial command line, time synchronisation and health supervision, and no
+  application. It has no SSH, which cannot share an image with web management at the pinned Zephyr. Products build on it
+  and testers run it.
 - `minimal`: a build check of Crux and Zephyr alone, with no framework service, and the first build a new board must pass (specification 8.1, D13).
 
 `base` is built from `tests/framework/fixture/image/prj.conf` with the fragment `tests/framework/fixture/image/conf/base.conf`, which turns on the framework's symbol,
@@ -139,8 +141,8 @@ the SNTP header. See [composition-zone.md](framework/composition-zone.md#the-ada
 
 **Composition zone.** The directory `framework/compose`. The one place that mounts a file system and binds it
 to Crux File with the composition interface `<crux/file_zephyr.h>`, the place that starts HTTPS management with
-the Web composition interface `<crux/web_zephyr.h>`, and the place that starts the serial command line with
-`<crux/cli_zephyr.h>`. It may include three Zephyr headers, `zephyr/fs/fs.h`, `zephyr/devicetree.h` and
+the Web composition interface `<crux/web_zephyr.h>`, the place that starts SSH and SFTP with
+`<crux/ssh_zephyr.h>`, and the place that starts the serial command line with `<crux/cli_zephyr.h>`. It may include three Zephyr headers, `zephyr/fs/fs.h`, `zephyr/devicetree.h` and
 `zephyr/net/tls_credentials.h`. It implements port headers such as `framework/src/storage_port.h`,
 `framework/src/management_port.h` and `framework/src/cli_port.h`.
 "Composition" has [four meanings](#product-platform-and-composition). Here the composition zone holds the

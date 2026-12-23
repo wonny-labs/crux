@@ -14,7 +14,7 @@ Owner: `components/access`. Public header `<crux/access.h>`, usage target `crux:
 | Item | State |
 | --- | --- |
 | Public and adapter contracts | Implemented as proposed, with the additions below and the accepted requests |
-| Portable core | Builds on Host. `crux::access` links no port provider. The root build defines targets for the clock (the object target `crux_access_time_clock`), the store (the static library `crux_credential_access_store`) and the events (the object target `crux_security_event_access_port`) when those components are built, and none for derivation, random and keyed hash, because it has no PSA. A composition links them and lists the PSA sources, and an image without them does not link, as the [`native_sim` composition](native-management-composition.md) shows. No product composition exists yet. |
+| Portable core | Builds on Host. `crux::access` links no port provider. The root build defines targets for the clock (the object target `crux_access_time_clock`), the store (the static library `crux_credential_access_store`) and the events (the object target `crux_security_event_access_port`) when those components are built, and none for derivation, random and keyed hash, because it has no PSA. A composition links them and lists the PSA sources, and an image without them does not link, as the [`native_sim` composition](native-management-composition.md) shows. Outside `tests/`, the framework's Access start and the web management sample link them. No product composition exists yet. |
 | Fake ports | Test composition in `tests/access`. They exist only when Crux builds its own tests. |
 | PSA derivation, random and keyed hash | `components/access/ports/psa`, which a composition selects. The root build has no PSA. [Results](native-management-composition.md#provider-results) on both providers. |
 | Clock on the Time contract | `crux_access_time_clock`. A clock that fails, or reads negative, returns `CRUX_ACCESS_CLOCK_FAILED`. |
@@ -118,7 +118,7 @@ The accepted request AC3 adds rejection events. The identifiers are final in the
 
 Decided 2026-11-14, option A of [Issue #316](https://github.com/wonny-labs/crux/issues/316): `crux_access_account_add_key` accepts only the user key types that the SSH provider offers. Before this change it also accepted ECDSA on P-384 and P-521, so an account could hold a key that SSH never accepts, stored with no sign to the person who added it.
 
-**Stability.** `crux_access_account_add_key` is in `<crux/access.h>`, whose `Status:` line reads Experimental (ADR-0001 decision 4), and [the readiness table](component-readiness.md) gives Access the same provisional tier: it has no Zephyr composition outside `tests/`. An Experimental interface may change in any release, listed in the release notes, so this narrowing is not a breaking change under the policy. No release or tag exists yet. The change is listed here and in the pull request.
+**Stability.** `crux_access_account_add_key` is in `<crux/access.h>`, whose `Status:` line reads Experimental (ADR-0001 decision 4), and [the readiness table](component-readiness.md) gives Access the same provisional tier. Outside `tests/`, the framework's Access start and the web management sample compose it. An Experimental interface may change in any release, listed in the release notes, so this narrowing is not a breaking change under the policy. No release or tag exists yet. The change is listed here and in the pull request.
 
 | Key type | `crux_access_account_add_key` | SSH provider (`WOLF_USER_KEY_LIST`) |
 | --- | --- | --- |

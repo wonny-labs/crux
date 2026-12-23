@@ -318,7 +318,7 @@ From the WinSCP runs. The server's own events are in [the table of refusals](#ea
 - **The Linux proof server is a test server only.** It accepts every key, takes the session from the user name and uses fake crypto.
 - **The stale rule's removal of a partial file is shown on the Host only.**
 - **Open:** why a write-only upload to an existing name is refused is consistent with an exclusive create, and is not recorded as a decision.
-- **No product composition.** The test images use test Access ports and a test host key. Only [the integrated image](ssh-integrated-image.md) composes SFTP with HTTPS on real PSA providers, on `native_sim`.
+- **No validated product composition.** The framework composes SFTP with the device's host key ([capabilities](framework/capabilities.md)), tested on `native_sim` (`tests/framework/ssh`). The other test images use test Access ports and a test host key. Only [the integrated image](ssh-integrated-image.md) composes SFTP with HTTPS on real PSA providers, on `native_sim`.
 
 ### An upload past the per-file limit with WinSCP
 

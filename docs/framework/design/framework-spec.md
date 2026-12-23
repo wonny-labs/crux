@@ -112,7 +112,7 @@ The criteria are in [section 8.4](#84-criteria).
 ## 3. Application interface
 
 The application interface holds only what the framework owns (D1).
-Its names are open, decided at implementation.
+Its names are in the headers `framework/include/crux/app.h`, `app_management.h` and `framework.h`, and can still change (section 3.4).
 
 ### 3.1 Descriptor
 
@@ -232,6 +232,7 @@ The device state changes only when the product selects web management as a requi
 The command line stays available because it is the operator's path to install or regenerate the certificate; documented but optional (Crux `components/tls_certificate/include/crux/tls_certificate_start.h`: after a refused start, only an install or a regeneration, for example from the serial console, makes a certificate active).
 
 Known deviation (project-specific workaround; no external source), which no delivery stage removes: the code starts the command line (step 9) before time synchronisation (step 8), each with its own deadline and failure result (`framework/src/framework.c`, table `steps`).
+With `CONFIG_CRUX_FRAMEWORK_SSH`, the SSH transport of step 9 is a separate step, `ssh`, with the deadline `CONFIG_CRUX_FRAMEWORK_DEADLINE_SSH_MS`.
 
 ```mermaid
 sequenceDiagram
@@ -563,7 +564,7 @@ The framework reuses a Crux mechanism for the SBOM, matching or signing where Cr
   A module's source package takes the module's revision as its version and has a download location when the module has a URL.
   A module gets an identifier, on its `-deps` package, only when its `zephyr/module.yml` declares `security: external-references`, so such a package has a supplier only when a CPE is among those references.
   So the release step fills, from a table in this repository, the supplier of each package without a CPE, and adds the missing identifiers, before the completeness check of criterion 35.
-  The SBOM is kept with the internal release record outside GitHub, and the release manifest ties it to the release by the hash of each SPDX file (`spdx_hashes`); none of the framework workflows (`framework-*.yml`) uploads it.
+  The SBOM is kept with the internal release record outside GitHub, and the release manifest ties it to the release by the hash of each SPDX file (`spdx_hashes`); the framework workflow (`framework.yml`) does not upload it.
 - **Vulnerability matching** (V2): the tool is open, decided at implementation; a package without a CPE or purl is reported, not skipped; each match gets a triage record with a VEX status before a release, and the release check fails on a match with the status affected and no fix, or the status under investigation, while the nightly run only reports.
 - **Disclosure policy** (V3): the policy states the scope, the private reporting channel, the target times for acknowledgement and fix, coordinated disclosure, advisory and CVE publication, and the supported versions; the target times are values that the repository's maintainers set.
   This repository gives no support period; a product supplies its own (H2, D19).
@@ -664,7 +665,7 @@ The article texts are unofficial text of the same regulation, not checked agains
 
 ### 7.1 Build options
 
-The product sets each option with Kconfig, and each value is a product decision; the symbol names are open, decided at implementation.
+The product sets each option with Kconfig, and each value is a product decision; the symbols are in `framework/Kconfig`, and their names stay open until the first tag.
 The last column names the decision or constraint that defines the option.
 
 | Option | Values | Default | Rule | Defined by |
@@ -676,7 +677,7 @@ The last column names the decision or constraint that defines the option.
 | Runtime dependencies | The same set | the start prerequisites | Reported while the application runs; the application responds (section 4.7) | D4 |
 | Start without a watchdog | allowed, refused | refused | Allowed only by an explicit option in development, bench and `native_sim` builds, in which a hang ends in a software reset (section 4.3); a product build refuses it | D14 |
 | Safe-mode threshold N | 1 to a small maximum | 3 | Section 5.2 | D4 |
-| Stable period | seconds | open, decided at implementation | Clears the boot counter (section 5.2) | D4 |
+| Stable period | seconds, 1 to 86400 (`CONFIG_CRUX_FRAMEWORK_STABLE_PERIOD_S`) | 300 | Clears the boot counter (section 5.2) | D4 |
 | Startup step deadlines | milliseconds per step, including `init`, `start` and `stop` | from board measurement | Section 4.1 | Reference configuration |
 | Image trial deadline | seconds | open, decided at implementation | Section 6.1 | D7 |
 | TLS identity at boot | off, on | off | On only in development and reference builds; a product build refuses it (section 5.5) | D11 |
@@ -697,7 +698,7 @@ The last column names the decision or constraint that defines the option.
 | Roles by devicetree | Aliases `crux-serial0` (console) and `crux-watchdog0` (watchdog), `chosen` `zephyr,log-uart` (logging), node label `crux_framework_storage` (storage) | Established mechanism |
 | No board name in sources | Nothing in the framework module, the base image's sources or the application interface names a board or SoC (requirement PORT1) | D9 |
 | Snippets only for cross-cutting settings | Debug and the RAM disk CI form; never per-board values | Established mechanism (Zephyr snippets) |
-| Generic Kconfig values | The base image's fragment sets the RT1060 RAM disk provider `CRUX_FILE_FATFS_RT1060_RAM_DISK` (`tests/framework/fixture/image/conf/base.conf` on `main`), an old name that Crux at the pin keeps beside its generic RAM disk provider `CRUX_FILE_FATFS_RAM_DISK` (Crux `framework/Kconfig:379-430`); it changes to the generic symbol, or to a board file value, when the board files are split by role | Platform constraint or interim |
+| Generic Kconfig values | The base image's fragment sets the RT1060 RAM disk provider `CRUX_FILE_FATFS_RT1060_RAM_DISK` (`tests/framework/fixture/image/conf/base.conf` on `main`), an old name that Crux at the pin keeps beside its generic RAM disk provider `CRUX_FILE_FATFS_RAM_DISK` (Crux `zephyr/Kconfig:379-430`); it changes to the generic symbol, or to a board file value, when the board files are split by role | Platform constraint or interim |
 | Board as a build input | `scripts/framework/build-board.sh` builds the RT1060-EVKB only; the board target becomes an input, and builds go to `build/<board folder>/<configuration>` (requirement PORT1) | D9 |
 
 Adding a board takes, in this order: the board's `.conf` and `.overlay`, the aliases and `chosen` nodes, the partition layout from the secure boot work, a CI row, and the smallest build configuration as its first passing build.
@@ -720,23 +721,23 @@ The fixture application is a test, not an image or variant: it has no board buil
 
 This section serves requirements PORT1 and PORT2.
 The split follows the ports-and-adapters pattern (A. Cockburn, "Hexagonal architecture"): the portable core defines its ports, and the adapter and composition zones implement them for Zephyr.
-`scripts/framework/check_boundary.py` on `main` checks only the trees in its `RULES` (`tests/framework/fixture/image/src`, `include/`, `framework/src`, `framework/compose`, `framework/ports/zephyr`, `tests/framework/fixture`, `template`); `check()` scans those trees, and `uncovered_sources()` fails a source under `MODULE_TREES` that no rule covers.
+`scripts/framework/check_boundary.py` on `main` checks only the trees in its `RULES` (`tests/framework/fixture/image/src`, `framework/include`, `framework/test/include`, `framework/src`, `framework/compose`, `framework/ports/zephyr`, `tests/framework/fixture`, `templates/product/app`); `check()` scans those trees, and `uncovered_sources()` fails a source under `MODULE_TREES` that no rule covers.
 A framework source outside the checked trees would escape the check, so every source of the module, the base image, the fixture application and the template application must lie in a checked tree.
 
 | Tree | Holds | May include |
 |---|---|---|
-| `include/` | The application interface header that a product includes | ISO C and public `<crux/NAME.h>` headers |
+| `framework/include/` | The application interface header that a product includes | ISO C and public `<crux/NAME.h>` headers |
 | `framework/src` (portable core) | States, supervision policy, boot counter, safe mode, retained record format, startup step table, time synchronisation and management policy, and the port headers | The rules of `framework/src` on `main`: no Zephyr header, no Sockets profile, no header of a zone or of `tests/framework/fixture/image/src` |
 | `framework/compose` (composition zone) | Storage mount, management start, command line start | The rules of `framework/compose` on `main`: `COMPOSITION_ZEPHYR_HEADERS` and `COMPOSITION_CRUX_HEADERS`, including `<crux/cli_zephyr.h>`, and the port headers of `framework/src` |
 | `framework/ports/zephyr` (adapter zone) | Supervisor thread, task watchdog, retained record access, fatal error handler, SNTP adapter | The rules of `framework/ports/zephyr` on `main`: `zephyr/kernel.h`, `zephyr/net/sntp.h` and the supervision headers of `FRAMEWORK_OS_ZEPHYR_HEADERS`, and the port headers of `framework/src` |
-| `tests/framework/fixture/image/` (base image) | `main()` | ISO C and the header of `include/` (the target; on `main`, the `tests/framework/fixture/image/src` rule also allows public `<crux/NAME.h>` headers, which the clock check of `minimal` uses) |
-| `tests/` fixture application | The contract test application (section 8.1) | ISO C, the header of `include/`, public `<crux/NAME.h>` headers and the Zephyr headers that its threads need |
-| Template application `templates/product/app` (section 7.5) | `main()` and the template's tests | ISO C, public `<crux/NAME.h>` headers except the frozen ones, and the header of `include/`; no Zephyr header and no composition interface, for every source of the folder |
+| `tests/framework/fixture/image/` (base image) | `main()` | ISO C and the header of `framework/include/` (the target; on `main`, the `tests/framework/fixture/image/src` rule also allows public `<crux/NAME.h>` headers, which the clock check of `minimal` uses) |
+| `tests/` fixture application | The contract test application (section 8.1) | ISO C, the header of `framework/include/`, public `<crux/NAME.h>` headers and the Zephyr headers that its threads need |
+| Template application `templates/product/app` (section 7.5) | `main()` and the template's tests | ISO C, public `<crux/NAME.h>` headers except the frozen ones, and the header of `framework/include/`; no Zephyr header and no composition interface, for every source of the folder |
 
 - On `main`, the trees `tests/framework/fixture/image/src`, `framework/include`, `framework/test/include`, `framework/src`, `framework/compose` and `framework/ports/zephyr` each have one rule in `RULES`, as have the fixture application's tree `tests/framework/fixture` and the template application's tree `templates/product/app` (ADR-0032 M2); the rest of `tests/` has none. A source file of the module that no rule covers fails the check.
 - Each new header is a separate reviewed boundary change under CONTRIBUTING.md "The framework", with its reason in [composition-zone.md](../composition-zone.md) and a case in `tests/framework/tooling/test_boundary.py`.
   The two composition interfaces of the Framework completion stage, `<crux/service_priority_zephyr.h>` and `<crux/credential_store_zephyr.h>`, are in the allow-list.
-- Not on `main` (proposed, a reviewed boundary change): `zephyr/fs/littlefs.h` for the composition zone, for the LittleFS mount, because Crux's LittleFS File provider mounts nothing by itself (Crux at the pin, `framework/Kconfig:461-486`).
+- Not on `main` (proposed, a reviewed boundary change): `zephyr/fs/littlefs.h` for the composition zone, for the LittleFS mount, because Crux's LittleFS File provider mounts nothing by itself (Crux at the pin, `zephyr/Kconfig:461-486`).
 - On `main`, the adapter zone `framework/ports/zephyr` also allows `zephyr/task_wdt/task_wdt.h`, `zephyr/retention/retention.h` (the framework uses the retention API, not the `retained_mem` driver header), `zephyr/fatal.h`, and `zephyr/device.h` and `zephyr/devicetree.h`, which find the retained region ([composition-zone.md](../composition-zone.md#the-supervision-headers-of-frameworkportszephyr)).
 
 The portable core runs in host tests with fake ports, and the Zephyr adapter and composition zones are the only OS-specific code.
@@ -756,7 +757,7 @@ Zephyr priorities, where a lower number is a higher priority; a product tunes th
 | Device management | 11 to 13 | Crux web session and management workers, the console, the network settings worker, the security event drain, the framework's reboot thread (section 5.1) |
 | Zephyr threads | as Zephyr sets them | HTTP server (lowest preemptive), network RX and TX, deferred log processing (14) |
 
-- Crux's service workers default to priority 6 at the pin (`framework/Kconfig:85-135`: security event drain, reboot worker, network settings worker, web session worker, web management worker and console), inside the application band, so an image with the framework sets the Kconfig priority of each worker that the framework starts into the device management band, by default for the network settings worker and in the configuration of the image for the others; it starts no Crux reboot worker (section 5.1).
+- Crux's service workers default to priority 6 at the pin (`zephyr/Kconfig:85-135`: security event drain, reboot worker, network settings worker, web session worker, web management worker and console), inside the application band, so an image with the framework sets the Kconfig priority of each worker that the framework starts into the device management band, by default for the network settings worker and in the configuration of the image for the others; it starts no Crux reboot worker (section 5.1).
 - The supervisor sits below the application band, so an application thread that holds the CPU starves the supervisor and ends in a reset.
 - The supervisor sits above the startup thread and device management, so a long step, a TLS handshake or key generation cannot starve it.
 - Zephyr mutexes apply priority inheritance and semaphores do not, so a shared resource between bands uses a mutex.
@@ -773,23 +774,20 @@ Its builds are CI checks, not images that this repository releases.
 | Rule | Content | Practice label or decision, and source read |
 |---|---|---|
 | Contents | `main()`, which passes a descriptor to the start function; `prj.conf` with the framework's Kconfig symbol; board files for `native_sim` and the reference board; a `west.yml` that imports Crux, which holds the framework, at a pinned revision; and tests as a starting point for the product's own tests | Standard: Zephyr "Application Development" recommends starting from the `example-application` workspace application, which has the same parts |
-| No framework logic | The template holds no framework source and reaches the framework only through the header of `include/`, the start function (section 3), the Kconfig symbol and the build options (section 7.1) | Decision (D20); no external source read |
+| No framework logic | The template holds no framework source and reaches the framework only through the header of `framework/include/`, the start function (section 3), the Kconfig symbol and the build options (section 7.1) | Decision (D20); no external source read |
 | Crux, with the framework, at a pinned revision | The copy's `west.yml` names Crux, which holds the framework, at a full commit or a tag, as in the [overview](framework.md#how-a-product-joins) | Standard: west "Workspaces", topology T2, in which the application's manifest names everything that it builds with; the tagged versions of `example-application` pin the matching Zephyr tag in its `west.yml` |
 | Built from the same commit | A manifest cannot name the commit that holds it, so CI copies the folder into a new workspace and writes the commit under test as the framework revision, as `tests/framework/product_integration/run.sh` does for its fixture product | Project-specific workaround: the comment of Crux's `templates/product/west.yml` at the pin says that a template cannot name the Crux commit that holds it, so it follows `main`, and its README tells a copy to pin a SHA once |
 | What a copy does not receive | A copy has no Git link to this repository, so later changes to the template folder never reach it; only the framework reaches it, as part of Crux, when the product moves its Crux pin | Decision (D20); GitHub template repositories behave the same way: a repository made from one starts with one commit and an unrelated history, with no pull request or merge between them (GitHub "Creating a repository from a template") |
-| Version compatibility | A copy starts at the framework revision that it was copied from, at which the template and the framework come from one commit; afterwards the copy depends on the framework only through the items of the "No framework logic" row, whose changes follow the stability tiers of section 3.4 | Decision (D20); no external source read |
+| Version compatibility | A copy starts at the framework revision that it was copied from, at which the template and the framework come from one commit, and records it as `template-revision` (`templates/product/README.md`); afterwards the copy depends on the framework only through the items of the "No framework logic" row, whose changes follow the stability tiers of section 3.4 | Decision (D20); no external source read |
 | Shape | The application template is a T2 manifest repository whose template application `app/` has per-board `app/boards/<board>.conf` and `.overlay`; it is copied once and then pinned, and `app/` passes the descriptor to the framework (`templates/product/README.md`). The framework base image `tests/framework/fixture/image/` is a test fixture; its convergence into the template application is open (ADR-0032 follow-up 3) | Decision (D20); `templates/product/README.md`; ADR-0032 follow-up 3 |
 
 Open points, decided at implementation unless stated:
 
-- The folder path, the file names and the documented joining steps.
-- Whether the copy's `west.yml` names Crux itself, as the overview's manifest does, or takes Crux through the framework's manifest import, as the fixture product of `tests/framework/product_integration` does.
 - The stability tiers of section 3.4, on which the version compatibility rule relies.
-- The CI tier of the template builds (every pull request or nightly), and whether the reference-board build gets a `Budget` row.
+- Whether the reference-board build of the template gets a `Budget` row.
 - Whether the template replaces the fixture product of `tests/framework/product_integration` or both stay.
 - Whether the template's `prj.conf` is a product build configuration under criteria 19 and 38 or a development one.
-- Whether the template also carries the other parts of Crux's `templates/product` (the domain zone and its include check, the driver kit, the style checks, the release record and the contribution guide) or links them.
-- How a framework change that needs a change in existing copies is announced to products, and whether a copy records the framework revision that it was copied from.
+- How a framework change that needs a change in existing copies is announced to products.
 
 ### 7.6 Versioning (D21)
 
@@ -1037,10 +1035,10 @@ These sources cover this page, the [overview](framework.md) and the [platform ga
 - A. Cockburn, "Hexagonal architecture" (ports and adapters).
 - RFC 7435, "Opportunistic Security: Some Protection Most of the Time" (trust on first use).
 - littlefs design notes: copy-on-write and power-loss resilience.
-- Crux at the pin: `framework/Kconfig`, `framework/CMakeLists.txt`, `components/logging/ports/zephyr/`, `components/cli/ports/zephyr/include/crux/cli_zephyr.h`, `components/system/`, `components/access/include/crux/access.h`, `components/mgmt_status/include/crux/management_status.h`, `components/file/ports/zephyr/CMakeLists.txt`, `components/image_state/`, `components/*/ports/linux`, `docs/decisions/0001-application-boundary-and-api-stability.md` (Decision 4), `docs/decisions/0003-p9-result-services-keep-narrow-thread-sync.md` (R2, R5), `docs/management-in-a-product.md`, `tests/native/configuration_settings_littlefs`, `tests/native/file_littlefs`, `templates/product/README.md`, `docs/ci.md` ("Use in a product repository").
+- Crux at the pin: `zephyr/Kconfig`, `zephyr/CMakeLists.txt`, `components/logging/ports/zephyr/`, `components/cli/ports/zephyr/include/crux/cli_zephyr.h`, `components/system/`, `components/access/include/crux/access.h`, `components/mgmt_status/include/crux/management_status.h`, `components/file/ports/zephyr/CMakeLists.txt`, `components/image_state/`, `components/*/ports/linux`, `docs/decisions/0001-application-boundary-and-api-stability.md` (Decision 4), `docs/decisions/0003-p9-result-services-keep-narrow-thread-sync.md` (R2, R5), `docs/management-in-a-product.md`, `tests/native/configuration_settings_littlefs`, `tests/native/file_littlefs`, `templates/product/README.md`, `docs/ci.md` ("Use in a product repository").
 - Crux at the pin, reboot and device identity: `components/reboot/include/crux/reboot.h`, `components/reboot/src/reboot.c`, `components/tls_certificate/include/crux/tls_certificate_start.h`, `components/tls_certificate/src/tls_certificate.c`, `components/credential/adapter/crux_credential_adapter.h`, `components/credential/include/crux/credential_store.h`.
 - Crux at the pin: `docs/design/system-health-design.md`, section "Supervising several activities".
-- Crux at the pin, application template and platform features: `templates/product/README.md` and `templates/product/west.yml` (copy once, then pin a SHA; the manifest follows `main`), `docs/product-composition.md` (template tests), `west.yml` (Zephyr v4.5.0), `framework/Kconfig` (`CRUX_FILE_LITTLEFS_BLK_DEV`, `CRUX_CONFIGURATION_SETTINGS_FILE_ANY_FS`, `CRUX_CLI_CONSOLE_UART_SHARED`), `framework/CMakeLists.txt`, `zephyr/settings_file.cmake`, `patches/zephyr/README.md`, `components/credential/ports/zephyr/include/crux/credential_store_zephyr.h`, `components/service_priority/ports/zephyr/include/crux/service_priority_zephyr.h`, `components/reboot/include/crux/reboot.h`, `docs/configuration-contract.md`, `docs/file-contract.md`, `docs/management-in-a-product.md`.
+- Crux at the pin, application template and platform features: `templates/product/README.md` and `templates/product/west.yml` (copy once, then pin a SHA; the manifest follows `main`), `docs/product-composition.md` (template tests), `west.yml` (Zephyr v4.5.0), `zephyr/Kconfig` (`CRUX_FILE_LITTLEFS_BLK_DEV`, `CRUX_CONFIGURATION_SETTINGS_FILE_ANY_FS`, `CRUX_CLI_CONSOLE_UART_SHARED`), `zephyr/CMakeLists.txt`, `zephyr/settings_file.cmake`, `patches/zephyr/README.md`, `components/credential/ports/zephyr/include/crux/credential_store_zephyr.h`, `components/service_priority/ports/zephyr/include/crux/service_priority_zephyr.h`, `components/reboot/include/crux/reboot.h`, `docs/configuration-contract.md`, `docs/file-contract.md`, `docs/management-in-a-product.md`.
 - Crux's open item for the web adapter for the File service ([platform gaps](framework-platform-gaps.md#other-crux-changes)), and Crux's Zephyr image state provider at the pin, `components/image_state/ports/zephyr/` (gap C10, resolved in Crux and not yet used by the framework).
 - This repository: `tests/framework/product_integration/run.sh` and `west.yml` (commit under test written into a copy), `scripts/framework/check_boundary.py`, `scripts/framework/build-board.sh`, `tests/framework/fixture/image/budgets/limits.json`, `docs/framework/dependencies.md`, `docs/glossary.md`, `docs/framework/roadmap.md`.
 - Zephyr v4.5.0: `doc/develop/west/zephyr-cmds.rst` (`west spdx`).

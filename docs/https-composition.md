@@ -23,7 +23,7 @@ The runs, their figures and the review decisions are in the [validation record](
 | Test-only inputs of that image | The declared test certificate, a first account made by calling serial provisioning directly, [test-only entropy and key confidentiality](native-management-composition.md#declarations), and a [FIN fix](#abrupt-close-and-the-cpu-spin) in the socket offload |
 | Sessions and CSRF in that image | **Faked**: a cookie names one of two real sessions. Crux's own are in [web sessions](web-session.md) and run over HTTPS in [the services image](native-management-services.md). |
 | Roles in that image | The composition's roles also hold `network.read`, `network.write` and `app.pump.read`, which the suite's routes use |
-| Wolf profile in CI | Not run, because a default workflow must not fetch a GPL stack. Its checks run locally. |
+| Wolf profile in CI | Not run, because a default workflow must not fetch a GPL stack. Its checks are local only, and on the pinned Zephyr v4.5.0 they do not run today ([patches README](../patches/zephyr/README.md#wolfssl-tls-socket-backend)). |
 | Browsers | Firefox is a [check by hand](#a-real-browser). Chrome runs the [web examples end to end](web-e2e-native.md). Safari has no run. |
 
 ## How a connection runs

@@ -38,7 +38,8 @@ Owner: `components/cli`.
 | Console compositions | `CONFIG_CRUX_CLI_CONSOLE` in `tests/native/cli_console`, the framework's `native_sim` images and `templates/product/app/prj.conf`. `crux_access` needs a composition that lists the PSA ports. |
 | Module commands registered at build time, the command list and its check | Built, Experimental. [Below](#registering-module-commands-at-build-time) |
 | LPUART3 wiring | Compile only (`tests/zephyr/cli_serial_compile`). **Never flashed, and not evidence of a console.** |
-| `status`, `config *`, `device fingerprint` | Not built. They register in a command table when added. |
+| `status` | Not in this component. A [framework image](framework/capabilities.md) registers it, serial only. |
+| `config *`, `device fingerprint` | Not built. They register in a command table when added. |
 | Network commands `network recover`, `network show`, `network set` | The module record `crux_network_settings`: [below](#registering-the-network-recovery-command) |
 | Physical serial login | Not done. Hardware was not approved. |
 

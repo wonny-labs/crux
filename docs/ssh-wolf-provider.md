@@ -8,7 +8,7 @@ In short:
 - `components/ssh/ports/zephyr/crux_ssh_wolf_provider.c` runs one listener thread and one worker thread per connection.
 - For a product's composition, read [the integrated image](ssh-integrated-image.md), where the real command line and SFTP entry points run on this provider.
 - It runs on `native_sim` and compiles for RT1060-EVKB. Physical verification: no board evidence exists, and this page authorises no hardware operation.
-- A product's handling of the host key, and a command that replaces it, are not built.
+- [The framework](framework/capabilities.md) starts SSH with the host key of the credential store and logs its fingerprint. A command that replaces the key is not built.
 
 Run results and the reasons for the choices are in the [SSH validation record](ssh-validation.md).
 
@@ -320,7 +320,7 @@ image refuses any board.
 **Not built.** An operator cannot replace the key. The store's `crux_credential_key_replace()` exists
 and records `key_replaced`, and the design calls a host key change a deliberate, recorded operation, but no command or
 route calls it. Its permission and its user guidance belong with the command line and the management APIs. The
-fingerprint reaches a console only as the image's `HOST-KEY` line. A principal with `access.manage` reading it needs the
+fingerprint reaches a console as this test image's `HOST-KEY` line, or as the framework's start line in the log; `crux_ssh_host_key_fingerprint()` gives it to product code. A principal with `access.manage` reading it needs the
 `device fingerprint` command, which [the CLI contract](cli-contract.md) lists as not built.
 
 ## Login limits beside the web

@@ -60,7 +60,7 @@ The four board files hold only this placement: MCUboot's RAM moved to OCRAM2, it
 
 - The sysbuild default key at v4.4.2 is MCUboot's published test key `root-ec-p256.pem`. The CI check uses it and the build log warns that it is for debug use. **It is public. Images signed with it must never be programmed to a board.** It signs no release (**Verified by build**, [boot composition](boot-composition.md)).
 - This repository holds no signing key and no script or build step that generates an MCUboot signing key; a tester generates a private development key at the bench (decision 18). The [HAB signing test](boot-hab-status.md#software-signing-test-throwaway-keys-no-board) creates and deletes throwaway HAB keys on each run. A test checks that no key or certificate file sits beside the board files (**Verified in repository**). How a product builds with its own key is in [secure boot and update in a product](boot-in-a-product.md).
-- The Zephyr MCUboot port holds exactly one key, so a leaked signing key can only be answered by a new bootloader with another key (**Verified on pinned source**; the upstream statement of the problem is an open proposal, not a shipped feature).
+- At the pinned MCUboot 2.5.2, `CONFIG_BOOT_SIGNATURE_KEY_FILE` takes a comma-separated list, and a product ships an active and a standby key ([trusted keys](update-agent-contract.md#trusted-keys)). MCUboot trusts every embedded key for the life of the bootloader, so removing a leaked key needs a new bootloader (**Verified in repository**).
 - For board tests, the project owner decided on 2 November 2026 that a fixed development key is generated outside the repository, in a directory that is not shared, when a hardware test is approved, and that only its public key is committed then ([boot and update investigation, owner decision 18](boot-update-investigation.md)). No such key exists yet.
 - `imgtool` is Apache-2.0. It imports `cryptography`, `cbor2`, `intelhex` and `click`; the Python of the unmodified Dev Container bootstrap has no `cryptography` and no `cbor2`, so a signing build needs its own environment (**Inference**, WP1a finding F5).
 
@@ -68,7 +68,7 @@ The four board files hold only this placement: MCUboot's RAM moved to OCRAM2, it
 
 1. Algorithm and size, for the application key (this work uses ECDSA P-256) and for the ROM's authentication key, which is a separate root (plan D6).
 2. Key custody: who holds the key and where it is kept.
-3. How many keys: the Zephyr port embeds one; the plan records up to four ROM key slots (plan D6; which slots are revocable on the RT1060 is **Not verified**).
+3. How many keys: the bootloader embeds every key of its list, and the update agent's rule expects an active and a standby key; the plan records up to four ROM key slots (plan D6; which slots are revocable on the RT1060 is **Not verified**).
 4. Rotation and revocation: how a key is replaced, and how units in service get a bootloader that trusts the new key (section 6).
 5. Where signing happens, and who may start it.
 6. How a build proves that it was signed with the production key. No page defines this. The CI check shows only that `imgtool verify` accepts the test key and refuses a key of another type and an image changed after signing; that checks the signing tool on build output, not a boot result.
@@ -77,7 +77,7 @@ The four board files hold only this placement: MCUboot's RAM moved to OCRAM2, it
 
 **Mode.** Rank 1, RAM load with revert, is the mode the composition builds. The owner accepted on 7 November 2026 that RAM load into SDRAM is the M8 reference execution model; the ranking of modes itself is a recommendation that the plan does not adopt ([plan, section 2](plans/secure-boot-development-plan.md); [boot and update investigation](boot-update-investigation.md)). Reason for rank 1 (**Verified on pinned source**): it is the only stock mode in which the application does not execute from NOR while it writes NOR.
 
-**How an image reaches the inactive slot.** The recommended path is that the application receives the whole image, optionally into an SDRAM buffer, checks size, signature and version, and then writes the inactive NOR slot in one bounded phase with network activity stopped (staging variant (c), a recommendation). Staging on microSD is deferred (accepted 7 November 2026). Accepted on 7 November 2026: the application rejects an older image before any NOR write, and a network-facing update needs authenticated and authorised requests and an application-side check before any NOR write. No code implements any of this.
+**How an image reaches the inactive slot.** The recommended path is that the application receives the whole image, optionally into an SDRAM buffer, checks size, signature and version, and then writes the inactive NOR slot in one bounded phase with network activity stopped (staging variant (c), a recommendation). Staging on microSD is deferred (accepted 7 November 2026). Accepted on 7 November 2026: the application rejects an older image before any NOR write, and a network-facing update needs authenticated and authorised requests and an application-side check before any NOR write. The update agent (Experimental) checks size, signature and version before any erase or write, and its [update commands](update-agent-contract.md#update-commands) need the `update.install` permission (Host only). No SDRAM buffer path and no board composition exists.
 
 **Test request, confirm, revert** (all **Verified on pinned source**, not run):
 
@@ -102,7 +102,7 @@ The [boot and update investigation](boot-update-investigation.md) was written fr
 
 - RAM load with revert implies `MCUBOOT_GENERATE_CONFIRMED_IMAGE` (`modules/Kconfig.mcuboot:274`, commit `c219dde148e` of 1 July 2026), so the build runs a second imgtool command with `--pad --confirm` (**Verified on pinned source**).
 - The build therefore also writes `zephyr.signed.confirmed.bin`, 3,145,728 B, the slot size, with MCUboot's trailer magic and the confirm flag at the end (**Verified by build**, [WP1a record, finding F4](evidence/boot-composition/wp1a-evidence.md)).
-- `zephyr.signed.bin` is still unpadded (33,051 B) and carries no trailer magic. The CI check does not test for the confirmed file.
+- `zephyr.signed.bin` is still unpadded (33,051 B) and carries no trailer magic. The CI check fails when the confirmed file is missing or is not the slot size.
 - How MCUboot treats the confirmed file is **Not verified**. It is expected to treat it as already confirmed (**Inference**); nothing was booted.
 
 **Which file a revert test must use.** Not the confirmed file, because an image that is already confirmed cannot show a revert (**Inference**). The [boot composition](boot-composition.md) page says to use the unconfirmed `zephyr.signed.bin`. Note the tension with owner decision 13 and with Stage 5 section 9 of the investigation: `zephyr.signed.bin` has no trailer magic, and the investigation infers that under rank 1 the bootloader erases such a slot at first selection unless the application writes the magic or the image is padded. No page names a build output that is padded and unconfirmed (**Verified in repository**), so which file a bench revert test uses is open until the board test procedure fixes it. The procedure's cases T5a (the unpadded `zephyr.signed.bin`) and T5c (a padded, unconfirmed image that the tester builds by hand with `imgtool sign --pad`, not a build output) together test the decision 13 tension. A reviewer should treat that as an open point (section 10).
@@ -149,7 +149,7 @@ The plan defines trust levels, declared per result and never implied ([plan, sec
 
 - Anyone with flash or debug access can replace the bootloader and its embedded key. The ROM does not authenticate the bootloader in open configuration (errors are logged, **Verified by public vendor document**).
 - In every stock mode an older signed image can boot under some condition. RAM load has no bootloader rejection, so the application's own version policy (accepted) is the only check (**Verified on pinned source**).
-- An unauthenticated update request could still cause NOR writes and erases or mark an image pending. Authentication of requests is required before any network-facing update (accepted); none is built.
+- An unauthenticated update request could still cause NOR writes and erases or mark an image pending. Authentication of requests is required before any network-facing update (accepted); the update commands check a permission, but no Zephyr build covers them.
 - There is no image confidentiality. BEE stays out of M8 (accepted 7 November 2026). MCUboot image encryption is permitted with RAM load but is not built, and protection of its key is open.
 - Interrupted writes by the bootloader on real NOR, bus masters and cache state at the jump are not examined on hardware.
 
@@ -176,7 +176,7 @@ The plan defines trust levels, declared per result and never implied ([plan, sec
 | `imgtool verify` with the public test key passes; a key of another type and a byte changed after signing are refused | Verified by build | Build plus tool run, CI | [`scripts/test-boot-composition.sh`](../scripts/test-boot-composition.sh) |
 | MCUboot is configured for RAM load, revert, ECDSA P-256 and the SDRAM window | Verified by build | `.config` check in CI | same script |
 | The application links for SDRAM; no section in the flash range | Verified by build | Trial build, Zephyr v4.4.0 tree | [Stage 5](evidence/boot-update/stage5-trial-builds.md) |
-| The build also writes the padded confirmed image at v4.4.2 | Verified by build | Full build, not checked by CI | [WP1a record, F4](evidence/boot-composition/wp1a-evidence.md) |
+| The build also writes the padded confirmed image at v4.4.2 | Verified by build | Full build; the composition check now also requires the file at slot size | [WP1a record, F4](evidence/boot-composition/wp1a-evidence.md) |
 | Twelve M7 reference builds still exit 0 at `1447750`; not repeated at later `main` | Verified by build | Cross-builds and `native_sim` builds | [m7-baseline-1447750.json](evidence/boot-composition/m7-baseline-1447750.json) |
 | Unsigned images reproduce; ECDSA signatures are randomised | Verified by build | Two clean trial builds | [Stage 8](evidence/boot-update/stage8-reproducibility-and-signing.md) |
 | The MCUboot write path has the #22 data-closure failure | Verified by build | Author disassembly outside the Dev Container | [Stage 6](evidence/boot-update/stage6-layout-and-write-analysis.md), [flash XIP evidence](flash-xip-evidence.md) |
@@ -250,7 +250,7 @@ These are places where two pages of the repository disagree or where an older re
 | [Boot and update investigation](boot-update-investigation.md) and the composition page | Decision 13 says M8 test images are signed with `--pad`; the composition page says a revert test uses the unconfirmed `zephyr.signed.bin`, which is unpadded; no page names a padded but unconfirmed build output | Which file a bench revert test uses is open. The [board test procedure](secure-boot-board-test-procedure.md) tests the unpadded, the padded unconfirmed and the confirmed image and records what happens |
 | [Image state contract proposal](plans/image-state-contract-proposal.md) | Says `west.yml` does not import MCUboot | MCUboot is now in the optional group `crux-boot` |
 | [ADR-0006](decisions/0006-cryptographic-dependency-policy.md) | Calls the pull request that adds MCUboot to the manifest open | It is merged. The policy text is an accepted decision and is not edited |
-| [Updating or recovering a deployed bootloader](boot-bootloader-update-investigation.md), [eMMC feasibility](boot-emmc-investigation.md) | Pin Zephyr v4.4.0 and an older MCUboot; the eMMC page's repository statements were checked at one older revision | The repository now pins Zephyr v4.5.0 and MCUboot 2.5.2 at `d7a6b3d9`; the eMMC page's status block says what was and was not re-derived against Zephyr v4.4.2 and MCUboot v2.4.0 at `6d3b3d2c`; the bootloader update page does not, so treat its Zephyr and MCUboot statements as v4.4.0 readings |
+| [Updating or recovering a deployed bootloader](boot-bootloader-update-investigation.md), [eMMC feasibility](boot-emmc-investigation.md) | Pin Zephyr v4.4.0 and an older MCUboot; the eMMC page's repository statements were checked at one older revision | The repository now pins Zephyr v4.5.0 and MCUboot 2.5.2 at `d7a6b3d9`; neither record was read again at these pins, so treat their Zephyr and MCUboot statements as readings at the revisions they name |
 
 ## How to challenge this page
 
@@ -258,6 +258,6 @@ These are places where two pages of the repository disagree or where an older re
 | --- | --- |
 | What stops an unsigned or wrongly signed image from running? | MCUboot validates on every boot (section 8) and the signing tool refuses such images in CI (section 3). No refusal was shown by MCUboot or the ROM on a board, and anyone with flash access can replace the bootloader at T0. Open. |
 | What happens if power fails during the first selection of a new image? | The bootloader writes `copy_done` and may erase a slot while executing from NOR (section 4). Only the model replay of section 7 and the code reading exist; the bootloader write path is blocked on hardware by #22 and #165. Open. |
-| Who holds the production key, and what happens if it leaks? | Undecided (section 3, plan D6). The port embeds one key, so a leak needs a new bootloader and a route to install it (section 6). Open. |
+| Who holds the production key, and what happens if it leaks? | Undecided (section 3, plan D6). MCUboot has no revocation of an embedded key, so a leak needs a new bootloader and a route to install it (section 6). Open. |
 | Does an update really reach the inactive slot, and which file tests a revert? | The stock request can be a silent no-op from slot 1, and the file question is open (sections 4 and 5). |
 | How does a unit recover from a damaged bootloader? | Service recovery through the ROM serial downloader is the accepted level; not started, not run (section 6). |

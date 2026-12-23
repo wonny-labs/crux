@@ -33,9 +33,9 @@ This separate diagnostic composition uses native GPIO for the onboard
 watchdog feed. It adds no Crux public interface. The periodic scenario is a separate application, [`tests/time_periodic`](../../time_periodic/README.md).
 
 From the documented Linux workspace, run
-`scripts/test-integration-probe.sh` for the three
-`native_sim` GPIO/health scenarios, native-client socket controls and EVKB
-health probe/normal/network cross-builds. This command performs no hardware operation. Host checks also exercise the portable readiness/freshness helper.
+`scripts/test-integration-probe.sh` for the
+`native_sim` GPIO/health, network, integrated and console-output tests and the EVKB
+cross-builds of the configurations above. This command performs no hardware operation. Host checks also exercise the portable readiness/freshness helper.
 
 For a manual build in that environment:
 

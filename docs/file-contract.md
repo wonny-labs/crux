@@ -480,7 +480,8 @@ volume in use.
 
 ## Verified native mapping and limits
 
-Pinned Zephyr is `684c9e8f32e4373a21098559f748f06915f950c9`.
+This mapping was read at Zephyr `684c9e8f32e4373a21098559f748f06915f950c9`. `west.yml` now pins
+v4.5.0, and the line numbers below were not checked again there.
 `include/zephyr/fs/fs.h` and `subsys/fs/fs.c` supply open/read/write/seek/sync/
 close/unlink, with native object/errno translation kept private. Absolute seek
 needs checked offset conversion and size inspection; it must not silently narrow.

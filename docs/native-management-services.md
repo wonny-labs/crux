@@ -207,3 +207,4 @@ This test image is such a composition and the qualification is not done: a run i
 
 `scripts/test-native-composition.sh mbed` builds and checks this image and drives it over TLS; CI runs it in the `psa-crypto` workflow.
 `scripts/test-native-composition.sh wolf` is local only, because a default workflow must not fetch a GPL stack.
+On the pinned Zephyr v4.5.0 it fails closed, because the wolfSSL patch does not apply ([patches README](../patches/zephyr/README.md#wolfssl-tls-socket-backend)).

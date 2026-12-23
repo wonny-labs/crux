@@ -173,7 +173,7 @@ This recommendation needs the owner's decision. It is not a decision, and it doe
 - **No run of either component on Reliance Edge**, on a RAM disk or in the simulator. Every "none" in the table is an inference.
 - **No cut of the File service or the credential store on any real medium.** The service's recovery has been walked only on the Host fake. The credential cut walks run on the fake.
 - **No measurement** of transactions, flushes, timing, RAM or stack for these components on this profile. The figure of seven transactions is a count from the transaction mask.
-- **The Reliance Edge source and FatFs's `ff.c` were not re-read for this document.** Their behaviour is taken from the [design](plans/emmc-reliance-design.md), from the tests and from the contracts, and each such statement is tagged. The Zephyr `fat_fs.c` lines were read in a v4.4.0 checkout, and the pinned revision is v4.4.2.
+- **The Reliance Edge source and FatFs's `ff.c` were not re-read for this document.** Their behaviour is taken from the [design](plans/emmc-reliance-design.md), from the tests and from the contracts, and each such statement is tagged. The Zephyr `fat_fs.c` lines were read in a v4.4.0 checkout, and the pinned revision was then v4.4.2.
 - **The commercial kit is out of scope** and the adapter was not checked against one (design F13).
 - **The thread count of the management composition** and which of its threads call File or the store were not inventoried.
 - **Unknowns** (not stated as facts above): rows 10 and 12 to 16, row 18 in part, and the maximum file size of the profile.

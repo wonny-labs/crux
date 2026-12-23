@@ -248,6 +248,7 @@ Build as usual. The build prints the command list, which now holds the two comma
 - **Permissions.** A product command needs `app.read` when it only shows something and `app.write` when it changes something. The administrator has both, the read-only role has `app.read`.
 - **When a command answers "service unavailable".** `pump show` needs a successful `init`, no safe mode and no fault. `pump start` also needs the application running.
 - **SSH.** To offer a command over SSH, in the `wolf_ssh` build (the option `CONFIG_CRUX_FRAMEWORK_APP_COMMANDS_SSH` exists only there) set it to `y` and add `| CRUX_CLI_CHANNEL_SSH` to its channels. Without the option the build fails on such a command.
+- **Names.** The names of the commands of Crux and of the framework, such as `account create` and `network set`, are taken: the build refuses a command with the same name.
 - **Id.** `pump` is the module id: 1 to 24 characters of `[a-z0-9_]`, not starting with `crux_`, once in the image.
 
 This example follows the module of Crux's commands scenario (`tests/framework/application/src/pump.c`). The template has no such module, and this exact code was not built.

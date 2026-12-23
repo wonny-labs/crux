@@ -1,6 +1,6 @@
 # Dependency review: FatFs R0.16 and the 2026 runZero advisories
 
-Status: **review record, the second use of the [dependency review guide](dependency-review.md)**, 14 November 2026. Baseline: `origin/main` at `21e9d438`. Author: the change author. Under [ADR-0006](decisions/0006-cryptographic-dependency-policy.md) (accepted 14 November 2026), whose Q5 puts FatFs first among the dependencies after the crypto pair.
+Status: **review record, the second use of the [dependency review guide](dependency-review.md)**, 14 November 2026. Baseline: `origin/main` at `21e9d438`. Author: the change author. Under [ADR-0006](decisions/0006-cryptographic-dependency-policy.md) (accepted 14 November 2026), whose Q5 puts FatFs first among the dependencies after the crypto pair. Since then Crux's Zephyr pin has moved to v4.5.0, which pins `fatfs` at the candidate `4f60a12c` of this record; the RT1060 bench declaration (`tests/target/bench_image.py`), on Zephyr v4.4.2, still names `f4ead3bf`.
 
 This record is documentation only. It moves no pin, edits no `west.yml` and no protected path, and approves nothing. The pin move it recommends needs the owner's approval, and so does the target rule it asks about (section 6).
 

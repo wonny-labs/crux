@@ -16,8 +16,10 @@ Baseline: Crux `225cd21b5fff37c31c5dff52570e9f26179682a1`; Zephyr
 `684c9e8f32e4373a21098559f748f06915f950c9` (4.4.0). The runner rejects another
 revision or modified inputs, copies four source/header inputs into a temporary
 directory, records SHA-256, and applies two patches only to those copies with
-zero fuzz. Pinned inputs are checked again after testing. Patch files are
-experimental evidence, not build inputs to Crux or Zephyr firmware.
+zero fuzz. Pinned inputs are checked again after testing. The store patch,
+`patches/zephyr/settings-store-error.patch`, is also a build input of the
+Settings File provider (`zephyr/settings_file.cmake`). The NVS patch is experimental
+evidence only.
 
 ## Verified paths and proposed corrections
 

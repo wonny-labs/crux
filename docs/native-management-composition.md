@@ -31,7 +31,7 @@ The runs, mutation checks and review decisions are in the [validation record](na
 The PSA providers are source files that a composition lists.
 They have no CMake target in the root build, which holds no PSA.
 `hwinfo` stays in `ports/zephyr`: the provider reads the device ID through `crux_credential_psa_device_id`, so it runs on Linux Host under sanitizers.
-The composition lives under `tests/native`, because nothing yet defines a product's composition.
+The composition lives under `tests/native`, because it is a test image with stand-ins. The framework's composition is in `framework/compose`.
 
 ```mermaid
 flowchart TB
@@ -224,6 +224,8 @@ None of these is device evidence.
 The backend is a patch on Zephyr, which stays out of this repository ([patches README](../patches/zephyr/README.md); [product options](https-composition.md#how-a-product-applies-the-wolfssl-patch)).
 For a test, `scripts/prepare-wolf-tls-zephyr.sh` makes a patched copy of the tree, without documents, samples and tests, after checking the pin and the recorded SHA-256 values.
 Only that build uses the copy through `ZEPHYR_BASE`; the West checkout is not edited.
+On the pinned Zephyr v4.5.0 the patch does not apply, so the Wolf modes of the composition and the probe fail closed today ([patches README](../patches/zephyr/README.md#wolfssl-tls-socket-backend)).
+The Wolf results on this page are from earlier pins.
 
 ## What #142 asked of this issue
 

@@ -41,8 +41,8 @@ flowchart TD
     API["framework/include/<br/>crux/framework.h, crux/app.h"]
     CORE["framework/src<br/>portable core in plain C<br/>declares the port headers"]
     OS["framework/ports/zephyr<br/>adapter zone<br/>threads, SNTP, task watchdog, retained region"]
-    COMP["framework/compose<br/>composition zone<br/>mount and bind File, start web management and the console"]
-    CRUX["Crux public targets<br/>crux::time, logging, netif, file, system, reboot,<br/>access, config_service, mgmt_status, tls_certificate, cli;<br/>web: crux::web, web_session, web_management,<br/>credential_store, security_event;<br/>composition: crux::file_zephyr, web_zephyr, cli_zephyr"]
+    COMP["framework/compose<br/>composition zone<br/>mount and bind File, start web management, the console and SSH"]
+    CRUX["Crux public targets<br/>crux::time, logging, netif, file, system, reboot,<br/>access, config_service, mgmt_status, tls_certificate, cli;<br/>web: crux::web, web_session, web_management,<br/>credential_store, security_event;<br/>network_settings, file_service;<br/>composition: crux::file_zephyr, web_zephyr, cli_zephyr, ssh_zephyr,<br/>credential_store_zephyr, configuration_zephyr, service_priority_zephyr"]
     ZEPHYR["Zephyr kernel, file system and network"]
     APP -->|includes| API
     CORE -->|includes| API
@@ -98,7 +98,8 @@ Points that the table cannot carry:
 The framework is part of the Zephyr module `crux`: `zephyr/module.yml`, `framework/Kconfig` and
 `framework/CMakeLists.txt`. The Kconfig symbol `CRUX_FRAMEWORK` turns it on, and each service under it
 (`CRUX_FRAMEWORK_ACCESS`, `CRUX_FRAMEWORK_MANAGEMENT`, `CRUX_FRAMEWORK_CLI_SERIAL`, `CRUX_FRAMEWORK_TIME_SYNC`,
-`CRUX_FRAMEWORK_SUPERVISION`, `CRUX_FRAMEWORK_REBOOT`) is on by default when the Crux and Zephyr
+`CRUX_FRAMEWORK_SUPERVISION`, `CRUX_FRAMEWORK_REBOOT`, `CRUX_FRAMEWORK_SUPERVISION_CLI`, `CRUX_FRAMEWORK_SSH`,
+`CRUX_FRAMEWORK_NETWORK_SETTINGS`) is on by default when the Crux and Zephyr
 symbols it needs are on. A product's `main()` calls `crux_framework_start()` of `<crux/framework.h>` once;
 the start function runs a table of steps with the portable startup sequence of `framework/src/startup.c` and logs the
 name and result of each:
@@ -108,7 +109,8 @@ name and result of each:
 2. supervisor: the supervisor thread arms the Crux System watchdog with one timeout and supervises every later step.
 3. storage access: the storage mount, the roots of the credential store and of the application's data,
    configuration saving, the credential store and Access, then, with web management, the TLS certificate (the
-   core part of `framework/src/management_port.h`).
+   core part of `framework/src/management_port.h`). With `CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS`, the step then
+   applies the saved or the default IPv4 address.
 4. app init: the application's `init`, which registers its channel requirements, status items and parameter table;
    left out with no application, and the application is held in safe mode.
 5. web management, named "device services" when web management is off: Crux Reboot, the configuration service with
@@ -212,6 +214,8 @@ framework applies them.
   | Network settings | `crux::network_settings`, `<crux/network_settings.h>`, with `CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS` (not in the base image) | `framework/src/network_settings_start.c`, `framework/compose/supervision_start.c` |
   | TLS certificate | `crux::tls_certificate`, `<crux/tls_certificate_start.h>` | `framework/compose/management_start.c`, the one file that takes the key material |
   | Web server, sessions, management | `crux::web`, `crux::web_session`, `crux::web_management`; `crux::web_zephyr` and `<crux/web_zephyr.h>` in the composition zone only | `framework/compose/management_start.c`; the route sources are Crux's own, named in `framework/management/management.cmake` |
+  | SSH and SFTP | `crux::ssh_zephyr` and `<crux/ssh_zephyr.h>` in the composition zone only, `crux::file_service`, with `CONFIG_CRUX_FRAMEWORK_SSH` (not in the base image) | `framework/compose/ssh_start.c` |
+  | Service thread progress | `crux::service_priority_zephyr` and `<crux/service_priority_zephyr.h>` in the composition zone only | `framework/compose/supervision_start.c` |
   | Command line | `crux::cli`, `<crux/cli.h>`; `crux::cli_zephyr` in the composition zone, and in a record file of a product | `framework/compose/cli_start.c`, `framework/compose/supervision_record.c`, `framework/src/cli_modules.c` |
 
   The code of the framework includes no Crux Thread, Sync, Queue or Serial header, and no fragment of the
@@ -240,6 +244,7 @@ answer; no other thread of this repository runs.
 | web session worker, web management worker, security event drain | Crux services, started by the composition zone | 11 (`tests/framework/fixture/image/conf/base.conf`) | `CRUX_THREAD_STACK_BYTES` of Crux, 8192 by default with the web session | Verify a login (password hashing), run a configuration save, write security events to Logging. Starting values, not measured. |
 | serial console | Crux, started by `framework/compose/cli_start.c` | 11 (`CONFIG_CRUX_CLI_CONSOLE_PRIORITY`) | Crux's default | Reads the UART of `crux-serial0` and runs the login and the commands. |
 | network settings worker, not in the base image | Crux, started by `framework/src/network_settings_start.c` | 11 (`CONFIG_CRUX_NETWORK_SETTINGS_WORKER_PRIORITY`, the default with `CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS`) | `CRUX_THREAD_STACK_BYTES` of Crux | Saves a changed network address. Not measured. |
+| SSH listener and connection workers, only with SSH | Crux, started by `framework/compose/ssh_start.c` | the lowest application priority, unless `CONFIG_CRUX_SSH_LISTENER_PRIORITY` or `CONFIG_CRUX_SSH_WORKER_PRIORITY` is set | `CONFIG_CRUX_SSH_LISTENER_STACK_BYTES`: 4096 bytes by default; `CONFIG_CRUX_SSH_WORKER_STACK_BYTES`: 16384 bytes by default for each of up to `CONFIG_CRUX_SSH_MAX_CONNECTIONS` (4) workers | Accept connections and serve SSH and SFTP sessions. No task watchdog channel. Not measured on a target. |
 | HTTP server | Zephyr | the lowest preemptive priority; Crux has no setting for it | `CONFIG_HTTP_SERVER_STACK_SIZE`: 16384 bytes | Accepts connections, runs each TLS handshake inside accept and serves requests. Not measured. |
 | log processing | Zephyr, deferred logging | 14 | 2048 bytes | Writes the log lines to LPUART1 at 115200 baud. |
 

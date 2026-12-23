@@ -33,7 +33,7 @@ script through the wrapper `check-includes.sh` of Crux, downloaded and checked t
 checks that the script in this repository has the same SHA-256. Each command ends with a pass line on success.
 
 Without `--crux-root`, `scripts/framework/check_boundary.py` checks the same rules but cannot tell that a `<crux/NAME.h>` name
-is not a public header. The check skips each absent tree as long as at least one of the seven exists. If none exists
+is not a public header. The check skips each absent tree as long as at least one of the eight exists. If none exists
 under `--repo`, because it ran from the wrong directory, the script exits with status 2 and says so, and it does not
 report a pass.
 

@@ -195,11 +195,11 @@ interrupted operations for the exact configuration; no blanket power-loss safety
 is claimed. Disable automatic formatting as above. File-volume metadata, free
 blocks and open-file/cache memory reduce the 1,856 KiB raw budget.
 
-The current `west.yml` import allowlist excludes **littlefs**, and the module is
-not installed in this workspace. Pinned Zephyr's manifest selects littlefs
-`8f5ca347843363882619d8f96c00d8dbd88a8e79`. Later approved integration must add
-that module to the allowlist and verify the resolved revision; do not silently
-upgrade Zephyr or copy vendor code. No LittleFS/backend integration is built here.
+At this baseline the `west.yml` import allowlist excluded **littlefs** and the module
+was not installed; the allowlist includes it now. Zephyr's manifest at the baseline selected littlefs
+`8f5ca347843363882619d8f96c00d8dbd88a8e79`. Later approved integration had to verify
+the resolved revision; do not silently upgrade Zephyr or copy vendor code. This
+assessment built no LittleFS/backend integration.
 
 | Settings choice | Capacity, integrity and ownership | Assessment |
 | --- | --- | --- |

@@ -169,7 +169,7 @@ All host-only: no Docker, no board. Fixtures are small synthetic trees built ins
 | T8 | **Re-derivation** with the real `patch` command on a synthetic stock tree and patches. Skipped, and reported as skipped, where `patch` is absent: a skip is not a pass. A wrong marker in the copy fails on the marker check and on the digest. | `tests/build/test_patched_zephyr.py` |
 | T9 | **Compile commands**: all under the copy passes; one under the stock path, or none under the copy, is refused. | `tests/build/test_patched_zephyr.py` |
 | T10 | **Wiring**: the bench profile freezes with the two extra roles and refuses a missing or altered record at `prepare` and at `verify`; the M5 and S2 profiles and their tests are unchanged. The dirty-pin cases of the table above. | `tests/build/test_bench_profile_wiring.py` |
-| T11 | **Declaration and guard**: `bench_declaration.json`, `bench_guard.cmake` and `check_bench_guard.py` for lists, with the `ZEPHYR_BASE_BROKEN` cases extended by a missing, an extra and a reordered patch. | `tests/build/test_management_bench_declaration.py`, `tests/zephyr/management_rt1060_compile/check_bench_guard.py` |
+| T11 | **Declaration and guard**: `bench_declaration.json`, `bench_guard.cmake` and `check_bench_guard.py` for lists, with the broken-copy cases extended by a missing, an extra and a reordered patch. | `tests/build/test_management_bench_declaration.py`, `tests/zephyr/management_rt1060_compile/check_bench_guard.py` |
 
 <a id="order-of-work"></a>
 
@@ -198,8 +198,8 @@ The tools, the profile roles, `check_image` and the list declaration are in the 
 ## The limits of the program window
 
 - The window of a profile is a whole number of seconds from 1 to `MAX_CAPTURE_SECONDS` = 300 (`tests/target/image_profile.py`), and the bench profile sets the maximum. The driver's series budget is 900 s by default.
-- The window runs **after** the one load command has returned, and nothing in it starts a probe command.
-- The guard check requires 90 s of validity before each probe command, and never runs while a capture is open.
+- The window runs **after** the command that starts the image has returned (the one load command, or the start run of a split image), and nothing in it starts a probe command.
+- The guard check before each probe command requires 90 s of validity, more for a longer run of a split image (120 s for the bench's load and read-back). For a 30 s image it never runs while a capture is open.
 - The driver takes the board lock (non-blocking `flock`) and the UART exclusively, and holds both to the end, so a second driver for the board cannot start while one runs. Each mode runs once per evidence parent.
 - The judge of the bench report needs one stream: it refuses a lost report and a capture with no boot report. The idle report prints **once** until traffic returns.
 - The plan needs about 2,000 s of capture (boot, the clients, a reset, a second boot), far above 300 s.

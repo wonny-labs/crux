@@ -47,7 +47,7 @@ The pin has Zephyr v4.5.0 and therefore no HTTPS on the Wolf profile until a pat
 
 | Service | Crux interface | Use in the framework | At the pin | Target |
 |---|---|---|---|---|
-| Web management | Crux Access, web server on the selected TLS profile (`<crux/web_zephyr.h>`), configuration and status services, a packaged page, the reboot routes (`CONFIG_CRUX_REBOOT`) | HTTPS web UI: status, parameters, reboot | Mbed TLS profile only; no further account ([C21](#c21-creating-a-further-account)) | Also the Wolf profile ([C7](#c7-ssh-and-tls-profiles)) |
+| Web management | Crux Access, web server on the selected TLS profile (`<crux/web_zephyr.h>`), configuration and status services, a packaged page, the reboot routes (`CONFIG_CRUX_REBOOT`) | HTTPS web UI: status, parameters; the reboot routes are not composed | Mbed TLS profile only; no further account ([C21](#c21-creating-a-further-account)) | Also the Wolf profile ([C7](#c7-ssh-and-tls-profiles)) |
 | Serial command line | Crux console, `crux_cli_serial_start()` in `<crux/cli_zephyr.h>` | Command line with first-account setup (`!setup`); Access closes provisioning after the first save | On a second UART ([C6](#c6-console-and-logging-uart)) | Separate or shared UART as a build option |
 | SSH command line and SFTP | Crux SSH and Crux File service | Command line and file transfer over SSH | `CONFIG_CRUX_FRAMEWORK_SSH` on the Wolf profile, without web management (C7) | Web management in the same image |
 | Health supervision | Crux System (reset cause, one hardware watchdog activation, `crux_system_reset()`), Zephyr task watchdog | [Specification section 4](framework-spec.md#4-operating-model) | Each started Crux service thread supervised by progress; Zephyr's threads indirectly ([C8](#c8-crux-service-threads-and-supervision)) | Unchanged |
@@ -56,7 +56,7 @@ The pin has Zephyr v4.5.0 and therefore no HTTPS on the Wolf profile until a pat
 | Configuration | Crux configuration service over the Crux Configuration Settings File provider | Framework and application parameters, shown in device management | Saved on LittleFS in the `native_sim` storage scenario ([C22](#c22-settings-file-initialisation-not-public)); not persistent on the FatFs board images ([C4](#c4-configuration-saving-needs-a-power-cut-safe-file-system)); the framework withdraws the parameters of a released application ([C20](#c20-removing-a-configuration-parameter)) | Saved on LittleFS |
 | Network | Zephyr network configuration library, Crux Netif, Crux Sockets profile | Static address set before `main()` without waiting for the link; link state for health and status | Available | Unchanged |
 | Storage | Crux File, one provider, one mount ([C1](#c1-one-storage-provider-per-image)) | Application data root, credential store roots, settings file | microSD FatFs provider on the board; LittleFS in the `native_sim` storage scenario (C4) | LittleFS on the reference board's microSD card |
-| Factory reset | Crux credential store erase (`<crux/credential_store_zephyr.h>`) | Removal of the application data, the persisted events and the settings file, then the erase of accounts, then a reset ([specification section 5.3](framework-spec.md#53-storage-or-access-failure-and-factory-reset-d15)) | The `access.manage` command with the account-only erase, which keeps the device identity ([C9](#c9-access-and-an-unusable-store)) | Unchanged; the erase method on the product medium is a product decision (RDY4) |
+| Factory reset | Crux credential store erase (`<crux/credential_store_zephyr.h>`) | Removal of the application data, the SFTP area and the settings file (and of persisted events, once the framework keeps them, [C17](#c17-security-event-persistence)), then the erase of accounts, then a reset ([specification section 5.3](framework-spec.md#53-storage-or-access-failure-and-factory-reset-d15)) | The `access.manage` command with the account-only erase, which keeps the device identity ([C9](#c9-access-and-an-unusable-store)) | Unchanged; the erase method on the product medium is a product decision (RDY4) |
 | Update | Crux image state contract | Health verdict for the confirmation of a test image | Images prepared for MCUboot, no confirmation ([C10](#c10-image-state)) | Health-gated confirmation with a security counter ([C16](#c16-security-counter)) |
 | Security events | Crux security events (`<crux/security_event.h>`) | The event list of [specification section 6.2](framework-spec.md#62-security-items), with framework identifiers from 0x8000 | A RAM ring drained to the log ([C17](#c17-security-event-persistence)) | Persisted, with an opt-out |
 
@@ -79,16 +79,16 @@ These Crux facts back [specification section 6.2](framework-spec.md#62-security-
 
 ### C1. One storage provider per image
 
-- Evidence: Crux allows one File provider; the RAM disk provider depends on `!DISK_DRIVER_SDMMC` (`framework/Kconfig`), and its CMake stops the build when another File selection is on (`components/file/ports/zephyr/CMakeLists.txt`).
+- Evidence: Crux allows one File provider; the RAM disk provider depends on `!DISK_DRIVER_SDMMC` (`zephyr/Kconfig`), and its CMake stops the build when another File selection is on (`components/file/ports/zephyr/CMakeLists.txt`).
 - Effect: one provider serves the application data, the credential store and the settings file; the RAM disk is a CI form for runners without a medium.
 - Crux change: none.
 
 ### C4. Configuration saving needs a power-cut-safe file system
 
-- Evidence: Crux's Settings File provider of Configuration exists in two selections (`framework/Kconfig:557-589`):
+- Evidence: Crux's Settings File provider of Configuration exists in two selections (`zephyr/Kconfig:557-589`):
   - `CRUX_CONFIGURATION_SETTINGS_FILE` needs Reliance Edge (west group `crux-reliance`, source under GPLv2, test images only);
   - `CRUX_CONFIGURATION_SETTINGS_FILE_ANY_FS` refuses, at CMake and in its source, any image that has `FAT_FILESYSTEM_ELM`, because a FatFs rename removes the destination first and can lose the settings file at a power cut.
-- At the pin: `CRUX_FILE_LITTLEFS_BLK_DEV` is a File provider on LittleFS over an SD card or eMMC disk on any board (`framework/Kconfig:461-486`); it mounts and formats nothing, so the composition mounts the volume, and `CRUX_CONFIGURATION_SETTINGS_FILE_ANY_FS` saves Configuration on it, shown on `native_sim` (`framework/Kconfig:572-589`).
+- At the pin: `CRUX_FILE_LITTLEFS_BLK_DEV` is a File provider on LittleFS over an SD card or eMMC disk on any board (`zephyr/Kconfig:461-486`); it mounts and formats nothing, so the composition mounts the volume, and `CRUX_CONFIGURATION_SETTINGS_FILE_ANY_FS` saves Configuration on it, shown on `native_sim` (`zephyr/Kconfig:572-589`).
 - Effect: an image with the microSD FatFs provider has no save provider, and an image cannot keep FatFs for files and another file system for settings.
 - Crux change: a LittleFS File provider with Configuration saving on it. State: Resolved. Priority 1.
 - Interim state: the microSD FatFs provider serves files and the credential store, Configuration has no save provider, and the status service reports that parameters are not persistent.
@@ -97,7 +97,7 @@ These Crux facts back [specification section 6.2](framework-spec.md#62-security-
 ### C5. Settings File sources under a Crux `tests/` path
 
 - Evidence: both Settings File selections build corrected copies of Zephyr's Settings File backend, and a product build must not reach a file under Crux's `tests/` for them.
-- At the pin: the module prepares the corrected copies with `zephyr/settings_file.cmake` and `zephyr/prepare_settings_file.py` from `patches/zephyr/settings-file-error.patch` and `patches/zephyr/settings-store-error.patch` (`framework/CMakeLists.txt:161-176`; `patches/zephyr/README.md`).
+- At the pin: the module prepares the corrected copies with `zephyr/settings_file.cmake` and `zephyr/prepare_settings_file.py` from `patches/zephyr/settings-file-error.patch` and `patches/zephyr/settings-store-error.patch` (`zephyr/CMakeLists.txt:161-176`; `patches/zephyr/README.md`).
 - Crux change: move those sources out of `tests/`. State: Resolved. Priority 1.
 - Acceptance: criterion 32, at a pin that contains the change.
 
@@ -149,7 +149,7 @@ These Crux facts back [specification section 6.2](framework-spec.md#62-security-
 
 ### C3. One watchdog activation per boot
 
-- Evidence: Crux System starts "the boot's single watchdog activation" with one timeout (`components/system/include/crux/system.h:100-108`) and offers no auto-arm, stop or reconfiguration (`framework/Kconfig:328-329`); the supported timeout range is provider-specific.
+- Evidence: Crux System starts "the boot's single watchdog activation" with one timeout (`components/system/include/crux/system.h:100-108`) and offers no auto-arm, stop or reconfiguration (`zephyr/Kconfig:328-329`); the supported timeout range is provider-specific.
 - Effect: startup and runtime supervision share one timeout T, which is chosen once ([specification section 4.1](framework-spec.md#41-startup-steps)).
 - Crux change: none; the framework solves startup supervision with the single Crux watchdog token, unless a board measurement shows that one timeout cannot cover both startup and runtime.
 
@@ -163,7 +163,7 @@ These Crux facts back [specification section 6.2](framework-spec.md#62-security-
 
 ### C11. Simulated watchdog on `native_sim`
 
-- Evidence: the simulated watchdog of `native_sim` (`CONFIG_CRUX_SYSTEM_NATIVE_SIM_WATCHDOG`) restarts the process after a missed feed, which then reads the reset cause SOFTWARE, never WATCHDOG (`framework/Kconfig:331-342`).
+- Evidence: the simulated watchdog of `native_sim` (`CONFIG_CRUX_SYSTEM_NATIVE_SIM_WATCHDOG`) restarts the process after a missed feed, which then reads the reset cause SOFTWARE, never WATCHDOG (`zephyr/Kconfig:331-342`).
 - Effect: `native_sim` shows only part of the boot counter's watchdog path and never the WATCHDOG cause; host tests and a board show the case with that cause.
 - Crux change: none.
 
@@ -193,11 +193,11 @@ Crux refuses every form of it:
 | `components/logging/ports/zephyr/logging_binding.c:61` | The Zephyr shell's serial backend on the logging UART |
 | `components/logging/ports/zephyr/logging_binding.c:50-58` | The Zephyr console on the logging UART, except with logging-only routing (no shell, no console input) |
 | `components/logging/ports/zephyr/CMakeLists.txt:27-37` | `CONFIG_SHELL_LOG_BACKEND` and every log backend other than the UART backend; the exception is the Crux console backend, which replaces the UART backend in the shared console mode, where `CONFIG_LOG_BACKEND_UART` must be off (`components/logging/ports/zephyr/CMakeLists.txt:11-19`, `:51-53`) |
-| `components/cli/ports/zephyr/include/crux/cli_zephyr.h:26-27` | Any Zephyr console, log backend, shell or other Crux Serial user on the console's `crux-serial0` UART, except that Crux Logging may share it in the shared console mode (`framework/Kconfig:224-225`) |
-| `framework/Kconfig:184` | More than "one explicitly dedicated UART" for Crux Serial |
-| `framework/Kconfig:193`, `:270-277` | A Zephyr shell in an image with the Crux command line, unless the image is marked as a development image |
+| `components/cli/ports/zephyr/include/crux/cli_zephyr.h:26-27` | Any Zephyr console, log backend, shell or other Crux Serial user on the console's `crux-serial0` UART, except that Crux Logging may share it in the shared console mode (`zephyr/Kconfig:224-225`) |
+| `zephyr/Kconfig:184` | More than "one explicitly dedicated UART" for Crux Serial |
+| `zephyr/Kconfig:193`, `:270-277` | A Zephyr shell in an image with the Crux command line, unless the image is marked as a development image |
 
-- At the pin: `CONFIG_CRUX_CLI_CONSOLE_UART_SHARED` puts the console and Crux Logging on one UART through a Crux Logging backend that queues log text and lets the console print it while it waits for input (`framework/Kconfig:251`); the separate UART stays the default.
+- At the pin: `CONFIG_CRUX_CLI_CONSOLE_UART_SHARED` puts the console and Crux Logging on one UART through a Crux Logging backend that queues log text and lets the console print it while it waits for input (`zephyr/Kconfig:251`); the separate UART stays the default.
 - Effect: the framework offers no shared UART option yet, so the console needs a second UART; on the RT1060-EVKB that is LPUART3 on header pins, connected with a USB-serial adapter and named by the alias.
 - Crux change: a build option that selects a separate console UART or one UART shared by the console and Crux Logging. State: Resolved. Priority 2.
 - At the pin: Crux Logging accepts the `native_sim` PTY UART as the log UART (`components/logging/ports/zephyr/logging_binding.c`).
@@ -241,11 +241,11 @@ Crux refuses every form of it:
 ### C16. Security counter
 
 - Evidence: Crux's image state contract has query, test request and confirm operations and no security counter (`components/image_state/include/crux/image_state.h`).
-- Evidence: the update agent has an experimental security counter check (gate G8, `CONFIG_CRUX_UPDATE_AGENT_COUNTER`, off by default). It refuses an image whose counter is below the higher of a stored minimum and the running image's verified counter, keeps the stored minimum in two copies behind private ports, and raises it only after a confirmed trial boot. It is tested on Host and `native_sim` with a fake store; no counter store provider exists for a board ([update agent contract](../../update-agent-contract.md#security-counter-check-g8)).
+- Evidence: the update agent has an experimental security counter check (gate G8, `CONFIG_CRUX_UPDATE_AGENT_COUNTER`, off by default). It refuses an image whose counter is below the higher of a stored minimum and the running image's verified counter, keeps the stored minimum in two copies behind private ports, and raises it only after a confirmed trial boot. It is tested on Host and `native_sim`. An experimental counter store on a flash partition exists (`CONFIG_CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH`, off by default); no board composition uses it ([update agent contract](../../update-agent-contract.md#security-counter-check-g8)).
 - Evidence: anti-rollback is an application-side check only (gates G5 and G8 of the update agent; [update agent contract](../../update-agent-contract.md#design-choices-and-their-sources)).
-- Crux change: a security counter check on the update path and its storage, with the secure boot work. The update agent owns the check, not the image state contract, because the image state contract stores nothing and the agent is the only writer on the update path. A counter store provider for a board is still needed. State: Crux change needed. Priority 2.
+- Crux change: a security counter check on the update path and its storage, with the secure boot work. The update agent owns the check, not the image state contract, because the image state contract stores nothing and the agent is the only writer on the update path. A board composition that uses the counter store is still needed. State: Crux change needed. Priority 2.
 - Contract items for that work: the stored minimum advances only when an image is confirmed, and a reverted trial image leaves the earlier image bootable. G8 meets both on Host and `native_sim`.
-- Interim state: nothing enforces the image security counter in a product, because G8 is off by default and has no store provider. Replacement criterion: RDY7 needs a store provider and G8 turned on.
+- Interim state: nothing enforces the image security counter in a product, because G8 is off by default and no board composition uses its store. Replacement criterion: RDY7 needs a store provider in the composition and G8 turned on.
 
 ## Security events and at-rest protection
 
@@ -296,7 +296,7 @@ These refuse a board whose logging UART, serial console UART, watchdog or entrop
 | `framework/management/entropy.cmake:17-21` (this repository) | Needs `CONFIG_ENTROPY_MCUX_TRNG` | Device management |
 | `tests/framework/fixture/image/boards/*.overlay`, `tests/framework/fixture/image/conf/base.conf` (this repository) | Name RT1060 nodes and RT1060 Ethernet driver options | Network, health supervision, device management |
 
-- Evidence: Crux's FatFs providers on a real medium are chosen by generic disk and devicetree facts, not by a SoC or board name (`framework/Kconfig:361-364`), and the board-neutral Reliance Edge provider links source under GPLv2.
+- Evidence: Crux's FatFs providers on a real medium are chosen by generic disk and devicetree facts, not by a SoC or board name (`zephyr/Kconfig:361-364`), and the board-neutral Reliance Edge provider links source under GPLv2.
 - Crux change: board-neutral driver gates. State: Crux change needed when a second board enters the scope (decision D9). Priority: deferred.
 
 ### C13. Linux providers

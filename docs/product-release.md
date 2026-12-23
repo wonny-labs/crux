@@ -23,8 +23,8 @@ Each one restates a requirement that its linked source holds.
 
 Crux's defaults suit development, not a shipped device. Decide each point below for the product before the first release; the linked page holds the fact and its evidence.
 
-1. **Listener addresses.** The web and SSH listeners bind to every address unless the composition sets one ([What you get, and what is not built](management-in-a-product.md#what-you-get-and-what-is-not-built), row "Interface binding").
-2. **TLS certificate.** Every `native_sim` composition serves the test certificate, which must never ship; the product installs its own ([Security assumptions](secure-management-review.md#security-assumptions-of-a-product-composition)).
+1. **Listener addresses.** The web and SSH listeners bind to every address unless the composition sets one ([What you get, and what is not built](management-in-a-product.md#what-you-get-and-what-is-not-built), row "Interface binding"). A framework image with network settings is different: its web listener takes the saved or default address.
+2. **TLS certificate.** The `native_sim` test compositions under `tests/native/` serve the test certificate, which must never ship; the product installs its own, and a framework image generates a self-signed one ([Security assumptions](secure-management-review.md#security-assumptions-of-a-product-composition)).
 3. **Credential store.** The credential store is not confidential ([Security assumptions](secure-management-review.md#security-assumptions-of-a-product-composition)).
 4. **Debug port and serial downloader.** On the RT1060-EVKB, debug is not locked ([threat model](secure-boot-and-update-review.md#8-threat-model-summary-and-assumptions)). The ROM serial downloader stays reachable, and removing it or fixing the boot configuration in fuses is a product choice ([per-board inputs](boot-porting-rt1062.md#3-what-must-be-re-derived-or-measured-per-board), row "Boot mode and serial downloader access").
 5. **Boot profile.** The [boot profile check](../tests/suites.md#boot-profile-check) confirms that a product's boot composition keeps signature validation on and leaves out development entry points, for the bench boot profile only. No production profile is defined and no CI job runs it ([What stays out](boot-emmc-boot-path.md#what-stays-out)).
@@ -34,6 +34,7 @@ Checks that exist today:
 - A script checks that a release image has no RTT ([check](rtt-development-console.md#check-that-a-release-image-has-no-rtt)).
 - The eMMC image tool refuses a bootloader that trusts a published MCUboot test key ([Signing key](boot-emmc-boot-path.md#signing-key)).
 - A script verifies the HAB signature of a HAB-signed first-stage image against the expected SRK hash, independently of the signing tool. Run it as the last step before such an image is handed on ([Verify the signature independently](boot-hab-signing.md#5-verify-the-signature-independently)). The expected hash comes from the product's fuse record, which does not exist yet.
+- A script refuses a sysbuild build whose resolved configuration has unsafe secure-boot settings. Run it on the release build; no CI job does ([check](../tests/suites.md#secure-boot-settings-and-hab-signing-checks)).
 
 ## Release flow
 

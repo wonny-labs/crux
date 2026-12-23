@@ -37,8 +37,9 @@ Owner: `components/cli`.
 | Shell rule (L5) at configuration, at compilation, by script and by image check | Built | Host for the rule's logic. Real builds in `scripts/test-cli.sh --zephyr`, which runs in the Zephyr CI job. |
 | LPUART3 wiring | Compile only: `tests/zephyr/cli_serial_compile` | RT1060-EVKB compile and link, in CI. **Never flashed, and not evidence of a console.** |
 | `crux_access` on Zephyr | Available to a composition, which lists the PSA ports: it runs on `native_sim` in [the management composition](native-management-composition.md). The serial console is composed under `CONFIG_CRUX_CLI_CONSOLE` in the test fixture `tests/native/cli_console` and in the framework's `native_sim` images (for example `tests/framework/interactive/prj.conf` and `tests/framework/fixture/image/conf/base.conf`). The application template, which is not one of the framework's test images and is one application for every board, also composes it in `templates/product/app/prj.conf`; [Component readiness](component-readiness.md) records its board state. | `native_sim` for Access. For the console, `native_sim` in `tests/native/cli_console` and in the Twister scenario `crux.framework.native_sim.interactive`, which makes the first account with `!setup` through the console's pseudo-terminal. No board. |
-| `status`, `config *`, `device fingerprint` | Not built. They need #180 and #178. They register in a table when those land. | |
-| Recovery command of #213 | Not built. Its shape is tested, below. | Host |
+| `status` | Not in this component. The framework registers it, serial only. | |
+| `config *`, `device fingerprint` | Not built. They register in a table when added. | |
+| Recovery command of #213 | Built in `components/network_settings`, not in this component. Its shape is tested, below. | Host |
 | SSH shell and exec | Built in [the CLI over SSH](cli-over-ssh.md), as below | Host through the fake provider. `native_sim` with OpenSSH: see that document. |
 | `native_sim` console over a UART emulator | Built: the test fixture `tests/native/cli_console` starts the console on an emulated UART and creates the first account with `!setup` | `native_sim`, run by `tests/native/cli_console/run.sh` from `scripts/test-management-module.sh` |
 | Physical serial login, acceptance criterion 3 of #181 | Not done. Hardware was not approved. | |

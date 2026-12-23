@@ -86,8 +86,9 @@ See the [debug build script](../../scripts/build-debug-target.sh) and [physical 
 
 ### VS Code debug profiles
 
-[`.vscode/launch.json`](../../.vscode/launch.json) has three Cortex-Debug profiles.
+[`.vscode/launch.json`](../../.vscode/launch.json) has three Cortex-Debug profiles for these builds.
 All three debug `build/zephyr/mimxrt1060_evk_B_qspi--current/zephyr/zephyr.elf`.
+The same file also has the **Framework image** profiles, which debug the framework image in `build/current` ([board bring-up](../framework/board-bring-up.md)).
 
 After each successful build, `scripts/build-debug-target.sh` points the link `build/zephyr/mimxrt1060_evk_B_qspi--current` at the build directory it has just built, whichever application and options it built, and prints the link's path.
 A failed build leaves the link as it was.
@@ -96,7 +97,7 @@ Other builds, such as the `west build` of [tutorial step 14](../tutorial.md#14-f
 
 | Profile | What it does |
 | --- | --- |
-| **Board: Debug** | Runs the task **Board: Build**, which asks for the sample directory to debug, relative to the repository. Press Enter to accept `samples/hello_crux/zephyr`, or type another directory, such as `samples/time/shell/zephyr`. The task builds that sample with `--app`; the profile then downloads the image through the J-Link GDB Server in the container, resets the board and stops at `main` |
+| **Board: Debug** | Checks for the probe, then runs the task **Board: Build**, which asks for the sample directory to debug, relative to the repository. Press Enter to accept `samples/hello_crux/zephyr`, or type another directory, such as `samples/time/shell/zephyr`. The task builds that sample with `--app`; the profile then downloads the image through the J-Link GDB Server in the container, resets the board and stops at `main` |
 | **Board: Attach** | Connects through the J-Link GDB Server in the container to the image already running, without build, reset or download. It cannot stop at `main`, which has already run. Connecting may still halt the target |
 | **Board: Attach (external)** | Like **Board: Attach**, through a J-Link GDB Server that runs on the host on port 2331 (see [Known limits](#known-limits)) |
 
@@ -130,7 +131,7 @@ Downloading another application remains a separately authorised physical operati
 |---|---|---|
 | The build and debug scripts above for the RT1060-EVKB QSPI target. The J-Link GDB Server launcher and the VS Code profiles for that target. The `-Og` fragment. | The board, including its SDRAM timing and device configuration data (DCD). Any J-Link script that prepares a board other than the verified EVKB QSPI flow. Its own build, flash and debug scripts, which may reuse the pieces above. | A general flash or debug wrapper over `west flash` and `west debug`. Unattended programming. A J-Link script that initialises SEMC. |
 
-On Linux and WSL2 the Dev Container has the J-Link software once its package is given (see [Probe and connection](#probe-and-connection)).
+On Linux and WSL2 the Dev Container has the J-Link software once its package is installed (see [Probe and connection](#probe-and-connection)).
 
 ## Recovery
 

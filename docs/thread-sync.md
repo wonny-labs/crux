@@ -46,7 +46,7 @@ For application/composition responsibilities, see the [architecture](architectur
   leaves the output invalid and rolls back reservations. No public allocator. The ceilings stay
   fixed, because they are internals of Crux's services
   ([Freeze for new product code](#freeze-for-new-product-code)).
-  - Zephyr: `CONFIG_CRUX_THREAD_COUNT` sets 1 to 64 thread slots (`zephyr/Kconfig:51-58`).
+  - Zephyr: `CONFIG_CRUX_THREAD_COUNT` sets 1 to 64 thread slots (`zephyr/Kconfig:52-59`).
     Every slot has the same compile-time stack of `CONFIG_CRUX_THREAD_STACK_BYTES`
     (`components/thread/ports/zephyr/thread_native.c:7`). The per-thread `stack_size_bytes`
     option only rejects a request above that size (`thread_native.c:94`); it never gives
@@ -58,7 +58,7 @@ For application/composition responsibilities, see the [architecture](architectur
   - Sync: the Linux build is fixed at 8 mutexes and 8 semaphores, with no option to change
     them (`components/sync/src/sync_internal.h:10-13`). On Zephyr,
     `CONFIG_CRUX_SYNC_MUTEX_COUNT` and `CONFIG_CRUX_SYNC_SEMAPHORE_COUNT` set 1 to 64 each
-    (`zephyr/Kconfig:150-161`).
+    (`zephyr/Kconfig:154-165`).
 - Operations return `crux_status_t`. Relevant values include
   `CRUX_ERR_BUSY=-6`, `CRUX_ERR_TIMEOUT=-7`, `CRUX_ERR_NO_RESOURCES=-8`,
   `CRUX_ERR_NOT_SUPPORTED=-9`, `CRUX_ERR_INVALID_STATE=-10`.

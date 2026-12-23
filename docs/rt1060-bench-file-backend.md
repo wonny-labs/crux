@@ -1,6 +1,6 @@
 # The file backend of the RT1060-EVKB bench image: a RAM disk, and a mount rule that never formats a card
 
-Status: **row C3 of stage 2** of [the RT1060-EVKB feasibility report](rt1060-management-image-feasibility.md), for review in a Draft PR. Refs #197. Decision D2 of that report, taken by the owner on 2026-11-08, as recommended: **a RAM disk for the first board run, no card, no format risk; microSD in a later run.**
+Status: **row C3 of stage 2** of [the RT1060-EVKB feasibility report](rt1060-management-image-feasibility.md). Refs #197. Decision D2 of that report, taken by the owner on 2026-11-08, as recommended: **a RAM disk for the first board run, no card, no format risk; microSD in a later run.**
 It authorises no hardware operation, and **nothing here ran on a board or on a card**: the results are host tests with fake devices, a `native_sim` run of the real FatFs on the board's RAM disk geometry, and a compile and link for `mimxrt1060_evk@B//qspi`. The image still refuses to start (row C1's switch is untouched).
 
 ## Result
@@ -91,7 +91,7 @@ The declaration carries the file backend as two forms, and the guards accept exa
 | `ram_disk` | `CRUX_BENCH_FILE_RAM_DISK` | **selected** | This image. Needs `CONFIG_DISK_DRIVER_RAM`, the RAM disk provider, and **no** SD card driver. |
 | `microsd_card` | `CRUX_BENCH_FILE_MICROSD` | **reserved**, row "a later run" | The existing microSD provider (`CRUX_FILE_FATFS_RT1060`) with the SD card driver and no RAM disk. Refused here: a build that sets it fails at the CMake level with `is reserved and nothing implements it`. |
 
-A later run changes the declaration to `ram_disk: reserved` and `microsd_card: selected`, and sets the card's symbols in `target.conf`. `check_bench_guard.py` runs that state as a second control: **the guard accepts the microSD state with the card's provider and driver, and refuses the RAM disk's settings under it.** Even then a mount that fails is reported and the card is never formatted: barriers 2 to 4 hold in that form too. What the card run needs besides this (the [microSD gate](microsd-physical-gate.md) tools, the mount guard, a prepared card) is not part of this row.
+The `CRUX_FILE_FATFS_RT1060*` symbols are now deprecated names of `CRUX_FILE_FATFS_RAM_DISK` and `CRUX_FILE_FATFS_SDMMC` ([migration notes](file-contract.md#migration-notes)); the bench image still sets them. A later run changes the declaration to `ram_disk: reserved` and `microsd_card: selected`, and sets the card's symbols in `target.conf`. `check_bench_guard.py` runs that state as a second control: **the guard accepts the microSD state with the card's provider and driver, and refuses the RAM disk's settings under it.** Even then a mount that fails is reported and the card is never formatted: barriers 2 to 4 hold in that form too. What the card run needs besides this (the [microSD gate](microsd-physical-gate.md) tools, the mount guard, a prepared card) is not part of this row.
 
 ## What persists and what does not
 
@@ -125,7 +125,7 @@ What the disk must hold, from the limits of the image's own File service area (`
 
 The File service reserves bytes against `max_area_bytes` before it writes, so the area can never hold more than that, and the disk can only be filled by something that bypasses the service. **The numbers in the owner's brief (1 MiB per file, 3 MiB per area, 16 entries) are the limits that [the SFTP design](sftp-design.md#limits) records for its own image (the WinSCP run), and this image does not declare them**: the image declares 64 KiB, 256 KiB and 16 (the native composition's own area, which the bench copy is pinned to). The disk is sized for what the image declares, and the table below says what those limits would need.
 
-The method: the pinned FatFs (`modules/fs/fatfs` at the `west.yml` pin) with the bench image's options (long names on the stack, 127 characters, code page 437) and Zephyr's `fs_mkfs` options (one FAT, 512 root entries, automatic cluster size), on a RAM disk of a given number of 512 B sectors. The worst case is built in the order that leaves the least room: **the area full first, the store's two slots after it.** Two patterns: four files of 64 KiB, and 16 entries with 63-character names, each one byte over a cluster boundary where the limit allows it (the most slack and the most directory entries).
+The method: the pinned FatFs (`modules/fs/fatfs` at the v4.4.2 pin of the bench line) with the bench image's options (long names on the stack, 127 characters, code page 437) and Zephyr's `fs_mkfs` options (one FAT, 512 root entries, automatic cluster size), on a RAM disk of a given number of 512 B sectors. The worst case is built in the order that leaves the least room: **the area full first, the store's two slots after it.** Two patterns: four files of 64 KiB, and 16 entries with 63-character names, each one byte over a cluster boundary where the limit allows it (the most slack and the most directory entries).
 
 | Disk | File system | Data clusters | After the worst case: free | Share free (of the data clusters) |
 | --- | --- | ---: | ---: | ---: |
