@@ -118,7 +118,9 @@ name and result of each:
    the application's parameter table, the status service with the framework's and the application's items, then,
    with web management, the TLS material, sessions, web management and the listener (the services part of the
    port); then the framework's reboot thread. A refused TLS certificate (step 3) turns only web management off:
-   the services of this step and the reboot thread stay started. With `CONFIG_CRUX_FRAMEWORK_FILE_AREA` in an image
+   the services of this step and the reboot thread stay started. With
+   `CONFIG_CRUX_FRAMEWORK_UPDATE_HEALTH_CONFIRM`, the update agent and the reboot thread also start when step 3 or
+   the services of this step failed, so that an image on trial can go back. With `CONFIG_CRUX_FRAMEWORK_FILE_AREA` in an image
    without SFTP or with the update commands, the step "file area" follows: the Crux File service with its one area
    (`framework/src/file_area_port.h`), before any command can use it.
 6. command line: the Crux serial console on the UART of the devicetree alias `crux-serial0`, with its login, its
@@ -134,7 +136,8 @@ name and result of each:
 10. application: unless the application is held, the activation of its task watchdog channels and its `start`; then
    startup supervision ends.
 
-A failure of steps 3 to 9 is logged and the device runs without that service.
+A failure of steps 3 to 9 is logged and the device runs without that service. The
+[health check of a new image](capabilities.md#health-check-of-a-new-image) can end that run for an image on trial.
 
 The application interface (specification section 3) is a descriptor of four entries (`init`, `start`, `stop`,
 `safe_state`) that the product's `main()` passes to the start function; the base image passes none. One framework

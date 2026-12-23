@@ -21,6 +21,7 @@ The source labels follow [specification section 1](framework-spec.md#1-scope-and
 |---|---|---|
 | Account credentials: password verifiers and public keys | Crux credential store on the volume | Integrity, confidentiality |
 | Device identity: TLS key and certificate | Crux credential store | Confidentiality of the key, integrity |
+| SSH host key (an image with SSH) | Crux credential store | Confidentiality, integrity |
 | Configuration: framework and application parameters | Settings file on the volume in an image with a Settings File selection, which the framework makes ready (C22); in RAM only in an image without one, such as the FatFs board images (C4) | Integrity |
 | Application data | Application data root on the volume | Defined by the product |
 | Uploaded files, signed images included (an image with the file area) | [File area](../capabilities.md#file-area): directory `sftp` on the volume | Integrity; confidentiality as the product defines |
@@ -28,6 +29,7 @@ The source labels follow [specification section 1](framework-spec.md#1-scope-and
 | Retained record and boot counter | Retained on-chip RAM | Integrity |
 | Firmware image and its state | Image slots; Crux secure boot work | Integrity, authenticity |
 | Update attempt record: slot, version and whether the test boot was requested (an image with the update commands) | [Partition of its own](../../update-agent-contract.md#zephyr-providers), outside every file system volume | Integrity, availability |
+| Stored minimum of the optional security counter (an image with `CONFIG_CRUX_UPDATE_AGENT_COUNTER`) | The [counter store](../../update-agent-contract.md#zephyr-providers) of the composition | Integrity, availability |
 | Device function and outputs | Application; output safe state | Availability |
 | Wall time | Crux Time, set from SNTP | Integrity |
 
@@ -106,7 +108,7 @@ The point texts are unofficial text of Regulation (EU) 2024/2847, not checked ag
 | Part I (2)(d) protection from unauthorised access | Yes | Device management is reachable from the network |
 | Part I (2)(e) confidentiality | Yes | In transit by TLS; at rest by a product record, because the protection depends on the medium and SoC |
 | Part I (2)(f) integrity | Yes | Configuration, retained record, credentials and image |
-| Part I (2)(g) data minimisation | Yes | The framework stores accounts and events (section 2) |
+| Part I (2)(g) data minimisation | Yes | The framework stores only the assets of section 2 |
 | Part I (2)(h) availability, resilience to denial of service | Yes | Device management is reachable from the network |
 | Part I (2)(i) impact on other networks | Yes, small | In the reference configuration, the base image sends SNTP and ARP traffic only |
 | Part I (2)(j) limit attack surfaces | Yes | Services, console and debug port are build or product choices |
