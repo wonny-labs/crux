@@ -62,6 +62,8 @@ static struct {
     uint32_t count;
     int value;
 } fault;
+/* The size that the disk reports, or 0 for its own. The range of a volume is checked against it. */
+static uint32_t reported_sectors;
 static uint32_t write_calls;
 static uint32_t read_calls;
 /* The lowest and highest sector that a write call touched, since the last reset. */
@@ -194,6 +196,10 @@ int __wrap_disk_access_ioctl(const char *pdrv, uint8_t cmd, void *buff)
         }
         return fault.value;
     }
+    if (cmd == DISK_IOCTL_GET_SECTOR_COUNT && reported_sectors != 0U) {
+        *(uint32_t *)buff = reported_sectors;
+        return 0;
+    }
     return __real_disk_access_ioctl(pdrv, cmd, buff);
 }
 
@@ -251,6 +257,7 @@ static void before(void *fixture)
 {
     ARG_UNUSED(fixture);
     fault_clear();
+    reported_sectors = 0;
     write_calls = 0;
     read_calls = 0;
     mnt.flags = 0;
@@ -266,6 +273,7 @@ static void after(void *fixture)
 {
     ARG_UNUSED(fixture);
     fault_clear();
+    reported_sectors = 0;
     (void)fs_close(&file);
     (void)fs_close(&helper);
     for (size_t i = 0; i < HANDLES; ++i) {
@@ -926,6 +934,104 @@ ZTEST(file_reliance, test_close_after_a_truncate_on_read_only_volume_reports_ero
     zassert_equal(fs_close(&helper), -EROFS);
     remount();
     open_every_handle_and_no_more();
+}
+
+/* The commit of the close itself fails: this handle has nothing unsaved, so the adapter does not
+ * sync it first, but another handle has. Such a close reports the error and still gives the handle
+ * back, or the volume could never be unmounted and repaired by a new mount. */
+ZTEST(file_reliance, test_close_whose_own_commit_fails_releases_the_handle)
+{
+    provision();
+    zassert_ok(fs_open(&file, "/MMC:/a", FS_O_CREATE | FS_O_WRITE));
+    zassert_equal(fs_write(&file, "aaa", 3), 3);
+    zassert_ok(fs_sync(&file));
+    zassert_ok(fs_open(&helper, "/MMC:/b", FS_O_CREATE | FS_O_WRITE));
+    zassert_equal(fs_write(&helper, "b", 1), 1);
+
+    fault_arm(DISK_OP_WRITE, 0, 1, -EIO);
+    zassert_equal(fs_close(&file), -EIO);
+    zassert_equal(fault.count, 0U, "the commit of the close must have reached the fault");
+    fault_clear();
+    zassert_equal(fs_close(&file), -EBADF);
+    zassert_equal(fs_close(&helper), -EROFS);
+
+    remount();
+    expect_file("/MMC:/a", "aaa");
+    open_every_handle_and_no_more();
+}
+
+/* The block device service under the file system, asked directly: what it is asked for is a sector
+ * of the volume, and a request that leaves the volume never becomes a disk access. */
+int32_t RedOsBDevRead(uint8_t bVolNum, uint64_t ullSectorStart, uint32_t ulSectorCount,
+                      void *pBuffer);
+int32_t RedOsBDevWrite(uint8_t bVolNum, uint64_t ullSectorStart, uint32_t ulSectorCount,
+                       const void *pBuffer);
+
+ZTEST(file_reliance, test_a_sector_outside_the_volume_is_refused)
+{
+    static uint8_t sectors[2U * SECTOR_BYTES];
+    static uint8_t last[SECTOR_BYTES];
+    const uint64_t outside[] = {VOLUME_SECTORS, VOLUME_SECTORS + 1U, UINT32_MAX, UINT64_MAX,
+                                UINT64_MAX - VOLUME_FIRST};
+
+    medium_fill(0x00);
+    provision();
+    write_calls = 0;
+    read_calls = 0;
+    for (size_t i = 0; i < ARRAY_SIZE(outside); ++i) {
+        zassert_true(RedOsBDevRead(0, outside[i], 1, sectors) < 0, "read %zu", i);
+        zassert_true(RedOsBDevWrite(0, outside[i], 1, sectors) < 0, "write %zu", i);
+    }
+    zassert_true(RedOsBDevRead(0, VOLUME_SECTORS - 1U, 2, sectors) < 0);
+    zassert_true(RedOsBDevWrite(0, VOLUME_SECTORS - 1U, 2, sectors) < 0);
+    zassert_equal(read_calls, 0);
+    zassert_equal(write_calls, 0);
+
+    /* The last sector of the volume is allowed, and is the one before its end on the disk. */
+    memset(last, 0x5a, sizeof(last));
+    zassert_ok(RedOsBDevWrite(0, VOLUME_SECTORS - 1U, 1, last));
+    zassert_ok(__real_disk_access_read(DISK, sectors, VOLUME_FIRST + VOLUME_SECTORS - 1U, 1));
+    zassert_mem_equal(sectors, last, sizeof(last));
+
+    zassert_ok(fs_unmount(&mnt));
+    zassert_true(RedOsBDevRead(0, 0, 1, sectors) < 0, "an unmounted volume was read");
+}
+
+/* A volume records its number of blocks. An image that finds another size, from its configuration
+ * or from the disk, must refuse the volume and leave it as it is. */
+ZTEST(file_reliance, test_a_volume_of_another_size_is_refused_and_not_written)
+{
+    provision();
+    write_file("/MMC:/kept", "kept");
+    zassert_ok(fs_unmount(&mnt));
+    const uint64_t digest = medium_digest();
+
+    write_calls = 0;
+    /* One block less than the volume needs. */
+    reported_sectors = VOLUME_FIRST + VOLUME_SECTORS - BLOCK_BYTES / SECTOR_BYTES;
+    int rc = fs_mount(&mnt);
+    TC_PRINT("a mount on a smaller disk returned %d\n", rc);
+    zassert_true(rc < 0 && rc != -EBUSY);
+    rc = fs_mkfs(CRUX_FS_RELIANCE_EDGE, (uintptr_t)DISK, NULL, 0);
+    if (CONFIG_CRUX_FS_RELIANCE_EDGE_SECTOR_COUNT != 0) {
+        zassert_equal(rc, -EINVAL, "a format of a volume that does not fit returned %d", rc);
+        zassert_equal(write_calls, 0);
+        zassert_equal(medium_digest(), digest);
+    } else {
+        /* The volume is the rest of the disk, so a format makes a smaller one, and that one does
+         * not mount on the disk as it was. */
+        zassert_ok(rc);
+        reported_sectors = 0;
+        write_calls = 0;
+        rc = fs_mount(&mnt);
+        TC_PRINT("a mount on a larger disk returned %d\n", rc);
+        zassert_true(rc < 0 && rc != -EBUSY);
+        zassert_equal(write_calls, 0);
+        return;
+    }
+    reported_sectors = 0;
+    zassert_ok(fs_mount(&mnt));
+    expect_file("/MMC:/kept", "kept");
 }
 
 ZTEST(file_reliance, test_remount_after_a_critical_error_restores_writing)
@@ -2497,6 +2603,96 @@ ZTEST(file_reliance_file, test_mismatched_profile_mount_fails_and_digest_is_unch
     /* The original block mounts again. Its stored checksum equals the one computed above with the
      * same function, so the refusal above was the block size and not the checksum. */
     write_first_block(original);
+    zassert_ok(fs_mount(&mnt));
+    expect_content("kept", "kept");
+}
+
+/* The other values of the profile that the first block of a volume records, by the same method: the
+ * place and the value are checked before the value is changed. */
+#define MASTER_BLOCK_COUNT_OFFSET 36U
+#define MASTER_NAME_LIMIT_OFFSET 40U
+#define MASTER_DIRECT_POINTERS_OFFSET 42U
+#define MASTER_INDIRECT_POINTERS_OFFSET 44U
+/* One bit for each optional part of an inode or of the format, such as timestamps and owners. */
+#define MASTER_OPTIONS_OFFSET 47U
+
+static uint32_t stored(const uint8_t *block, size_t offset, size_t size)
+{
+    uint32_t value = 0;
+
+    for (size_t i = 0; i < size; ++i) {
+        value |= (uint32_t)block[offset + i] << (8U * i);
+    }
+    return value;
+}
+
+/* Mount the volume with one stored value changed. True when the mount refused it. Nothing may be
+ * written then. */
+static bool other_value_is_refused(const uint8_t *original, size_t offset, uint8_t changed)
+{
+    static uint8_t block[BLOCK_BYTES];
+
+    memcpy(block, original, sizeof(block));
+    block[offset] = changed;
+    seal_first_block(block);
+    write_first_block(block);
+    const uint64_t digest = medium_digest();
+    write_calls = 0;
+    const int rc = fs_mount(&mnt);
+    if (rc == 0) {
+        zassert_ok(fs_unmount(&mnt));
+        return false;
+    }
+    zassert_not_equal(rc, -EBUSY);
+    zassert_equal(write_calls, 0, "a failed mount must not write");
+    zassert_equal(medium_digest(), digest);
+    return true;
+}
+
+ZTEST(file_reliance_file, test_each_other_stored_format_value_is_refused_and_not_written)
+{
+    static uint8_t original[BLOCK_BYTES];
+    const struct {
+        const char *name;
+        size_t offset;
+        size_t size;
+        uint32_t value;
+    } values[] = {
+        {"block count", MASTER_BLOCK_COUNT_OFFSET, 4,
+         VOLUME_SECTORS / (BLOCK_BYTES / SECTOR_BYTES)},
+        {"name limit", MASTER_NAME_LIMIT_OFFSET, 2, 63},
+        {"direct pointers", MASTER_DIRECT_POINTERS_OFFSET, 2, 4},
+        {"indirect pointers", MASTER_INDIRECT_POINTERS_OFFSET, 2, 32},
+    };
+    bool refused = true;
+
+    put_file("kept", "kept");
+    zassert_ok(fs_unmount(&mnt));
+    zassert_ok(__real_disk_access_read(DISK, original, VOLUME_FIRST, BLOCK_BYTES / SECTOR_BYTES));
+    for (size_t i = 0; i < ARRAY_SIZE(values); ++i) {
+        const uint8_t low = original[values[i].offset];
+
+        zassert_equal(stored(original, values[i].offset, values[i].size), values[i].value,
+                      "the %s is not at %zu", values[i].name, values[i].offset);
+        for (int step = -1; step <= 1; step += 2) {
+            const bool result =
+                other_value_is_refused(original, values[i].offset, (uint8_t)(low + step));
+
+            TC_PRINT("%s %+d: %s\n", values[i].name, step, result ? "refused" : "MOUNTED");
+            refused = refused && result;
+        }
+    }
+    for (unsigned int bit = 0; bit < 8U; ++bit) {
+        const bool result =
+            other_value_is_refused(original, MASTER_OPTIONS_OFFSET,
+                                   (uint8_t)(original[MASTER_OPTIONS_OFFSET] ^ (1U << bit)));
+
+        TC_PRINT("option bit %u from %u: %s\n", bit, (original[MASTER_OPTIONS_OFFSET] >> bit) & 1U,
+                 result ? "refused" : "MOUNTED");
+        refused = refused && result;
+    }
+    write_first_block(original);
+    zassert_true(refused, "a volume with another stored value mounted");
     zassert_ok(fs_mount(&mnt));
     expect_content("kept", "kept");
 }

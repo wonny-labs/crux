@@ -200,9 +200,12 @@ import os
 from pathlib import Path
 import sys
 
-# 22 adapter cases and 33 File cases in each scenario; the offset scenario runs the same cases on a
-# volume that starts 128 sectors into the disk.
-executed = {'crux.file.reliance': 55, 'crux.file.reliance.offset': 55}
+# 25 adapter cases and 34 File cases in each of the first two scenarios; the offset scenario runs the
+# same cases on a volume that starts 128 sectors into the disk. The others are one case each: the bytes
+# of a volume with its first sector added by the adapter and by the file system's volume table, and two
+# files of 16 MiB on a volume of 64 MiB.
+executed = {'crux.file.reliance': 59, 'crux.file.reliance.offset': 59, 'crux.file.reliance.layout': 1,
+            'crux.file.reliance.layout_volume_table': 1, 'crux.file.reliance.large_file': 1}
 platforms = ['native_sim/native/64']
 if os.environ.get('CRUX_STORAGE_32BIT') == '1':
     platforms.append('native_sim/native')
@@ -223,6 +226,32 @@ for key, suite in found.items():
     print(f'{key[0]} {key[1]}: {len(passed)} executed cases PASS')
 PY
 
+# A volume made before the adapter added the first sector mounts after it: the two layout scenarios made
+# the same medium, byte for byte. Each platform is compared on its own.
+python3 - "$repo/build/zephyr/twister-file-reliance" <<'PY'
+import os
+from pathlib import Path
+import re
+import sys
+
+platforms = ['native_sim_native_64']
+if os.environ.get('CRUX_STORAGE_32BIT') == '1':
+    platforms.append('native_sim_native')
+digests = {}
+for log in Path(sys.argv[1]).rglob('handler.log'):
+    found = re.findall(r'volume layout digest ([0-9a-f]{16})', log.read_text(errors='replace'))
+    if found:
+        parts = log.relative_to(sys.argv[1]).parts
+        digests[parts[0], log.parent.name] = found
+for platform in platforms:
+    of_platform = {name: found for (place, name), found in digests.items() if place == platform}
+    if (set(of_platform) != {'crux.file.reliance.layout', 'crux.file.reliance.layout_volume_table'} or
+            any(len(found) != 1 for found in of_platform.values()) or
+            len({found[0] for found in of_platform.values()}) != 1):
+        raise RuntimeError(f'{platform}: the volume lies elsewhere than before: {of_platform}, of {sorted(digests)}')
+    print(f'Reliance Edge volume layout {platform}: the same bytes as with the volume table')
+PY
+
 # The File provider on Reliance Edge links no FatFs: no image of the suite holds f_mount, and each
 # holds the File provider, so the check looks at the right images. One image per scenario and
 # platform; platforms holds a "-p name" pair per platform.
@@ -231,7 +260,7 @@ while IFS= read -r image; do
     images+=("$image")
 done < <(find "$repo/build/zephyr/twister-file-reliance" -type f -path '*/zephyr/zephyr.exe' \
     -path '*crux.file.reliance*' | sort)
-expected_images=$((2 * (${#platforms[@]} / 2)))
+expected_images=$((5 * (${#platforms[@]} / 2)))
 if (( ${#images[@]} != expected_images )); then
     printf 'Expected %d Reliance Edge images, found %d\n' "$expected_images" "${#images[@]}" >&2
     exit 1
@@ -354,6 +383,42 @@ check_refused_build 'CONFIG_CRUX_FS_RELIANCE_EDGE_HANDLE_COUNT must cover the Fi
 check_refused_build 'set CONFIG_FILE_SYSTEM_MAX_FILE_NAME to at least the File name limit' \
     -DCONFIG_FILE_SYSTEM_MAX_FILE_NAME=62
 printf 'Reliance Edge File checks: refused below the File pools and below the File name limit\n'
+
+# A replaced configuration folder that loses data without a message does not build, here against the
+# file system's own names: a removal without a commit, and a rename that is not atomic. The host test
+# tests/build/test_reliance_edge_adapter.py has every value.
+wrong_config="$repo/build/zephyr/reliance-wrong-config"
+check_wrong_config() {
+    local reason="$1" from="$2" to="$3"
+    rm -rf "$wrong_config"
+    cp -R "$repo/zephyr/fs/reliance_edge/config" "$wrong_config"
+    sed -i "s/$from/$to/" "$wrong_config/redconf.h"
+    if cmp -s "$wrong_config/redconf.h" "$repo/zephyr/fs/reliance_edge/config/redconf.h"; then
+        printf 'redconf.h has no %s to replace\n' "$from" >&2
+        exit 1
+    fi
+    check_refused_build "$reason" -DCRUX_RELIANCE_EDGE_CONFIG_DIR="$wrong_config"
+}
+check_wrong_config 'REDCONF_TRANSACT_DEFAULT must include RED_TRANSACT_UNLINK' \
+    '| RED_TRANSACT_UNLINK' ''
+check_wrong_config 'REDCONF_RENAME_ATOMIC must be 1' \
+    '#define REDCONF_RENAME_ATOMIC 1' '#define REDCONF_RENAME_ATOMIC 0'
+printf 'Reliance Edge configuration: refused without a commit on removal and without atomic rename\n'
+
+# A volume without a devicetree entry, in an image with a flash disk device: refused when it runs to the
+# end of the disk or shares a sector with an image slot, and accepted beside the slot.
+flash_disk=(-DEXTRA_DTC_OVERLAY_FILE=flash_disk.overlay)
+check_refused_build 'the Reliance Edge volume runs to the end of its disk' "${flash_disk[@]}"
+check_refused_build 'of the Reliance Edge volume' "${flash_disk[@]}" \
+    -DCONFIG_CRUX_FS_RELIANCE_EDGE_SECTOR_OFFSET=2040 -DCONFIG_CRUX_FS_RELIANCE_EDGE_SECTOR_COUNT=4096
+(cd "$workspace" && west build -p always -b native_sim/native/64 -d "$selection_dir" \
+    "$repo/tests/native/file_reliance" -- "${flash_disk[@]}" \
+    -DCONFIG_CRUX_FS_RELIANCE_EDGE_SECTOR_OFFSET=2048 -DCONFIG_CRUX_FS_RELIANCE_EDGE_SECTOR_COUNT=4096) \
+    >"$selection_log" 2>&1 || {
+    printf 'A volume beside the image slot did not build; see %s\n' "$selection_log" >&2
+    exit 1
+}
+printf 'Reliance Edge volume without an entry: refused over an image slot, built beside it\n'
 
 # The selection excludes the other File selections in Kconfig, which drops the Reliance Edge
 # selection with a warning naming the dependency. With the flash simulator alone the selection
@@ -815,3 +880,65 @@ python3 "$repo/tests/native/reliance_stage_a/run_rehearsal.py" \
     --default-exe "$(rehearsal_exe '')" --start-exe "$(rehearsal_exe .start)" \
     --append-exe "$(rehearsal_exe .append)" --replace-exe "$(rehearsal_exe .replace)" \
     --format-exe "$(rehearsal_exe .format)" --image "$rehearsal_dir/medium.bin"
+
+# The framework with its volume on Reliance Edge, on a partition of the eMMC simulator beside two image
+# slots: the framework mounts it, as it mounts one on LittleFS. The images need Mbed TLS, TF-PSA-Crypto and
+# picolibc, which are in optional west groups. They are chosen by name here, at the end, so that no check
+# above sees them and no other project of their groups is fetched. The images link the GPLv2 source and are
+# test images only.
+projects="$(cd "$workspace" && west config manifest.project-filter 2>/dev/null || true)"
+framework_projects='+mbedtls,+tf-psa-crypto,+picolibc'
+if [[ "$projects" != *"$framework_projects"* ]]; then
+    (cd "$workspace" && west config manifest.project-filter -- "${projects:+$projects,}$framework_projects")
+fi
+(cd "$workspace" && west update mbedtls tf-psa-crypto picolibc)
+framework_dir="$repo/build/zephyr/twister-framework-reliance"
+(cd "$workspace" && west twister -j 2 -p native_sim/native/64 -T "$repo/tests/native/framework_reliance_volume" \
+    -O "$framework_dir" --inline-logs)
+python3 - "$framework_dir/twister.json" <<'PY'
+import json
+from pathlib import Path
+import sys
+
+# Cases that executed and passed. The restart case of services skips itself on a new volume.
+prefix = 'crux.framework.native_sim.reliance_volume.'
+expected = {prefix + name: count for name, count in
+            {'power_cut': 3, 'blank': 1, 'damaged': 1, 'unreadable': 1, 'prepare': 1, 'services': 5}.items()}
+suites = json.loads(Path(sys.argv[1]).read_text())['testsuites']
+found = {suite['name'].rsplit('/', 1)[-1]: suite for suite in suites}
+if set(found) != set(expected) or len(suites) != len(expected):
+    raise RuntimeError(f'framework on Reliance Edge ran {sorted(found)}')
+for name, count in expected.items():
+    cases = found[name].get('testcases', [])
+    passed = [case for case in cases if case.get('status') == 'passed']
+    others = [(case['identifier'], case.get('status')) for case in cases if case.get('status') != 'passed']
+    skipped = [other for other in others if other[1] == 'skipped' and other[0].endswith('survive_a_restart')]
+    if len(passed) != count or others != skipped or len(skipped) != (name == prefix + 'services'):
+        raise RuntimeError(f'{name}: {len(passed)} cases passed, expected {count}; others: {others}')
+    print(f'{name}: {len(passed)} executed cases PASS')
+PY
+services_exe="$(find "$framework_dir" -type f -path '*reliance_volume.services/zephyr/zephyr.exe')"
+if [[ -z "$services_exe" || "$(wc -l <<<"$services_exe")" -ne 1 ]]; then
+    printf 'Expected one services image, found: %s\n' "$services_exe" >&2
+    exit 1
+fi
+python3 "$repo/tests/native/framework_reliance_volume/run_restart.py" --exe "$services_exe"
+# What the documentation states about this image, in the log of the check.
+grep -rhE '(threads that use|thread [0-9]+ of) the volume|an account on a full volume|on the medium [0-9]+ times' \
+    "$framework_dir" --include=handler.log
+
+# An entry whose partition is not the range of the options stops the configuration.
+entry_dir="$repo/build/zephyr/framework-reliance-entry"
+entry_log="$entry_dir.log"
+if (cd "$workspace" && west build --cmake-only -p always -b native_sim/native/64 -d "$entry_dir" \
+        "$repo/tests/native/framework_reliance_volume" -- -DCRUX_RELIANCE_VOLUME_SCENARIO=blank \
+        -DCONFIG_CRUX_FS_RELIANCE_EDGE_SECTOR_COUNT=4096) >"$entry_log" 2>&1; then
+    printf 'A volume with another size than its partition configured\n' >&2
+    exit 1
+fi
+folded="$(tr -s '[:space:]' ' ' <"$entry_log")"
+[[ "$folded" == *'Leave both out of the configuration'* ]] || {
+    printf 'The entry check did not fail for the stated reason; see %s\n' "$entry_log" >&2
+    exit 1
+}
+printf 'Reliance Edge entry: refused when the options differ from the partition\n'

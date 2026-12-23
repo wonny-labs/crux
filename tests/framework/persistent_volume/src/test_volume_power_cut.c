@@ -5,7 +5,8 @@
  * After each cut the volume mounts again without a format (the devicetree entry has no-format), a
  * file from before is intact, an acknowledged call took effect, an interrupted upload is absent,
  * empty or complete, an interrupted removal leaves the whole file or none, a new upload works, and
- * no byte outside the volume's partition has changed.
+ * no byte outside the volume's partition has changed. tests/native/framework_reliance_volume runs
+ * the same cases on Reliance Edge, whose mount never formats.
  *
  * Every pass starts from the same bytes on the medium, so it issues the same commands. A pass
  * without a cut counts them, and then each one is cut in a pass of its own, which checks that its
@@ -15,8 +16,8 @@
  *
  * What this scenario cannot show: a cut inside a command, which could leave a damaged page; cached
  * data that a device wrote on its own before the cut; other start states of the volume, such as a
- * full one or one whose metadata LittleFS moves; what a real eMMC does, anything on a board, or
- * timing. */
+ * full one or one whose metadata the file system moves; what a real eMMC does, anything on a board,
+ * or timing. */
 
 #include "volume_disk.h"
 
