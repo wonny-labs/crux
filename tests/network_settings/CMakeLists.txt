@@ -35,6 +35,13 @@ endfunction()
 foreach(suite IN ITEMS validation boot service power_loss foreign_save busy concurrency lock_faults)
     crux_network_settings_suite(${suite})
 endforeach()
+# The address loop of the validation suite goes round the 32-bit range many times, nearly 500 million
+# steps, and passed the limit of 240 s on a loaded machine. -O1 shortens it and keeps every step and
+# the sanitizers. The rest is processor time, so it also gets a longer limit.
+set_tests_properties(NetworkSettings.validation PROPERTIES TIMEOUT 600)
+target_compile_options(network_settings_validation PRIVATE -O1)
+set_source_files_properties(../../components/network_settings/src/network_settings_check.c
+    PROPERTIES COMPILE_OPTIONS -O1)
 target_compile_definitions(network_settings_validation PRIVATE
     NETWORK_VECTORS_PATH="${CMAKE_CURRENT_SOURCE_DIR}/validation-vectors.tsv")
 target_link_options(network_settings_foreign_save PRIVATE
