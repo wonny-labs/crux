@@ -162,7 +162,7 @@ of its SSH server as a composition interface: `<crux/ssh_zephyr.h>` with the CMa
 ([ADR-0033](../decisions/0033-ssh-start-as-a-composition-interface.md), built under `CONFIG_CRUX_SSH`, Wolf profile
 only). It declares `crux_ssh_start()`, which binds the Crux SSH entry points to the wolfSSH provider and the Zephyr
 sockets, so only the platform composition of a product calls it; the same rule as for `<crux/cli_zephyr.h>` follows.
-With SFTP it first starts the file area, which `file_area_start.c` composes under `CONFIG_CRUX_FRAMEWORK_FILE_AREA`
+With SFTP it first starts the file area, unless an image with the update commands has started it in a step of its own. `file_area_start.c` composes the area under `CONFIG_CRUX_FRAMEWORK_FILE_AREA`
 through the ordinary public header `<crux/file_service.h>`, with or without SSH. The zone
 needs no Zephyr, wolfSSL or wolfSSH header. `framework/compose/CMakeLists.txt` links `crux::ssh_zephyr` to the zone's
 library only.
@@ -177,6 +177,8 @@ watchdog, calls it (gap C8 of the [platform gaps](design/framework-platform-gaps
 the include is allowed in `framework/compose` and fails in every other tree, with or without `--crux-root`. The header includes only `<crux/status.h>`, so the Zephyr allow-list and the frozen
 headers do not change. The zone maps the Crux identifiers to the framework's own (`framework/src/service_progress.h`),
 so the portable core names no Crux type.
+The update agent is no thread: with `CONFIG_CRUX_FRAMEWORK_UPDATE` its reports go to the
+[interlock with a restart](capabilities.md#update-commands) and not to the watchdog.
 
 ## The factory reset
 

@@ -24,14 +24,16 @@
  *                   registers its channel requirements, status items and parameter table; in safe
  *                   mode the application is held instead. Left out with no application.
  *   web management (6, 7, 10)  Crux Reboot with the framework's policy, with network settings
- *                   their service and its worker, the configuration service
- *                   with the application's parameter table, the status service with the captured
- *                   reset cause and the framework's and the application's items, then, with web
- *                   management, the TLS material, sessions and web management and the HTTPS
- *                   listener (management_port.h, services part); then the framework's reboot
- *                   thread. Without web management the step is named "device services".
+ *                   their service and its worker, with the update commands the update agent and
+ *                   the event of the last update's outcome (update_start.h), the configuration
+ *                   service with the application's parameter table, the status service with the
+ *                   captured reset cause and the framework's and the application's items, then,
+ *                   with web management, the TLS material, sessions and web management and the
+ *                   HTTPS listener (management_port.h, services part); then the framework's
+ *                   reboot thread. Without web management the step is named "device services".
  *   file area       with CONFIG_CRUX_FRAMEWORK_FILE_AREA, in an image whose SSH step does not start
- *                   it for SFTP: the Crux File service with its one area (file_area_port.h). It
+ *                   it for SFTP, and in every image with the update commands, whose serial console
+ *                   reads the area: the Crux File service with its one area (file_area_port.h). It
  *                   needs the services part, and comes before the command line because no operation
  *                   of the File service may run before its start returned. So a start that hangs
  *                   at every boot keeps the serial console out of reach, as one of the step storage
@@ -42,9 +44,9 @@
  *                   It needs Access and the configuration and status services, so it runs only when
  *                   the services part started them, with or without web management (cli_port.h).
  *   ssh             with CONFIG_CRUX_FRAMEWORK_SSH: with SFTP the file area (file_area_port.h),
- *                   then the Crux SSH server (ssh_port.h). It needs the services part and,
- *                   with the command line over SSH, the registry of the command line step. Not
- *                   skipped in safe mode: it is a management path.
+ *                   unless its own step started it, then the Crux SSH server (ssh_port.h). It
+ *                   needs the services part and, with the command line over SSH, the registry of
+ *                   the command line step. Not skipped in safe mode: it is a management path.
  *   time synchronisation (8)  the SNTP thread that sets the Crux Time realtime clock; left out
  *                   in safe mode.
  *   start prerequisites (11)  with an application: the health of the start prerequisites
@@ -104,11 +106,15 @@
 #include "cli_port.h"
 #endif
 
-/* The step "file area" starts the area, except in an image whose SSH step does so for SFTP. */
+/* The step "file area" starts the area, except in an image whose SSH step does so for SFTP. With
+ * the update commands it always does: the serial console can read the area before SSH starts. */
 #ifdef CONFIG_CRUX_FRAMEWORK_FILE_AREA
 #include "file_area_port.h"
 #ifndef FILE_AREA_PORT_SFTP
 #define FILE_AREA_STEP 1
+#elif defined(CONFIG_CRUX_FRAMEWORK_UPDATE)
+#define FILE_AREA_STEP 1
+#define FILE_AREA_BEFORE_SSH 1
 #endif
 #endif
 
@@ -147,6 +153,10 @@
 
 #ifdef CONFIG_CRUX_FRAMEWORK_REBOOT
 #include "reboot_port.h"
+#endif
+
+#ifdef CONFIG_CRUX_FRAMEWORK_UPDATE
+#include "update_start.h"
 #endif
 
 /* The identity of the image, from the build (framework/CMakeLists.txt): another image clears the
@@ -1031,12 +1041,24 @@ static void add_grants(management_port_config_t *config, const management_grant_
 }
 #endif
 
-#ifdef CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS
+/* An image with the update commands has the serial command line (framework/cmake/update.cmake). */
 #ifdef CONFIG_CRUX_FRAMEWORK_CLI_SERIAL
-_Static_assert(APPLICATION_GRANTS + NETWORK_SETTINGS_GRANTS <= MANAGEMENT_PORT_GRANTS_MAX,
+#ifdef CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS
+#define NETWORK_GRANTS_ADDED NETWORK_SETTINGS_GRANTS
+#else
+#define NETWORK_GRANTS_ADDED 0u
+#endif
+#ifdef CONFIG_CRUX_FRAMEWORK_UPDATE
+#define UPDATE_GRANTS_ADDED UPDATE_GRANTS
+#else
+#define UPDATE_GRANTS_ADDED 0u
+#endif
+_Static_assert(APPLICATION_GRANTS + NETWORK_GRANTS_ADDED + UPDATE_GRANTS_ADDED <=
+                   MANAGEMENT_PORT_GRANTS_MAX,
                "the permissions that the image adds must fit the management port");
 #endif
 
+#ifdef CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS
 /* The default address of the device, the one that Zephyr's network configuration sets before
  * main().
  */
@@ -1045,17 +1067,33 @@ static const network_defaults_t network_defaults = {
     CONFIG_NET_CONFIG_MY_IPV4_NETMASK,
     CONFIG_NET_CONFIG_MY_IPV4_GW,
 };
+#endif
 
+#if defined(CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS) || defined(CONFIG_CRUX_FRAMEWORK_UPDATE)
 /* The hook of the services part once the security events run: Crux Reboot, then the network
- * settings service with its worker. A service that does not start degrades the network's health and
- * refuses nothing. */
+ * settings service with its worker, then the update agent. A network settings service that does not
+ * start degrades the network's health, and an update agent that does not start leaves the update
+ * commands answering that it is not ready; neither refuses anything. */
 static int start_after_events(void)
 {
     const int result = crux_framework_compose_reboot_start();
 
-    if (result == 0 && crux_framework_network_start()) {
+    if (result != 0) {
+        return result;
+    }
+#ifdef CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS
+    if (crux_framework_network_start()) {
         supervise_crux_thread(SERVICE_THREAD_NETWORK_SETTINGS);
     }
+#endif
+#ifdef CONFIG_CRUX_FRAMEWORK_UPDATE
+    static const crux_update_config_t update = {
+        .header_size = CONFIG_CRUX_FRAMEWORK_UPDATE_HEADER_SIZE,
+        .load_address = CONFIG_CRUX_FRAMEWORK_UPDATE_LOAD_ADDRESS,
+    };
+
+    crux_framework_update_start(&update, (uint32_t)CONFIG_CRUX_FRAMEWORK_UPDATE_STALL_S * 1000u);
+#endif
     return result;
 }
 #elif defined(CONFIG_CRUX_FRAMEWORK_SUPERVISION)
@@ -1091,6 +1129,9 @@ static management_port_config_t management_config(void)
 #endif
 #ifdef CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS
     add_grants(&config, crux_framework_network_grants, NETWORK_SETTINGS_GRANTS);
+#endif
+#ifdef CONFIG_CRUX_FRAMEWORK_UPDATE
+    add_grants(&config, crux_framework_update_grants, UPDATE_GRANTS);
 #endif
 #ifdef CONFIG_CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY
     config.require_existing_identity = true;
@@ -1262,14 +1303,24 @@ static int phase_management(void)
 /* The phase result when the management services, or Access before them, did not start. */
 #define PHASE_FILE_AREA_NO_ACCESS (-100)
 
-/* A refusal leaves the device without the area and changes nothing else; the area has no health
- * entry of its own. */
+#ifdef FILE_AREA_BEFORE_SSH
+/* True once the area runs: the SSH step serves it over SFTP. */
+static bool file_area_started;
+#endif
+
+/* A refusal leaves the device without the area, and so without SSH in an image with SFTP, and
+ * changes nothing else; the area has no health entry of its own. */
 static int phase_file_area(void)
 {
     if (!management_services_started) {
         return PHASE_FILE_AREA_NO_ACCESS;
     }
-    return crux_framework_file_area_port_start();
+    const int result = crux_framework_file_area_port_start();
+
+#ifdef FILE_AREA_BEFORE_SSH
+    file_area_started = result == 0;
+#endif
+    return result;
 }
 #endif
 
@@ -1326,6 +1377,11 @@ static int phase_ssh(void)
 #ifdef CONFIG_CRUX_SSH_CLI
     if (!crux_framework_cli_port_registry_ready()) {
         return PHASE_SSH_NO_REGISTRY;
+    }
+#endif
+#ifdef FILE_AREA_BEFORE_SSH
+    if (!file_area_started) {
+        return (int)SSH_PORT_ERR_FILE_SERVICE;
     }
 #endif
     return (int)crux_framework_ssh_port_start();
@@ -1596,6 +1652,16 @@ void crux_framework_control_restart_ended(void)
     }
 }
 
+#ifdef CONFIG_CRUX_FRAMEWORK_UPDATE
+void crux_framework_control_refused_late(const char *reason)
+{
+    char text[CRUX_LOG_TEXT_MAX];
+
+    (void)snprintf(text, sizeof text, "restart refused before the reset: %s", reason);
+    say(CRUX_LOG_WARN, text);
+}
+#endif
+
 /* The factory reset on the reboot thread. An application that is still running fails it before
  * anything is removed: its stop returned an error, which the supervisor handles as a hang
  * (run_stop()), or the reset could not be planned, so nothing stopped it, and one of its threads
@@ -1603,9 +1669,16 @@ void crux_framework_control_restart_ended(void)
  * gets past this in normal operation; in safe mode it does not run, so the reset passes there
  * (specification section 5.3). With SSH the server stops next, which ends
  * every SSH and SFTP session, so that no session writes a file or a setting while the reset removes
- * it; a server that does not stop fails the reset before anything is removed. */
+ * it; a server that does not stop fails the reset before anything is removed. With the update
+ * commands a restart that goes on over an update that hangs also fails it first, because the stop
+ * of SSH would wait for that update's session. */
 static management_port_status_t factory_reset(void)
 {
+#ifdef CONFIG_CRUX_FRAMEWORK_UPDATE
+    if (crux_framework_update_refuses_factory_reset()) {
+        return MANAGEMENT_PORT_ERR_STEP_FAILED;
+    }
+#endif
     if (application_present() &&
         !crux_framework_requests_quiet_for_reset(
             &fw.requests, crux_framework_contract_state(&fw.app) == APP_RUNNING)) {

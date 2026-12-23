@@ -40,6 +40,9 @@ endfunction()
 if(CONFIG_CRUX_FRAMEWORK)
     get_filename_component(crux_framework_root "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 
+    include("${crux_framework_root}/framework/cmake/update.cmake")
+    crux_framework_update_check()
+
     add_library(crux_framework_api INTERFACE)
     target_include_directories(crux_framework_api INTERFACE "${crux_framework_root}/framework/include")
     # The test-only <crux/framework_test.h> holds the fault injection controls of the native_sim
@@ -192,6 +195,11 @@ if(CONFIG_CRUX_FRAMEWORK)
                 "${crux_framework_root}/framework/src/reboot_policy.c"
                 "${crux_framework_root}/framework/ports/zephyr/reboot_zephyr.c")
             zephyr_library_link_libraries(crux::reboot)
+        endif()
+        # The update agent: its start and its interlock with a restart.
+        if(CONFIG_CRUX_FRAMEWORK_UPDATE)
+            zephyr_library_sources("${crux_framework_root}/framework/src/update_start.c")
+            zephyr_library_link_libraries(crux::update_agent)
         endif()
         if(CONFIG_CRUX_FRAMEWORK_FAULT_INJECTION)
             if(NOT CONFIG_BOARD_NATIVE_SIM)

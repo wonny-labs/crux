@@ -129,15 +129,16 @@ config CRUX_FRAMEWORK_SSH
 	  an image with SSH links them under one of those licences.
 
 config CRUX_FRAMEWORK_FILE_AREA
-	bool "File area for uploaded files" if !(CRUX_FRAMEWORK_SSH && CRUX_SSH_SFTP)
-	default y if CRUX_FRAMEWORK_SSH && CRUX_SSH_SFTP
+	bool "File area for uploaded files" if !(CRUX_FRAMEWORK_SSH && CRUX_SSH_SFTP) && !CRUX_FRAMEWORK_UPDATE
+	default y if (CRUX_FRAMEWORK_SSH && CRUX_SSH_SFTP) || CRUX_FRAMEWORK_UPDATE
 	depends on CRUX_FRAMEWORK_ACCESS && CRUX_FILE_SERVICE
 	help
 	  Start the Crux File service with one area, "files", on the directory "sftp" of the
 	  framework's volume (framework/compose/file_area_start.c). SFTP needs the area, so an
-	  image with SSH and CONFIG_CRUX_SSH_SFTP always has it, and the ssh step starts it. Without
-	  them a product may turn it on for its own commands; it then starts before the command
-	  line, and the product does not start the File service itself. The area is readable with
+	  image with SSH and CONFIG_CRUX_SSH_SFTP always has it, and the ssh step starts it. The
+	  update commands (CRUX_FRAMEWORK_UPDATE) need it too, and it then starts before the command
+	  line. Without either a product may turn it on for its own commands; it starts before the
+	  command line, and the product does not start the File service itself. The area is readable with
 	  file.read and writable with file.write. The framework adds these permissions to two
 	  kinds of role only: a role with access.manage gets both, a role with status.read gets
 	  file.read. A product may grant them to any role itself, in its policy. A factory reset
@@ -174,6 +175,53 @@ config CRUX_FRAMEWORK_SFTP_MAX_ENTRIES
 	help
 	  The most files in the area "files", partial uploads included. A factory reset removes
 	  up to 1024 files from the area, the top of this range. A starting value, not measured.
+
+config CRUX_FRAMEWORK_UPDATE
+	bool "Update commands: install a signed image from the file area [EXPERIMENTAL]"
+	help
+	  Start Crux's update agent and give the command line update apply, status, confirm,
+	  acknowledge and cancel (docs/update-agent-contract.md). A role with access.manage gets
+	  update.install and update.read, one with status.read gets update.read. A restart is
+	  refused while an update or a confirmation runs. Without CRUX_UPDATE_AGENT_COUNTER,
+	  rollback protection is not enabled and the update agent reads no security counter. The
+	  image needs the update agent with its commands, the File service, the serial command
+	  line, health supervision and Crux Reboot. This option has no dependency, so that the
+	  build stops and names what is missing. The product supplies the two public keys
+	  (<crux/update_agent_key_port.h>), the partitions, the boot data region and file area
+	  limits that hold its largest image, and its own code never calls <crux/update_agent.h>:
+	  the build refuses that.
+
+if CRUX_FRAMEWORK_UPDATE
+
+config CRUX_FRAMEWORK_UPDATE_HEADER_SIZE
+	hex "Header size that the images are signed with"
+	default ROM_START_OFFSET
+	range 0 0xffff
+	help
+	  An image with another header size is refused. The default is what Zephyr passes to
+	  imgtool. The build stops at 0, the value without CONFIG_BOOTLOADER_MCUBOOT.
+
+DT_CHOSEN_Z_SRAM := zephyr,sram
+
+config CRUX_FRAMEWORK_UPDATE_LOAD_ADDRESS
+	hex "Load address that the images are signed with"
+	default $(dt_chosen_reg_addr_hex,$(DT_CHOSEN_Z_SRAM))
+	range 0 0xffffffff
+	help
+	  An image with another load address is refused. The default is what Zephyr passes to
+	  imgtool for an image that the bootloader loads into RAM.
+
+config CRUX_FRAMEWORK_UPDATE_STALL_S
+	int "Time without progress after which a restart may cut an update, in seconds"
+	default 60
+	range 10 3600
+	help
+	  An update that hangs in storage would otherwise refuse every restart. After this time
+	  without a progress report a restart is allowed, and it acts on the slots as a power loss
+	  does. It must be longer than the slowest single flash operation of the board. A starting
+	  value, not measured on a board.
+
+endif # CRUX_FRAMEWORK_UPDATE
 
 config CRUX_FRAMEWORK_TIME_SYNC
 	bool "Time synchronisation over SNTP"
@@ -304,7 +352,7 @@ config CRUX_FRAMEWORK_DEADLINE_MANAGEMENT_MS
 	  management" (steps 6, 7 and 10: configuration, status, sessions and the
 	  listener), named "device services" without web management (steps 6 and 7),
 	  each counted from its start. The step "file area", in an image with
-	  CRUX_FRAMEWORK_FILE_AREA and no SFTP, has the same deadline.
+	  CRUX_FRAMEWORK_FILE_AREA and no SFTP or with CRUX_FRAMEWORK_UPDATE, has the same deadline.
 	  Key generation can take long on a board. A starting value, not measured on a
 	  board.
 

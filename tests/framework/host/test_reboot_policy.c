@@ -74,7 +74,7 @@ static void serve_requests(void)
     fake.serve_calls++;
     fake.work_calls_at_serve = fake.work_calls;
     if (fake.serve_asks_policy) {
-        fake.serve_allowed = crux_framework_reboot_policy_allow(&port);
+        fake.serve_allowed = crux_framework_reboot_policy_allow(&port, NULL);
     }
 }
 
@@ -92,7 +92,7 @@ static bool work_once(void)
     }
     if (fake.work_asks_policy) {
         /* The second check on the calling thread; the reset "returned", so the call returns. */
-        (void)crux_framework_reboot_policy_allow(&port);
+        (void)crux_framework_reboot_policy_allow(&port, NULL);
         return true;
     }
     return false;
@@ -141,7 +141,7 @@ static void test_an_allowed_check_on_another_thread_writes_none(void)
 {
     reset();
     fake.reboot_thread = false;
-    CHECK(crux_framework_reboot_policy_allow(&port));
+    CHECK(crux_framework_reboot_policy_allow(&port, NULL));
     CHECK(!fake.marker && fake.planned_resets == 0);
     CHECK(fake.marker_writes == 0);
 }
@@ -151,10 +151,10 @@ static void test_a_refusal_writes_none(void)
     reset();
     fake.allowed = false;
     fake.reboot_thread = true;
-    CHECK(!crux_framework_reboot_policy_allow(&port));
+    CHECK(!crux_framework_reboot_policy_allow(&port, NULL));
     CHECK(fake.marker_writes == 0);
     fake.reboot_thread = false;
-    CHECK(!crux_framework_reboot_policy_allow(&port));
+    CHECK(!crux_framework_reboot_policy_allow(&port, NULL));
     CHECK(fake.marker_writes == 0);
 }
 
@@ -238,14 +238,136 @@ static void test_an_incomplete_port_refuses(void)
     no_end.request_ended = NULL;
 
     reset();
-    CHECK(!crux_framework_reboot_policy_allow(NULL));
-    CHECK(!crux_framework_reboot_policy_allow(&none));
-    CHECK(!crux_framework_reboot_policy_allow(&no_end));
+    CHECK(!crux_framework_reboot_policy_allow(NULL, NULL));
+    CHECK(!crux_framework_reboot_policy_allow(&none, NULL));
+    CHECK(!crux_framework_reboot_policy_allow(&no_end, NULL));
     crux_framework_reboot_policy_pass(NULL);
     crux_framework_reboot_policy_pass(&none);
     crux_framework_reboot_policy_pass(&no_end);
     CHECK(fake.marker_writes == 0);
     CHECK(fake.work_calls == 0);
+}
+
+/* The rule of an update that runs (update_start.h): a log of what the policy called, in order. */
+static struct {
+    const char *refusal; /* what the rule answers, or NULL */
+    char calls[64];
+    const char *late;
+} update;
+
+static void called(const char *name)
+{
+    const size_t length = strlen(update.calls);
+
+    (void)snprintf(&update.calls[length], sizeof update.calls - length, "%s ", name);
+}
+
+static const char *reset_reserve(bool last)
+{
+    called(last ? "last" : "first");
+    return update.refusal;
+}
+
+static void reset_release(void)
+{
+    called("release");
+}
+
+static void refused_late(const char *reason)
+{
+    called("late");
+    update.late = reason;
+}
+
+static void planned_reset_after_the_rule(void)
+{
+    called("planned");
+}
+
+static void request_ended_after_the_release(void)
+{
+    called("ended");
+}
+
+static const reboot_policy_port_t update_port;
+
+static bool work_asks_the_update_rule(void)
+{
+    (void)crux_framework_reboot_policy_allow(&update_port, NULL);
+    return true;
+}
+
+static const reboot_policy_port_t update_port = {.on_reboot_thread = on_reboot_thread,
+                                                 .restart_allowed = restart_allowed,
+                                                 .planned_reset = planned_reset_after_the_rule,
+                                                 .marker_write = marker_write,
+                                                 .serve_requests = serve_requests,
+                                                 .work_once = work_asks_the_update_rule,
+                                                 .request_ended = request_ended_after_the_release,
+                                                 .reset_reserve = reset_reserve,
+                                                 .reset_release = reset_release,
+                                                 .refused_late = refused_late};
+
+static void reset_update(const char *refusal)
+{
+    reset();
+    memset(&update, 0, sizeof update);
+    update.refusal = refusal;
+}
+
+/* The rule of an update comes before the application is stopped, and what it reserved is given back
+ * before a new request can come. */
+static void test_the_last_check_reserves_before_it_plans_the_reset(void)
+{
+    reset_update(NULL);
+    fake.reboot_thread = true;
+    crux_framework_reboot_policy_pass(&update_port);
+    CHECK(strcmp(update.calls, "last planned release ended ") == 0);
+}
+
+static void test_an_update_refuses_the_last_check(void)
+{
+    reset_update("an update is running");
+    fake.reboot_thread = true;
+    crux_framework_reboot_policy_pass(&update_port);
+    CHECK(strcmp(update.calls, "last late release ended ") == 0);
+    CHECK(update.late != NULL && strcmp(update.late, "an update is running") == 0);
+    CHECK(fake.marker_writes == 0);
+}
+
+/* The command that asks answers with the reason, so the first check logs nothing. */
+static void test_a_refusal_gives_its_reason(void)
+{
+    const char *reason = NULL;
+
+    reset_update("an update is running");
+    CHECK(!crux_framework_reboot_policy_allow(&update_port, &reason));
+    CHECK(reason != NULL && strcmp(reason, "an update is running") == 0);
+    CHECK(strcmp(update.calls, "first ") == 0);
+
+    /* During startup the update is not asked. */
+    reset_update("an update is running");
+    fake.allowed = false;
+    reason = NULL;
+    CHECK(!crux_framework_reboot_policy_allow(&update_port, &reason));
+    CHECK(reason != NULL && strcmp(reason, "Application startup has not ended") == 0);
+    CHECK(strcmp(update.calls, "") == 0);
+}
+
+static void test_a_part_of_the_update_rule_is_an_incomplete_port(void)
+{
+    reboot_policy_port_t part = update_port;
+
+    reset_update(NULL);
+    part.reset_release = NULL;
+    CHECK(!crux_framework_reboot_policy_allow(&part, NULL));
+    part = update_port;
+    part.reset_reserve = NULL;
+    CHECK(!crux_framework_reboot_policy_allow(&part, NULL));
+    part = update_port;
+    part.refused_late = NULL;
+    CHECK(!crux_framework_reboot_policy_allow(&part, NULL));
+    CHECK(strcmp(update.calls, "") == 0);
 }
 
 int main(void)
@@ -261,6 +383,10 @@ int main(void)
     test_a_reset_that_returned_ends_the_request();
     test_an_idle_pass_keeps_the_factory_reset_mark();
     test_an_incomplete_port_refuses();
+    test_the_last_check_reserves_before_it_plans_the_reset();
+    test_an_update_refuses_the_last_check();
+    test_a_refusal_gives_its_reason();
+    test_a_part_of_the_update_rule_is_an_incomplete_port();
     printf("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

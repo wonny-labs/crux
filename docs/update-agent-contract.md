@@ -33,7 +33,7 @@ Code that resets the device calls `crux_update_reset_prepare()` right before the
 
 - While the agent is reserved, a new begin, confirm, acknowledge, start or provisioning returns `BUSY`, and the recovery functions return `NOT_READY`. The status and the cancel still work.
 - The call does not judge the update. In `TESTING` a reset ends the trial, and in `WAITING_RESET` it starts one. The caller reads the state and decides.
-- `crux_update_reset_abandon()` gives back any reservation, whoever made it. So only one piece of code in an image reserves the agent.
+- `crux_update_reset_abandon()` gives back any reservation, whoever made it. So only one piece of code in an image reserves the agent. In a framework image that is [the framework](framework/capabilities.md#update-commands).
 - An attempt that hangs in the storage never gives the lock back. A caller that resets the device in spite of `BUSY` cuts the attempt as a power loss does, and the staging order below covers that. A reset during a confirm can leave the stored minimum at its old value ([Known limits](#known-limits-of-the-check)). The [progress reports](#progress) show whether an attempt still moves.
 
 ### Checks before the first erase or write
@@ -202,7 +202,7 @@ The source is the caller's: a size and a random-access read. `crux_update_source
 
 On Zephyr, a product writes two functions and no other code for the agent's ports. `<crux/update_agent_key_port.h>` (Experimental) declares them: `crux_update_zephyr_public_key()` and `crux_update_zephyr_standby_public_key()`, which return the [trusted keys](#trusted-keys). The source that defines them links `crux::update_agent_key_port`. An image without them does not link.
 
-This holds with Crux's own boot data reader (`CONFIG_CRUX_IMAGE_STATE_BLINFO`) and, for the security counter check, Crux's store (`CONFIG_CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH`). A composition that replaces one of them writes that port too. The rest is configuration and partitions, in the table below. The product also decides who may call the agent, calls `crux_update_start()`, and provisions the counter store ([Service functions](#service-functions)).
+This holds with Crux's own boot data reader (`CONFIG_CRUX_IMAGE_STATE_BLINFO`) and, for the security counter check, Crux's store (`CONFIG_CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH`). A composition that replaces one of them writes that port too. The rest is configuration and partitions, in the table below. The product also decides who may call the agent, calls `crux_update_start()`, and provisions the counter store ([Service functions](#service-functions)). In a [framework image](framework/capabilities.md#update-commands) the framework does the first two, and product code must not call the agent.
 
 ### Progress
 
@@ -214,7 +214,7 @@ On Zephyr a product receives the reports with `crux_service_progress_register()`
 - A watchdog that watches the thread which calls the agent needs a registered function that feeds it. Otherwise a long update expires it.
 - With the [update commands](#update-commands), a serial command also reports `CRUX_SERVICE_THREAD_CLI_CONSOLE`, because it blocks the console thread. An SSH command does not.
 - The registered function must not call the agent. Use `crux_update_cancel()` from another thread.
-- One image has one registration. A framework image has made it already, and its supervision ignores the identifier of the update.
+- One image has one registration. A framework image has made it already; there the reports of the update decide whether a restart may [cut an update that hangs](framework/capabilities.md#update-commands).
 - No report comes before the call has taken the lock and started its work, or while one sector operation runs. Allow for the longest erase before you treat a silent attempt as stalled.
 
 ### Zephyr providers
@@ -337,9 +337,9 @@ Experimental, like the agent. An authenticated operator installs an image in two
 
 Owner: `components/update_agent/management`. Public header `<crux/update_agent_cli.h>`, usage target `crux::update_agent_management`. The header sits in `components/update_agent/management/include/crux/`, not in the component's own `include/crux/`. This is a deliberate exception to the header placement rule in `CONTRIBUTING.md`: it keeps the commands, which a product may leave out, apart from the agent's header and build. Host: built when the update agent, the command line and the File service are built. Zephyr: `CONFIG_CRUX_UPDATE_AGENT_MANAGEMENT`, which needs `CONFIG_CRUX_UPDATE_AGENT`, `CONFIG_CRUX_CLI_CONSOLE` and `CONFIG_CRUX_FILE_SERVICE`; off by default. A build without them contains none of this.
 
-**Registration.** On Zephyr the option puts the commands in the image as the module record `crux_update_agent`. The application starts the File service and the agent, and then passes the records of the image to `crux_cli_init()` ([Registering module commands at build time](cli-contract.md#registering-module-commands-at-build-time)). It must not pass `crux_update_agent_cli_commands()` beside them, because the registry refuses a command that is there twice. On the Host there are no records, and a composition passes the table.
+**Registration.** On Zephyr the option puts the commands in the image as the module record `crux_update_agent`. The application starts the File service (`crux_file_service_start()`) and the agent, and then passes the records of the image to `crux_cli_init()` ([Registering module commands at build time](cli-contract.md#registering-module-commands-at-build-time)). It must not pass `crux_update_agent_cli_commands()` beside them, because the registry refuses a command that is there twice. On the Host there are no records, and a composition passes the table.
 
-**Not supported in a framework image.** The framework registers the record like any other, but it does not start the agent, and none of its roles holds `update.install` or `update.read`. So no session sees the commands.
+**In a framework image**, `CONFIG_CRUX_FRAMEWORK_UPDATE` turns the commands on, and the build refuses `CONFIG_CRUX_UPDATE_AGENT_MANAGEMENT` without it. The framework then calls `crux_file_service_start()` and `crux_update_start()`, gives its roles the permissions and refuses a restart during an update. The product makes none of these calls ([Update commands of the framework](framework/capabilities.md#update-commands)).
 
 | Command | Permission | Agent call | What the operator sees on success |
 | --- | --- | --- | --- |

@@ -113,18 +113,19 @@ name and result of each:
    applies the saved or the default IPv4 address.
 4. app init: the application's `init`, which registers its channel requirements, status items and parameter table;
    left out with no application, and the application is held in safe mode.
-5. web management, named "device services" when web management is off: Crux Reboot, the configuration service with
+5. web management, named "device services" when web management is off: Crux Reboot, with
+   `CONFIG_CRUX_FRAMEWORK_UPDATE` the update agent (`framework/src/update_start.h`), the configuration service with
    the application's parameter table, the status service with the framework's and the application's items, then,
    with web management, the TLS material, sessions, web management and the listener (the services part of the
    port); then the framework's reboot thread. A refused TLS certificate (step 3) turns only web management off:
    the services of this step and the reboot thread stay started. With `CONFIG_CRUX_FRAMEWORK_FILE_AREA` in an image
-   without SFTP, the step "file area" follows: the Crux File service with its one area
+   without SFTP or with the update commands, the step "file area" follows: the Crux File service with its one area
    (`framework/src/file_area_port.h`), before any command can use it.
 6. command line: the Crux serial console on the UART of the devicetree alias `crux-serial0`, with its login, its
    first-account setup and the commands of the image's modules, the framework's included
    (`framework/src/cli_port.h`). It needs Access and the configuration and status services, so it runs only after
    step 5 started them, with or without web management.
-7. ssh, only with `CONFIG_CRUX_FRAMEWORK_SSH`: with SFTP the file area, then the Crux SSH
+7. ssh, only with `CONFIG_CRUX_FRAMEWORK_SSH`: with SFTP the file area unless step 5 started it, then the Crux SSH
    server (`framework/src/ssh_port.h`). It needs the services of step 5 and, with the command line over SSH, the
    command registry of step 6. It also runs in safe mode, except when a required device identity is missing or not established.
 8. time synchronisation: the SNTP thread of `framework/src/time_sync.c`; left out in safe mode.
@@ -217,6 +218,7 @@ framework applies them.
   | TLS certificate | `crux::tls_certificate`, `<crux/tls_certificate_start.h>` | `framework/compose/management_start.c`, the one file that takes the key material |
   | Web server, sessions, management | `crux::web`, `crux::web_session`, `crux::web_management`; `crux::web_zephyr` and `<crux/web_zephyr.h>` in the composition zone only | `framework/compose/management_start.c`; the route sources are Crux's own, named in `framework/management/management.cmake` |
   | File area | `crux::file_service`, `<crux/file_service.h>`, with `CONFIG_CRUX_FRAMEWORK_FILE_AREA` (not in the base image) | `framework/compose/file_area_start.c` |
+  | Update agent | `crux::update_agent`, `<crux/update_agent.h>`, with `CONFIG_CRUX_FRAMEWORK_UPDATE` (not in the base image); product code may not use it ([rule](capabilities.md#update-commands)) | `framework/src/update_start.c` |
   | SSH and SFTP | `crux::ssh_zephyr` and `<crux/ssh_zephyr.h>` in the composition zone only, with `CONFIG_CRUX_FRAMEWORK_SSH` (not in the base image) | `framework/compose/ssh_start.c` |
   | Service thread progress | `crux::service_priority_zephyr` and `<crux/service_priority_zephyr.h>` in the composition zone only | `framework/compose/supervision_start.c` |
   | Command line | `crux::cli`, `<crux/cli.h>`; `crux::cli_zephyr` in the composition zone, and in a record file of a product | `framework/compose/cli_start.c`, `framework/compose/supervision_record.c`, `framework/src/cli_modules.c` |

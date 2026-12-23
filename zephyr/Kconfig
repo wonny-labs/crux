@@ -545,8 +545,8 @@ config CRUX_UPDATE_AGENT_MANAGEMENT
 	  crux_update_agent. The application passes the records of the image to crux_cli_init()
 	  (crux/cli_zephyr.h) and not crux_update_agent_cli_commands() beside them, because a
 	  command that is there twice is refused. No command resets the device.
-	  A framework image (CRUX_FRAMEWORK) registers the commands but does not support them: it
-	  does not start the update agent, and none of its roles holds their permissions.
+	  A framework image (CRUX_FRAMEWORK) needs CRUX_FRAMEWORK_UPDATE beside it: the build stops
+	  without that option, which starts the update agent and gives the roles the permissions.
 
 	  On the Mbed profile of PSA Crypto, which refuses CRUX_SSH, the commands are on the serial
 	  console only and there is no SFTP upload. On the Wolf profile beside CRUX_SSH they are on SSH

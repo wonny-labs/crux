@@ -485,7 +485,7 @@ Added on the owner's decision of 2026-12-09 ("추천대로"), with the update ag
 
 The agent acts for no session, so the record names nobody. The counter value is not recorded. On Zephyr the counter check builds this provider in an image with `CONFIG_CRUX_SECURITY_EVENT`; without the events, a log line takes its place ([Zephyr providers](update-agent-contract.md#zephyr-providers)).
 
-**`update.outcome`** is for the code that starts the agent, which records it after `crux_update_start()` when `crux_update_status_get()` gives one of the outcomes below. The identifier is in place, and no code in Crux records it yet.
+**`update.outcome`** is for the code that starts the agent, which records it after `crux_update_start()` when `crux_update_status_get()` gives one of the outcomes below. In a framework image with `CONFIG_CRUX_FRAMEWORK_UPDATE` the framework records it (`framework/src/update_start.c`); any other composition records it itself.
 
 | Outcome | Result | `user`, `channel`, `source` | `subject` |
 | --- | --- | --- | --- |

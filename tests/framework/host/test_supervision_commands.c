@@ -3,7 +3,8 @@
 /* The framework's commands that ask Crux Reboot for a restart (framework/compose/
  * supervision_start.c): what a factory reset asks for and answers, and what the restart waits for.
  * Crux Reboot, the command line and the framework behind them are fakes. CMakeLists.txt builds the
- * test for an image without SFTP and for one that serves it, whose help texts differ. */
+ * test for an image without SFTP, for one that serves it, whose help texts differ, and for one with
+ * the update commands, which also gets the reports of the update agent. */
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -18,6 +19,12 @@
 #include "reboot_port.h"
 #include "supervision_compose.h"
 #include "supervision_start.h"
+#ifdef CONFIG_CRUX_FRAMEWORK_UPDATE
+#include "service_progress.h"
+#include "update_start.h"
+
+#include <crux/service_priority_zephyr.h>
+#endif
 
 #include <crux/logging.h>
 #include <crux/management_status.h>
@@ -48,6 +55,12 @@ static struct {
     crux_reboot_config_t reboot;
     int events;
     crux_security_event_t event;
+    const char *refusal; /* of the framework's policy, or NULL */
+#ifdef CONFIG_CRUX_FRAMEWORK_UPDATE
+    crux_service_progress_t progress;
+    int update_reports;
+    int thread_reports;
+#endif
 } fake;
 
 void crux_security_event_emit(const crux_security_event_t *event)
@@ -105,16 +118,39 @@ const factory_reset_port_t *crux_framework_reboot_port_factory_reset(void)
     return NULL;
 }
 
-bool crux_framework_reboot_policy_allow(const reboot_policy_port_t *port)
+bool crux_framework_reboot_policy_allow(const reboot_policy_port_t *port, const char **reason)
 {
     (void)port;
-    return true;
+    if (fake.refusal != NULL) {
+        *reason = fake.refusal;
+    }
+    return fake.refusal == NULL;
 }
 
 const reboot_policy_port_t *crux_framework_reboot_policy_port(void)
 {
     return NULL;
 }
+
+#ifdef CONFIG_CRUX_FRAMEWORK_UPDATE
+crux_status_t crux_service_progress_register(crux_service_progress_t progress, void *context)
+{
+    CHECK(context == NULL);
+    fake.progress = progress;
+    return CRUX_OK;
+}
+
+void crux_framework_progress_report(service_thread_t thread)
+{
+    (void)thread;
+    fake.thread_reports++;
+}
+
+void crux_framework_update_progress(void)
+{
+    fake.update_reports++;
+}
+#endif
 
 /* --- the tests --- */
 
@@ -231,8 +267,41 @@ static void test_a_restart_waits_for_a_save_of_the_network_settings(void)
     CHECK(fake.reboot.wait_sources[0].blocks_reset);
 }
 
+/* Crux Reboot shows the operator the reason of the framework's policy. */
+static void test_the_policy_gives_crux_reboot_its_reason(void)
+{
+    crux_reboot_refusal_t refusal = {{0}};
+
+    reset(CRUX_REBOOT_OK, CRUX_CLI_OK);
+    CHECK(crux_framework_compose_reboot_start() == 0);
+    CHECK(fake.reboot.policy(fake.reboot.policy_context, &refusal));
+    CHECK(strcmp(refusal.reason, "") == 0);
+    fake.refusal = "an update is running";
+    CHECK(!fake.reboot.policy(fake.reboot.policy_context, &refusal));
+    CHECK(strcmp(refusal.reason, "an update is running") == 0);
+    CHECK(!fake.reboot.policy(fake.reboot.policy_context, NULL));
+}
+
+#ifdef CONFIG_CRUX_FRAMEWORK_UPDATE
+/* The agent has no thread of its own and no watchdog channel: its reports go to the interlock with
+ * a restart (update_start.h). */
+static void test_the_reports_of_the_update_agent_reach_the_interlock(void)
+{
+    reset(CRUX_REBOOT_OK, CRUX_CLI_OK);
+    CHECK(crux_framework_compose_progress_start() == 0 && fake.progress != NULL);
+    fake.progress(CRUX_SERVICE_THREAD_UPDATE, NULL);
+    CHECK(fake.update_reports == 1 && fake.thread_reports == 0);
+    fake.progress(CRUX_SERVICE_THREAD_CLI_CONSOLE, NULL);
+    CHECK(fake.update_reports == 1 && fake.thread_reports == 1);
+}
+#endif
+
 int main(void)
 {
+#ifdef CONFIG_CRUX_FRAMEWORK_UPDATE
+    test_the_reports_of_the_update_agent_reach_the_interlock();
+#endif
+    test_the_policy_gives_crux_reboot_its_reason();
     test_the_help_of_a_factory_reset_fits_the_image();
     test_an_accepted_factory_reset_says_so();
     test_a_lost_answer_fails_the_command();

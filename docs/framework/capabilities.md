@@ -212,13 +212,14 @@ its blocks; the erase method is a product decision ([specification section 5.3](
 | Case | What happens | What to do |
 |---|---|---|
 | The session has no `access.manage` | The command is hidden and unknown | Log in as an administrator |
-| The restart is refused (`restart refused: ...`, for example while application startup has not ended), or fails before the reset call | Nothing is removed; the log says `factory reset withdrawn` when the restart was accepted and then did not happen | Repeat it |
+| The restart is refused (`restart refused: ...`, for example while application startup has not ended or an update runs), or fails before the reset call | Nothing is removed; the log says `factory reset withdrawn` when the restart was accepted and then did not happen | Repeat it |
 | A restart is already being carried out, or the reboot thread does not take the request within 3 seconds (`factory reset not taken: ...`) | This request removes nothing. The restart goes on as it was requested: an ordinary one removes nothing, and a factory reset accepted before this request still runs | When the device is back, repeat it unless an earlier factory reset removed the data |
 | An ordinary restart was requested and has not begun | The factory reset joins it: that restart removes the data | Nothing |
 | The reset call itself returns (not expected on a target) | The factory reset has already run: after `factory reset done` the data is gone, after `factory reset failed` some or all of it may remain. The device does not restart, and until it does, no setting can be shown, changed or saved, and SSH stays stopped | Reset the device; repeat the factory reset if the log says that it failed |
 | The application's stop returned an error, or nothing stopped it | Nothing is removed; the log says `application not stopped, nothing removed; see safe mode`; the device restarts | Repeat it; if it is refused again, use safe mode (below) |
 | Running saves do not end within 10 seconds in all (5 seconds for one), or a changed setting cannot be saved | Nothing is removed (`a save could not be ended`); the device restarts. Some or all of the changes that nobody had saved may now be saved: the factory reset saves them in the order of the configuration table and stops at the first failure. The others are lost | Repeat it |
 | The settings store did not become ready at the start (`configuration saving not ready`) | No setting can be saved in this boot, so the factory reset goes on without the save | Nothing |
+| An update has hung, in an image with the [update commands](#update-commands) (`an update hangs, nothing was removed`) | Nothing is removed; the device restarts | Repeat it after the restart |
 | SSH does not stop, or is still starting | Nothing is removed (`ssh did not stop`) | Repeat it |
 | An entry or the settings file cannot be removed, a directory cannot be read (for example a file named `sftp`), or a path is 256 bytes or longer | The reset fails before the accounts are erased; some data may already be gone | Repeat it; if it fails again, the volume needs repair or preparation |
 | A root holds more than 1024 entries, files and directories together | The reset removes 1024 and fails before the accounts are erased | Repeat it; each repeat removes the next 1024 |
@@ -242,15 +243,16 @@ cycle clears it.
 ## File area
 
 `CONFIG_CRUX_FRAMEWORK_FILE_AREA` starts the Crux File service with one area, `files`, on the directory `sftp` of the
-framework's volume (`framework/compose/file_area_start.c`). An image that serves SFTP always has it. An image without
-SFTP may turn it on for commands of the product that read and write files; it needs `CONFIG_CRUX_FILE_SERVICE`, and the
+framework's volume (`framework/compose/file_area_start.c`). An image that serves SFTP or has the
+[update commands](#update-commands) always has it. Another image may turn it on for commands of the product that read and write files; it needs `CONFIG_CRUX_FILE_SERVICE`, and the
 product does not call `crux_file_service_start()` itself.
 
-- **Start.** With SFTP the `ssh` step starts the area. Without SFTP the step `file area` starts it before the command
-  line, also in safe mode. A refused start leaves the device running without the area. With health supervision, a
+- **Start.** With SFTP the `ssh` step starts the area. Without SFTP, and in every image with the
+  [update commands](#update-commands), the step `file area` starts it before the command line, also in safe mode; with
+  SFTP, SSH then stays off when the area did not start. A refused start leaves the device running without the area. With health supervision, a
   start that passes its deadline resets the device, as at every other step with a deadline:
-  `CONFIG_CRUX_FRAMEWORK_DEADLINE_MANAGEMENT_MS` without SFTP, `CONFIG_CRUX_FRAMEWORK_DEADLINE_SSH_MS` with it
-  (default 60 s each). Without SFTP, a start that hangs at every boot therefore keeps the serial console out of reach,
+  `CONFIG_CRUX_FRAMEWORK_DEADLINE_MANAGEMENT_MS` in the step `file area`, `CONFIG_CRUX_FRAMEWORK_DEADLINE_SSH_MS` in
+  the step `ssh` (default 60 s each). In the step `file area`, a start that hangs at every boot therefore keeps the serial console out of reach,
   as a hang of the step `storage access` does.
 - **State after the start.** `phase file area ok`, or a started SSH server, does not prove that the area is usable. When
   the directory could not be bound, the log says so and every operation on the area answers
@@ -273,8 +275,8 @@ console session: such a command can leave a file there or make the reset fail.
 profile can carry it, so an image with SSH has no web management, and wolfSSL, wolfPSA and wolfSSH are
 GPL-3.0-or-later or commercial. A product builds it as [the template says](../../templates/product/README.md#serve-ssh-and-sftp).
 
-- **Start.** The `ssh` step follows the command line step: with SFTP it starts the [file area](#file-area), and
-  then the server on `CONFIG_CRUX_SSH_PORT` (default 22); the other settings are the `CONFIG_CRUX_SSH_*` symbols
+- **Start.** The `ssh` step follows the command line step: with SFTP it starts the [file area](#file-area), unless an
+  earlier step did, and then the server on `CONFIG_CRUX_SSH_PORT` (default 22); the other settings are the `CONFIG_CRUX_SSH_*` symbols
   (`framework/compose/ssh_start.c`). It also starts in safe mode. A refused start logs
   `ssh start refused at ...` and leaves the device running without SSH. The SSH threads have no task watchdog channel.
 - **Host key.** The device's, from the credential store, made at the first start; the log shows its public
@@ -289,6 +291,43 @@ GPL-3.0-or-later or commercial. A product builds it as [the template says](../..
 
 The scenario `tests/framework/ssh` runs SSH on `native_sim`; no CI job runs it. Status:
 [readiness table](../component-readiness.md#readiness-table).
+
+## Update commands
+
+`CONFIG_CRUX_FRAMEWORK_UPDATE` (Experimental, off by default, not in the base image) gives an image the
+[update commands](../update-agent-contract.md#update-commands): an operator installs a signed image from the
+[file area](#file-area), restarts, and confirms it (`framework/src/update_start.c`). Without
+`CONFIG_CRUX_UPDATE_AGENT_COUNTER`, rollback protection is not enabled and the update agent reads no security counter.
+
+**What the product supplies:**
+
+- the two public keys, through [`<crux/update_agent_key_port.h>`](../update-agent-contract.md#what-a-product-supplies)
+- the partitions of both slots and of the attempt record, outside every file system volume
+- the boot data region that MCUboot fills, beside the framework's own retained region
+- file area limits of at least its largest signed image: the defaults are 2 MiB for a file and 4 MiB for the area
+- on `native_sim` only, `CONFIG_CRUX_FRAMEWORK_UPDATE_HEADER_SIZE` and `_LOAD_ADDRESS`; elsewhere they default to what
+  Zephyr passes to `imgtool`
+
+**Behaviour:**
+
+- **Start.** The agent starts after the security events and before the command line. When it cannot start, the device
+  runs on, the log says so, and the commands answer that the agent is not ready.
+- **Roles.** A role with `access.manage` gets `update.install` and `update.read`; a role with `status.read` gets
+  `update.read` only.
+- **Outcome.** While an update is on trial, or after one that did not stay, each boot writes a warning to the log and
+  records the security event [`update.outcome`](../security-event-contract.md#from-the-update-agent-port), until
+  `update confirm` or `update acknowledge`.
+- **Restart.** `reboot` and `factory reset` answer `restart refused: an update is running` while `update apply`,
+  `confirm` or `acknowledge` works. The same rule is applied again just before the reset. A refusal there is in the log
+  only (`restart refused before the reset: ...`). From that second check to the reset, the update commands answer `busy`.
+- **Restart over an update that hangs.** After `CONFIG_CRUX_FRAMEWORK_UPDATE_STALL_S` (default 60 s, a starting value,
+  not measured) without progress a restart is allowed. It cuts the update as a power loss does, and the running image
+  stays bootable. A factory reset in that state removes nothing, because the stop of SSH would wait for the session of
+  the update; the device restarts, and the log asks to repeat it. On the serial console the watchdog of the console
+  thread (`CONFIG_CRUX_FRAMEWORK_SERVICE_RELOAD_MS`, default 20 s) resets the device earlier.
+
+**The build stops** when a needed option is missing (it names the option), when
+`CONFIG_CRUX_UPDATE_AGENT_MANAGEMENT` is set without this one, when the header size is 0, and when a FAT volume of the devicetree is on the disk of a slot or of an update agent partition.
 
 ## Limits of the image
 
