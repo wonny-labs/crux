@@ -19,8 +19,14 @@
  * too.
  *
  * `update apply` runs on the caller's session thread and blocks it for the check, the erase and the
- * writes. Another session can run `update status` and `update cancel` meanwhile. Put the table in
- * crux_cli_init() beside the others, after crux_file_service_start() and crux_update_start().
+ * writes. Another session can run `update status` and `update cancel` meanwhile. Start the File
+ * service and the update agent (crux_file_service_start(), crux_update_start()) before the command
+ * line.
+ *
+ * On Zephyr the commands are in the image as the module record crux_update_agent, which a
+ * composition collects with the other records (crux_cli_zephyr_modules(), <crux/cli_zephyr.h>).
+ * Do not also pass the table below to crux_cli_init(): it refuses a command that is there twice.
+ * A Host composition has no records and passes the table.
  */
 #ifndef CRUX_UPDATE_AGENT_CLI_H
 #define CRUX_UPDATE_AGENT_CLI_H

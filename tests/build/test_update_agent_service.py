@@ -63,7 +63,8 @@ endforeach()
 # The targets and the function that Zephyr and the image state port supply to the port definition.
 ZEPHYR_STAND_INS = f"""cmake_minimum_required(VERSION 3.28)
 project(update_agent_port LANGUAGES C)
-foreach(name IN ITEMS crux_image_state_api crux_image_state_zephyr zephyr_interface MCUBOOT_BOOTUTIL)
+foreach(name IN ITEMS crux_image_state_api crux_image_state_zephyr zephyr_interface MCUBOOT_BOOTUTIL
+        crux_service_priority_placement)
     add_library(${{name}} INTERFACE)
 endforeach()
 add_library(crux::image_state ALIAS crux_image_state_api)

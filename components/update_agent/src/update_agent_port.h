@@ -119,14 +119,23 @@ bool crux_update_port_running_read(uint32_t offset, void *data, uint32_t length)
  * during an update or after a confirm. @p recovered is true
  * when the stored minimum fell back to the running image's verified security counter @p value,
  * and false when no verified running counter exists and the update was refused (@p value is then
- * 0). The composition records a security event: crux_update_agent_security_events implements
- * this port over crux_security_event_emit(). It must not call any function of the agent.
+ * 0). It must not call any function of the agent. On Zephyr Crux supplies it: as a security event
+ * (update_agent_security_events.c), or as a log line (ports/zephyr/update_agent_counter_log.c) in
+ * an image without the security events.
  */
 void crux_update_port_counter_corrupt(bool recovered, uint32_t value);
 
 /*
- * Progress port: called between two sector operations, so that a composition can feed a watchdog.
- * It may call crux_update_cancel(). It must not call any other function of the agent.
+ * Progress port: shows that the call that holds the agent's lock goes on, so that a supervisor can
+ * feed a watchdog. A refused call does not report. The agent calls it
+ *
+ * - once when a begin, a confirm or an acknowledge starts its work;
+ * - between two sector operations, with the bytes of the phase;
+ * - at every step of a read of a whole image for the security counter check.
+ *
+ * In the first and the last case @p total is 0, there is no byte count, and @p phase is the state
+ * before the call. It may call crux_update_cancel(). It must not call any other function of the
+ * agent. On Zephyr Crux supplies it, over the progress reports of the service threads.
  */
 void crux_update_port_progress(crux_update_state_t phase, uint32_t done, uint32_t total);
 

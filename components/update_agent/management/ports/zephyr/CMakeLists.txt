@@ -1,11 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 # The update commands on Zephyr (Experimental): the commands, the image source over the File service,
-# and the provider of their event port over the security events. The module's CMake adds this
+# the provider of their event port over the security events, and the update agent's progress port,
+# which also reports the console thread during a serial command. The module's CMake adds this
 # directory only under CONFIG_CRUX_UPDATE_AGENT_MANAGEMENT, which needs the update agent, the serial
-# console (and so Access and the security events) and the File service. The sources are the ones the
-# Host build lists in components/update_agent/management/CMakeLists.txt.
+# console (and so Access and the security events) and the File service. The first three sources are
+# the ones the Host build lists in components/update_agent/management/CMakeLists.txt.
 #
-# Nothing starts here: the application puts crux_update_agent_cli_commands() in crux_cli_init().
+# The module record (update_agent_cli_record.c) puts the commands in the image, for a composition
+# that collects the records. The library is registered with zephyr_append_cmake_library, which
+# Zephyr links whole, so the record stays.
 get_filename_component(CRUX_UPDATE_MANAGEMENT_DIR "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
 
 if(NOT CONFIG_CRUX_UPDATE_AGENT_MANAGEMENT)
@@ -16,12 +19,15 @@ endif()
 add_library(crux_update_agent_management_zephyr STATIC
     ${CRUX_UPDATE_MANAGEMENT_DIR}/src/update_agent_cli.c
     ${CRUX_UPDATE_MANAGEMENT_DIR}/src/update_agent_file_source.c
-    ${CRUX_UPDATE_MANAGEMENT_DIR}/src/update_agent_management_events.c)
+    ${CRUX_UPDATE_MANAGEMENT_DIR}/src/update_agent_management_events.c
+    ${CRUX_UPDATE_MANAGEMENT_DIR}/src/update_agent_management_progress.c
+    update_agent_cli_record.c)
 target_include_directories(crux_update_agent_management_zephyr
     PUBLIC "${CRUX_UPDATE_MANAGEMENT_DIR}/include"
-    PRIVATE "${CRUX_UPDATE_MANAGEMENT_DIR}/src")
+    PRIVATE "${CRUX_UPDATE_MANAGEMENT_DIR}/src" "${CRUX_UPDATE_MANAGEMENT_DIR}/../src")
 target_link_libraries(crux_update_agent_management_zephyr PUBLIC crux_cli_api PRIVATE
-    crux_update_agent_api crux::file_service crux::access crux::security_event zephyr_interface)
+    crux_update_agent_api crux::file_service crux::access crux::security_event crux::cli_zephyr
+    crux_service_priority_placement zephyr_interface)
 add_dependencies(crux_update_agent_management_zephyr zephyr_generated_headers)
 target_compile_options(crux_update_agent_management_zephyr PRIVATE -Wall -Wextra -Werror)
 zephyr_append_cmake_library(crux_update_agent_management_zephyr)

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The update agent compiles without a warning for a target with a 32-bit size_t.
 
 The Host suites build for 64 bits, where size_t can hold more than UINT32_MAX. On a board it cannot,
@@ -33,6 +34,10 @@ size_t strlen(const char *text);
 int snprintf(char *to, size_t size, const char *format, ...);
 """,
 }
+# The private roots that the management port's build gives the commands' progress port: the agent's own
+# ports, and the service threads' header from the target crux_service_priority_placement.
+PROGRESS_PORT_ROOTS = (COMPONENT / "src", REPO / "components/service_priority/src",
+                       REPO / "components/service_priority/ports/zephyr/include")
 COUNTER = "-DCRUX_UPDATE_AGENT_COUNTER=1"
 PROVISIONED = "-DCRUX_UPDATE_AGENT_COUNTER_PROVISIONED=1"
 SERVICE = "-DCRUX_UPDATE_AGENT_SERVICE=1"
@@ -89,6 +94,7 @@ class Compile32BitTest(unittest.TestCase):
         self.assertTrue(sources, f"no source in {folder}")
         includes = [f"-I{path}" for path in sorted((REPO / "components").glob("*/include"))]
         includes += [f"-I{COMPONENT / 'management/include'}", f"-I{COMPONENT / folder}",
+                     *(f"-I{path}" for path in PROGRESS_PORT_ROOTS),
                      "-isystem", self.dir / "libc"]
         for source in sources:
             for defines in configurations:

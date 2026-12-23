@@ -206,6 +206,77 @@ static void attempt_states(void)
     CHECK_INT(CRUX_UPDATE_STATE_VERIFIED, seen_phase[seen_count - 1u]);
 }
 
+/* ---- progress ---- */
+
+/* The most slot or running-image calls that a pass may make between two progress calls. */
+#define QUIET_LIMIT 4u
+
+static void progress_cases(void)
+{
+    CASE("PROGRESS: no pass over the slot goes without a report, the blank check included");
+    setup(SETUP_IDLE);
+    CHECK(MEDIUM_SECTOR_COUNT > QUIET_LIMIT);
+    CHECK_INT(CRUX_UPDATE_OK, crux_update_begin(&source));
+    CHECK(medium_quiet_most() <= QUIET_LIMIT);
+
+    CASE("PROGRESS: confirm and acknowledge each report once, before they write");
+    setup(SETUP_TESTING);
+    size_t before = medium_progress_count();
+    CHECK_INT(CRUX_UPDATE_OK, crux_update_confirm());
+    CHECK_INT(before + 1u, medium_progress_count());
+    CHECK_INT(CRUX_UPDATE_OK, crux_update_acknowledge());
+    CHECK_INT(before + 2u, medium_progress_count());
+
+    CASE("PROGRESS: a call that the agent refuses by its state reports nothing");
+    for (setup_t s = SETUP_NOT_STARTED; s < SETUP_COUNT; s++) {
+        setup(s);
+        before = medium_progress_count();
+        if (s != SETUP_IDLE && s != SETUP_OUTCOME && s != SETUP_FAILED) {
+            CHECK(crux_update_begin(&source) != CRUX_UPDATE_OK);
+        }
+        if (s != SETUP_TESTING) {
+            CHECK(crux_update_confirm() != CRUX_UPDATE_OK);
+        }
+        if (s != SETUP_OUTCOME && s != SETUP_FAILED) {
+            CHECK(crux_update_acknowledge() != CRUX_UPDATE_OK);
+        }
+        CHECK_INT(before, medium_progress_count());
+    }
+}
+
+static uint32_t first_done;
+static uint32_t first_total;
+static crux_update_state_t first_phase;
+static bool first_seen;
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the progress port fixes this signature
+static void first_report_hook(crux_update_state_t phase, uint32_t done, uint32_t total)
+{
+    if (!first_seen) {
+        first_seen = true;
+        first_phase = phase;
+        first_done = done;
+        first_total = total;
+    }
+}
+
+static void progress_without_bytes(void)
+{
+    CASE("PROGRESS: the report on entry names the resting state and leaves the status bytes");
+    setup(SETUP_FAILED); /* the failed attempt left its last byte count */
+    const crux_update_status_t before = status_now();
+    CHECK(before.progress_total > 0u);
+    first_seen = false;
+    medium_set_progress_hook(first_report_hook);
+    CHECK_INT(CRUX_UPDATE_OK, crux_update_acknowledge());
+    CHECK(first_seen);
+    CHECK_INT(CRUX_UPDATE_STATE_FAILED, first_phase);
+    CHECK_INT(0, first_done);
+    CHECK_INT(0, first_total);
+    CHECK_INT(before.progress_done, status_now().progress_done);
+    CHECK_INT(before.progress_total, status_now().progress_total);
+}
+
 /* ---- cancel ---- */
 
 static crux_update_state_t cancel_phase;
@@ -523,6 +594,8 @@ int main(void)
 {
     every_pair();
     attempt_states();
+    progress_cases();
+    progress_without_bytes();
     cancel_cases();
     step_failures();
     start_cases();

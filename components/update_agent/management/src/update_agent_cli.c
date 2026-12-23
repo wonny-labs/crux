@@ -5,6 +5,7 @@
  * apply` reads the image through update_agent_file_source.c with the caller's session, so the File
  * service applies the area's own read permission too. Nothing here resets the device.
  */
+#include "update_agent_commands.h"
 #include "update_agent_file_source.h"
 #include "update_agent_management_port.h"
 
@@ -12,6 +13,7 @@
 #include <crux/update_agent.h>
 #include <crux/update_agent_cli.h>
 
+#include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -51,6 +53,34 @@ static void actor_of(crux_cli_call_t *call, crux_update_management_actor_t *acto
     }
     if (crux_access_session_user(session, actor->user, sizeof(actor->user)) != CRUX_ACCESS_OK) {
         actor->user[0] = '\0';
+    }
+}
+
+/* ---- the console thread ---------------------------------------------------------------------- */
+
+/* The channel value of a serial session, as crux_access_session_origin() documents it. */
+#define CHANNEL_SERIAL 1u
+
+/* One serial console exists, so one flag is enough, and only its own command writes it. */
+static atomic_bool console_in_agent;
+
+bool crux_update_management_on_console(void)
+{
+    return atomic_load_explicit(&console_in_agent, memory_order_relaxed);
+}
+
+/* Around each call of the agent that reports progress. */
+static void agent_call_starts(const crux_update_management_actor_t *actor)
+{
+    if (actor->channel == CHANNEL_SERIAL) {
+        atomic_store_explicit(&console_in_agent, true, memory_order_relaxed);
+    }
+}
+
+static void agent_call_ended(const crux_update_management_actor_t *actor)
+{
+    if (actor->channel == CHANNEL_SERIAL) {
+        atomic_store_explicit(&console_in_agent, false, memory_order_relaxed);
     }
 }
 
@@ -194,7 +224,9 @@ static crux_cli_result_t apply(crux_cli_call_t *call, size_t argc, const char *c
         const char *text = open_text(opened);
         return text == NULL ? CRUX_CLI_ERR_DENIED : fail(call, text);
     }
+    agent_call_starts(&actor);
     crux_update_result_t result = crux_update_begin(&source);
+    agent_call_ended(&actor);
     update_file_source_close(&state);
 
     bool failed = after_checks(result, &state);
@@ -320,7 +352,9 @@ static crux_cli_result_t confirm(crux_cli_call_t *call, size_t argc, const char 
     }
     crux_update_management_actor_t actor;
     actor_of(call, &actor);
+    agent_call_starts(&actor);
     crux_update_result_t result = crux_update_confirm();
+    agent_call_ended(&actor);
     switch (result) {
     case CRUX_UPDATE_OK:
         crux_update_management_port_event(CRUX_UPDATE_MANAGEMENT_EVENT_CONFIRMED, &actor, result,
@@ -352,10 +386,13 @@ static crux_cli_result_t acknowledge(crux_cli_call_t *call, size_t argc, const c
     }
     crux_update_management_actor_t actor;
     actor_of(call, &actor);
+    agent_call_starts(&actor);
     crux_update_result_t result = crux_update_acknowledge();
+    agent_call_ended(&actor);
     switch (result) {
     case CRUX_UPDATE_OK:
-        /* No record: the five identifiers have none for a cleared outcome. */
+        crux_update_management_port_event(CRUX_UPDATE_MANAGEMENT_EVENT_ACKNOWLEDGED, &actor, result,
+                                          NULL);
         return say(call, "outcome acknowledged\n");
     case CRUX_UPDATE_ERR_RECORD:
         crux_update_management_port_event(CRUX_UPDATE_MANAGEMENT_EVENT_FAILED, &actor, result,
@@ -404,7 +441,7 @@ static crux_cli_result_t cancel(crux_cli_call_t *call, size_t argc, const char *
 
 #define UPDATE_CHANNELS (CRUX_CLI_CHANNEL_SERIAL | CRUX_CLI_CHANNEL_SSH)
 
-static const crux_cli_command_t commands[] = {
+const crux_cli_command_t crux_update_agent_commands[UPDATE_AGENT_COMMAND_COUNT] = {
     CRUX_CLI_COMMAND("update apply", "check an image file, stage it and request a test boot",
                      CRUX_CLI_PERMISSION(CRUX_UPDATE_PERMISSION_INSTALL), 2, 2, UPDATE_CHANNELS,
                      apply, NULL),
@@ -425,7 +462,7 @@ static const crux_cli_command_t commands[] = {
 const crux_cli_command_t *crux_update_agent_cli_commands(size_t *count)
 {
     if (count != NULL) {
-        *count = sizeof(commands) / sizeof(commands[0]);
+        *count = UPDATE_AGENT_COMMAND_COUNT;
     }
-    return commands;
+    return crux_update_agent_commands;
 }

@@ -21,8 +21,8 @@
  * Thread context only, never from an interrupt or from a port or hook of the agent. They run on the
  * caller's thread after crux_update_start() and take the agent's internal lock without waiting: a
  * caller that finds it taken gets CRUX_UPDATE_ERR_BUSY or CRUX_UPDATE_COUNTER_RECOVERY_NOT_READY.
- * They block while they read and verify a whole image and write the store, and do not call the
- * progress hook, so the caller allows for that time in its watchdog.
+ * They block while they read and verify a whole image and write the store. They report progress
+ * while they read the image, as crux_update_begin() does, and not while they write the store.
  */
 #ifndef CRUX_UPDATE_AGENT_SERVICE_H
 #define CRUX_UPDATE_AGENT_SERVICE_H
@@ -135,7 +135,7 @@ CRUX_UPDATE_NODISCARD crux_update_counter_recovery_result_t crux_update_counter_
 
 /**
  * Second step of the counter recovery, after the reset: verifies the running image, compares its
- * security counter with the minimum of the request, writes the counter into both copies as
+ * security counter with the minimum of the request, writes the store as
  * crux_update_counter_provision() does, and reads both copies back. Each must hold at least the
  * value that the store should now hold: the higher of the valid copies found and the running
  * image's counter. A store that reports a write as done but returns less gives FAILED.

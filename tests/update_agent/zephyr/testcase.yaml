@@ -11,6 +11,7 @@ tests:
     extra_args: EXTRA_CONF_FILE=tf-psa-crypto.conf
     extra_configs:
       - CONFIG_CRUX_UPDATE_AGENT_COUNTER=y
+      - CONFIG_CRUX_UPDATE_AGENT_COUNTER_REPORT=n
       - CONFIG_CRUX_UPDATE_AGENT_SERVICE=y
   # The slots on the eMMC model with a write block of 512 (emmc.overlay); the record stays on the
   # flash simulator.

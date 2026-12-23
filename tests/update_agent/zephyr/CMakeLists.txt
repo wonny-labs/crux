@@ -62,14 +62,16 @@ if(CONFIG_UPDATE_AGENT_NATIVE_IMGTOOL_IMAGE)
   target_include_directories(app PRIVATE ${imgtool_out})
   target_compile_definitions(app PRIVATE IMGTOOL_IMAGE_COUNTER=${imgtool_counter}u)
 endif()
-# The private ports and the providers' composition header, as the Host suites name them, and the
-# version vectors of case V1 (tests/image_state/version_vectors.h) for case V2.
+# The private ports and the providers' private header, for the test control, as the Host suites name
+# them, and the version vectors of case V1 (tests/image_state/version_vectors.h) for case V2.
 target_include_directories(app PRIVATE src
     ${repo}/components/image_state/src
     ${repo}/components/update_agent/src
     ${repo}/components/update_agent/ports/zephyr
     ${repo}/tests/image_state)
-target_link_libraries(app PRIVATE crux::update_agent MCUBOOT_BOOTUTIL)
+# The key port, which a product implements, and the registration that receives the progress reports.
+target_link_libraries(app PRIVATE crux::update_agent crux::update_agent_key_port
+    crux::service_priority_zephyr MCUBOOT_BOOTUTIL)
 # The configurations with the counter check provision the store through the service interface.
 if(CONFIG_CRUX_UPDATE_AGENT_COUNTER)
   target_link_libraries(app PRIVATE crux::update_agent_service)
