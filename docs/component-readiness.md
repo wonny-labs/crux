@@ -27,7 +27,7 @@ One line per component and for the framework, quoted from the [readiness table](
 | `spi` | Experimental, as `gpio`: frozen | E3 | No application consumer or physical peripheral |
 | `interrupt` | Internal | Indirect, through the components that use it | None recorded |
 | `service_priority` | Internal | E2 | Whether an EVKB build selects it: `unknown` |
-| `image_state` | Experimental | E2 | On `native_sim` only cases N1 and V2 run; the target cases that need the real bootloader are not run |
+| `image_state` | Experimental | E2 | In `tests/update_agent/zephyr` only cases N1 and V2 run; the target cases that need the real bootloader are not run |
 | `update_agent` | Experimental | E2 | Power-cut rows run over the image state hand model, not the bootloader; rollback protection is not enabled, and the update agent's security counter check (gate G8) is experimental, off by default and has a flash-area counter store that on a board only a build-only test image uses; the update commands run on the Host and on `native_sim` in a framework image (`tests/framework/update`), and are built for the RT1060-EVKB; no run on a board and no SSH session covers them; with `CONFIG_CRUX_UPDATE_AGENT_MANAGEMENT`, an image on the Mbed profile has them on the serial console only; on the Wolf profile, Kconfig does not refuse the option beside SSH and SFTP, and the commands are then on SSH too |
 | `access` | Experimental | E3 | Nothing has run on a board |
 | `credential` | Experimental | E3 | Not confidential against the medium and chip ID on the current basis |
