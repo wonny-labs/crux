@@ -79,10 +79,11 @@ class Provider(unittest.TestCase):
         # No Kconfig name for the lock counter: no COUNTER at all, except the update agent's security counter
         # symbols, CRUX_UPDATE_AGENT_COUNTER, CRUX_UPDATE_AGENT_COUNTER_STORE,
         # CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH, CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH_NATIVE_UNIT,
-        # CRUX_UPDATE_AGENT_COUNTER_PROVISIONED and CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING, and the update
-        # agent's result COUNTER_IO that their help text names.
+        # CRUX_UPDATE_AGENT_COUNTER_PROVISIONED, CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING and
+        # CRUX_UPDATE_AGENT_COUNTER_REPORT, and the update agent's result COUNTER_IO that their help text
+        # names.
         update_agent_counter = (r"\bCRUX_UPDATE_AGENT_COUNTER"
-                                r"(?:_STORE(?:_FLASH(?:_NATIVE_UNIT)?)?|_PROVISIONED|_MANUFACTURING)?\b"
+                                r"(?:_STORE(?:_FLASH(?:_NATIVE_UNIT)?)?|_PROVISIONED|_MANUFACTURING|_REPORT)?\b"
                                 r"|\bCOUNTER_IO\b")
         self.assertEqual(re.sub(update_agent_counter, "", KCONFIG).count("COUNTER"), 0,
                          "no Kconfig name for the lock counter")

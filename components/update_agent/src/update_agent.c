@@ -26,6 +26,11 @@
  * in a single compare-and-exchange, and the writer polls that word between two sector operations.
  * The check and the request are therefore one step: a cancel reaches the attempt that runs at that
  * instant or is refused, and it never reaches an attempt that begins after the call returns.
+ *
+ * Restart. crux_update_reset_prepare() takes the same lock and keeps it, so that no call can start
+ * before the reset. A flag records that the lock is held for a restart: only then does
+ * crux_update_reset_abandon() give it back, so a caller whose prepare was refused cannot release
+ * the lock of a running attempt.
  */
 #include "update_agent_image.h"
 #include "update_agent_port.h"
@@ -141,6 +146,8 @@ static counter_view_t counter_view;
 #endif
 
 static atomic_flag lock = ATOMIC_FLAG_INIT;
+/* The lock is held for a restart (crux_update_reset_prepare()) and not for a running call. */
+static atomic_bool reset_held;
 
 /*
  * Whether an attempt runs, and whether it was asked to stop. The lock holder sets RUNNING and NONE;
@@ -232,6 +239,16 @@ static void progress(crux_update_state_t phase, uint32_t done, uint32_t total)
     crux_update_port_progress(phase, done, total);
 }
 
+/*
+ * A report with no byte count, for work that the status does not measure: the entry of a call that
+ * the agent has accepted, and the check of an image that is not the candidate. The status keeps the
+ * bytes of the last attempt. Only the lock holder reports, so a refused call never does.
+ */
+static void progress_alive(void)
+{
+    crux_update_port_progress(agent.state, 0, 0);
+}
+
 static uint64_t align_up(uint64_t value, uint32_t alignment)
 {
     return (value + alignment - 1u) / alignment * alignment;
@@ -257,8 +274,28 @@ static bool versions_equal(const crux_image_version_t *a, const crux_image_versi
            a->build == b->build;
 }
 
+/* ---- the reset interlock ---- */
+
+crux_update_result_t crux_update_reset_prepare(void)
+{
+    if (!lock_take()) {
+        return CRUX_UPDATE_ERR_BUSY;
+    }
+    atomic_store_explicit(&reset_held, true, memory_order_release);
+    return CRUX_UPDATE_OK;
+}
+
+void crux_update_reset_abandon(void)
+{
+    /* One exchange, so that of two calls at the same time only one gives the lock back. */
+    if (atomic_exchange_explicit(&reset_held, false, memory_order_acq_rel)) {
+        lock_give();
+    }
+}
+
 void crux_update_core_reset(void)
 {
+    crux_update_reset_abandon(); /* a reset also ends the hold of the restart that led to it */
     while (!lock_take()) {
     }
     memset(&agent, 0, sizeof(agent));
@@ -631,6 +668,7 @@ static bool verified_counter(image_read_t read, const void *context, verified_im
                     n);
         copy_window(tlv_area, (uint32_t)tlv_start, tlv_total, chunk, offset, n);
         offset += n;
+        progress_alive();
     }
     uint8_t digest[CRUX_UPDATE_DIGEST_SIZE];
     if (!crux_update_port_hash_finish(CRUX_UPDATE_HASH_IMAGE, digest)) {
@@ -903,6 +941,7 @@ static crux_update_result_t erase_slot(const attempt_t *a)
         if (!crux_update_port_slot_sector_blank(a->slot, s, &blank) || !blank) {
             return CRUX_UPDATE_ERR_ERASE;
         }
+        progress(CRUX_UPDATE_STATE_ERASED, a->geo.size, a->geo.size);
     }
     return CRUX_UPDATE_OK;
 }
@@ -1120,6 +1159,7 @@ static crux_update_result_t begin_locked(const crux_update_source_t *source)
     }
 
     atomic_store_explicit(&attempt_phase, ATTEMPT_RUNNING, memory_order_release);
+    progress_alive();
 #if defined(CRUX_UPDATE_AGENT_COUNTER)
     crux_update_result_t result = counter_prepare(&counter_view); /* TR6, before the candidate */
     if (result == CRUX_UPDATE_OK) {
@@ -1177,6 +1217,7 @@ static crux_update_result_t confirm_locked(void)
     if (agent.state != CRUX_UPDATE_STATE_TESTING) {
         return CRUX_UPDATE_ERR_STATE;
     }
+    progress_alive();
     if (crux_image_confirm() != CRUX_IMAGE_OK) {
         agent.last_result = CRUX_UPDATE_ERR_IO;
         publish();
@@ -1217,6 +1258,7 @@ static crux_update_result_t acknowledge_locked(void)
     if (agent.state != CRUX_UPDATE_STATE_OUTCOME && agent.state != CRUX_UPDATE_STATE_FAILED) {
         return CRUX_UPDATE_ERR_STATE;
     }
+    progress_alive();
     if (!crux_update_port_record_clear()) {
         agent.last_result = CRUX_UPDATE_ERR_RECORD;
         publish();

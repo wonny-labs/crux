@@ -369,8 +369,9 @@ config CRUX_UPDATE_AGENT
 	help
 	  Experimental (crux/update_agent.h). The staging slot through flash areas, the attempt record
 	  on the dedicated partition crux_update_record_partition (CRUX_UPDATE_AGENT_RECORD), and the
-	  digest and signature check through PSA Crypto. The composition supplies the public key and
-	  the progress hook (components/update_agent/ports/zephyr/update_agent_zephyr.h).
+	  digest and signature check through PSA Crypto. The product supplies the public keys
+	  (crux/update_agent_key_port.h); an image without them does not link. The agent reports
+	  its progress as CRUX_SERVICE_THREAD_UPDATE (crux/service_priority_zephyr.h).
 
 choice CRUX_UPDATE_AGENT_RECORD
 	prompt "Attempt record provider"
@@ -414,8 +415,8 @@ config CRUX_UPDATE_AGENT_COUNTER_STORE
 	  (components/update_agent/src/update_agent_port.h). The provider keeps two independent
 	  copies, and its storage must survive a product reset and any erase of product data: it must
 	  not share storage with the attempt record, the settings or a file system that a factory
-	  reset erases. The composition also supplies the corrupt-store report and calls the
-	  provisioning step. CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH selects it; the native_sim test
+	  reset erases. The composition also calls the provisioning step.
+	  CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH selects it; the native_sim test
 	  application selects it with a fake store. The provisioning function is in the image only
 	  with CRUX_UPDATE_AGENT_SERVICE.
 
@@ -432,9 +433,8 @@ config CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH
 	  CRC-32, read back after every write. The partition must start on a native unit and hold at
 	  least four native units (CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH_NATIVE_UNIT), and each
 	  erase page must be a whole number of native units. Keep the partition out of every file
-	  system, settings area and factory-reset erase. The composition still supplies the
-	  corrupt-store report (crux_update_port_counter_corrupt()) and calls the provisioning step,
-	  which needs CRUX_UPDATE_AGENT_SERVICE.
+	  system, settings area and factory-reset erase. The composition still calls the provisioning
+	  step, which needs CRUX_UPDATE_AGENT_SERVICE.
 
 	  Security limit: the CRC detects damage, not tampering. Anyone who can write the eMMC user
 	  area can forge a record, erase both copies or restore an older image of the partition, and
@@ -483,6 +483,16 @@ config CRUX_UPDATE_AGENT_COUNTER
 	  the running image's verified counter, and refuses a lower one. It raises the stored minimum
 	  after a confirmed test boot. Needs a counter store provider (CRUX_UPDATE_AGENT_COUNTER_STORE).
 
+config CRUX_UPDATE_AGENT_COUNTER_REPORT
+	bool "Report a damaged security counter store" if ZTEST
+	default y
+	depends on CRUX_UPDATE_AGENT_COUNTER
+	help
+	  Experimental (docs/update-agent-contract.md, gate G8). Reports a store that has no valid copy
+	  and a copy that fails its integrity check, once per boot: as the security event
+	  update.counter_corrupt in an image with CRUX_SECURITY_EVENT, and otherwise as an error line
+	  in the Zephyr log. Only a test application can turn it off, to supply its own report.
+
 config CRUX_UPDATE_AGENT_COUNTER_PROVISIONED
 	bool "Refuse every update while the counter store has no valid copy [EXPERIMENTAL]"
 	depends on CRUX_UPDATE_AGENT_COUNTER
@@ -490,10 +500,10 @@ config CRUX_UPDATE_AGENT_COUNTER_PROVISIONED
 	  Experimental (docs/update-agent-contract.md, gate G8). For a product whose manufacturing
 	  provisions the counter store. When both copies read empty, or no copy is valid and one
 	  fails its integrity check, the update agent refuses every update with COUNTER_IO even when
-	  the running image verifies, still reports a failed integrity check as the security event
-	  update.counter_corrupt, and does not rebuild the store from the running image. Provisioning
-	  also refuses an empty store with COUNTER_IO, because it would rebuild the floor from the
-	  running image with no minimum, unless the image is a manufacturing build
+	  the running image verifies, still reports a failed integrity check
+	  (CRUX_UPDATE_AGENT_COUNTER_REPORT), and does not rebuild the store from the running image.
+	  Provisioning also refuses an empty store with COUNTER_IO, because it would rebuild the
+	  floor from the running image with no minimum, unless the image is a manufacturing build
 	  (CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING). Outside such a build only the service counter
 	  recovery writes an emptied store, against a minimum from outside the unit. Off by default:
 	  the default falls back to the running image's verified counter.
@@ -531,10 +541,12 @@ config CRUX_UPDATE_AGENT_MANAGEMENT
 	  Experimental (crux/update_agent_cli.h, docs/update-agent-contract.md#update-commands). Off
 	  by default, and nothing changes in an image that leaves it off. Builds the command table
 	  "update apply|status|confirm|acknowledge|cancel", which installs a signed image from a file
-	  in a File service area, and the provider of its security events. The application puts
-	  crux_update_agent_cli_commands() in crux_cli_init(). No command resets the device.
-	  The commands are not connected in a framework image (CRUX_FRAMEWORK), which registers
-	  no update command table.
+	  in a File service area, the provider of its security events, and the module record
+	  crux_update_agent. The application passes the records of the image to crux_cli_init()
+	  (crux/cli_zephyr.h) and not crux_update_agent_cli_commands() beside them, because a
+	  command that is there twice is refused. No command resets the device.
+	  A framework image (CRUX_FRAMEWORK) registers the commands but does not support them: it
+	  does not start the update agent, and none of its roles holds their permissions.
 
 	  On the Mbed profile of PSA Crypto, which refuses CRUX_SSH, the commands are on the serial
 	  console only and there is no SFTP upload. On the Wolf profile beside CRUX_SSH they are on SSH

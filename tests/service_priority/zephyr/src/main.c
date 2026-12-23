@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /*
  * Per-service priorities of Crux's service workers (ADR-0002 P3), read back from the kernel.
  *
@@ -46,7 +47,7 @@ static probe_t run_probe(crux_thread_priority_t priority, crux_service_thread_t 
 static int expected(crux_service_thread_t which)
 {
 #ifdef CRUX_TEST_PLACED
-    static const int placed[CRUX_SERVICE_THREAD_COUNT] = {
+    static const int placed[CRUX_SERVICE_THREAD_UPDATE] = {
         [CRUX_SERVICE_THREAD_SECURITY_EVENT_DRAIN] = 9,
         [CRUX_SERVICE_THREAD_REBOOT_WORKER] = 0,
         [CRUX_SERVICE_THREAD_NETWORK_SETTINGS_WORKER] = 10,
@@ -70,7 +71,8 @@ ZTEST(service_priority, test_class_mapping_is_unchanged)
 
 ZTEST(service_priority, test_each_worker_runs_at_its_setting)
 {
-    for (int which = 0; which < CRUX_SERVICE_THREAD_COUNT; ++which) {
+    /* The identifiers before CRUX_SERVICE_THREAD_UPDATE are the workers. */
+    for (int which = 0; which < CRUX_SERVICE_THREAD_UPDATE; ++which) {
         probe_t probe = run_probe(CRUX_THREAD_PRIORITY_LOW, (crux_service_thread_t)which, true);
         zassert_equal(probe.before, 6, "worker %d did not start at the LOW class", which);
         zassert_equal(probe.after, expected((crux_service_thread_t)which), "worker %d runs at %d",
@@ -95,6 +97,9 @@ ZTEST(service_priority, test_settings_are_the_kconfig_values)
 ZTEST(service_priority, test_unknown_identifier_changes_nothing)
 {
     probe_t probe = run_probe(CRUX_THREAD_PRIORITY_LOW, CRUX_SERVICE_THREAD_COUNT, true);
+    zassert_equal(probe.after, 6);
+    /* An update runs on its caller's thread and has no priority of its own. */
+    probe = run_probe(CRUX_THREAD_PRIORITY_LOW, CRUX_SERVICE_THREAD_UPDATE, true);
     zassert_equal(probe.after, 6);
 }
 

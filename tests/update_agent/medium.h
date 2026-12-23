@@ -167,6 +167,8 @@ size_t medium_running_read_calls(void);
 
 /** Progress: calls seen, and a hook called from every progress call. */
 size_t medium_progress_count(void);
+/** The most slot and running-image calls between two progress calls since medium_init(). */
+size_t medium_quiet_most(void);
 void medium_set_progress_hook(void (*hook)(crux_update_state_t phase, uint32_t done,
                                            uint32_t total));
 
