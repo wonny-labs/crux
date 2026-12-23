@@ -1,9 +1,10 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /*
  * A fake security counter store, two copies, and the corrupt-store report for the configuration
- * with CONFIG_CRUX_UPDATE_AGENT_COUNTER. RAM only: it keeps its copies across the suite's
- * simulated boots, as a non-volatile store would. It is not a provider for a product; Crux has
- * none yet.
+ * with CONFIG_CRUX_UPDATE_AGENT_COUNTER, which turns Crux's own report off
+ * (CONFIG_CRUX_UPDATE_AGENT_COUNTER_REPORT) so that the suite counts the calls. RAM only: it keeps
+ * its copies across the suite's simulated boots, as a non-volatile store would. It is not a
+ * provider for a product; Crux has none yet.
  */
 #include "suite.h"
 #include "update_agent_port.h"

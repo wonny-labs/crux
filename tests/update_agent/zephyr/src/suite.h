@@ -118,7 +118,9 @@ void image_public_key(const uint8_t **key, size_t *length);
 /** The public key of the standby signing key, as an uncompressed point. */
 void image_standby_public_key(const uint8_t **key, size_t *length);
 
-/* composition.c: the boot data and the hooks that a composition supplies. */
+/* composition.c: the boot data and the key functions that a composition supplies. */
+/** Registers the function that counts the agent's progress. Once, before the first case. */
+void composition_init(void);
 void composition_set_running_slot(bool present, crux_image_slot_t slot);
 /** What the composition's standby key hook returns. */
 typedef enum {
@@ -138,6 +140,7 @@ void composition_set_standby(composition_standby_t mode);
  * slot would get both keys, unless the test calls this again for that slot.
  */
 void composition_set_key_change(bool present, crux_image_slot_t slot);
+/** The agent's progress reports (CRUX_SERVICE_THREAD_UPDATE) since the start. */
 size_t composition_progress_calls(void);
 
 /* model.c: the bootloader's select and erase rules on the flash simulator, between two boots. */

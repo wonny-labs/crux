@@ -43,6 +43,8 @@ static bool geometry_fails;
 
 static size_t progress_calls;
 static void (*progress_hook)(crux_update_state_t, uint32_t, uint32_t);
+static size_t quiet_now;  /* slot and running-image calls since the last progress call */
+static size_t quiet_most; /* the highest value of quiet_now */
 
 static medium_counter_state_t counter_state[MEDIUM_COUNTER_COPIES];
 static uint32_t counter_value[MEDIUM_COUNTER_COPIES];
@@ -235,6 +237,8 @@ void medium_init(void)
     geometry_fails = false;
     progress_calls = 0;
     progress_hook = NULL;
+    quiet_now = 0;
+    quiet_most = 0;
     medium_counter_set(MEDIUM_COUNTER_OK, 1);
     counter_store_fails = false;
     counter_load_fault_n = 0;
@@ -538,12 +542,23 @@ size_t medium_progress_count(void)
     return progress_calls;
 }
 
+size_t medium_quiet_most(void)
+{
+    return quiet_most;
+}
+
 void medium_set_progress_hook(void (*hook)(crux_update_state_t, uint32_t, uint32_t))
 {
     progress_hook = hook;
 }
 
 /* ---- ports ---- */
+
+static void quiet_call(void)
+{
+    quiet_now++;
+    quiet_most = quiet_now > quiet_most ? quiet_now : quiet_most;
+}
 
 static bool staging_slot(crux_image_slot_t slot)
 {
@@ -563,6 +578,7 @@ bool crux_update_port_slot_geometry(crux_image_slot_t slot, crux_update_port_slo
 
 bool crux_update_port_slot_erase(crux_image_slot_t slot, uint32_t sector)
 {
+    quiet_call();
     if (!staging_slot(slot) || sector >= MEDIUM_SECTOR_COUNT) {
         return false;
     }
@@ -590,6 +606,7 @@ bool crux_update_port_slot_erase(crux_image_slot_t slot, uint32_t sector)
 
 bool crux_update_port_slot_sector_blank(crux_image_slot_t slot, uint32_t sector, bool *blank)
 {
+    quiet_call();
     if (slot >= CRUX_IMAGE_SLOT_COUNT || sector >= MEDIUM_SECTOR_COUNT) {
         return false;
     }
@@ -602,6 +619,7 @@ bool crux_update_port_slot_sector_blank(crux_image_slot_t slot, uint32_t sector,
 bool crux_update_port_slot_write(crux_image_slot_t slot, uint32_t offset, const void *data,
                                  uint32_t length)
 {
+    quiet_call();
     if (!staging_slot(slot) || offset % write_block != 0 || length % write_block != 0 ||
         offset + length > MEDIUM_SLOT_SIZE - MEDIUM_TRAILER_SIZE ||
         !range_blank(slot, offset, length)) {
@@ -621,6 +639,7 @@ bool crux_update_port_slot_write(crux_image_slot_t slot, uint32_t offset, const 
 bool crux_update_port_slot_read(crux_image_slot_t slot, uint32_t offset, void *data,
                                 uint32_t length)
 {
+    quiet_call();
     if (slot >= CRUX_IMAGE_SLOT_COUNT || offset + length > MEDIUM_SLOT_SIZE) {
         return false;
     }
@@ -754,6 +773,7 @@ bool crux_update_port_counter_store(uint32_t copy, uint32_t value)
 
 bool crux_update_port_running_read(uint32_t offset, void *data, uint32_t length)
 {
+    quiet_call();
     running_read_calls++;
     crux_image_slot_t running = 0;
     if (running_read_fails || !running_slot(&running) || offset > MEDIUM_SLOT_SIZE ||
@@ -774,6 +794,7 @@ void crux_update_port_counter_corrupt(bool recovered, uint32_t value)
 void crux_update_port_progress(crux_update_state_t phase, uint32_t done, uint32_t total)
 {
     progress_calls++;
+    quiet_now = 0;
     if (progress_hook != NULL) {
         progress_hook(phase, done, total);
     }
