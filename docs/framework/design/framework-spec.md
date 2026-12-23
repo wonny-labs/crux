@@ -531,13 +531,16 @@ MCUboot reverts a test image that is not confirmed only when the device next res
 
 - **Health verdict** (framework): a test image is healthy when, during its trial, all of these hold, not uptime alone:
   - the device is operational;
-  - every start prerequisite is healthy and every device management service that the build includes has started;
+  - every start prerequisite is healthy and every device management service that the build includes has started, the file area and SSH included, because the next update arrives through them;
   - the application, when present, has been running for the stable period; an application that an operator stopped does not meet this condition until it has run again for the stable period;
-  - the configuration loaded with a compatible version (section 5.4).
+  - the configuration loaded with a compatible version (section 5.4). The configuration service replaces a stored value of an incompatible schema with the default and reports nothing more, so an image uses the start of that service.
 - **No reset history condition**: the verdict looks at the current boot only, because MCUboot reverts an unconfirmed test image at its first reset, so a test image that resets for any reason is reverted before a verdict can confirm it.
 - **Confirmation** (update component): when the verdict is healthy, the update component confirms the image through Crux's image state contract ([C10](framework-platform-gaps.md#c10-image-state)).
 - **Trial deadline** (update component, on the framework's verdict): when the verdict is not healthy by the trial deadline (Kconfig, counted on the monotonic clock from the start of the boot), the update component requests a planned reset, and the boot loader reverts the image at that reset; the configuration rules after a rollback are in section 5.4.
   This planned reset carries no operator reset marker, so it counts as a fault reset, which has no effect because the reverted image clears the counter (section 5.1).
+  Without a confirmed previous image there is no such reset, because the boot loader could be left with nothing to boot; the check goes on and a later healthy verdict still confirms the image.
+- **Operator confirmation**: an administrator can confirm the image with `update confirm` before the verdict, which ends the trial.
+- **In an image**: `CONFIG_CRUX_FRAMEWORK_UPDATE_HEALTH_CONFIRM` ([capabilities](../capabilities.md#health-check-of-a-new-image)); the update component is Crux's update agent with `framework/src/update_trial.c`.
 - **Anti-rollback** (U1): the update component refuses to request a test boot of an image whose security counter is below the running image's. Anti-rollback is an application-side check only.
   The counter's storage comes from Crux's secure boot work ([C16](framework-platform-gaps.md#c16-security-counter)), and the release manifest carries the counter (`extensions.security_counter` in `docs/schemas/release-manifest.schema.json`).
 - **Update transport** (D17): open, decided with Crux's secure boot work at product readiness.
@@ -693,7 +696,7 @@ The last column names the decision or constraint that defines the option.
 | Safe-mode threshold N | 1 to a small maximum | 3 | Section 5.2 | D4 |
 | Stable period | seconds, 1 to 86400 (`CONFIG_CRUX_FRAMEWORK_STABLE_PERIOD_S`) | 300 | Clears the boot counter (section 5.2) | D4 |
 | Startup step deadlines | milliseconds per step, including `init`, `start` and `stop` | from board measurement | Section 4.1 | Reference configuration |
-| Image trial deadline | seconds | open, decided at implementation | Section 6.1 | D7 |
+| Image trial deadline | seconds, 60 to 172800 (`CONFIG_CRUX_FRAMEWORK_UPDATE_TRIAL_DEADLINE_S`) | 900, not measured | Section 6.1; the build refuses one that is not longer than the stable period | D7 |
 | TLS identity at boot | off, on | off | On only in development and reference builds; a product build refuses it (section 5.5) | D11 |
 | Leave out a device management service | per service | all built | Least functionality | IEC 62443-4-2 CR 7.7 (not read), as direction |
 | Network settings | on, off | on with the symbols that it needs | `CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS`; it needs `CONFIG_CRUX_NETWORK_SETTINGS`, a Settings File selection and a static address, and the build refuses a listener bound to another address (section 5.4) | IEC 62443-4-2 CR 7.7 (not read), as direction |
@@ -962,7 +965,7 @@ The interim state of C17 waits for the framework to adopt a Crux change that is 
 | The serial console uses a second UART | C6 | Yes; the shared UART is a build option |
 | SSH only on the Wolf profile, without web management in the same image | C7 | Yes; both are build options |
 | Crux makes a missing device identity at boot in a build without the option that requires an existing identity | C9 | Yes; refusing a missing identity in a product build belongs to Product Ready (RDY4) |
-| The images are prepared for MCUboot, with no health-gated confirmation | C10 | Yes; confirmation on the board belongs to Product Ready |
+| The images are prepared for MCUboot; only an image with the update commands has the health-gated confirmation | C10 | Yes; confirmation on the board belongs to Product Ready |
 | Security events reach the log only | [C17](framework-platform-gaps.md#c17-security-event-persistence) | No |
 | Web management has no request rate limit | [C18](framework-platform-gaps.md#c18-request-rate-limit) | Yes; criterion 45 belongs to Product Ready (project-specific workaround; no external source) |
 | Nothing enforces the image security counter | [C16](framework-platform-gaps.md#c16-security-counter) | Yes; anti-rollback belongs to Product Ready |
@@ -1053,7 +1056,7 @@ These sources cover this page, the [overview](framework.md) and the [platform ga
 - Crux at the pin, reboot and device identity: `components/reboot/include/crux/reboot.h`, `components/reboot/src/reboot.c`, `components/tls_certificate/include/crux/tls_certificate_start.h`, `components/tls_certificate/src/tls_certificate.c`, `components/credential/adapter/crux_credential_adapter.h`, `components/credential/include/crux/credential_store.h`.
 - Crux at the pin: `docs/design/system-health-design.md`, section "Supervising several activities".
 - Crux at the pin, application template and platform features: `templates/product/README.md` and `templates/product/west.yml` (copy once, then pin a SHA; the manifest follows `main`), `docs/product-composition.md` (template tests), `west.yml` (Zephyr v4.5.0), `zephyr/Kconfig` (`CRUX_FILE_LITTLEFS_BLK_DEV`, `CRUX_CONFIGURATION_SETTINGS_FILE_ANY_FS`, `CRUX_CLI_CONSOLE_UART_SHARED`), `zephyr/CMakeLists.txt`, `zephyr/settings_file.cmake`, `patches/zephyr/README.md`, `components/credential/ports/zephyr/include/crux/credential_store_zephyr.h`, `components/service_priority/ports/zephyr/include/crux/service_priority_zephyr.h`, `components/reboot/include/crux/reboot.h`, `docs/configuration-contract.md`, `docs/file-contract.md`, `docs/management-in-a-product.md`.
-- Crux's open item for the web adapter for the File service ([platform gaps](framework-platform-gaps.md#other-crux-changes)), and Crux's Zephyr image state provider at the pin, `components/image_state/ports/zephyr/` (gap C10, resolved in Crux and not yet used by the framework).
+- Crux's open item for the web adapter for the File service ([platform gaps](framework-platform-gaps.md#other-crux-changes)), and Crux's Zephyr image state provider at the pin, `components/image_state/ports/zephyr/` (gap C10, resolved in Crux and used by the framework in an image with the update commands).
 - This repository: `tests/framework/product_integration/run.sh` and `west.yml` (commit under test written into a copy), `scripts/framework/check_boundary.py`, `scripts/framework/build-board.sh`, `tests/framework/fixture/image/budgets/limits.json`, `docs/framework/dependencies.md`, `docs/glossary.md`, `docs/framework/roadmap.md`.
 - Zephyr v4.5.0: `doc/develop/west/zephyr-cmds.rst` (`west spdx`).
 - Zephyr v4.4.2: `scripts/west_commands/zspdx/` (`walker.py`, `writer.py`, `version.py`), `kernel/Kconfig`, `arch/Kconfig`, `subsys/random/Kconfig`; Zephyr v4.4.0: `subsys/settings/src/settings_file.c`.

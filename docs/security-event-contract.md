@@ -382,9 +382,9 @@ Values are stable. A later change adds values and never reuses one. Projects use
 | 0x0A00 | `update.counter_corrupt` | C | Update agent, with its security counter check built in: the stored minimum failed its integrity check. Result `FAILED`, subject `recovered` (fell back to the verified running image's counter) or `refused` (no verified running counter, so the update was refused). [Below](#from-the-update-agent-port) |
 | 0x0A01 | `update.requested` | C | An image passed every check, was staged, and its test boot was requested. [Below](#from-the-update-commands) |
 | 0x0A02 | `update.refused` | R | An update was refused before anything was written, a file that could not be opened included; or a confirm, acknowledge or cancel was refused |
-| 0x0A03 | `update.failed` | C | An update failed after its checks, a confirmation could not be written, or an acknowledge could not clear the attempt record |
+| 0x0A03 | `update.failed` | C | An update failed after its checks, a confirmation could not be written, an acknowledge could not clear the attempt record, or a new image was not healthy at its trial deadline. [Below](#from-the-update-agent-port) |
 | 0x0A04 | `update.cancelled` | C | A cancel of a running update was accepted |
-| 0x0A05 | `update.confirmed` | C | The running image was confirmed |
+| 0x0A05 | `update.confirmed` | C | The running image was confirmed, by a command or, with no user, by the health check of a framework image |
 | 0x0A07 | `update.outcome` | C | At a start, an update is on trial or did not stay. [Below](#from-the-update-agent-port) |
 | 0x0A08 | `update.acknowledged` | C | The outcome of an update was cleared |
 | 0x0F00 | `event.unknown` | R | This component |
@@ -493,7 +493,9 @@ The agent acts for no session, so the record names nobody. The counter value is 
 | The test boot is still pending or was never requested | `FAILED` | None | `not_booted` |
 | The new image is gone or refused, and the previous one runs | `FAILED` | None | `reverted` |
 
-The record repeats at each boot until `update confirm` or `update acknowledge` clears the outcome.
+The record repeats at each boot until the image is confirmed or `update acknowledge` clears the outcome.
+
+**The health check of a new image** in a framework image ([capabilities](framework/capabilities.md#health-check-of-a-new-image), `framework/src/update_trial.c`) also acts for no session, so its records name nobody: `update.confirmed` with `OK` and no subject when it confirms the image; `update.failed` with `FAILED` and `confirm` when the confirmation could not be written, once in a boot; and `update.failed` with `FAILED` and `not_healthy` when the image is not healthy at the trial deadline, once in a boot. A reset normally follows `not_healthy`, and the next start records `update.outcome` with `reverted`.
 
 ### From the update commands
 
