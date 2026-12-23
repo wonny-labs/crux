@@ -1256,6 +1256,11 @@ def case_trickled_line_ends_after_timed_out_plain_404_closed_by_deadline():
 
 # The next request on a connection on which the server's own answer to the last one was lost.
 
+# It carries no cookie and no Host, so that neither a cookie kept from the last request nor the refusal of a second
+# Host can hide behind the answer.
+NEXT_REQUEST = b"GET /api/v1/status HTTP/1.1\r\nAccept: */*\r\n\r\n"
+
+
 def expect_closed_without_an_answer(client, data, handlers, held=b""):
     """`data` starts another request. No byte may answer it, and no handler may run for it.
 
@@ -1298,48 +1303,80 @@ def lose_plain_answer(client, request):
 
 
 def case_request_after_lost_plain_answer_closes():
-    """The next request carries no cookie and no Host, so that neither a cookie kept from the lost request nor the
-    refusal of a second Host can hide behind the answer. While a send waits for its timeout, the rest of the body
-    and the next request can both arrive, and the server then reads them together."""
+    """While a send waits for its timeout, the rest of the body and the next request can both arrive, and the server
+    then reads them together. The next request can also start in the read of the request whose answer is lost."""
     cookie = {"Cookie": ADMIN}
     length = {**cookie, "Content-Length": "2"}
     chunked = {**cookie, "Transfer-Encoding": "chunked"}
-    bare = b"GET /api/v1/status HTTP/1.1\r\nAccept: */*\r\n\r\n"
-    for name, lost, following in (("404", encode("GET", "/x", cookie), bare),
-                                  ("404, then line ends", encode("GET", "/x", cookie), b"\r\n" + bare),
-                                  ("404 to a whole body", encode("POST", "/x", cookie, b"{}"), bare),
-                                  ("404 to a head, then its body", encode("POST", "/x", length), b"{}" + bare),
-                                  ("404 to a head, then its chunks", encode("POST", "/x", chunked),
-                                   b"2\r\n{}\r\n0\r\n\r\n" + bare),
-                                  ("405 to a head, then its body", encode("PUT", "/api/v1/status", length),
-                                   b"{}" + bare),
-                                  ("405", encode("PUT", "/api/v1/status", cookie), bare),
-                                  ("426", encode("GET", "/x", {**cookie, **UPGRADE}), bare),
-                                  ("426 to a head, then its body", encode("GET", "/x", {**length, **UPGRADE}),
-                                   b"{}" + bare),
-                                  # The parser stops after an upgrade's head, so the next one waits in the buffer.
-                                  ("426, in one read with half the next head",
-                                   encode("GET", "/x", {**cookie, **UPGRADE}) + bare[:-9], bare[-9:])):
+    bare = NEXT_REQUEST
+    failures = []
+    # The pieces between the lost request and the last one are read alone, and start no request.
+    for name, lost, *between, last in (
+            ("404", encode("GET", "/x", cookie), bare),
+            ("404, then line ends", encode("GET", "/x", cookie), b"\r\n" + bare),
+            ("404, in one read with the next method", encode("GET", "/x", cookie) + bare[:4], bare[4:]),
+            ("404, in one read with the next first byte", encode("GET", "/x", cookie) + bare[:1], bare[1:]),
+            ("404 to a whole body", encode("POST", "/x", cookie, b"{}"), bare),
+            ("404 to a whole body, in one read with the next method", encode("POST", "/x", cookie, b"{}") + bare[:4],
+             bare[4:]),
+            ("404 to a head, then its body", encode("POST", "/x", length), b"{}" + bare),
+            ("404 to a head, then its chunks", encode("POST", "/x", chunked), b"2\r\n{}\r\n0\r\n\r\n" + bare),
+            ("404 to a head, then its trailer section in two reads", encode("POST", "/x", chunked),
+             b"0\r\nX-T: a\r\n", b"\r\n" + bare),
+            ("404 to a head, then its trailer section cut in a name", encode("POST", "/x", chunked),
+             b"2\r\n{}\r\n0\r\nX-", b"T: a\r\n\r\n" + bare),
+            ("405 to a head, then its body", encode("PUT", "/api/v1/status", length), b"{}" + bare),
+            ("405", encode("PUT", "/api/v1/status", cookie), bare),
+            ("426", encode("GET", "/x", {**cookie, **UPGRADE}), bare),
+            ("426 to a head, then its body", encode("GET", "/x", {**length, **UPGRADE}), b"{}" + bare),
+            # The parser stops after an upgrade's head, so the next one waits in the buffer.
+            ("426, in one read with half the next head", encode("GET", "/x", {**cookie, **UPGRADE}) + bare[:-9],
+             bare[-9:])):
         client = Client()
         try:
-            expect_closed_without_an_answer(client, following, lose_plain_answer(client, lost))
+            handlers = lose_plain_answer(client, lost)
+            for piece in between:
+                client.send(piece)
+                time.sleep(0.2)
+            expect_closed_without_an_answer(client, last, handlers)
         except AssertionError as error:
-            raise AssertionError(f"after a lost {name}: {error}") from error
+            failures.append(f"after a lost {name}: {error}")
         finally:
             client.close()
+    check(not failures, "; ".join(failures))
+
+
+def case_request_behind_an_answered_trailer_section_closes():
+    """The 404 went out at the head. The server cannot tell this from a lost answer when the end of the trailer
+    section then comes in one read with the next request, and it would join the two requests."""
+    client = Client()
+    try:
+        client.send(encode("POST", "/x", {"Cookie": ADMIN, "Transfer-Encoding": "chunked"}))
+        check(client.read_exact(len(PLAIN_404)) == PLAIN_404, "the 404 goes out at the head")
+        client.send(b"0\r\nX-T: a\r\n")
+        time.sleep(0.2)
+        expect_closed_without_an_answer(client, b"\r\n" + NEXT_REQUEST, stats()["handlers"])
+    finally:
+        client.close()
 
 
 def case_lost_plain_answer_goes_out_without_another_request():
     """Line ends and the rest of a body start no request. The server sends the lost answer again, and the
     connection goes on. What arrived with the lost request must not be read twice, whatever it looks like."""
     inner = b"{}GET /api/v1/status HTTP/1.1\r\n\r\n"
-    for lost, rest in ((encode("GET", "/x"), b"\r\n"),
-                       (encode("POST", "/x", body=b"{}"), b"\r\n"),
-                       (encode("POST", "/x", {"Content-Length": "2"}), b"{}"),
-                       (encode("POST", "/x", {"Content-Length": "4"}, b"{}"), b"{}"),
-                       (encode("POST", "/x", {"Content-Length": str(len(inner) + 2)}, inner), b"{}")):
+    for lost, *between, rest in ((encode("GET", "/x"), b"\r\n"),
+                                 (encode("GET", "/x") + b"\r\n", b"\r\n"),
+                                 (encode("POST", "/x", body=b"{}"), b"\r\n"),
+                                 (encode("POST", "/x", {"Content-Length": "2"}), b"{}"),
+                                 (encode("POST", "/x", {"Content-Length": "4"}, b"{}"), b"{}"),
+                                 (encode("POST", "/x", {"Content-Length": str(len(inner) + 2)}, inner), b"{}"),
+                                 (encode("POST", "/x", {"Transfer-Encoding": "chunked"}),
+                                  b"0\r\nX-T: a\r\n", b"\r\n")):
         client = Client()
         lose_plain_answer(client, lost)
+        for piece in between:
+            client.send(piece)
+            time.sleep(0.2)
         client.send(rest)
         what = f"after {lost[-40:]!r}, then {rest!r}"
         answer = client.read_exact(len(PLAIN_404))
