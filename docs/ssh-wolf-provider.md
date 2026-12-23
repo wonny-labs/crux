@@ -98,7 +98,7 @@ A connection that the server closes leaves Zephyr's TCP within about a second, e
 - Zephyr v4.4.2 has no such option, so there every close is an ordinary one and Zephyr's own limit applies.
 - Zephyr's own limit also applies when the client has closed first and has not acknowledged the server's FIN, and when a client does not complete the TCP handshake. `SO_LINGER` has no effect in the first case, and the provider has no socket yet in the second.
 
-`SO_LINGER` is *documented but optional* in Zephyr and lwIP, which both reset the connection when its time has passed. The reset itself is the ABORT of RFC 9293 section 3.10.5. OpenSSH closes normally and leaves the rest to its operating system. Rejected: waiting in the worker for the client's close before a reset. It sends no FIN in the meantime, so a client that waits for one sees the close later.
+`SO_LINGER` is *documented but optional* in Zephyr, which resets the connection when its time has passed. The reset itself is the ABORT of RFC 9293 section 3.10.5. OpenSSH closes normally and leaves the rest to its operating system. Rejected: waiting in the worker for the client's close before a reset. It sends no FIN in the meantime, so a client that waits for one sees the close later.
 
 ## Room for a new client
 
