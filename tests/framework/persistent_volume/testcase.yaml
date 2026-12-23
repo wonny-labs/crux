@@ -1,0 +1,34 @@
+common:
+  platform_allow:
+    - native_sim/native/64
+  integration_platforms:
+    - native_sim/native/64
+  tags:
+    - framework
+tests:
+  # A power cut at every write and every flush of an upload and of a removal: the volume mounts
+  # again without a format, acknowledged files are intact, and the slots never change.
+  crux.framework.native_sim.persistent_volume.power_cut:
+    timeout: 600
+    extra_args:
+      - CRUX_PERSISTENT_VOLUME_SCENARIO=power_cut
+  # A volume that does not mount stays as it is, and the start goes on.
+  crux.framework.native_sim.persistent_volume.blank:
+    timeout: 300
+    extra_args:
+      - CRUX_PERSISTENT_VOLUME_SCENARIO=blank
+  crux.framework.native_sim.persistent_volume.damaged:
+    timeout: 300
+    extra_args:
+      - CRUX_PERSISTENT_VOLUME_SCENARIO=damaged
+  # A good volume that cannot be read at the start stays as it is, and mounts once reads work.
+  crux.framework.native_sim.persistent_volume.unreadable:
+    timeout: 300
+    extra_args:
+      - CRUX_PERSISTENT_VOLUME_SCENARIO=unreadable
+  # The preparation of a device: an image that may format makes the volume, and nothing beside it.
+  crux.framework.native_sim.persistent_volume.prepare:
+    timeout: 300
+    extra_args:
+      - CRUX_PERSISTENT_VOLUME_SCENARIO=prepare
+      - CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP=n

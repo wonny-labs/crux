@@ -31,5 +31,8 @@ if(CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE)
     endif()
 endif()
 
+# The guard against a FAT volume over the partitions of the device.
+include("${CMAKE_CURRENT_LIST_DIR}/fat_volume_check.cmake")
+
 zephyr_library_named(crux_flash_disk)
 zephyr_library_sources(flash_disk.c)

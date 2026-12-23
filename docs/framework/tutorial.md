@@ -91,11 +91,11 @@ west twister -p native_sim/native/64 -T tests/framework --inline-logs --clobber-
 It ends like this (the end of each line cut):
 
 ```text
-INFO    - 20 of 20 executed test configurations passed (100.00%), 0 built (not run), 0 ...
-INFO    - 60 of 60 executed test cases passed (100.00%) on 1 out of total ... platforms ...
+INFO    - 25 of 25 executed test configurations passed (100.00%), 0 built (not run), 0 ...
+INFO    - 67 of 67 executed test cases passed (100.00%) on 1 out of total ... platforms ...
 ```
 
-All 20 Twister ids of the [scenario table](native-setup.md#run-the-base-image-scenarios) must be there and
+All 25 Twister ids of the [scenario table](native-setup.md#run-the-base-image-scenarios) must be there and
 passed. A lower count means that a scenario did not run.
 
 `-T tests/framework` is relative to the repository root. Twister writes its output to `twister-out-base` there, with

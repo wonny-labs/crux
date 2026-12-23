@@ -252,6 +252,10 @@ product does not call `crux_file_service_start()` itself.
   `CONFIG_CRUX_FRAMEWORK_DEADLINE_MANAGEMENT_MS` without SFTP, `CONFIG_CRUX_FRAMEWORK_DEADLINE_SSH_MS` with it
   (default 60 s each). Without SFTP, a start that hangs at every boot therefore keeps the serial console out of reach,
   as a hang of the step `storage access` does.
+- **Medium.** On a volume that keeps its data (`CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP`), an upload that the area
+  acknowledged survives a restart, and a volume that does not mount is not formatted: the steps `storage access` and
+  `file area` fail, and nobody can log in
+  ([specification, section 5.4](design/framework-spec.md#54-storage-and-configuration)).
 - **State after the start.** `phase file area ok`, or a started SSH server, does not prove that the area is usable. When
   the directory could not be bound, the log says so and every operation on the area answers
   `CRUX_FILE_SERVICE_ERR_NOT_READY`. When it was bound but the start could not list or clean it, no log line says so,

@@ -50,13 +50,26 @@ typedef enum {
      * When the mount fails, format the volume and create the directory that File uses. It
      * destroys a damaged file system, so it is for a volume that holds nothing worth keeping
      * (a RAM disk, a test). It creates the directory only after a format it ran itself; a volume
-     * that mounts is left as it is. An image without the formatting service cannot use it.
+     * that mounts is left as it is. An image without the formatting service, or with
+     * CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP, cannot use it: it answers STORAGE_PORT_ERR_FORMAT.
      */
     STORAGE_PORT_FORMAT_ON_FAILED_MOUNT,
 } storage_port_policy_t;
 
+/* The policy of the image, which the Access start uses: CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP. */
+#ifdef CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP
+#define STORAGE_PORT_IMAGE_POLICY STORAGE_PORT_KEEP_VOLUME
+#else
+#define STORAGE_PORT_IMAGE_POLICY STORAGE_PORT_FORMAT_ON_FAILED_MOUNT
+#endif
+
 /* Mount the volume that the devicetree entry "crux_framework_storage" describes. */
 storage_port_status_t crux_framework_storage_port_mount(storage_port_policy_t policy);
+
+/* The file system's error (a negative errno value) of the last crux_framework_storage_port_mount(),
+ * before any format, or 0 when the volume mounted. It tells a volume that could not be read (-EIO),
+ * which may mount after a restart, from a volume that is blank or damaged. */
+int crux_framework_storage_port_mount_error(void);
 
 /* Bind the directory "files" of the mounted volume as File's root. */
 storage_port_status_t crux_framework_storage_port_bind(void);

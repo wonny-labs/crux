@@ -70,7 +70,7 @@ eMMC device.
 | A 32-bit `off_t`, a disk over 2 GiB, concurrent callers, a page size other than 4096 | `native_sim` has a 64-bit `off_t` and a 4 MiB medium. The cursor is 64 bits wide, which is untested on a 32-bit target. The mutex is not tested with two threads |
 | What the `flush_control` profile proves | It shows that a returned write stays in the cache without the flush. What would catch a missing flush in the driver as built is the flush-count and durability cases, the replay control, and the mutants that were run on an earlier revision |
 | Zero-length calls | A zero-length write or erase is refused with `-EINVAL`, where many Zephyr flash drivers return 0. MCUboot issues none |
-| That slots avoid a file-system volume on the same disk, and that partitions do not overlap | Nothing in the driver or the build knows the volume. This is for the composition |
+| That slots avoid a file-system volume on the same disk that is not a partition of the device | The build refuses partitions of the device that overlap, and a FAT entry of the devicetree on its disk ([File contract](file-contract.md#littlefs-on-a-flash-disk-partition)). It does not see a volume that C code mounts, or a Reliance Edge volume over a slot. This is for the composition |
 | That `disk-name` names the MMC disk | The Kconfig symbol needs the MMC disk driver, which does not prove the node names it. A device with another disk name would give no durability |
 
 ## Decisions

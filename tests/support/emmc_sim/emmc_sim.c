@@ -485,6 +485,12 @@ void emmc_sim_clear_faults(void)
     switch_error = false;
 }
 
+void emmc_sim_power_cut(void)
+{
+    memset(dirty, 0, sizeof(dirty));
+    emmc_sim_clear_faults();
+}
+
 void emmc_sim_set_cache_kb(uint32_t kb)
 {
     cache_kb = kb;

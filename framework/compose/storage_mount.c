@@ -44,7 +44,17 @@ static int files_path(char *path, size_t capacity)
     return (length > 0 && (size_t)length < capacity) ? 0 : -1;
 }
 
-#ifdef CONFIG_FILE_SYSTEM_MKFS
+#ifdef CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP
+#if DT_NODE_HAS_COMPAT(STORAGE_NODE, zephyr_fstab_littlefs)
+/* Zephyr's LittleFS mount formats a volume that it cannot read, unless the entry says no-format. */
+_Static_assert(DT_PROP(STORAGE_NODE, no_format),
+               "CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP needs the property no-format in the devicetree "
+               "entry crux_framework_storage");
+#endif
+#endif
+
+/* An image that keeps the volume has no call that could format it. */
+#if defined(CONFIG_FILE_SYSTEM_MKFS) && !defined(CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP)
 /* Format the volume and create the directory that File uses. The disk is the mount point
  * without its leading slash, as the file system library names it. */
 static storage_port_status_t format_and_prepare(void)
@@ -77,10 +87,19 @@ static storage_port_status_t format_and_prepare(void)
 }
 #endif
 
+/* The result of the last first mount, for crux_framework_storage_port_mount_error(). */
+static int mount_error;
+
+int crux_framework_storage_port_mount_error(void)
+{
+    return mount_error;
+}
+
 storage_port_status_t crux_framework_storage_port_mount(storage_port_policy_t policy)
 {
     const int result = fs_mount(volume());
 
+    mount_error = result;
     if (result == 0) {
         return STORAGE_PORT_OK;
     }

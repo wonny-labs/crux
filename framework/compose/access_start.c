@@ -367,7 +367,22 @@ management_port_status_t crux_framework_mgmt_port_core_start(const management_po
     if (crux_realtime_init() != CRUX_OK) {
         return failed("time");
     }
-    if (crux_framework_storage_port_mount(STORAGE_PORT_FORMAT_ON_FAILED_MOUNT) != STORAGE_PORT_OK) {
+    const storage_port_status_t mounted =
+        crux_framework_storage_port_mount(STORAGE_PORT_IMAGE_POLICY);
+
+    if (mounted != STORAGE_PORT_OK) {
+        if (STORAGE_PORT_IMAGE_POLICY == STORAGE_PORT_KEEP_VOLUME &&
+            mounted == STORAGE_PORT_ERR_MOUNT) {
+            /* The restart comes first: after a read error the data may still be good, and
+             * preparing the device deletes it. */
+            char text[CRUX_LOG_TEXT_MAX];
+
+            (void)snprintf(text, sizeof text,
+                           "storage volume not mounted (error %d), not formatted: restart first, "
+                           "prepare only if it stays",
+                           crux_framework_storage_port_mount_error());
+            note(CRUX_LOG_ERROR, text);
+        }
         return failed_storage("medium");
     }
     if (crux_framework_storage_port_store_bind() != STORAGE_PORT_OK) {

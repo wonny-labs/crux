@@ -24,6 +24,10 @@ void emmc_sim_hold_busy(bool busy);             /* sdhc_card_busy reports busy n
 void emmc_sim_busy_after_switch(bool forever);
 void emmc_sim_not_ready_after_switch(uint32_t count);
 void emmc_sim_clear_faults(void);
+/* A power cut and a power-on for a test that goes on in the same process: what the cache holds is
+ * lost, and faults are cleared. The card stays initialised, unlike after a real cut, so a test of
+ * the initialisation restarts the process instead (tests/native/emmc_restart). */
+void emmc_sim_power_cut(void);
 void emmc_sim_set_cache_kb(uint32_t kb); /* takes effect at the next card init */
 
 /* Each counter is requests received, one per sdhc_request whatever its outcome. */

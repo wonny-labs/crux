@@ -321,6 +321,60 @@ LittleFS assumes that the disk keeps what it synced: what a card does with its o
 The `native_sim` suites use a RAM disk and an eMMC simulator, and they are software results.
 No physical-board result exists for this selection; the [power-cut evidence plan](plans/littlefs-power-cut-evidence-plan.md) says what a product would need.
 
+### LittleFS on a flash disk partition
+
+`CONFIG_CRUX_FILE_LITTLEFS_FLASH_DISK` (Experimental) selects the same LittleFS provider for a volume on a partition of its own of a `crux,flash-disk` device.
+Use it when the volume shares an eMMC with image slots: LittleFS on a block device and FatFs take the whole disk, and this volume cannot leave its partition.
+The mapping is that of the [block device](#littlefs-block-device-mapping), kept errors included.
+
+```dts
+&emmc_partitions {
+    volume_partition: partition@2000000 {
+        label = "volume";
+        reg = <0x02000000 0x04000000>;
+    };
+};
+
+/ {
+    fstab {
+        compatible = "zephyr,fstab";
+        volume: volume {
+            compatible = "zephyr,fstab,littlefs";
+            mount-point = "/lfs";
+            partition = <&volume_partition>;
+            read-size = <512>;
+            prog-size = <4096>;   /* the erase-block-size of the device */
+            cache-size = <4096>;
+            lookahead-size = <32>;
+            block-cycles = <512>;
+            no-format;            /* Zephyr's mount otherwise formats what it cannot read */
+        };
+    };
+};
+```
+
+The offsets are an example. `emmc_partitions` stands for the label of the `partitions` node of your device.
+
+The build refuses:
+
+| What | Why |
+| --- | --- |
+| Two enabled partitions of the device that overlap | The volume, an image slot or a record of the update agent would be destroyed |
+| An enabled `zephyr,fstab,fatfs` entry on the disk of the device, or with a volume number as its name | FAT takes the disk and not a partition. FAT on another disk is accepted by the driver |
+| FatFs, LittleFS on a block device or another File selection in the image with this provider | They take a whole disk, or are another provider |
+| `CONFIG_CRUX_FLASH_DISK_READ_ONLY`, `CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE` | The volume needs writes and erases |
+| A `prog-size` other than the `erase-block-size` of the device | See below |
+| A `cache-size` above `CONFIG_FS_LITTLEFS_CACHE_SIZE` without `CONFIG_FS_LITTLEFS_FC_HEAP_SIZE` | Opening a file would fail at run time |
+
+The first two checks belong to the `crux,flash-disk` driver, so they hold in every image with the device, whatever its file systems are.
+They cannot see a volume that C code mounts without a devicetree entry.
+
+**Why one page for `prog-size`.** LittleFS appends records to a block. With a smaller size, a page that already holds an acknowledged record is written again for the next one, and a power cut that damages the whole page would lose the older record.
+Each open file and the volume need more RAM for it: `cache-size` bytes for a file, twice that for the volume.
+That an eMMC damages a whole page is an assumption, not a measurement.
+
+No physical-board result exists for this selection. The scenario `tests/framework/persistent_volume` runs it against an eMMC model.
+
 ## Recipes for consumers
 
 This section is guidance. It restates the contract above and adds no function, option or
@@ -450,6 +504,7 @@ int product_storage_start(void)
 ```
 
 `tests/native/file_littlefs_blk` shows that the mount with the flag leaves a blank and a damaged disk as they are, and that the same mount without it formats the damaged one.
+In a framework image, `CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP` does steps 1 and 2 ([framework specification, section 5.4](framework/design/framework-spec.md#54-storage-and-configuration)).
 `samples/file/basic` formats after a failed mount because its partition is simulated; do not copy that into a product.
 
 ### Rename limits
