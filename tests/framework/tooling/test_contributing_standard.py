@@ -191,23 +191,25 @@ class StaticAnalysisSection(unittest.TestCase):
         # ssh_start.c, which a host test builds now, file_area_start.c and that test added three.
         # update_start.c and its test, the interlock test and the eleven sources of Crux's image state
         # and update agent and two of their Host fakes that it builds added sixteen.
-        self.assertEqual(70, len(analysed))
+        # storage_mount.c, which a host test builds now, and that test added two.
+        self.assertEqual(72, len(analysed))
         # access_start.c, the scenarios serial_only and identity_required and their variants
         # status_refused, store_unusable and certificate_unread added six; ssh_start.c and the
         # source of the scenario ssh added two.
         # supervision_start.c left the list when a host test built it, and the source of the scenario
         # network_settings joined it. ssh_start.c left it when a host test built it, and the
-        # source of the scenario serial_only.file_area joined it.
+        # source of the scenario serial_only.file_area joined it. storage_mount.c left it when a
+        # host test built it, and the three sources of the scenario persistent_volume joined it.
         # The scenario update, its product part and its refused call added three.
-        self.assertEqual(48, len(missing))
+        self.assertEqual(50, len(missing))
         self.assertIn("clang-tidy 18", body)
         for family in ("bugprone", "clang-analyzer", "performance", "portability"):
             self.assertIn(f"`{family}`", body)
         self.assertIn("warnings are errors", body)
-        self.assertIn("the 70 sources", body)
+        self.assertIn("the 72 sources", body)
         self.assertIn("`scripts/framework/analyze_host.py`", body)
-        self.assertIn("did not analyse, 48:", body)
-        self.assertIn("of the 48 sources above", body)
+        self.assertIn("did not analyse, 50:", body)
+        self.assertIn("of the 50 sources above", body)
         # Criterion 41, delivery stage 3: the Zephyr sources from the native_sim compile database.
         self.assertIn("`scripts/framework/analyze_zephyr.py`", body)
         self.assertIn("`static-analysis-zephyr`", body)
@@ -220,16 +222,16 @@ class StaticAnalysisSection(unittest.TestCase):
         body = flat(section())
         # By path: the template's main() and the base image's main() share the basename main.c.
         paths = [path.relative_to(ROOT).as_posix() for path in not_analysed()]
-        self.assertEqual(48, len(paths))
+        self.assertEqual(50, len(paths))
         flagged = product_sources_with_warning_flags()
         # The base image, in the fixture folder, and the starter image are product sources.
         fixtures = ("tests/framework/fixture/image/", "templates/product/app/")
         scenario_paths = {p for p in paths if p.startswith("tests/") and not p.startswith(fixtures)}
         scenario = {pathlib.PurePosixPath(p).name for p in scenario_paths}
         product = {pathlib.PurePosixPath(p).name for p in set(paths) - scenario_paths}
-        self.assertEqual(30, len(scenario_paths))
-        self.assertEqual(30, len(scenario), "a basename of a scenario source is not unique")
-        self.assertEqual(18, len(set(paths) - scenario_paths))
+        self.assertEqual(33, len(scenario_paths))
+        self.assertEqual(33, len(scenario), "a basename of a scenario source is not unique")
+        self.assertEqual(17, len(set(paths) - scenario_paths))
         # Each product source is built with the flags by the CMake files that name them.
         self.assertEqual(product, product & flagged, sorted(product - flagged))
         # No scenario source is in a COMPILE_OPTIONS list, and no scenario file sets the flags on
@@ -241,9 +243,9 @@ class StaticAnalysisSection(unittest.TestCase):
         for path in scenario_cmake_files():
             self.assertNotRegex(path.read_text(), r"target_compile_options\(app", path.name)
         # The text says exactly that.
-        self.assertIn("18 of those 48 are product sources", body)
+        self.assertIn("17 of those 50 are product sources", body)
         self.assertIn("`-Wall -Wextra -Werror`", body)
-        self.assertIn("The other 30 are the `native_sim` scenario sources", body)
+        self.assertIn("The other 33 are the `native_sim` scenario sources", body)
         self.assertIn("not on the scenario source", body)
         self.assertNotIn("Those 16 sources get compiler warnings only", body)
         self.assertNotRegex(body, r"(?i)twister")

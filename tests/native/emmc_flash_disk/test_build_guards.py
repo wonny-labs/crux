@@ -38,6 +38,7 @@ class DriverCMakeTest(unittest.TestCase):
         with tempfile.NamedTemporaryFile('w', suffix='.cmake') as script:
             script.write('function(zephyr_library_named)\nendfunction()\n'
                          'function(zephyr_library_sources)\nendfunction()\n'
+                         'function(dt_comp_path)\nendfunction()\n'
                          f'include("{DRIVER_CMAKE}")\n')
             script.flush()
             result = subprocess.run(
@@ -139,6 +140,52 @@ class BuildGuardTest(unittest.TestCase):
                     overlay=self.overlay(f'&emmc_slot1 {{ reg = <{reg}>; }};\n'), build=True)
                 self.assertNotEqual(returncode, 0)
                 self.assertIn('is not on pages of erase-block-size', output)
+
+    def test_partitions_that_overlap_are_refused(self):
+        # The second slot over the last page of the first one, and a volume over both slots.
+        volume = ('&{/flash_disk/partitions} { volume: partition@1000 {\n'
+                  'label = "volume"; reg = <0x1000 0xa000>; }; };\n')
+        for name, text, pairs in (
+                ('slot over slot', '&emmc_slot1 { reg = <0x7000 0x8000>; };\n',
+                 ('partition@0 and /flash_disk/partitions/partition@8000 overlap',)),
+                ('volume over slots', volume,
+                 ('partition@0 and /flash_disk/partitions/partition@1000 overlap',
+                  'partition@1000 and /flash_disk/partitions/partition@8000 overlap'))):
+            with self.subTest(name):
+                returncode, output = self.configure(overlay=self.overlay(text), build=True)
+                self.assertNotEqual(returncode, 0)
+                for pair in pairs:
+                    self.assertIn(pair, output)
+
+    def test_a_second_device_on_the_same_disk_is_refused(self):
+        returncode, output = self.configure(overlay=self.overlay(
+            '/ { second_disk { compatible = "crux,flash-disk"; disk-name = "MMC"; status = "okay";\n'
+            'write-block-size = <512>; erase-block-size = <4096>; }; };\n'))
+        self.assertNotEqual(returncode, 0)
+        self.assertIn('are on the same disk, MMC', output)
+
+    def test_subpartitions_are_refused(self):
+        returncode, output = self.configure(overlay=self.overlay(
+            '&emmc_slot1 { compatible = "fixed-subpartitions"; #address-cells = <1>; #size-cells = <1>;\n'
+            'ranges = <0x0 0x8000 0x8000>; partition@0 { label = "inner"; reg = <0x0 0x4000>; }; };\n'),
+            build=True)
+        self.assertNotEqual(returncode, 0)
+        self.assertIn('partition@8000 has subpartitions', output)
+
+    def test_a_fat_volume_on_the_disk_of_the_partitions_is_refused(self):
+        def fat(mount_point):
+            return self.overlay('/ { fstab { compatible = "zephyr,fstab"; data: data {\n'
+                                'compatible = "zephyr,fstab,fatfs"; mount-point = '
+                                f'"{mount_point}"; }}; }}; }};\n')
+        settings = ('-DCONFIG_FILE_SYSTEM=y', '-DCONFIG_FAT_FILESYSTEM_ELM=y')
+        # FatFs takes /data to its volume 0, which is this disk, and /MMC:/sub to the disk of the name.
+        for mount_point in ('/MMC:', '/MMC:/sub', '/data'):
+            with self.subTest(mount_point):
+                returncode, output = self.configure(*settings, overlay=fat(mount_point))
+                self.assertNotEqual(returncode, 0)
+                self.assertIn('The FAT volume /fstab/data', output)
+        returncode, output = self.configure(*settings, overlay=fat('/SD:'))
+        self.assertEqual(returncode, 0, output[-1500:])
 
     def test_a_write_block_other_than_one_sector_is_refused(self):
         returncode, output = self.configure(

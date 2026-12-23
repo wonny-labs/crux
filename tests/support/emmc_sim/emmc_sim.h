@@ -24,6 +24,14 @@ void emmc_sim_hold_busy(bool busy);             /* sdhc_card_busy reports busy n
 void emmc_sim_busy_after_switch(bool forever);
 void emmc_sim_not_ready_after_switch(uint32_t count);
 void emmc_sim_clear_faults(void);
+/* A power cut for a test that goes on in the same process. The nth write or flush command from now
+ * (1-based, both kinds counted together) and every later command of any kind do not run and fail,
+ * until the power is on again. Then what the cache held is lost, and faults are cleared. The cut is
+ * between two commands: none runs in part. The card stays initialised, unlike after a real cut, so
+ * a test of the initialisation restarts the process instead (tests/native/emmc_restart). */
+void emmc_sim_cut_power_at(uint32_t nth);
+bool emmc_sim_power_is_off(void);
+void emmc_sim_power_on(void);
 void emmc_sim_set_cache_kb(uint32_t kb); /* takes effect at the next card init */
 
 /* Each counter is requests received, one per sdhc_request whatever its outcome. */
@@ -38,6 +46,9 @@ void emmc_sim_reset_stats(void);
 
 /* What would survive a power cut, which leaves out data still held in the cache. */
 int emmc_sim_read_persistent(uint32_t sector, void *out, uint32_t count);
+
+/* Put bytes on the medium behind the host's back, as if they had been there at power-on. */
+int emmc_sim_write_persistent(uint32_t sector, const void *in, uint32_t count);
 
 /* Adds a mark to the trace given with --emmc-trace. */
 void emmc_sim_trace_mark(uint32_t id);

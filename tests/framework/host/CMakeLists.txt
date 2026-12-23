@@ -181,6 +181,22 @@ target_compile_definitions(crux_framework_file_area_ssh_sftp_test PRIVATE CONFIG
 target_compile_definitions(crux_framework_file_area_ssh_sftp_update_test PRIVATE CONFIG_CRUX_SSH_SFTP=1
     CONFIG_CRUX_FRAMEWORK_UPDATE=1)
 
+# The mount of the framework's volume, against a fake file system: an image that keeps a volume that
+# does not mount (CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP), and images without the option on LittleFS and
+# on FatFs. storage_stand_in/ holds what the source needs of two Zephyr headers.
+foreach(image keep format format_fatfs)
+    set(target crux_framework_storage_mount_${image}_test)
+    add_executable(${target} test_storage_mount.c ../../../framework/compose/storage_mount.c)
+    target_include_directories(${target} PRIVATE storage_stand_in ../../../framework/src
+        ../../../components/file/include ../../../components/file/ports/zephyr/include)
+    target_compile_definitions(${target} PRIVATE CONFIG_FILE_SYSTEM_MKFS=1)
+    target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    add_test(NAME storage_mount_${image} COMMAND ${target})
+endforeach()
+target_compile_definitions(crux_framework_storage_mount_keep_test PRIVATE
+    CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP=1)
+target_compile_definitions(crux_framework_storage_mount_format_fatfs_test PRIVATE STAND_IN_FATFS=1)
+
 # The framework's part of the network settings, over Crux's own address rules and against a fake
 # settings service.
 add_executable(crux_framework_network_settings_start_test test_network_settings_start.c
