@@ -46,6 +46,8 @@ The personal data among them are account names and the source network addresses 
 | Removable medium (reference board) | Physical | A person who removes the card | Crux credential store tag and device binding (SEC9) |
 | Debug port | Physical | A person at the board | Product lockdown, recorded in the product security documentation (H2) |
 | Update path | Inbound | Open (D17) | Image signature checked by the boot loader (D7); security counter (U1) |
+| Update commands (build option, Experimental, off by default) | Inbound | Serial command line; also SSH in an image with both | An Access login and the permission `update.install`, or `update.read` for the status; the update agent checks the image's digest and signature before it writes a slot |
+| File area without SFTP (build option) | In the image | The update commands and the product's commands | The permissions `file.read` and `file.write` by role; size limits |
 | Application interface | In the image | Application code | None: trusted code; the framework accepts registrations only inside `init` and only through the context it gave |
 | Application control commands (`application stop`, `application start`) | Inbound | Serial command line | An Access login and the permission `system.reboot` (SEC4) |
 | Application status items and parameter table | Inbound, through web management and the serial command line | Sessions | The read and write permissions that the application names for each item and parameter, which Crux requires (SEC4) |

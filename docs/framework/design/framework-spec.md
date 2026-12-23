@@ -233,7 +233,7 @@ The command line stays available because it is the operator's path to install or
 
 Known deviation (project-specific workaround; no external source), which no delivery stage removes: the code starts the command line (step 9) before time synchronisation (step 8), each with its own deadline and failure result (`framework/src/framework.c`, table `steps`).
 With `CONFIG_CRUX_FRAMEWORK_SSH`, the SSH transport of step 9 is a separate step, `ssh`, with the deadline `CONFIG_CRUX_FRAMEWORK_DEADLINE_SSH_MS`.
-With `CONFIG_CRUX_FRAMEWORK_FILE_AREA`, the `ssh` step starts the [file area](../capabilities.md#file-area) in an image with SFTP; in any other image a separate step, `file area`, starts it before the command line, with the deadline `CONFIG_CRUX_FRAMEWORK_DEADLINE_MANAGEMENT_MS`.
+With `CONFIG_CRUX_FRAMEWORK_FILE_AREA`, a separate step, `file area`, starts the [file area](../capabilities.md#file-area) before the command line; in an image with SFTP and without `CONFIG_CRUX_FRAMEWORK_UPDATE`, the `ssh` step starts it instead. The step `file area` runs with the deadline `CONFIG_CRUX_FRAMEWORK_DEADLINE_MANAGEMENT_MS`.
 
 ```mermaid
 sequenceDiagram
@@ -428,7 +428,7 @@ Outputs keep a safe state during and across a reset only through the board's har
 
 - **Boot counter**: counts consecutive fault resets and saturates at its maximum instead of wrapping.
 - **Safe mode entry**: after N consecutive fault resets (Kconfig, default 3) the next boot enters safe mode; a prepared device without its device identity, or whose identity's presence is not established, also boots in safe mode (section 5.5).
-- **Safe-mode service set**: a recovery-oriented service set of network, storage, credential store, Access, configuration service (which web management needs), status, web management when the device identity exists, the serial command line, SSH and SFTP in an image with `CONFIG_CRUX_FRAMEWORK_SSH` (except when a required device identity is missing or not established), the file area in an image without SFTP that has `CONFIG_CRUX_FRAMEWORK_FILE_AREA`, and logging, plus the reset cause and last-fault record; no application, no time synchronisation and no other optional service.
+- **Safe-mode service set**: a recovery-oriented service set of network, storage, credential store, Access, configuration service (which web management needs), status, web management when the device identity exists, the serial command line, SSH and SFTP in an image with `CONFIG_CRUX_FRAMEWORK_SSH` (except when a required device identity is missing or not established), the file area in an image whose step `file area` starts it (section 4.1), the update agent in an image with `CONFIG_CRUX_FRAMEWORK_UPDATE`, and logging, plus the reset cause and last-fault record; no application, no time synchronisation and no other optional service.
 - **Successful boot**: the device is operational and the application state is neither fault nor held, both without interruption for the stable period (Kconfig); the period starts when both conditions hold and starts again when either ends, so the counter does not clear while the application is in fault or held.
 - **Counter reset**: a successful boot clears the counter, an authorised operator command clears it, or a different image boots; a fault reset after the counter cleared counts from one.
 - **Safe-mode exit**: an authorised operator command clears the counter and resets into a normal boot; a different image also boots normally.
@@ -541,6 +541,8 @@ MCUboot reverts a test image that is not confirmed only when the device next res
 - **Anti-rollback** (U1): the update component refuses to request a test boot of an image whose security counter is below the running image's. Anti-rollback is an application-side check only.
   The counter's storage comes from Crux's secure boot work ([C16](framework-platform-gaps.md#c16-security-counter)), and the release manifest carries the counter (`extensions.security_counter` in `docs/schemas/release-manifest.schema.json`).
 - **Update transport** (D17): open, decided with Crux's secure boot work at product readiness.
+- **State:** no image has the health verdict, the confirmation on it or the trial deadline.
+  An image with `CONFIG_CRUX_FRAMEWORK_UPDATE` (Experimental, off by default) has the [update commands](../capabilities.md#update-commands): an operator installs an image and confirms it. The option does not decide D17.
 
 The verdict needs no particular device management service: a build without web management is confirmed on the same conditions.
 
@@ -699,6 +701,9 @@ The last column names the decision or constraint that defines the option.
 | Network settings | on, off | on with the symbols that it needs | `CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS`; it needs `CONFIG_CRUX_NETWORK_SETTINGS`, a Settings File selection and a static address, and the build refuses a listener bound to another address (section 5.4) | IEC 62443-4-2 CR 7.7 (not read), as direction |
 | Leave out the framework's commands | on, off | on | `CONFIG_CRUX_FRAMEWORK_SUPERVISION_CLI`; off leaves out `status`, the application, restart, recovery and factory reset commands, and the services behind them still run | IEC 62443-4-2 CR 7.7 (not read), as direction |
 | Application commands over SSH | allowed, refused | refused | `CONFIG_CRUX_FRAMEWORK_APP_COMMANDS_SSH`, only with the command line over SSH (section 3.2) | [C23](framework-platform-gaps.md#c23-module-commands-on-the-command-line) |
+| File area | on, off | off; always on with SFTP or the update commands | `CONFIG_CRUX_FRAMEWORK_FILE_AREA` ([file area](../capabilities.md#file-area)) | — |
+| Keep a volume that does not mount | on, off | on with a File provider on a partition of a flash disk or on Reliance Edge, off otherwise | `CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP` (section 5.4) | C4 |
+| Update commands (Experimental) | on, off | off | `CONFIG_CRUX_FRAMEWORK_UPDATE` ([update commands](../capabilities.md#update-commands)); a restart may cut an update that reports no progress for `CONFIG_CRUX_FRAMEWORK_UPDATE_STALL_S`, 10 to 3600 s, default 60 | [C10](framework-platform-gaps.md#c10-image-state) |
 | Most command modules | 1 to 64 | 16 | `CONFIG_CRUX_FRAMEWORK_CLI_MODULES_MAX`; the framework's own module counts | C23 |
 | Security event persistence | on, off | on | Off keeps the events in the RAM ring and the log (section 6.2) | L1, D16 |
 | Network limits | connections, backlog, sessions, request body, request deadline, request rate | Crux and Zephyr defaults | Overload degrades device management only; the rate limit needs [C18](framework-platform-gaps.md#c18-request-rate-limit) | A1 |
@@ -712,7 +717,7 @@ The last column names the decision or constraint that defines the option.
 | Roles by devicetree | Aliases `crux-serial0` (console) and `crux-watchdog0` (watchdog), `chosen` `zephyr,log-uart` (logging), node label `crux_framework_storage` (storage) | Established mechanism |
 | No board name in sources | Nothing in the framework module, the base image's sources or the application interface names a board or SoC (requirement PORT1) | D9 |
 | Snippets only for cross-cutting settings | Debug and the RAM disk CI form; never per-board values | Established mechanism (Zephyr snippets) |
-| Generic Kconfig values | The base image's fragment sets the RT1060 RAM disk provider `CRUX_FILE_FATFS_RT1060_RAM_DISK` (`tests/framework/fixture/image/conf/base.conf` on `main`), an old name that Crux at the pin keeps beside its generic RAM disk provider `CRUX_FILE_FATFS_RAM_DISK` (Crux `zephyr/Kconfig:561-617`); it changes to the generic symbol, or to a board file value, when the board files are split by role | Platform constraint or interim |
+| Generic Kconfig values | The base image's fragment sets the RT1060 RAM disk provider `CRUX_FILE_FATFS_RT1060_RAM_DISK` (`tests/framework/fixture/image/conf/base.conf` on `main`), an old name that Crux at the pin keeps beside its generic RAM disk provider `CRUX_FILE_FATFS_RAM_DISK` (Crux `zephyr/Kconfig:590-646`); it changes to the generic symbol, or to a board file value, when the board files are split by role | Platform constraint or interim |
 | Board as a build input | `scripts/framework/build-board.sh` builds the RT1060-EVKB only; the board target becomes an input, and builds go to `build/<board folder>/<configuration>` (requirement PORT1) | D9 |
 
 Adding a board takes, in this order: the board's `.conf` and `.overlay`, the aliases and `chosen` nodes, the partition layout from the secure boot work, a CI row, and the smallest build configuration as its first passing build.
@@ -751,7 +756,7 @@ A framework source outside the checked trees would escape the check, so every so
 - On `main`, the trees `tests/framework/fixture/image/src`, `framework/include`, `framework/test/include`, `framework/src`, `framework/compose` and `framework/ports/zephyr` each have one rule in `RULES`, as have the fixture application's tree `tests/framework/fixture` and the template application's tree `templates/product/app` (ADR-0032 M2); the rest of `tests/` has none. A source file of the module that no rule covers fails the check.
 - Each new header is a separate reviewed boundary change under CONTRIBUTING.md "The framework", with its reason in [composition-zone.md](../composition-zone.md) and a case in `tests/framework/tooling/test_boundary.py`.
   The two composition interfaces of the Framework completion stage, `<crux/service_priority_zephyr.h>` and `<crux/credential_store_zephyr.h>`, are in the allow-list.
-- Not on `main` (proposed, a reviewed boundary change): `zephyr/fs/littlefs.h` for the composition zone, for the LittleFS mount, because Crux's LittleFS File provider mounts nothing by itself (Crux at the pin, `zephyr/Kconfig:643-668`).
+- Not on `main` (proposed, a reviewed boundary change): `zephyr/fs/littlefs.h` for the composition zone, for the LittleFS mount, because Crux's LittleFS File provider mounts nothing by itself (Crux at the pin, `zephyr/Kconfig:672-697`).
 - On `main`, the adapter zone `framework/ports/zephyr` also allows `zephyr/task_wdt/task_wdt.h`, `zephyr/retention/retention.h` (the framework uses the retention API, not the `retained_mem` driver header), `zephyr/fatal.h`, and `zephyr/device.h` and `zephyr/devicetree.h`, which find the retained region ([composition-zone.md](../composition-zone.md#the-supervision-headers-of-frameworkportszephyr)).
 
 The portable core runs in host tests with fake ports, and the Zephyr adapter and composition zones are the only OS-specific code.

@@ -228,7 +228,7 @@ Every figure is a `native_sim` or source figure, unless the row says otherwise. 
 
 These are limits of the current code that a product whose board has another UART or watchdog driver, or one that wants another log or watchdog arrangement, meets before anything else. Plan around the limits below.
 
-- **Access needs Crux Logging.** `CONFIG_CRUX_ACCESS` refuses an image without `CONFIG_CRUX_LOGGING` (`zephyr/CMakeLists.txt:254-255`), because the security events write their records through it.
+- **Access needs Crux Logging.** `CONFIG_CRUX_ACCESS` refuses an image without `CONFIG_CRUX_LOGGING` (`zephyr/CMakeLists.txt:265-266`), because the security events write their records through it.
 - **Logging has two shapes.** The second one shares the console's UART ([shared mode](cli-contract.md#console-and-logging-on-one-uart)). The default requires deferred mode with the UART backend, autostart and text output (`components/logging/ports/zephyr/CMakeLists.txt:8-13`) and refuses the other log backends, including RTT, network, file and semihost, and several other options (`CMakeLists.txt:15-25`). The binding accepts only the `native_sim` UART emulator or an enabled `nxp,lpuart` node, on any board, at 115200 baud, 8N1, no flow control (`components/logging/ports/zephyr/logging_binding.c`).
   Another UART driver stops the build with a failed assertion.
 - **System needs one watchdog driver.** `native_sim`, or any board whose `crux-watchdog0` alias selects an enabled `nxp,imx-wdog` node; a node of another driver stops with `Crux System unsupported watchdog driver` (`components/system/ports/zephyr/system_binding.c`).
