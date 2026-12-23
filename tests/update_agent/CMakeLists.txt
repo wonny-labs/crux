@@ -23,7 +23,7 @@ target_include_directories(update_agent_test_medium PUBLIC ${CMAKE_CURRENT_LIST_
 target_link_libraries(update_agent_test_medium PUBLIC crux::update_agent)
 target_compile_options(update_agent_test_medium PRIVATE -Wall -Wextra -Wpedantic -Werror)
 
-foreach(suite IN ITEMS gates table power_cut negative counter_off)
+foreach(suite IN ITEMS gates table power_cut negative counter_off reset_interlock)
     add_executable(update_agent_${suite} test_${suite}.c)
     target_link_libraries(update_agent_${suite} PRIVATE update_agent_test_medium Threads::Threads)
     target_compile_options(update_agent_${suite} PRIVATE -Wall -Wextra -Wpedantic -Werror)
@@ -34,11 +34,12 @@ target_compile_definitions(update_agent_table PRIVATE _POSIX_C_SOURCE=200809L)
 # refuses, and with the argument "keep", over one that leaves the slot as it is.
 add_test(NAME UpdateAgent.power_cut.keep COMMAND update_agent_power_cut keep)
 set_tests_properties(UpdateAgent.gates UpdateAgent.table UpdateAgent.power_cut
-    UpdateAgent.power_cut.keep UpdateAgent.negative UpdateAgent.counter_off PROPERTIES TIMEOUT 60)
+    UpdateAgent.power_cut.keep UpdateAgent.negative UpdateAgent.counter_off
+    UpdateAgent.reset_interlock PROPERTIES TIMEOUT 60)
 
 # The core with the security counter check and the service functions built in
 # (CRUX_UPDATE_AGENT_COUNTER, CRUX_UPDATE_AGENT_SERVICE), and the suites that run over it: the
-# counter suite, and the power-cut table with the check on. Each links its own copy of the medium,
+# counter suite, and the power-cut table and the reset interlock with the check on. Each links its own copy of the medium,
 # because the medium library above links the default core. The suites that call the service functions
 # get the definition of crux::update_agent_service here, because they link a core of their own. The
 # fuzz targets below build the check without the service functions, as an image for the field does,
@@ -50,7 +51,7 @@ target_compile_definitions(update_agent_core_counter PRIVATE CRUX_UPDATE_AGENT_C
 target_link_libraries(update_agent_core_counter PUBLIC crux_update_agent_api crux_image_state_core)
 target_compile_options(update_agent_core_counter PRIVATE -Wall -Wextra -Wpedantic -Werror)
 
-foreach(suite IN ITEMS counter power_cut)
+foreach(suite IN ITEMS counter power_cut reset_interlock)
     set(target update_agent_${suite}_counter_on)
     add_executable(${target} test_${suite}.c harness.c medium.c
         $<TARGET_OBJECTS:crux_image_state_host>)
@@ -61,11 +62,16 @@ foreach(suite IN ITEMS counter power_cut)
     target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Werror)
 endforeach()
 target_compile_definitions(update_agent_counter_counter_on PRIVATE CRUX_UPDATE_AGENT_SERVICE=1)
+target_compile_definitions(update_agent_reset_interlock_counter_on PRIVATE
+    CRUX_UPDATE_AGENT_SERVICE=1)
 add_test(NAME UpdateAgent.counter COMMAND update_agent_counter_counter_on)
 add_test(NAME UpdateAgent.power_cut.counter_on COMMAND update_agent_power_cut_counter_on)
 add_test(NAME UpdateAgent.power_cut.counter_on.keep COMMAND update_agent_power_cut_counter_on keep)
+add_test(NAME UpdateAgent.reset_interlock.counter_on
+    COMMAND update_agent_reset_interlock_counter_on)
 set_tests_properties(UpdateAgent.counter UpdateAgent.power_cut.counter_on
-    UpdateAgent.power_cut.counter_on.keep PROPERTIES TIMEOUT 60)
+    UpdateAgent.power_cut.counter_on.keep UpdateAgent.reset_interlock.counter_on
+    PROPERTIES TIMEOUT 60)
 
 # The core with the counter check and the provisioned-product option
 # (CRUX_UPDATE_AGENT_COUNTER_PROVISIONED): an empty or damaged store refuses every update, and
@@ -227,6 +233,19 @@ target_link_libraries(update_agent_keys PRIVATE crux::update_agent)
 target_compile_options(update_agent_keys PRIVATE -Wall -Wextra -Wpedantic -Werror)
 add_test(NAME UpdateAgent.keys COMMAND update_agent_keys)
 set_tests_properties(UpdateAgent.keys PROPERTIES TIMEOUT 20)
+
+# The progress port that the module builds on Zephyr in an image without the update commands. The one
+# of an image with the commands runs in management/.
+add_executable(update_agent_progress test_progress.c harness.c
+    ${UPDATE_AGENT_DIR}/ports/zephyr/update_agent_progress.c
+    ${UPDATE_AGENT_DIR}/../service_priority/src/service_progress.c)
+target_include_directories(update_agent_progress PRIVATE ${CMAKE_CURRENT_LIST_DIR}
+    ${UPDATE_AGENT_DIR}/src ${UPDATE_AGENT_DIR}/../service_priority/src
+    ${UPDATE_AGENT_DIR}/../service_priority/ports/zephyr/include)
+target_link_libraries(update_agent_progress PRIVATE crux_update_agent_api crux::base)
+target_compile_options(update_agent_progress PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_test(NAME UpdateAgent.progress COMMAND update_agent_progress)
+set_tests_properties(UpdateAgent.progress PROPERTIES TIMEOUT 20)
 
 # Usage target: a C and a C++17 consumer name crux::update_agent alone, and the build asserts that
 # the target carries no native include directory, definition or link requirement.

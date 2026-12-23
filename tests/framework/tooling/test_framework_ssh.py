@@ -2,8 +2,8 @@
 """Checks of the framework's start of SSH, with the command line over SSH and SFTP.
 
 The framework symbol CRUX_FRAMEWORK_SSH of framework/Kconfig starts the Crux SSH server through the
-composition interface <crux/ssh_zephyr.h>, after the serial command line, and with SFTP the Crux
-File service with one area on its own root. Crux's CONFIG_CRUX_SSH needs wolfSSH, so only the Wolf
+composition interface <crux/ssh_zephyr.h>, after the serial command line, and with SFTP the file
+area first (test_framework_file_area.py). Crux's CONFIG_CRUX_SSH needs wolfSSH, so only the Wolf
 profile can carry it. The native_sim scenario tests/framework/ssh shows a login, a command and an
 SFTP transfer with OpenSSH; it runs on Linux only.
 """
@@ -96,9 +96,8 @@ class Kconfig(unittest.TestCase):
                               ("CRUX_FRAMEWORK_SFTP_MAX_ENTRIES", "16")):
             entry = kconfig_entry(name)
             self.assertIn(f"default {default}", entry, name)
-            needed = depends(entry)
-            self.assertRegex(needed, r"\bCRUX_FRAMEWORK_SSH\b", name)
-            self.assertRegex(needed, r"\bCRUX_SSH_SFTP\b", name)
+            # The area's own symbol, which SFTP turns on (test_framework_file_area.py evaluates it).
+            self.assertEqual("CRUX_FRAMEWORK_FILE_AREA", depends(entry), name)
 
 
 class Zone(unittest.TestCase):
@@ -108,7 +107,8 @@ class Zone(unittest.TestCase):
         self.assertIsNotNone(block)
         self.assertIn("ssh_start.c", block.group(1))
         self.assertIn("crux::ssh_zephyr", block.group(1))
-        self.assertIn("crux::file_service", block.group(1))
+        # The file area links the File service, under its own symbol (test_framework_file_area.py).
+        self.assertNotIn("crux::file", block.group(1))
         self.assertEqual(1, compose.count("crux::ssh_zephyr"))
         self.assertEqual(1, compose.count("ssh_start.c"))
 
@@ -119,20 +119,20 @@ class Zone(unittest.TestCase):
         for name in includes:
             self.assertNotRegex(name, r"wolf|zephyr/|crux_ssh_|crux/web|tls", name)
 
-    def test_sftp_starts_the_file_service_before_the_server(self):
+    def test_sftp_starts_the_file_area_before_the_server(self):
         code = c_code(read("framework/compose/ssh_start.c"))
         start = function_body(code, "ssh_port_status_t crux_framework_ssh_port_start(")
-        files = start.index("crux_file_service_start(")
+        files = start.index("crux_framework_file_area_port_start(")
         self.assertLess(files, start.index("crux_ssh_start()"))
         self.assertTrue(guarded(start, files, "CONFIG_CRUX_SSH_SFTP"))
 
     def test_the_area_is_on_its_own_root_and_the_store_roots_are_reserved(self):
-        code = c_code(read("framework/compose/ssh_start.c"))
+        code = c_code(read("framework/compose/file_area_start.c"))
         self.assertIn("STORAGE_PORT_FILES_ROOT", code)
         self.assertIn("STORAGE_PORT_STORE_ROOT_A", code)
         self.assertIn("STORAGE_PORT_STORE_ROOT_B", code)
-        self.assertIn("SSH_PORT_PERMISSION_FILE_READ", code)
-        self.assertIn("SSH_PORT_PERMISSION_FILE_WRITE", code)
+        self.assertIn("FILE_AREA_PORT_PERMISSION_READ", code)
+        self.assertIn("FILE_AREA_PORT_PERMISSION_WRITE", code)
         for symbol in ("CONFIG_CRUX_FRAMEWORK_SFTP_AREA_MAX_BYTES",
                        "CONFIG_CRUX_FRAMEWORK_SFTP_FILE_MAX_BYTES",
                        "CONFIG_CRUX_FRAMEWORK_SFTP_MAX_ENTRIES"):
@@ -165,7 +165,7 @@ class Zone(unittest.TestCase):
         self.assertFalse(guarded(storage, position, "CONFIG_CRUX_FRAMEWORK_SSH"))
         self.assertFalse(guarded(storage, position, "CONFIG_CRUX_SSH_SFTP"))
 
-    def test_the_files_root_is_bound_in_the_core_part_with_sftp_only(self):
+    def test_the_files_root_is_bound_in_the_core_part_with_the_area_only(self):
         header = c_code(read("framework/src/storage_port.h"))
         self.assertRegex(header, r"#define STORAGE_PORT_FILES_ROOT 4\b")
         self.assertIn("crux_framework_storage_port_files_bind(void)", header)
@@ -175,8 +175,8 @@ class Zone(unittest.TestCase):
         self.assertGreater(bind, core.index("crux_framework_storage_port_store_bind()"))
         self.assertLess(bind, core.index("crux_credential_start("))
         # The Access part names no framework symbol but web management (test_management.py): the
-        # framework says through the port whether the image serves SFTP.
-        self.assertIn("if (sftp_area && crux_framework_storage_port_files_bind() != "
+        # framework says through the port whether the image has the file area.
+        self.assertIn("if (config->file_area && crux_framework_storage_port_files_bind() != "
                       "STORAGE_PORT_OK)", core)
         self.assertIn('"sftp root not bound: sftp is not available"', read(
             "framework/compose/access_start.c"))
@@ -229,7 +229,7 @@ class Zone(unittest.TestCase):
         self.assertLess(app, files)
         self.assertLess(files, reset.index("crux_credential_erase_accounts()"))
         self.assertFalse(guarded(reset, files, "CONFIG_CRUX_SSH_SFTP"))
-        self.assertNotIn("sftp_area", reset)
+        self.assertNotIn("file_area", reset)
         # The removal itself is the portable root_clear.c, tested on the host (test_root_clear.c).
         self.assertNotIn("crux_file_remove_at(", code)
         self.assertIn('"../src/root_clear.h"', code)
@@ -274,19 +274,19 @@ class Zone(unittest.TestCase):
 
 class Policy(unittest.TestCase):
     """The portable policy names only the permissions every image checks (test_management.py); the
-    file permissions belong to the SSH port and are added to the roles in an image with SFTP."""
+    file permissions belong to the file area's port and are added to the roles in an image with it."""
 
-    def test_the_file_permissions_have_their_names_in_the_ssh_port(self):
-        header = read("framework/src/ssh_port.h")
-        self.assertIn('#define SSH_PORT_PERMISSION_FILE_READ "file.read"', header)
-        self.assertIn('#define SSH_PORT_PERMISSION_FILE_WRITE "file.write"', header)
+    def test_the_file_permissions_have_their_names_in_the_file_area_port(self):
+        header = read("framework/src/file_area_port.h")
+        self.assertIn('#define FILE_AREA_PORT_PERMISSION_READ "file.read"', header)
+        self.assertIn('#define FILE_AREA_PORT_PERMISSION_WRITE "file.write"', header)
         self.assertNotIn("file.", c_code(read("framework/src/management_policy.c")))
 
-    def test_the_framework_says_through_the_port_that_the_image_serves_sftp(self):
-        self.assertRegex(c_code(read("framework/src/management_port.h")), r"\bbool sftp_area;")
+    def test_the_framework_says_through_the_port_that_the_image_has_the_file_area(self):
+        self.assertRegex(c_code(read("framework/src/management_port.h")), r"\bbool file_area;")
         code = c_code(read("framework/src/framework.c"))
-        position = code.index("config.sftp_area = true;")
-        self.assertTrue(guarded(code, position, "CONFIG_CRUX_SSH_SFTP"))
+        position = code.index("config.file_area = true;")
+        self.assertTrue(guarded(code, position, "CONFIG_CRUX_FRAMEWORK_FILE_AREA"))
 
     def test_file_access_follows_what_a_role_may_already_do(self):
         code = c_code(read("framework/compose/access_start.c"))
@@ -296,9 +296,9 @@ class Policy(unittest.TestCase):
         # reads the role's permissions through the plain-C policy (host tests
         # a_role_is_granted_... and a_role_list_gains_...), not its name.
         self.assertEqual(
-            {("MANAGEMENT_PERMISSION_ACCESS_MANAGE", "SSH_PORT_PERMISSION_FILE_READ"),
-             ("MANAGEMENT_PERMISSION_ACCESS_MANAGE", "SSH_PORT_PERMISSION_FILE_WRITE"),
-             ("MANAGEMENT_PERMISSION_STATUS_READ", "SSH_PORT_PERMISSION_FILE_READ")},
+            {("MANAGEMENT_PERMISSION_ACCESS_MANAGE", "FILE_AREA_PORT_PERMISSION_READ"),
+             ("MANAGEMENT_PERMISSION_ACCESS_MANAGE", "FILE_AREA_PORT_PERMISSION_WRITE"),
+             ("MANAGEMENT_PERMISSION_STATUS_READ", "FILE_AREA_PORT_PERMISSION_READ")},
             set(re.findall(r"\{\s*(\w+)\s*,\s*(\w+)\s*\}", table)))
         self.assertNotIn("strcmp(", code)
 
@@ -309,7 +309,7 @@ class Policy(unittest.TestCase):
         self.assertEqual(1, code.count("crux_framework_mgmt_role_with("))
         self.assertEqual(1, code.count(".permissions = role_permissions["))
         build = function_body(code, "static void add_permissions(")
-        self.assertRegex(build, r"if \(config->sftp_area\) \{\s*"
+        self.assertRegex(build, r"if \(config->file_area\) \{\s*"
                                 r"added_count = crux_framework_mgmt_grants_for\(role, file_grants,")
         self.assertIn("crux_framework_mgmt_grants_for(role, config->grants, config->grant_count,",
                       build)

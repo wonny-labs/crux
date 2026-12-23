@@ -27,10 +27,10 @@
  */
 
 #include "../src/configuration_close.h"
+#include "../src/file_area_port.h"
 #include "../src/framework_events.h"
 #include "../src/management_port.h"
 #include "../src/root_clear.h"
-#include "../src/ssh_port.h"
 #include "../src/storage_port.h"
 
 #ifdef CONFIG_CRUX_FRAMEWORK_MANAGEMENT
@@ -63,6 +63,15 @@
 #include <zephyr/fs/fs.h>
 
 #define LOG_TAG "mgmt"
+/* The log lines when the root of the file area cannot be bound, and when a factory reset cannot
+ * empty it. */
+#ifdef FILE_AREA_PORT_SFTP
+#define FILE_AREA_NOT_BOUND "sftp root not bound: sftp is not available"
+#define FILE_AREA_NOT_REMOVED "factory reset: the SFTP files could not be removed"
+#else
+#define FILE_AREA_NOT_BOUND "file area not bound: it is not available"
+#define FILE_AREA_NOT_REMOVED "factory reset: the uploaded files could not be removed"
+#endif
 /* The roles that the copy into the Crux type holds. The product has two. */
 #define ROLES_MAX 4u
 
@@ -73,8 +82,6 @@ static bool core_done;
 static bool services_started;
 /* True when Crux refused to make the settings store ready, once per boot: no save writes then. */
 static bool saving_never_ready;
-/* True when the image serves SFTP (management_port.h, sftp_area); set by the core part. */
-static bool sftp_area;
 /* True once the configuration service has started, which a withdrawal needs, also when a later step
  * of the services part refused. Written on the start thread before any release can be seen; read on
  * the start, application and supervisor threads. */
@@ -139,20 +146,20 @@ static bool management_role_count_fits(const management_policy_t *policy)
 /* The whole list of each role that gains a permission. */
 static const char *role_permissions[ROLES_MAX][ROLE_PERMISSIONS_MAX];
 
-/* The file permissions of the SFTP area (ssh_port.h), by what a role may already do: a role that
+/* The permissions of the file area (file_area_port.h), by what a role may already do: a role that
  * manages accounts reads and writes, a role that reads the status reads, as in Crux's reference
  * composition (docs/native-management-services.md: the viewer reads, the guest does not see the
  * area). The framework adds them to these two kinds of role only. A role of the product's policy
  * that names file.read or file.write itself keeps them: the product grants them on purpose. */
 static const management_grant_t file_grants[] = {
-    {MANAGEMENT_PERMISSION_STATUS_READ, SSH_PORT_PERMISSION_FILE_READ},
-    {MANAGEMENT_PERMISSION_ACCESS_MANAGE, SSH_PORT_PERMISSION_FILE_READ},
-    {MANAGEMENT_PERMISSION_ACCESS_MANAGE, SSH_PORT_PERMISSION_FILE_WRITE},
+    {MANAGEMENT_PERMISSION_STATUS_READ, FILE_AREA_PORT_PERMISSION_READ},
+    {MANAGEMENT_PERMISSION_ACCESS_MANAGE, FILE_AREA_PORT_PERMISSION_READ},
+    {MANAGEMENT_PERMISSION_ACCESS_MANAGE, FILE_AREA_PORT_PERMISSION_WRITE},
 };
 
 #define FILE_GRANTS (sizeof file_grants / sizeof file_grants[0])
 
-/* Give one role every permission that the image adds: those of the SFTP area and those of the
+/* Give one role every permission that the image adds: those of the file area and those of the
  * configuration. This is the one place that adds to a role, because a list always starts from the
  * policy's role, so a second place would drop what the first one added. A role whose list does not
  * fit keeps its own list, and the log says so; Access never sees a duplicate (access.c refuses
@@ -165,7 +172,7 @@ static void add_permissions(size_t index, const management_role_t *role,
     size_t count = 0u;
     char text[CRUX_LOG_TEXT_MAX];
 
-    if (config->sftp_area) {
+    if (config->file_area) {
         added_count = crux_framework_mgmt_grants_for(role, file_grants, FILE_GRANTS, added);
     }
     added_count += crux_framework_mgmt_grants_for(role, config->grants, config->grant_count,
@@ -241,22 +248,24 @@ management_port_status_t crux_framework_mgmt_port_factory_reset(void)
         return MANAGEMENT_PORT_ERR_STEP_FAILED;
     }
     /* In an image with SSH the framework has stopped the server before this call, so no SFTP
-     * session holds or writes a file here (framework.c, factory_reset()). Both directories are
-     * emptied with the file system's own calls in every image with Access, also when this image did
-     * not bind them (no application, no SFTP): an earlier image on the same volume can have left
-     * entries there, of any type. A directory that is not on the volume is not created; one that
-     * cannot be read or emptied fails the reset before the accounts are erased. At most
-     * ROOT_CLEAR_ENTRIES_MAX entries go from each directory (root_clear.h). The storage worker may
-     * still list the data root meanwhile; it only reads, each LittleFS or FatFs call takes the file
-     * system's lock (Crux File requires CONFIG_FS_FATFS_REENTRANT), and the directory itself stays,
-     * so the worst is one wrong fullness reading before the device resets. */
+     * session holds or writes a file here (framework.c, factory_reset()). A console session stays
+     * open: a product command that writes the file area meanwhile can leave a file there or fail
+     * the reset. Both directories are emptied with the file system's own calls in every image with
+     * Access, also when this image did not bind them (no application, no file area): an earlier
+     * image on the same volume can have left entries there, of any type. A directory that is not on
+     * the volume is not created; one that cannot be read or emptied fails the reset before the
+     * accounts are erased. At most ROOT_CLEAR_ENTRIES_MAX entries go from each directory
+     * (root_clear.h). The storage worker may still list the data root meanwhile; it only reads,
+     * each LittleFS or FatFs call takes the file system's lock (Crux File requires
+     * CONFIG_FS_FATFS_REENTRANT), and the directory itself stays, so the worst is one wrong
+     * fullness reading before the device resets. */
     if (!crux_framework_root_reset(STORAGE_PORT_APP_ROOT)) {
         note(CRUX_LOG_ERROR, "factory reset: the application data could not be removed");
         return MANAGEMENT_PORT_ERR_STORAGE;
     }
-    /* The files that operators transferred by SFTP go with the application data. */
+    /* The files of the file area, such as those sent over SFTP, go with the application data. */
     if (!crux_framework_root_reset(STORAGE_PORT_FILES_ROOT)) {
-        note(CRUX_LOG_ERROR, "factory reset: the SFTP files could not be removed");
+        note(CRUX_LOG_ERROR, FILE_AREA_NOT_REMOVED);
         return MANAGEMENT_PORT_ERR_STORAGE;
     }
 #ifdef CONFIG_SETTINGS_FILE
@@ -368,11 +377,10 @@ management_port_status_t crux_framework_mgmt_port_core_start(const management_po
         crux_framework_storage_port_app_bind(config->app_root_max_bytes) != STORAGE_PORT_OK) {
         return failed_storage("application data root");
     }
-    /* The root of the SFTP area, which the SSH step gives to the File service. A failure here turns
-     * only SFTP off: the File service then marks the area not ready, and SSH starts without it. */
-    sftp_area = config->sftp_area;
-    if (sftp_area && crux_framework_storage_port_files_bind() != STORAGE_PORT_OK) {
-        note(CRUX_LOG_ERROR, "sftp root not bound: sftp is not available");
+    /* The root of the file area. A failure here turns only the area off: the File service starts
+     * later and marks the area not ready, and SSH still starts. */
+    if (config->file_area && crux_framework_storage_port_files_bind() != STORAGE_PORT_OK) {
+        note(CRUX_LOG_ERROR, FILE_AREA_NOT_BOUND);
     }
 #ifdef CONFIG_CRUX_CONFIGURATION_SETTINGS_PROVIDER
     /* With a Settings File selection, configuration saving, once the volume is mounted and its

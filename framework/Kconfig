@@ -122,44 +122,55 @@ config CRUX_FRAMEWORK_SSH
 	  public fingerprint. With CONFIG_CRUX_SSH_CLI an SSH session has the commands of the
 	  serial console that allow the SSH channel, so that console must be on. The
 	  framework's own commands are for the serial console only. With CONFIG_CRUX_SSH_SFTP the step
-	  first starts the Crux File service with one area, "files", on its own directory of
-	  the framework's volume, readable with file.read and writable with file.write. The
-	  framework adds these permissions to two kinds of role only: a role with access.manage
-	  gets both, a role with status.read gets file.read. A product may grant them to any
-	  role itself, in its policy. A factory reset stops SSH, which ends every session, and
-	  then removes every entry below the area's directory, subdirectories included; an
-	  image with Access but without SFTP does so too when an earlier image left the
-	  directory on the volume. An entry that cannot be removed, or a directory that cannot
-	  be read, such as a file named "sftp", makes the factory reset fail before the
-	  accounts are erased. A refused start leaves the device running without SSH. The SSH
-	  threads have no task watchdog channel. Licence: wolfSSL, wolfSSH and wolfPSA are
-	  GPL-3.0-or-later or commercial, so an image with SSH links them under one of those
-	  licences.
+	  first starts the file area (CRUX_FRAMEWORK_FILE_AREA), and SFTP serves it. A factory
+	  reset stops SSH, which ends every session, before it empties the area. A refused
+	  start leaves the device running without SSH. The SSH threads have no task watchdog
+	  channel. Licence: wolfSSL, wolfSSH and wolfPSA are GPL-3.0-or-later or commercial, so
+	  an image with SSH links them under one of those licences.
+
+config CRUX_FRAMEWORK_FILE_AREA
+	bool "File area for uploaded files" if !(CRUX_FRAMEWORK_SSH && CRUX_SSH_SFTP)
+	default y if CRUX_FRAMEWORK_SSH && CRUX_SSH_SFTP
+	depends on CRUX_FRAMEWORK_ACCESS && CRUX_FILE_SERVICE
+	help
+	  Start the Crux File service with one area, "files", on the directory "sftp" of the
+	  framework's volume (framework/compose/file_area_start.c). SFTP needs the area, so an
+	  image with SSH and CONFIG_CRUX_SSH_SFTP always has it, and the ssh step starts it. Without
+	  them a product may turn it on for its own commands; it then starts before the command
+	  line, and the product does not start the File service itself. The area is readable with
+	  file.read and writable with file.write. The framework adds these permissions to two
+	  kinds of role only: a role with access.manage gets both, a role with status.read gets
+	  file.read. A product may grant them to any role itself, in its policy. A factory reset
+	  removes every entry below the area's directory, subdirectories included, up to 1024
+	  files and directories together; an image with Access but without the area does so too
+	  when an earlier image left the directory on the volume. More entries, an entry that
+	  cannot be removed, or a directory that cannot be read, such as a file named "sftp",
+	  make the factory reset fail before the accounts are erased.
 
 config CRUX_FRAMEWORK_SFTP_AREA_MAX_BYTES
-	int "Size limit of the SFTP area, in bytes"
+	int "Size limit of the file area, in bytes"
 	default 4194304
 	range 4096 2147483647
-	depends on CRUX_FRAMEWORK_SSH && CRUX_SSH_SFTP
+	depends on CRUX_FRAMEWORK_FILE_AREA
 	help
 	  The sum of the file sizes in the area "files", partial uploads included. It shares
 	  the volume with the credential store and the application data root. A starting
 	  value, not measured.
 
 config CRUX_FRAMEWORK_SFTP_FILE_MAX_BYTES
-	int "Size limit of one file in the SFTP area, in bytes"
+	int "Size limit of one file in the file area, in bytes"
 	default 2097152
 	range 1024 2147483647
-	depends on CRUX_FRAMEWORK_SSH && CRUX_SSH_SFTP
+	depends on CRUX_FRAMEWORK_FILE_AREA
 	help
 	  Room for one update image. It must not exceed the area's limit. A starting value,
 	  not measured.
 
 config CRUX_FRAMEWORK_SFTP_MAX_ENTRIES
-	int "Most files in the SFTP area"
+	int "Most files in the file area"
 	default 16
 	range 1 1024
-	depends on CRUX_FRAMEWORK_SSH && CRUX_SSH_SFTP
+	depends on CRUX_FRAMEWORK_FILE_AREA
 	help
 	  The most files in the area "files", partial uploads included. A factory reset removes
 	  up to 1024 files from the area, the top of this range. A starting value, not measured.
@@ -292,7 +303,8 @@ config CRUX_FRAMEWORK_DEADLINE_MANAGEMENT_MS
 	  certificate, which it makes when none is stored) and of the step "web
 	  management" (steps 6, 7 and 10: configuration, status, sessions and the
 	  listener), named "device services" without web management (steps 6 and 7),
-	  each counted from its start.
+	  each counted from its start. The step "file area", in an image with
+	  CRUX_FRAMEWORK_FILE_AREA and no SFTP, has the same deadline.
 	  Key generation can take long on a board. A starting value, not measured on a
 	  board.
 

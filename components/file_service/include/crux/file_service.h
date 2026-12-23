@@ -4,7 +4,7 @@
  * channels.
  *
  * Status: Experimental (ADR-0001 decision 4). Outside tests/, its one Zephyr composition is the
- * framework's SSH start with SFTP (framework/compose/ssh_start.c), and a change is listed in the
+ * framework's file area (framework/compose/file_area_start.c), and a change is listed in the
  * release notes.
  *
  * Thread context only. crux_file_service_start() must return before any other operation starts.

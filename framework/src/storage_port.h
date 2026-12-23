@@ -103,7 +103,7 @@ storage_port_status_t crux_framework_storage_port_app_bind(unsigned long long ma
  */
 storage_port_status_t crux_framework_storage_port_root_full(_Bool *full);
 
-/* The File root of the SFTP area (framework/compose/ssh_start.c): the directory "sftp" of the
+/* The File root of the file area (framework/compose/file_area_start.c): the directory "sftp" of the
  * mounted volume. It overlaps no other root. */
 #define STORAGE_PORT_FILES_ROOT 4
 

@@ -164,6 +164,9 @@ crux_access_result_t __wrap_crux_access_check(crux_access_session_t session, con
 /* Set when a case ends the session: its user, origin and checks then answer SESSION_INVALID. */
 static bool session_ended;
 
+/* The channel of the test's own session. Every other session is on SSH. */
+static crux_access_channel_t own_channel = CRUX_ACCESS_CHANNEL_SSH;
+
 /* Origin SSH, with the session's value as a 4-byte address, so that a record shows its session. */
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters): crux/access.h fixes this signature
 crux_access_result_t crux_access_session_origin(crux_access_session_t session, uint8_t *channel,
@@ -176,7 +179,8 @@ crux_access_result_t crux_access_session_origin(crux_access_session_t session, u
     for (unsigned i = 0; i < 4u; ++i) {
         source[i] = (uint8_t)(session.value >> (8u * i));
     }
-    *channel = (uint8_t)CRUX_ACCESS_CHANNEL_SSH;
+    *channel = (uint8_t)(session.value == CLI_FAKE_ACCESS_SESSION.value ? own_channel
+                                                                        : CRUX_ACCESS_CHANNEL_SSH);
     *source_length = 4u;
     return CRUX_ACCESS_OK;
 }
@@ -1113,6 +1117,81 @@ static void a_second_session_reads_the_status_and_cancels(void)
     CHECK(recorded_count == 5u && refused == 3u && cancelled == 1u && failed == 1u);
 }
 
+/* ---- which progress calls are also the console thread's ----------------------------------------
+ */
+
+static unsigned console_calls, other_calls;
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the progress port fixes this signature
+static void note_console(crux_update_state_t phase, uint32_t done, uint32_t total)
+{
+    (void)phase;
+    (void)done;
+    (void)total;
+    if (crux_update_management_on_console()) {
+        ++console_calls;
+    } else {
+        ++other_calls;
+    }
+}
+
+/* Runs one line on @p channel, which must reach the agent, and checks that each of its progress
+ * calls is the console thread's exactly when the channel is serial. */
+static void expect_console_calls(const char *line, crux_access_channel_t channel)
+{
+    console_calls = other_calls = 0;
+    medium_set_progress_hook(note_console);
+    own_channel = channel;
+    CHECK(run(line) == 0);
+    own_channel = CRUX_ACCESS_CHANNEL_SSH;
+    if (channel == CRUX_ACCESS_CHANNEL_SERIAL) {
+        CHECK(console_calls > 0u && other_calls == 0u);
+    } else {
+        CHECK(console_calls == 0u && other_calls > 0u);
+    }
+    CHECK(!crux_update_management_on_console());
+}
+
+static void expect_console_calls_of_every_command(crux_access_channel_t channel)
+{
+    start_everything(true);
+    grant_operator();
+    put_image(1, 1, 0);
+    expect_console_calls("update apply images " IMAGE_FILE, channel);
+    medium_reboot();
+    CHECK(crux_update_start(&medium_config) == CRUX_UPDATE_OK);
+    expect_console_calls("update confirm", channel);
+    expect_console_calls("update acknowledge", channel);
+}
+
+static void a_serial_command_reports_the_console(void)
+{
+    expect_console_calls_of_every_command(CRUX_ACCESS_CHANNEL_SERIAL);
+}
+
+static void an_ssh_command_does_not_report_the_console(void)
+{
+    expect_console_calls_of_every_command(CRUX_ACCESS_CHANNEL_SSH);
+}
+
+/* A serial command that the agent refuses leaves the running attempt of another session as it is.
+ */
+static void a_refused_serial_command_does_not_claim_the_attempt(void)
+{
+    pthread_t thread;
+    start_held_attempt(&thread);
+    own_channel = CRUX_ACCESS_CHANNEL_SERIAL;
+    CHECK(run("update confirm") == 1);
+    CHECK(said("busy: an update command is running, try again"));
+    own_channel = CRUX_ACCESS_CHANNEL_SSH;
+    console_calls = other_calls = 0;
+    medium_set_progress_hook(note_console);
+    set_flag(&released);
+    CHECK(pthread_join(thread, NULL) == 0);
+    CHECK(first_status == 0);
+    CHECK(console_calls == 0u && other_calls > 0u);
+}
+
 static void cancel_with_nothing_running_is_refused(void)
 {
     start_everything(true);
@@ -1164,7 +1243,9 @@ static void confirm_and_acknowledge_follow_the_agent(void)
     CHECK(status_now().state == CRUX_UPDATE_STATE_IDLE);
     CHECK(run("update status") == 0);
     CHECK(said("state: idle\n"));
-    CHECK(recorded_count == 3u); /* A successful acknowledge records nothing. */
+    /* The acknowledge clears the only stored trace of the outcome, so it leaves a record. */
+    CHECK(recorded_count == 4u);
+    expect_record_at(3u, CRUX_UPDATE_MANAGEMENT_EVENT_ACKNOWLEDGED, CRUX_UPDATE_OK);
 }
 
 static void a_failed_confirm_keeps_the_trial(void)
@@ -1204,8 +1285,10 @@ static void a_failed_attempt_is_acknowledged(void)
     CHECK(run("update status") == 0);
     CHECK(said("state: failed\n"));
     CHECK(said("last result: record\n"));
+    recorded_count = 0;
     CHECK(run("update acknowledge") == 0);
     CHECK(status_now().state == CRUX_UPDATE_STATE_IDLE);
+    expect_named_record(CRUX_UPDATE_MANAGEMENT_EVENT_ACKNOWLEDGED, CRUX_UPDATE_OK);
     expect_all_transfers_closed();
 }
 
@@ -1303,6 +1386,11 @@ int main(void)
              a_session_that_ends_during_the_read_back_is_still_named);
     run_case("a second session reads the status and cancels",
              a_second_session_reads_the_status_and_cancels);
+    run_case("a serial command reports the console", a_serial_command_reports_the_console);
+    run_case("an SSH command does not report the console",
+             an_ssh_command_does_not_report_the_console);
+    run_case("a refused serial command does not claim the attempt",
+             a_refused_serial_command_does_not_claim_the_attempt);
     run_case("cancel with nothing running is refused", cancel_with_nothing_running_is_refused);
     run_case("confirm and acknowledge follow the agent", confirm_and_acknowledge_follow_the_agent);
     run_case("a failed confirm keeps the trial", a_failed_confirm_keeps_the_trial);

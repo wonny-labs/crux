@@ -2,8 +2,9 @@
 /*
  * The suite's counter store helpers over the flash-area provider (update_agent_counter_flash.c) on
  * crux_update_counter_partition, for the configuration that keeps the store on the eMMC model, and
- * the corrupt-store report that a composition supplies. The suite sets and reads the store only
- * through the provider's own port, except a damaged record, which it writes raw.
+ * the corrupt-store report, in place of Crux's own (CONFIG_CRUX_UPDATE_AGENT_COUNTER_REPORT is
+ * off), so that the suite counts the calls. The suite sets and reads the store only through the
+ * provider's own port, except a damaged record, which it writes raw.
  */
 #include "emmc_sim.h"
 #include "suite.h"

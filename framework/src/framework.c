@@ -30,13 +30,19 @@
  *                   management, the TLS material, sessions and web management and the HTTPS
  *                   listener (management_port.h, services part); then the framework's reboot
  *                   thread. Without web management the step is named "device services".
+ *   file area       with CONFIG_CRUX_FRAMEWORK_FILE_AREA, in an image whose SSH step does not start
+ *                   it for SFTP: the Crux File service with its one area (file_area_port.h). It
+ *                   needs the services part, and comes before the command line because no operation
+ *                   of the File service may run before its start returned. So a start that hangs
+ *                   at every boot keeps the serial console out of reach, as one of the step storage
+ *                   access does. It also runs in safe mode.
  *   command line (9)  the command tables of the image's modules to the Crux registry, with the
  *                   guard of the application commands, then the Crux serial console on the UART of
  *                   the alias crux-serial0, with its first-account setup.
  *                   It needs Access and the configuration and status services, so it runs only when
  *                   the services part started them, with or without web management (cli_port.h).
- *   ssh             with CONFIG_CRUX_FRAMEWORK_SSH: with SFTP the Crux File service with its one
- *                   area, then the Crux SSH server (ssh_port.h). It needs the services part and,
+ *   ssh             with CONFIG_CRUX_FRAMEWORK_SSH: with SFTP the file area (file_area_port.h),
+ *                   then the Crux SSH server (ssh_port.h). It needs the services part and,
  *                   with the command line over SSH, the registry of the command line step. Not
  *                   skipped in safe mode: it is a management path.
  *   time synchronisation (8)  the SNTP thread that sets the Crux Time realtime clock; left out
@@ -96,6 +102,14 @@
 
 #ifdef CONFIG_CRUX_FRAMEWORK_CLI_SERIAL
 #include "cli_port.h"
+#endif
+
+/* The step "file area" starts the area, except in an image whose SSH step does so for SFTP. */
+#ifdef CONFIG_CRUX_FRAMEWORK_FILE_AREA
+#include "file_area_port.h"
+#ifndef FILE_AREA_PORT_SFTP
+#define FILE_AREA_STEP 1
+#endif
 #endif
 
 #ifdef CONFIG_CRUX_FRAMEWORK_SSH
@@ -1081,8 +1095,8 @@ static management_port_config_t management_config(void)
 #ifdef CONFIG_CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY
     config.require_existing_identity = true;
 #endif
-#if defined(CONFIG_CRUX_FRAMEWORK_SSH) && defined(CONFIG_CRUX_SSH_SFTP)
-    config.sftp_area = true;
+#ifdef CONFIG_CRUX_FRAMEWORK_FILE_AREA
+    config.file_area = true;
 #endif
 #ifdef SERVICE_PROGRESS_ON
     config.thread_started = management_thread_started;
@@ -1244,6 +1258,21 @@ static int phase_management(void)
 }
 #endif
 
+#ifdef FILE_AREA_STEP
+/* The phase result when the management services, or Access before them, did not start. */
+#define PHASE_FILE_AREA_NO_ACCESS (-100)
+
+/* A refusal leaves the device without the area and changes nothing else; the area has no health
+ * entry of its own. */
+static int phase_file_area(void)
+{
+    if (!management_services_started) {
+        return PHASE_FILE_AREA_NO_ACCESS;
+    }
+    return crux_framework_file_area_port_start();
+}
+#endif
+
 #ifdef CONFIG_CRUX_FRAMEWORK_CLI_SERIAL
 /* The phase result when the management services, or Access before them, did not start. */
 #define PHASE_COMMAND_LINE_NO_ACCESS (-100)
@@ -1333,6 +1362,9 @@ static const startup_step_t steps[] = {
     {{"web management", phase_management, false}, DEADLINE_MANAGEMENT_MS, NULL},
 #elif defined(CONFIG_CRUX_FRAMEWORK_ACCESS)
     {{"device services", phase_management, false}, DEADLINE_MANAGEMENT_MS, NULL},
+#endif
+#ifdef FILE_AREA_STEP
+    {{"file area", phase_file_area, false}, DEADLINE_MANAGEMENT_MS, NULL},
 #endif
 #ifdef CONFIG_CRUX_FRAMEWORK_CLI_SERIAL
     {{"command line", phase_command_line, false}, DEADLINE_COMMAND_LINE_MS, NULL},

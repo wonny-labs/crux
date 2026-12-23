@@ -2,8 +2,9 @@
 
 /*
  * The composition zone of SSH: the one place that starts the Crux SSH server, through the
- * composition interface <crux/ssh_zephyr.h>, and, with SFTP, the Crux File service that SFTP reads
- * and writes through. It implements the port that framework/src declares (ssh_port.h).
+ * composition interface <crux/ssh_zephyr.h>. With SFTP it first starts the file area that SFTP
+ * reads and writes through (file_area_port.h). It implements the port that framework/src declares
+ * (ssh_port.h).
  *
  * The server's settings are Crux's CONFIG_CRUX_SSH_* symbols, and its host key is the device's,
  * from the credential store, which Crux generates at the first start. Crux's CONFIG_CRUX_SSH needs
@@ -13,6 +14,10 @@
 
 #include "../src/ssh_port.h"
 
+#ifdef CONFIG_CRUX_SSH_SFTP
+#include "../src/file_area_port.h"
+#endif
+
 #include <crux/logging.h>
 #include <crux/ssh_zephyr.h>
 #include <crux/status.h>
@@ -21,39 +26,7 @@
 #include <stdbool.h>
 #include <stdio.h>
 
-#ifdef CONFIG_CRUX_SSH_SFTP
-#include "../src/storage_port.h"
-
-#include <crux/file.h>
-#include <crux/file_service.h>
-#endif
-
 #define LOG_TAG "ssh"
-
-#ifdef CONFIG_CRUX_SSH_SFTP
-_Static_assert(CONFIG_CRUX_FRAMEWORK_SFTP_FILE_MAX_BYTES <=
-                   CONFIG_CRUX_FRAMEWORK_SFTP_AREA_MAX_BYTES,
-               "one file of the SFTP area fits in the area");
-
-/* One area, on its own root. SFTP writes directly, and a managed-only area refuses every SFTP
- * write (Crux docs/sftp-design.md), so the area allows both modes; the partial suffix lets the
- * service remove an upload that never finished. */
-static crux_file_area_t areas[] = {{
-    .name = "files",
-    .root = STORAGE_PORT_FILES_ROOT,
-    .read_permission = SSH_PORT_PERMISSION_FILE_READ,
-    .write_permission = SSH_PORT_PERMISSION_FILE_WRITE,
-    .max_file_bytes = (uint64_t)CONFIG_CRUX_FRAMEWORK_SFTP_FILE_MAX_BYTES,
-    .max_area_bytes = (uint64_t)CONFIG_CRUX_FRAMEWORK_SFTP_AREA_MAX_BYTES,
-    .max_entries = (uint16_t)CONFIG_CRUX_FRAMEWORK_SFTP_MAX_ENTRIES,
-    .partial_suffix = ".filepart",
-    .write_modes = CRUX_FILE_SERVICE_MANAGED | CRUX_FILE_SERVICE_DIRECT,
-}};
-
-/* The two roots of the credential store, which no area may reach. */
-static const crux_file_root_t reserved_roots[] = {STORAGE_PORT_STORE_ROOT_A,
-                                                  STORAGE_PORT_STORE_ROOT_B};
-#endif
 
 /* The start runs on the start thread and the stop on the reboot thread, so the state is atomic. A
  * stop that finds the start in progress refuses rather than wait for it. */
@@ -87,17 +60,10 @@ ssh_port_status_t crux_framework_ssh_port_start(void)
     }
 
 #ifdef CONFIG_CRUX_SSH_SFTP
-    static const crux_file_service_config_t files = {
-        .areas = areas,
-        .area_count = sizeof areas / sizeof areas[0],
-        .reserved_roots = reserved_roots,
-        .reserved_root_count = sizeof reserved_roots / sizeof reserved_roots[0],
-        .no_credential_store = false,
-    };
-    const crux_file_service_result_t service = crux_file_service_start(&files);
+    const int area = crux_framework_file_area_port_start();
 
-    if (service != CRUX_FILE_SERVICE_OK) {
-        return refused(SSH_PORT_ERR_FILE_SERVICE, "file service", (int)service);
+    if (area != 0) {
+        return refused(SSH_PORT_ERR_FILE_SERVICE, "file service", area);
     }
 #endif
     const crux_status_t status = crux_ssh_start();

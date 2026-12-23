@@ -1,11 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
 # A script run with `cmake -P` has no project, so it sets the policies of the CI's CMake itself.
 cmake_minimum_required(VERSION 3.28)
 
 # Runs the C compiler on probe/nodiscard_probe.c with -Werror=unused-result. The probe ignores the
-# result of crux_update_begin(), so the compile must fail, and the output must name the attribute:
-# a header that does not compile, or a typo in the probe, would fail it too. The service header's
-# probe (probe/service_nodiscard_probe.c) ignores the result of each function in FUNCTIONS, and the
-# output must name each of them in an error for an ignored result.
+# results of crux_update_begin() and crux_update_reset_prepare(), so the compile must fail, and the
+# output must name the attribute: a header that does not compile, or a typo in the probe, would fail
+# it too. The service header's probe (probe/service_nodiscard_probe.c) ignores the result of each
+# function in FUNCTIONS, and the output must name each of them in an error for an ignored result.
 #
 # Input: -DC_COMPILER=<cc> -DINCLUDE_DIR=<update_agent/include> -DIMAGE_STATE_INCLUDE_DIR=<...>
 #        -DPROBE=<probe source> [-DDEFINITION=<name=value>] [-DFUNCTIONS=<name,name...>]
@@ -19,7 +20,7 @@ if(DEFINED DEFINITION)
     set(definition "-D${DEFINITION}")
 endif()
 if(NOT DEFINED FUNCTIONS)
-    set(FUNCTIONS crux_update_begin)
+    set(FUNCTIONS crux_update_begin,crux_update_reset_prepare)
 endif()
 string(REPLACE "," ";" functions "${FUNCTIONS}")
 execute_process(
