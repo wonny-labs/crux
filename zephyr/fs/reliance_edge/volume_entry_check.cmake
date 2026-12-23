@@ -50,7 +50,8 @@ elseif(crux_red_entry_count EQUAL 1)
     endforeach()
     dt_prop(crux_red_text PATH "${crux_red_partition}" PROPERTY "label")
     string(TOLOWER "${crux_red_text}" crux_red_text)
-    if(crux_red_partition IN_LIST crux_red_reserved OR
+    list(FIND crux_red_reserved "${crux_red_partition}" crux_red_reserved_index)
+    if(NOT crux_red_reserved_index EQUAL -1 OR
        crux_red_text MATCHES "(^|[^a-z])(image|slot|mcuboot|crux-update)([^a-z]|$)")
         message(FATAL_ERROR "The partition ${crux_red_partition} of ${crux_red_entry} is not for a file system: "
             "its node label, its label or the chosen zephyr,code-partition says that it holds an image or data of "
