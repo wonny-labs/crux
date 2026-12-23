@@ -416,6 +416,26 @@ class IndependentVerification(unittest.TestCase):
         end = record + struct.unpack_from(">H", image, record + 1)[0]
         self.assert_fails(self.verify(flipped(image, end - 1), "nor"), "image signature does not verify")
 
+    def test_a_changed_boot_data_start_is_refused(self):
+        for medium in MEDIA:
+            with self.subTest(medium=medium):
+                image = bytearray(self.signed[medium, "release"])
+                struct.pack_into("<I", image, IVT[medium] + 0x20, START[medium] + 0x1000)
+                self.assert_fails(self.verify(bytes(image), medium), "the boot data start")
+
+    # --- bytes after the CSF ---
+
+    def test_only_fill_may_follow_the_csf(self):
+        for medium in MEDIA:
+            image = self.signed[medium, "release"]
+            for name, tail in (("zeros", bytes(0x200)), ("erased", b"\xff" * 0x200)):
+                with self.subTest(medium=medium, fill=name):
+                    code, _, err = self.verify(image + tail, medium)
+                    self.assertEqual(0, code, err)
+            for name, tail in (("one byte", b"\x5a"), ("a second copy", image)):
+                with self.subTest(medium=medium, tail=name):
+                    self.assert_fails(self.verify(image + tail, medium), "is neither signed nor part of the CSF")
+
     # --- missing or unreadable CSF ---
 
     def test_an_image_without_a_csf_is_refused(self):

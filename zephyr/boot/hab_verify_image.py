@@ -13,7 +13,8 @@ small helpers come from the signing tool: _covered is an exact copy, and _header
 copies of its helpers of the same names (another exception class and wording; _header has a `where` parameter).
 
 It passes only if all of these hold, in this order:
-1. the IVT sits at the medium's offset and its csf pointer names a CSF header inside the file;
+1. the IVT sits at the medium's offset, the boot data start is the address of file offset 0 (the self pointer
+   minus that offset), and the csf pointer names a CSF header inside the file;
 2. the CSF holds exactly the five commands of the signing step: Install SRK (SHA-256, slot 0), Install
    CSFK (slot 1 from slot 0), Authenticate CSF (slot 1), Install Key (an image slot from slot 0) and
    Authenticate Data (that slot, with blocks). With --unlock-srk-revocation it holds exactly one more, last:
@@ -26,18 +27,22 @@ It passes only if all of these hold, in this order:
    least 2048 bits;
 7. the CMS signature of the Authenticate CSF command verifies with the CSFK over the CSF header and
    commands, and the image signature verifies with the IMG key over its blocks (RFC 5652, section 5.4
-   and 5.6: signed attributes, content type id-data, message digest SHA-256, RSA PKCS #1 v1.5).
+   and 5.6: signed attributes, content type id-data, message digest SHA-256, RSA PKCS #1 v1.5);
+8. every byte from the CSF to the end of the file is a CSF command, part of one of the five records that the
+   commands name, covered by the image signature, or 0x00 or 0xFF fill. A signature record holds nothing but
+   fill after its signature. So a file with a second copy, such as a boot-partition image, fails: check each
+   copy on its own (make_boot_partition_image.py extract).
 
 It fails closed: a missing or unreadable part of the CSF, or an unknown command, is a failure. Any Unlock
 command is a failure without --unlock-srk-revocation, and a missing one is a failure with it, so neither a
 release image nor a revocation image passes as the other. It does not read the hash-algorithm bytes of
 Install CSFK and Install Key, the engine and engine-configuration bytes of Authenticate Data or the CSF
 header parameter byte, and does not require IMG slot 2, which the signing step writes; the CSF signature
-covers those bytes. A pass does not show
+covers those bytes. It does not check the boot data length or the plugin flag. A pass does not show
 that a boot ROM accepts the image: the ROM's own rules (certificate fields it reads, SRK revocation,
-engine settings) are not public and are not checked, the bytes before the IVT and after the CSF records
-are not signed by HAB, any image signed with the expected SRK of the same key set passes (compare the
-SHA-256 to identify the build), and no board ran the image.
+engine settings) are not public and are not checked, the bytes before the IVT are not signed by HAB and not
+checked, any image signed with the expected SRK of the same key set passes (compare the SHA-256 to identify
+the build), and no board ran the image.
 
 Exit status: 0 pass, 1 fail, 2 a usage error, an unreadable file or a missing `cryptography` package.
 `-h` prints the usage and exits 0 without verifying, so a wrapper must require the `PASS:` line.
@@ -84,6 +89,8 @@ COMMAND_NAMES = {INSTALL_KEY: "Install Key", AUTHENTICATE: "Authenticate Data", 
 RESIGN = "do not release this image; sign the unsigned image again with the release key set and rerun this check"
 NO_UNLOCK = ("do not release this image; only a dedicated revocation image may carry an Unlock command "
              "(docs/boot-hab-signing.md)")
+ONE_COPY = ("do not release this file; check one signed image at a time, as the signing step wrote it, and take the "
+            "two copies out of a boot-partition image first (make_boot_partition_image.py extract)")
 
 
 class Refused(Exception):
@@ -171,6 +178,21 @@ def check_unlock(csf, offset, size, engine, allowed):
                       f"({_hex(FEATURE_SRK_REVOKE)})", NO_UNLOCK)
 
 
+def check_boot_data_start(data, start, pointer):
+    """The boot data start must be the address of file offset 0 (the IVT self pointer minus the IVT offset).
+
+    The boot ROM loads the image to the boot data start (docs/evidence/boot-emmc/vendor-documents.md, R3), but
+    this check finds the CSF and the signed blocks from the self pointer. With another start, the ROM would hold
+    other bytes at the signed addresses than the ones checked here."""
+    offset = pointer - start
+    if not 0 <= offset <= len(data) - BOOT_DATA_SIZE:
+        raise Refused(f"the boot data pointer {_hex(pointer)} lies outside the file")
+    found = struct.unpack_from("<I", data, offset)[0]
+    if found != start:
+        raise Refused(f"the boot data start {_hex(found)} is not {_hex(start)}, the IVT self pointer minus the IVT "
+                      "offset")
+
+
 def read_image(data, medium, unlock_srk_revocation=False):
     """The IVT fields, the CSF offset and the parsed CSF commands of a signed device image. An Unlock command is
     refused unless unlock_srk_revocation is set (check_unlock)."""
@@ -184,6 +206,7 @@ def read_image(data, medium, unlock_srk_revocation=False):
         raise Refused("no CSF: the csf pointer of the IVT is zero, so the image is not HAB-signed",
                       "do not release this image; release only the image that the signing step wrote")
     start = self_ptr - ivt_offset
+    check_boot_data_start(data, start, boot_data)
     csf_offset = csf_ptr - start
     if not ivt_offset + IVT_SIZE <= csf_offset < len(data):
         raise Refused(f"the CSF pointer {_hex(csf_ptr)} lies outside the file")
@@ -271,9 +294,23 @@ def _covered(blocks, low, high):
     return position >= high
 
 
+def _image_blocks(image):
+    """The (address, length) blocks of the image signature."""
+    return image["commands"][4]["blocks"]
+
+
+def _signed_map(data, image):
+    """One byte per file byte: 1 where the image signature covers it. The blocks must lie inside the file."""
+    covered = bytearray(len(data))
+    for address, length in _image_blocks(image):
+        offset = address - image["start"]
+        covered[offset:offset + length] = b"\x01" * length
+    return covered
+
+
 def check_coverage(data, image, medium):
     """The image signature must cover the IVT, boot data, DCD and entry; other bytes up to the CSF are fill."""
-    start, blocks = image["start"], [block for command in image["commands"][3:] for block in command["blocks"]]
+    start, blocks = image["start"], _image_blocks(image)
     for address, length in blocks:
         if length == 0 or address < start or address - start + length > len(data):
             raise Refused(f"an image signature block [{_hex(address)}, {_hex(address + length)}) lies outside "
@@ -288,13 +325,28 @@ def check_coverage(data, image, medium):
     for name, low, high in required:
         if not _covered(blocks, low, high):
             raise Refused(f"{name} [{_hex(low)}, {_hex(high)}) is not covered by the image signature")
-    covered = bytearray(len(data))
-    for address, length in blocks:
-        covered[address - start:address - start + length] = b"\x01" * length
+    covered = _signed_map(data, image)
     for offset in range(MEDIA[medium], image["csf_offset"]):
         if not covered[offset] and data[offset] not in FILL:
             raise Refused(f"the byte at offset {_hex(offset)} is {_hex(data[offset])} and is not covered by the image "
                           "signature; only 0x00 or 0xFF fill may stay unsigned")
+
+
+def check_after_csf(data, image):
+    """From the CSF to the end of the file, every byte is a CSF command, part of a record that a command names,
+    covered by the image signature, or fill. So the file holds one image: the boot ROM can be told to start a
+    second copy behind the first one (docs/boot-emmc-boot-path.md, "Secondary copy"), which no check here reads."""
+    known, csf = _signed_map(data, image), image["csf_offset"]
+    ranges = [(csf, len(image["signed_csf"]))]
+    for command in image["commands"][:5]:
+        record = csf + command["location"]
+        ranges.append((record, _header(data, record, "CSF record")[1]))
+    for offset, length in ranges:
+        known[offset:offset + length] = b"\x01" * length
+    for offset in range(csf, len(data)):
+        if not known[offset] and data[offset] not in FILL:
+            raise Refused(f"the byte at offset {_hex(offset)} is {_hex(data[offset])} and is neither signed nor part "
+                          "of the CSF; only 0x00 or 0xFF fill may follow the CSF, up to the end of the file", ONE_COPY)
 
 
 # --- DER and CMS ----------------------------------------------------------------------------------
@@ -349,7 +401,10 @@ def _algorithm(data, item, what):
 def parse_cms(der):
     """The signed attributes (DER, with the SET OF tag), the message digest and the signature of a
     detached CMS SignedData with one RSA signer and SHA-256 (RFC 5652 sections 5.1 to 5.4)."""
-    outer = _children(der, _expect(_der(der, 0), 0x30, "CMS content info"))
+    content_info = _expect(_der(der, 0), 0x30, "CMS content info")
+    if any(byte not in FILL for byte in der[content_info[3]:]):
+        raise Refused("there are bytes after the CMS signature in its record that are not 0x00 or 0xFF fill")
+    outer = _children(der, content_info)
     if len(outer) != 2 or outer[0][0] != 0x06 or _content(der, outer[0]) != OID_SIGNED_DATA:
         raise Refused("the signature is not a CMS SignedData")
     explicit = _children(der, _expect(outer[1], 0xA0, "CMS content"))
@@ -495,6 +550,7 @@ def verify(data, medium, srk_hash, srk_index=0, unlock_srk_revocation=False):
     signed = b"".join(data[address - image["start"]:address - image["start"] + length]
                       for address, length in authenticate_image["blocks"])
     verify_cms(_record(csf, authenticate_image["location"], SIG_TAG, "image signature"), signed, img_key, "image")
+    check_after_csf(data, image)
     blocks = ", ".join(f"[{_hex(a)}, {_hex(a + n)})" for a, n in authenticate_image["blocks"])
     summary = (f"the SRK table hash matches, the CSFK and IMG certificates chain to {srk_name}, and the CSF "
                f"signature and the image signature over {blocks} verify")

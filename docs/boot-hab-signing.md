@@ -66,7 +66,7 @@ The tool keeps the bytes before the IVT (the FCB for NOR; for eMMC, zeros, or ze
 3. every SRK, the CSF key (CSFK) and IMG certificates, and both signatures have the declared RSA size;
 4. the prefix, the payload, the DCD, the start and the entry equal the input byte for byte, and the image signature covers the IVT, the boot data, the DCD and the payload. This comparison finds a changed byte; it is not a signature check;
 5. the boot data length equals the file size, and an eMMC image is a whole number of 512-byte sectors;
-6. the independent check of [step 5](#5-verify-the-signature-independently) passes: the SRK table hash, the SRK that `--srk-index` names, the certificate chain and both signatures. The expected SRK hash is `--srk-hash` if you pass it, else the hash of the key set's own SRK table. Only the first makes the root of trust independent of the key set; the signatures are checked either way.
+6. the independent check of [step 5](#5-verify-the-signature-independently) passes: the boot data start, the SRK table hash, the SRK that `--srk-index` names, the certificate chain, both signatures and the bytes after the CSF. The expected SRK hash is `--srk-hash` if you pass it, else the hash of the key set's own SRK table. Only the first makes the root of trust independent of the key set; the signatures are checked either way.
 
 It refuses an input that already has a CSF pointer, and an input whose header area holds bytes other than the IVT, the boot data, the DCD and `0x00` or `0xFF` fill, because signing would drop them. The tool copies the key set into its private temporary folder, checks and signs with the copies, and deletes them on every exit. It refuses a CSF or IMG key file that holds no PEM private key. Before signing, it refuses a CSF or IMG key that does not match its certificate (`nxpcrypto key verify`), because SPSDK itself signs with a mismatched pair without an error. It also refuses a key that SPSDK cannot load, such as an encrypted key: the message says "could not be checked" and quotes SPSDK's error. If an SPSDK command runs for more than 600 seconds, the tool stops with exit status 2 and writes nothing. Run it with the Python of step 1: check 6 needs the `cryptography` package of that environment. Without it the tool stops with exit status 2 before `nxpimage hab export`, so nothing is signed.
 
@@ -104,6 +104,7 @@ Expected: the signing tool says that the image is a dedicated revocation image, 
 - **Use it only for a dedicated revocation image, never for a release MCUboot image.** Revocation is permanent, and by those sources an image with this command leaves it unlocked for the software that runs after the ROM, on each boot. A release image needs no such access, so it must not carry the command.
 - The option takes no value and works only with its full name. It unlocks SRK revocation in the fuse controller (OCOTP) and nothing else, and no option asks for another engine or feature.
 - Without the option the tool writes no Unlock command, and its check after signing refuses one.
+- `make_boot_partition_image.py make` refuses a copy with an Unlock command, and no option allows it, because a boot partition holds release images ([secondary copy](boot-emmc-boot-path.md#secondary-copy)).
 - The checks of steps 5 and 6 do not accept one kind of image as the other. Without `--unlock-srk-revocation` the check of step 5 refuses every Unlock command. With it, the check requires exactly this one command and refuses an image without it. The fuse record check of step 6 has no such option and refuses a revocation image; pass the SRK hash of the record to the command above instead.
 - `inspect` and the structure checker of step 4 do not report an Unlock command.
 
@@ -150,6 +151,16 @@ python3 zephyr/boot/hab_verify_image.py "$OUT/mcuboot.nor.rsa3072.bin" --medium 
 
 Expected: exit 0 and one line that starts with `PASS:` and names the SRK the certificates chain to. Use `--medium emmc` for the eMMC image. The check expects SRK 0; for an image signed with another SRK, pass the same `--srk-index`. An image that selects another SRK than expected fails. On a failure the check prints one line that starts with `FAIL:`, names the failed check and says what to do, and exits 1. Exit 2 means a usage error, an unreadable file or a missing `cryptography` package. `-h` prints the usage and exits 0 without verifying, so a script that wraps the check must require exit 0 and a line that starts with `PASS:`. Do not hand on an image that does not pass.
 
+Check one signed image at a time, as the signing step wrote it. A [boot-partition image](boot-emmc-boot-path.md#secondary-copy) holds two signed copies, so the check refuses it as a whole. Take the copies out and check each one:
+
+```sh
+python3 zephyr/boot/make_boot_partition_image.py extract <boot-partition image> --primary "$OUT/primary.bin" --secondary "$OUT/secondary.bin"
+python3 zephyr/boot/hab_verify_image.py "$OUT/primary.bin" --medium emmc --srk-hash <64 hexadecimal digits>
+python3 zephyr/boot/hab_verify_image.py "$OUT/secondary.bin" --medium emmc --srk-hash <64 hexadecimal digits>
+```
+
+Expected: one line that starts with `PASS:` for each copy.
+
 To see the check refuse a wrong root of trust, pass the SRK hash of another key set. Create a second set as in step 2 and compute its hash as above:
 
 ```sh
@@ -170,7 +181,9 @@ A pass shows:
 - the SRK table in the image has the expected hash, computed as SPSDK computes the fuse value: SHA-256 over the SHA-256 of each table entry;
 - the Install SRK command selects the expected SRK, and the CSFK certificate and the IMG certificate are both signed by that SRK, and every key is RSA of at least 2048 bits;
 - the CSF signature verifies with the CSFK over the CSF header and commands, and the image signature verifies with the IMG key over its address blocks;
-- the image signature covers the IVT, the boot data, the DCD and the entry address, and every unsigned byte from the IVT to the CSF is `0x00` or `0xFF` fill.
+- the image signature covers the IVT, the boot data, the DCD and the entry address, and every unsigned byte from the IVT to the CSF is `0x00` or `0xFF` fill;
+- the boot data start is the IVT self pointer minus the IVT offset, so the address to which the boot ROM loads the image is the one that the signed blocks count from;
+- from the CSF to the end of the file there are only the CSF commands, the five records they name, signed bytes and `0x00` or `0xFF` fill. The file holds no second copy that the check did not read.
 
 The check fails closed. It accepts exactly five commands, in this order: Install SRK with SHA-256 into slot 0; Install CSFK into slot 1 from slot 0; Authenticate CSF with slot 1; Install Key of the IMG key from slot 0 into slots 2 to 5; Authenticate Data with that slot and with blocks. With `--unlock-srk-revocation`, for a [dedicated revocation image](#sign-a-dedicated-revocation-image) only, it requires a sixth and last command: an Unlock of 8 bytes for the OCOTP engine with the SRK-revocation feature alone. A missing or unreadable CSF, any other command or order, a certificate it cannot read and an RSA key under 2048 bits each fail it.
 
@@ -178,7 +191,8 @@ A pass does not show:
 
 - that the boot ROM accepts the image. The ROM's own rules, such as the certificate fields it reads, SRK revocation and engine settings, are not public and are not checked, and no board ran the image;
 - which build the image holds: any image signed with the expected SRK of the same key set passes. Compare the image's SHA-256 with the recorded one;
-- anything about the bytes before the IVT (the FCB for NOR) or after the CSF records, which HAB does not sign;
+- anything about the bytes before the IVT (the FCB for NOR, the secondary image table for eMMC), which HAB does not sign;
+- that the boot data length and the plugin flag are right. The signing tool checks the length (step 3, check 5); the structure checker of step 4 reports both;
 - certificate validity dates or extensions, which the check does not read;
 - the hash-algorithm bytes of Install CSFK and Install Key, the engine and engine-configuration bytes of both Authenticate Data commands and the CSF header parameter byte, which the check does not read. It also does not require the IMG slot that this signing step writes (2). A validly signed CSF with other values passes; changing these bytes in a signed image breaks the CSF signature.
 
