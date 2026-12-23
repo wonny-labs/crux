@@ -35,8 +35,8 @@
  *   6. web session init and web management init, each with its worker
  *   7. web start, with the session authenticate function
  *
- * A framework image must not attach the security event file store yet, between steps 1 and 4 or
- * later: no root is bound for it, and a factory reset does not erase its files.
+ * A framework image must not attach the security event file store yet, at any step: no root is
+ * bound for it, and a factory reset does not erase its files.
  *
  * The guide puts the first account between steps 3 and 4. This port does not create one: that
  * is the serial console's work (cli_port.h), which the framework starts after this sequence.

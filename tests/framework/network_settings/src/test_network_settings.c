@@ -93,7 +93,8 @@ static void fail(const char *what)
 
     (void)snprintf(text, sizeof text, "network scenario FAILED: %s", what);
     scenario_say(text);
-    /* The scenario ends here: no later step, and no restart that would reach another boot. */
+    /* The scenario ends here, with no later step. On the framework's reboot thread this also stops
+     * its watchdog feed, so a restart can follow; the line above already failed the run. */
     k_sleep(K_FOREVER);
 }
 

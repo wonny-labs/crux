@@ -58,7 +58,7 @@ The criteria are in [section 8.4](#84-criteria).
 | # | Functional requirement | Criteria |
 |---|---|---|
 | F1 | The framework composes the Crux services of the [service mapping](framework-platform-gaps.md#service-mapping) and starts them in a defined order from one start function. | 1, 6 |
-| F2 | The base image runs every framework service with no application. | 1, 2, 3, 15 |
+| F2 | The base image runs the framework services that criterion 1 names, with no application. | 1, 2, 3, 15 |
 | F3 | An application joins only through the interface of section 3, and the framework imposes no execution model on it. | 4, 5, 8, 14, 20, 21, 22, RDY6 |
 | F4 | Device management offers HTTPS web management and a serial command line, and SSH in builds that carry its licensed stack. | 26 |
 | F5 | The framework and the application register configuration parameters and status items, which device management shows. | 4 |
@@ -229,7 +229,7 @@ A start of the TLS certificate module in step 4 that fails, for example with `CR
 The boot does not enter safe mode, except with `CONFIG_CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY` when the start finds the identity missing or cannot establish its presence (section 5.5).
 The configuration and status services, which the step "web management" starts, stay started and healthy, and the reboot thread, the command line and the start prerequisites behave as after a successful start.
 The device state changes only when the product selects web management as a required service (section 4.6).
-The command line stays available because it is the operator's path to install or regenerate the certificate; documented but optional (Crux `components/tls_certificate/include/crux/tls_certificate_start.h`: after a refused start, only an install or a regeneration, for example from the serial console, makes a certificate active).
+The command line stays available because it is the operator's path to install or regenerate the certificate (no serial command does this yet: [recovery](../../tls-certificate.md#recovery)); documented but optional (Crux `components/tls_certificate/include/crux/tls_certificate_start.h`: after a refused start, only an install or a regeneration, for example from the serial console, makes a certificate active).
 
 Known deviation (project-specific workaround; no external source), which no delivery stage removes: the code starts the command line (step 9) before time synchronisation (step 8), each with its own deadline and failure result (`framework/src/framework.c`, table `steps`).
 With `CONFIG_CRUX_FRAMEWORK_SSH`, the SSH transport of step 9 is a separate step, `ssh`, with the deadline `CONFIG_CRUX_FRAMEWORK_DEADLINE_SSH_MS`.

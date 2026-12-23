@@ -79,8 +79,13 @@ static void *status_main(void *argument)
 
 /* On a loaded machine the writers can finish before the status thread first runs, so they start
  * only after its first read. If it never reads, the suite's time limit fails the test. */
-static void wait_for_a_status_read(void)
+static void start_status_thread(pthread_t *thread, void *(*entry)(void *))
 {
+    const int created = pthread_create(thread, NULL, entry, NULL);
+    CHECK(created == 0);
+    if (created != 0) {
+        exit(EXIT_FAILURE); /* nothing would ever end the wait below */
+    }
     while (__atomic_load_n(&status_reads, __ATOMIC_ACQUIRE) == 0) {
         sched_yield();
     }
@@ -100,8 +105,7 @@ static void test_threads_share_the_store(void)
     pthread_t reader_thread;
     pthread_t status_thread;
     CHECK(pthread_create(&reader_thread, NULL, reader_main, NULL) == 0);
-    CHECK(pthread_create(&status_thread, NULL, status_main, NULL) == 0);
-    wait_for_a_status_read();
+    start_status_thread(&status_thread, status_main);
     for (size_t index = 0; index < 2u; ++index) {
         CHECK(pthread_create(&writer_threads[index], NULL, writer_main, &writers[index]) == 0);
     }
@@ -210,8 +214,7 @@ static void test_erase_accounts_while_others_use_the_store(void)
     pthread_t writer_threads[2];
     pthread_t reader_threads[2];
     pthread_t status_thread;
-    CHECK(pthread_create(&status_thread, NULL, erase_status_main, NULL) == 0);
-    wait_for_a_status_read();
+    start_status_thread(&status_thread, erase_status_main);
     for (size_t index = 0; index < 2u; ++index) {
         CHECK(pthread_create(&reader_threads[index], NULL, erase_reader_main,
                              (void *)&read_records[index]) == 0);
