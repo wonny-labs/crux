@@ -75,7 +75,7 @@ Each tool has a `tests/build/test_<tool>.py` that runs on throwaway repositories
 
 `scripts/check-secure-boot-settings.py --mcuboot-config <file> --app-config <file>` reads the resolved `.config` of both images of a sysbuild product build. It fails a build without the update agent's security counter check (gate G8), without signature validation, with MCUboot serial recovery, with a published MCUboot test key, or with fewer than two different trusted keys. It reads ECDSA P-256 keys only and boots nothing. `tests/build/test_check_secure_boot_settings.py` tests it with stand-in keys. No CI job runs it on a build.
 
-`scripts/check-hab-signing.py <unsigned image> --medium {nor,emmc}` HAB-signs a first-stage image with throwaway keys, verifies the signature, and requires a wrong root of trust and a changed image to be refused. It needs the pinned SPSDK and does not show that a boot ROM accepts the image. `tests/build/test_check_hab_signing.py` tests its logic without SPSDK; `tests/build/check_hab_signing_spsdk/test_hab_signing.py`, named and run like the signing tests above, runs it on synthetic images. No CI job runs it on a built MCUboot image.
+`scripts/check-hab-signing.py <unsigned image> --medium {nor,emmc}` HAB-signs a first-stage image with throwaway keys, verifies the signature, and requires a wrong root of trust and a changed image to be refused. It needs the pinned SPSDK and does not show that a boot ROM accepts the image. `tests/build/test_check_hab_signing.py` tests its logic without SPSDK; `tests/build/check_hab_signing_spsdk/test_hab_signing.py`, named and run like the signing tests above, runs it on synthetic images. The `boot-composition-emmc` check of `scripts/ci/checks.toml` runs it on the MCUboot image that `scripts/test-boot-composition-emmc.sh` builds. No CI check runs it on a NOR build.
 
 ### Boot composition: `scripts/test-boot-composition.sh`
 
@@ -89,7 +89,7 @@ Outside CI it changes your local workspace:
 
 It checks the bootloader and application configuration, that the signed image verifies with the public key, that a key of another type and images changed after signing are refused, the padded confirmed image size and the image inspector. It also prints a report-only FlexSPI closure listing that never fails the run. Use a throw-away workspace or virtual environment to keep the group filter and the pip installs out of your main one.
 
-`scripts/test-boot-composition-emmc.sh` builds and checks the [eMMC boot composition](../docs/boot-emmc-boot-path.md). It is also build only, signs with the same public test key and changes the local workspace in the same way. CI runs it in the `storage` shard.
+`scripts/test-boot-composition-emmc.sh` builds and checks the [eMMC boot composition](../docs/boot-emmc-boot-path.md). It is also build only, signs with the same public test key and changes the local workspace in the same way. CI runs it in the `storage` shard and then runs the [HAB signing check](#secure-boot-settings-and-hab-signing-checks) on the MCUboot image it built.
 
 ### Boot profile check
 

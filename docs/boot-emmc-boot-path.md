@@ -4,7 +4,7 @@ This page is for developers who compose MCUboot for an i.MX RT1062 board that bo
 
 > **Status:** Design, build only. Owner: the project owner. It adds no eMMC support claim and no exit criterion to the boot or update work ([plan, section 2](plans/secure-boot-development-plan.md)).
 > **Verified:** The post-build tool, the layout rules, the test-key refusal, the confirmed slot image and the secondary copy by tests on synthetic images (`tests/build/test_emmc_boot_image.py`, `tests/build/test_boot_partition_image.py`; signed copies in `tests/build/boot_partition_image_spsdk/test_hab_signing.py`, which needs SPSDK). The statements about Zephyr were read in the pinned Zephyr v4.5.0 source (`41d10b597304`).
-> **Verified by build:** the `boot-composition-emmc` CI check cross-builds this composition, makes the eMMC image, and runs the structure checker and `imgtool verify`.
+> **Verified by build:** the `boot-composition-emmc` CI check cross-builds this composition, makes the eMMC image, and runs the structure checker and `imgtool verify`. It then HAB-signs a temporary copy of the image with throwaway keys and verifies it ([HAB signing check](../tests/suites.md#secure-boot-settings-and-hab-signing-checks)).
 > **Not verified:** Anything on a board: that the boot ROM accepts the image, runs the DCD before the copy, or leaves the RAM region free, and that MCUboot reads slots on an eMMC.
 > **Read this first / then:** the [eMMC investigation](boot-emmc-investigation.md) (sections 1, 2 and 4), the [boot composition](boot-composition.md), then this page, then the [backend prototype](boot-emmc-backend-prototype.md).
 
@@ -182,7 +182,7 @@ On the bench the two copies differ only in a signed build marker, so that a resu
 
 | Item | Why |
 | --- | --- |
-| HAB signing and a CSF | The [HAB plan](plans/hab-open-configuration-plan.md), Block F. The image declares no CSF. |
+| HAB signing and a CSF | The [HAB plan](plans/hab-open-configuration-plan.md), Block F. The image that the build writes declares no CSF. |
 | EXT_CSD writes: boot partition enable, boot bus, write protection, reset pin function | Several fields are one-time programmable; a provisioning profile is plan issue E. |
 | Writing the image to a boot partition or user area | Provisioning, not the build. Zephyr's stack has no boot-partition access (investigation P16). |
 | SDRAM set-up in software | The DCD does it; a board test decides whether that works on eMMC boot (plan, section 6). |
