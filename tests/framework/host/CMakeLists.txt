@@ -150,7 +150,7 @@ target_compile_definitions(crux_framework_cli_start_ssh_commands_test PRIVATE CO
 # with the area and no SSH, one whose SSH step starts the area for SFTP, and one with SSH and no SFTP.
 # The headers of the services are the real ones. Each scenario is a run of its own, because the start
 # runs once.
-foreach(image alone ssh_sftp ssh)
+foreach(image alone ssh_sftp ssh_sftp_update ssh)
     set(target crux_framework_file_area_${image}_test)
     add_executable(${target} test_file_area_start.c)
     target_include_directories(${target} PRIVATE ../../../framework/src
@@ -163,14 +163,14 @@ foreach(image alone ssh_sftp ssh)
         add_test(NAME file_area_${image}_${scenario} COMMAND ${target} ${scenario})
     endforeach()
 endforeach()
-foreach(image alone ssh_sftp)
+foreach(image alone ssh_sftp ssh_sftp_update)
     target_sources(crux_framework_file_area_${image}_test PRIVATE
         ../../../framework/compose/file_area_start.c)
     target_compile_definitions(crux_framework_file_area_${image}_test PRIVATE
         CONFIG_CRUX_FRAMEWORK_FILE_AREA=1 CONFIG_CRUX_FRAMEWORK_SFTP_FILE_MAX_BYTES=2048
         CONFIG_CRUX_FRAMEWORK_SFTP_AREA_MAX_BYTES=8192 CONFIG_CRUX_FRAMEWORK_SFTP_MAX_ENTRIES=3)
 endforeach()
-foreach(image ssh_sftp ssh)
+foreach(image ssh_sftp ssh_sftp_update ssh)
     target_sources(crux_framework_file_area_${image}_test PRIVATE ../../../framework/compose/ssh_start.c)
     target_compile_definitions(crux_framework_file_area_${image}_test PRIVATE
         CONFIG_CRUX_FRAMEWORK_SSH=1 CONFIG_CRUX_SSH_PORT=22)
@@ -178,6 +178,8 @@ foreach(image ssh_sftp ssh)
         COMMAND crux_framework_file_area_${image}_test server_refused)
 endforeach()
 target_compile_definitions(crux_framework_file_area_ssh_sftp_test PRIVATE CONFIG_CRUX_SSH_SFTP=1)
+target_compile_definitions(crux_framework_file_area_ssh_sftp_update_test PRIVATE CONFIG_CRUX_SSH_SFTP=1
+    CONFIG_CRUX_FRAMEWORK_UPDATE=1)
 
 # The mount of the framework's volume, against a fake file system: an image that keeps a volume that
 # does not mount (CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP), and images without the option on LittleFS and
@@ -209,6 +211,54 @@ target_include_directories(crux_framework_network_settings_start_test PRIVATE ..
 target_compile_options(crux_framework_network_settings_start_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
 add_test(NAME network_settings_start COMMAND crux_framework_network_settings_start_test)
 
+# The framework's part of the update agent. The start, against a fake agent: the grants, the log and the
+# event of the last update's outcome. crux/update_agent_cli.h gives the permission texts of the commands,
+# which the framework repeats.
+add_executable(crux_framework_update_start_test test_update_start.c
+    ../../../framework/src/update_start.c ../../../framework/src/management_policy.c
+    ../../../components/time/src/time_types.c)
+target_include_directories(crux_framework_update_start_test PRIVATE ../../../framework/src
+    ../../../components/update_agent/include ../../../components/update_agent/management/include
+    ../../../components/image_state/include ../../../components/cli/include
+    ../../../components/access/include ../../../components/security_event/include
+    ../../../components/logging/include ../../../components/time/include
+    ../../../components/base/include)
+target_compile_options(crux_framework_update_start_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_test(NAME update_start COMMAND crux_framework_update_start_test)
+# The interlock between an update and a restart, over the update agent's own core and Crux's own reboot
+# service, with the Host fakes of the slots, the record and the bootloader of tests/update_agent.
+add_executable(crux_framework_update_interlock_test test_update_interlock.c
+    ../../../framework/src/update_start.c ../../../framework/src/reboot_policy.c
+    ../../../framework/src/management_policy.c ../../config_service/fake_lock.c
+    ../../update_agent/harness.c ../../update_agent/medium.c
+    ../../../components/image_state/ports/host/image_state_host.c
+    ../../../components/image_state/src/image_state.c
+    ../../../components/image_state/src/image_state_pure.c
+    ../../../components/image_state/src/image_state_slot.c
+    ../../../components/update_agent/src/update_agent.c
+    ../../../components/update_agent/src/update_agent_attempt_store.c
+    ../../../components/update_agent/src/update_agent_counter_store.c
+    ../../../components/update_agent/src/update_agent_der.c
+    ../../../components/update_agent/src/update_agent_image.c
+    ../../../components/update_agent/src/update_agent_keys.c
+    ../../../components/update_agent/src/update_agent_record_codec.c
+    ../../../components/reboot/src/reboot.c ../../../components/time/src/time_types.c
+    ../../../components/configuration/src/configuration_text.c)
+# components/image_state/src comes before framework/src: both have an image_state_port.h, and the fakes
+# need the component's.
+target_include_directories(crux_framework_update_interlock_test PRIVATE
+    ../../../components/image_state/src ../../../components/image_state/ports/host
+    ../../../framework/src ../../update_agent ../../config_service
+    ../../../components/image_state/include
+    ../../../components/update_agent/src ../../../components/update_agent/include
+    ../../../components/reboot/src ../../../components/reboot/include
+    ../../../components/access/include ../../../components/base/include
+    ../../../components/configuration/include ../../../components/logging/include
+    ../../../components/security_event/include ../../../components/sync/include
+    ../../../components/thread/include ../../../components/time/include)
+target_compile_options(crux_framework_update_interlock_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_test(NAME update_interlock COMMAND crux_framework_update_interlock_test)
+
 # The framework's commands that ask for a restart, against fakes of Crux Reboot and the command line.
 # The factory reset from the command to the reset: the same commands with Crux's own reboot service, the
 # pass of the reboot thread and a second thread that types, with a fake lock and fake reboot ports.
@@ -216,13 +266,16 @@ add_executable(crux_framework_supervision_commands_test test_supervision_command
     ../../../framework/compose/supervision_start.c)
 add_executable(crux_framework_supervision_commands_sftp_test test_supervision_commands.c
     supervision_fakes.c ../../../framework/compose/supervision_start.c)
+add_executable(crux_framework_supervision_commands_update_test test_supervision_commands.c
+    supervision_fakes.c ../../../framework/compose/supervision_start.c)
 add_executable(crux_framework_factory_reset_test test_factory_reset.c supervision_fakes.c
     ../../config_service/fake_lock.c
     ../../../framework/compose/supervision_start.c ../../../framework/src/factory_reset.c
     ../../../framework/src/reboot_policy.c ../../../components/configuration/src/configuration_text.c
     ../../../components/reboot/src/reboot.c)
 foreach(target crux_framework_supervision_commands_test
-        crux_framework_supervision_commands_sftp_test crux_framework_factory_reset_test)
+        crux_framework_supervision_commands_sftp_test
+        crux_framework_supervision_commands_update_test crux_framework_factory_reset_test)
     target_include_directories(${target} PRIVATE ../../../framework/src
         ../../../framework/compose ../../../components/access/include ../../../components/base/include
         ../../../components/cli/include ../../../components/config_service/include
@@ -241,7 +294,13 @@ target_include_directories(crux_framework_factory_reset_test PRIVATE ../../../co
 target_link_libraries(crux_framework_factory_reset_test PRIVATE Threads::Threads)
 target_compile_definitions(crux_framework_supervision_commands_sftp_test PRIVATE
     CONFIG_CRUX_FRAMEWORK_SSH=1 CONFIG_CRUX_SSH_SFTP=1)
+target_include_directories(crux_framework_supervision_commands_update_test PRIVATE
+    ../../../components/image_state/include ../../../components/update_agent/include
+    ../../../components/service_priority/ports/zephyr/include)
+target_compile_definitions(crux_framework_supervision_commands_update_test PRIVATE
+    CONFIG_CRUX_FRAMEWORK_ACCESS=1 CONFIG_CRUX_THREAD=1 CONFIG_CRUX_FRAMEWORK_UPDATE=1)
 add_test(NAME supervision_commands COMMAND crux_framework_supervision_commands_test)
+add_test(NAME supervision_commands_update COMMAND crux_framework_supervision_commands_update_test)
 add_test(NAME supervision_commands_sftp COMMAND crux_framework_supervision_commands_sftp_test)
 add_test(NAME factory_reset COMMAND crux_framework_factory_reset_test)
 

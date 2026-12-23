@@ -45,15 +45,27 @@ typedef struct {
     bool (*work_once)(void);
     /* A carried-out request ended without a reset: withdraw what was marked for the reset. */
     void (*request_ended)(void);
+
+    /* The three below belong together: all of them, or NULL in an image without an update agent. */
+
+    /* The rule of an update that runs, asked once restart_allowed() has allowed the restart: NULL
+     * when the restart may go on, or the reason of the refusal. last is true just before the reset;
+     * what the call then reserved stays reserved until reset_release(). Any thread when last is
+     * false, and the reboot thread otherwise (update_start.h). */
+    const char *(*reset_reserve)(bool last);
+    /* After the pass, when no reset followed. It does nothing when nothing is reserved. */
+    void (*reset_release)(void);
+    /* A refusal just before the reset, which no command answers any more. */
+    void (*refused_late)(const char *reason);
 } reboot_policy_port_t;
 
 /*
  * The body of the Crux Reboot policy callback: the framework's judgement, and the planned reset
  * with its marker when the restart is allowed on the reboot thread as the last step before the
  * reset. The first check of a request that this thread asks for is not that step. False for a NULL
- * or incomplete port.
+ * or incomplete port. reason, which may be NULL, gets the text of a refusal, of at most 63 bytes.
  */
-bool crux_framework_reboot_policy_allow(const reboot_policy_port_t *port);
+bool crux_framework_reboot_policy_allow(const reboot_policy_port_t *port, const char **reason);
 
 /* One pass of the reboot thread: ask for a factory reset that waits, then crux_reboot_work_once(),
  * then clear a marker that it left, and call request_ended when the call carried out a request that

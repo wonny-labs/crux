@@ -19,6 +19,7 @@ LOG_MODULE_REGISTER(crux_logging, LOG_LEVEL_DBG);
     SOURCE("recovery", recovery)                                                                   \
     SOURCE("supervisor", supervisor)                                                               \
     SOURCE("ssh", ssh)                                                                             \
+    SOURCE("update", update)                                                                       \
     SOURCE("crux.security", security)
 
 #define CRUX_LOG_SOURCE_REGISTER(tag, area) LOG_INSTANCE_REGISTER(crux, area, LOG_LEVEL_DBG);

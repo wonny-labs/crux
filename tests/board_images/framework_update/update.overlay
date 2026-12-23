@@ -1,0 +1,38 @@
+/* The devicetree of the update commands in the base image, added after its other overlays (README.md).
+ *
+ * The boot data of MCUboot takes the rest of the retained RAM behind the framework's own retained
+ * region (boards/retained.overlay of the image). The attempt record and the security counter store take
+ * four erase sectors each at the start of the board's storage partition, which nothing else in the
+ * image uses. */
+/ {
+    chosen {
+        zephyr,bootloader-info = &crux_boot_info;
+    };
+};
+
+&crux_framework_retained_ram {
+    retainedmem {
+        crux_boot_info: boot_info@40 {
+            compatible = "zephyr,retention";
+            status = "okay";
+            reg = <0x40 0xc0>;
+        };
+    };
+};
+
+/delete-node/ &storage_partition;
+
+&is25wp064 {
+    partitions {
+        crux_update_record_partition: partition@620000 {
+            compatible = "zephyr,mapped-partition";
+            label = "crux-update-record";
+            reg = <0x00620000 0x4000>;
+        };
+        crux_update_counter_partition: partition@624000 {
+            compatible = "zephyr,mapped-partition";
+            label = "crux-update-counter";
+            reg = <0x00624000 0x4000>;
+        };
+    };
+};

@@ -63,4 +63,11 @@ void crux_framework_control_reset_abandoned(void);
  */
 void crux_framework_control_restart_ended(void);
 
+/*
+ * On the reboot thread, in an image with the update commands: Crux Reboot's last check before the
+ * reset refused the restart. The command that asked for it has answered long before, so the reason
+ * goes to the log.
+ */
+void crux_framework_control_refused_late(const char *reason);
+
 #endif

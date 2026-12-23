@@ -51,7 +51,7 @@
 #include "management_policy.h"
 
 /* Most entries of the grants of a configuration (management_port_config_t). */
-#define MANAGEMENT_PORT_GRANTS_MAX 8u
+#define MANAGEMENT_PORT_GRANTS_MAX 9u
 
 typedef enum {
     MANAGEMENT_PORT_OK = 0,

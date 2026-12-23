@@ -47,7 +47,7 @@ processing, UART TEXT output, autostart, drop-new, no capacity wait, no runtime
 native filter or extra backend. Each tag that Crux's own code writes prints as its
 own native source, `crux.<tag>`, or the tag itself when it starts with `crux.`:
 for example `<inf> crux.framework: text`. Crux's tags are `framework`, `time`, `cli`,
-`mgmt`, `network`, `recovery`, `supervisor`, `ssh` and `crux.security`; each has its
+`mgmt`, `network`, `recovery`, `supervisor`, `ssh`, `update` and `crux.security`; each has its
 own source. A line that a product writes with one of these tags, such as `network` or
 `ssh`, prints under that Crux source. Any other tag prints under the source
 `crux_logging` as `tag: text`. An explicit single enabled chosen log UART is
