@@ -23,6 +23,7 @@
 #define IMAGE_A 0x1111u
 #define IMAGE_B 0x2222u
 #define N 3u
+#define L 2u
 
 /* What the processes share: the results, and the retained region with how it was used. */
 static struct {
@@ -135,7 +136,7 @@ static void end_of_boot(void)
 /* What the fatal error handler does. */
 static void fatal_error(uint32_t image_id, const char *thread)
 {
-    crux_framework_recovery_load(image_id, N);
+    crux_framework_recovery_load(image_id, N, L);
     crux_framework_recovery_fault(BOOT_FAULT_FATAL, thread, 7u, 4u);
 }
 
@@ -143,7 +144,7 @@ static recovery_boot_t step_1(uint32_t image_id, uint32_t causes)
 {
     recovery_boot_t out;
 
-    crux_framework_recovery_boot(true, causes, image_id, N, &out);
+    crux_framework_recovery_boot(true, causes, image_id, N, L, &out);
     return out;
 }
 
@@ -451,6 +452,185 @@ static void test_an_early_fault_without_a_region_stores_nothing(void)
     CHECK(memcmp(shared->bytes, untouched, sizeof untouched) == 0);
 }
 
+/* A restart that the application asks for in this boot, up to the reset. */
+static bool restart(const char *name)
+{
+    return crux_framework_recovery_restart(name, 60u);
+}
+
+static void test_the_restarts_of_the_application_count_only_above_the_limit(void)
+{
+    static const uint8_t counts[] = {0u, 0u, 0u, 1u, 2u, 3u};
+
+    power_on(NULL);
+    for (size_t boot = 0; boot < sizeof counts; boot++) {
+        if (new_boot()) {
+            const recovery_boot_t out =
+                step_1(IMAGE_A, boot == 0u ? BOOT_CAUSE_PIN : BOOT_CAUSE_SOFTWARE);
+
+            CHECK(out.decision.region.counter == counts[boot]);
+            CHECK(out.decision.safe_mode == (counts[boot] == N));
+            CHECK(restart("supply"));
+            end_of_boot();
+        }
+        CHECK(stored().fault.reason == BOOT_FAULT_RESTART);
+        CHECK(stored().fault.detail == boot + 1u);
+        CHECK(stored().fault.uptime_ms == 60u);
+        CHECK(!stored().fault.consumed);
+    }
+}
+
+static void test_a_restart_before_step_1_changes_nothing(void)
+{
+    boot_region_t before = region_of(IMAGE_A);
+    uint8_t kept[BOOT_REGION_SIZE];
+
+    before.counter = 2u;
+    power_on(&before);
+    memcpy(kept, shared->bytes, sizeof kept);
+    if (new_boot()) {
+        CHECK(!restart("supply"));
+        end_of_boot();
+    }
+    CHECK(shared->writes == 0);
+    CHECK(memcmp(shared->bytes, kept, sizeof kept) == 0);
+}
+
+/* A channel that expires, or a fatal error, while the restart is on its way to the reset. */
+static void test_a_fault_after_the_restart_record_replaces_it(void)
+{
+    power_on(NULL);
+    if (new_boot()) {
+        (void)step_1(IMAGE_A, BOOT_CAUSE_PIN);
+        CHECK(restart("supply"));
+        crux_framework_recovery_fault(BOOT_FAULT_CHANNEL, "web", 90u, 0u);
+        fatal_error(IMAGE_A, "supervisor");
+        end_of_boot();
+    }
+    CHECK(stored().fault.reason == BOOT_FAULT_CHANNEL);
+    CHECK(strcmp(stored().fault.name, "web") == 0);
+    if (new_boot()) {
+        CHECK(step_1(IMAGE_A, BOOT_CAUSE_SOFTWARE).decision.region.counter == 1u);
+        end_of_boot();
+    }
+}
+
+static void test_a_restart_after_a_fault_of_this_boot_does_not_hide_it(void)
+{
+    power_on(NULL);
+    if (new_boot()) {
+        (void)step_1(IMAGE_A, BOOT_CAUSE_PIN);
+        crux_framework_recovery_fault(BOOT_FAULT_DEADLINE, "ssh", 90u, 0u);
+        CHECK(restart("supply"));
+        crux_framework_recovery_cancel_restart();
+        CHECK(restart("supply"));
+        end_of_boot();
+    }
+    CHECK(stored().fault.reason == BOOT_FAULT_DEADLINE);
+    CHECK(!stored().fault.consumed);
+}
+
+/* After a refused reset the region is as it was, so a later software reset counts. */
+static void test_a_refused_restart_leaves_the_region_as_it_was(void)
+{
+    uint8_t kept[BOOT_REGION_SIZE];
+
+    power_on(NULL);
+    if (new_boot()) {
+        (void)step_1(IMAGE_A, BOOT_CAUSE_PIN);
+        CHECK(restart("first"));
+        end_of_boot();
+    }
+    if (new_boot()) {
+        (void)step_1(IMAGE_A, BOOT_CAUSE_SOFTWARE);
+        memcpy(kept, shared->bytes, sizeof kept);
+        CHECK(restart("second"));
+        CHECK(memcmp(shared->bytes, kept, sizeof kept) != 0);
+        crux_framework_recovery_cancel_restart();
+        CHECK(memcmp(shared->bytes, kept, sizeof kept) == 0);
+        end_of_boot();
+    }
+    if (new_boot()) {
+        const recovery_boot_t out = step_1(IMAGE_A, BOOT_CAUSE_SOFTWARE);
+
+        CHECK(out.decision.boot_class == BOOT_CLASS_FAULT);
+        CHECK(out.decision.region.counter == 1u);
+        end_of_boot();
+    }
+}
+
+/* Two threads ask at the same time: one restart, and the record stays while one of them goes on. */
+static void test_two_restarts_of_one_boot_are_one(void)
+{
+    power_on(NULL);
+    if (new_boot()) {
+        (void)step_1(IMAGE_A, BOOT_CAUSE_PIN);
+        CHECK(restart("first"));
+        CHECK(restart("second"));
+        CHECK(stored().fault.detail == 1u);
+        CHECK(strcmp(stored().fault.name, "first") == 0);
+        crux_framework_recovery_cancel_restart();
+        CHECK(stored().fault.reason == BOOT_FAULT_RESTART);
+        crux_framework_recovery_cancel_restart();
+        CHECK(stored().fault.reason == BOOT_FAULT_NONE);
+        end_of_boot();
+    }
+}
+
+static void test_a_fault_stays_when_the_restart_is_refused(void)
+{
+    power_on(NULL);
+    if (new_boot()) {
+        (void)step_1(IMAGE_A, BOOT_CAUSE_PIN);
+        CHECK(restart("supply"));
+        crux_framework_recovery_fault(BOOT_FAULT_CHANNEL, "web", 90u, 0u);
+        crux_framework_recovery_cancel_restart();
+        end_of_boot();
+    }
+    CHECK(stored().fault.reason == BOOT_FAULT_CHANNEL);
+}
+
+/* The stable period ends while a restart is under way, and the reset is then refused. */
+static void test_a_clear_during_a_refused_restart_clears_the_restarts(void)
+{
+    power_on(NULL);
+    for (unsigned boot = 0; boot < 2u; boot++) {
+        if (new_boot()) {
+            (void)step_1(IMAGE_A, BOOT_CAUSE_SOFTWARE);
+            CHECK(restart("supply"));
+            end_of_boot();
+        }
+    }
+    CHECK(stored().fault.detail == 2u);
+    if (new_boot()) {
+        (void)step_1(IMAGE_A, BOOT_CAUSE_SOFTWARE);
+        CHECK(restart("supply"));
+        crux_framework_recovery_clear_counter();
+        CHECK(stored().fault.detail == 1u);
+        crux_framework_recovery_cancel_restart();
+        CHECK(restart("supply"));
+        end_of_boot();
+    }
+    CHECK(stored().fault.detail == 1u);
+}
+
+/* The boot after a restart fails before step 1: the restart stays free, and the fault counts. */
+static void test_an_early_fault_after_a_restart_counts_the_fault_only(void)
+{
+    power_on(NULL);
+    if (new_boot()) {
+        (void)step_1(IMAGE_A, BOOT_CAUSE_PIN);
+        CHECK(restart("supply"));
+        end_of_boot();
+    }
+    boot_with_early_fault(IMAGE_A, "main");
+    CHECK(stored().counter == 0u);
+    if (new_boot()) {
+        CHECK(step_1(IMAGE_A, BOOT_CAUSE_SOFTWARE).decision.region.counter == 1u);
+        end_of_boot();
+    }
+}
+
 int main(void)
 {
     shared = mmap(NULL, sizeof *shared, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
@@ -474,6 +654,15 @@ int main(void)
     test_a_fault_after_the_cause_is_captured_still_counts_the_watchdog_reset();
     test_faults_before_the_region_is_ready_count_as_one_reset();
     test_a_record_after_such_a_fault_is_the_only_one_that_counts();
+    test_the_restarts_of_the_application_count_only_above_the_limit();
+    test_a_restart_before_step_1_changes_nothing();
+    test_a_fault_after_the_restart_record_replaces_it();
+    test_a_restart_after_a_fault_of_this_boot_does_not_hide_it();
+    test_a_refused_restart_leaves_the_region_as_it_was();
+    test_two_restarts_of_one_boot_are_one();
+    test_a_fault_stays_when_the_restart_is_refused();
+    test_a_clear_during_a_refused_restart_clears_the_restarts();
+    test_an_early_fault_after_a_restart_counts_the_fault_only();
     CHECK(shared->writes_unlocked == 0);
     printf("%d checks, %d failures\n", shared->checks, shared->failures);
     return shared->failures == 0 ? 0 : 1;

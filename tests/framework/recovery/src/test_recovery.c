@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
-/* The recovery scenario of the framework on native_sim. One run, seven boots: the
+/* The recovery scenario of the framework on native_sim. One run, eleven boots: the
  * simulated watchdog of Crux System restarts the simulated process after a missed feed, which
  * then reads the reset cause SOFTWARE (gap C11), and the retained region over the test-only
  * retained memory of ../common survives the restart. Each boot arms one fault, starts the framework
@@ -21,7 +21,14 @@
  *   6. A normal boot: the marker makes the reset a planned one, and the counter is zero. The
  *      reports of the Crux web session worker stop feeding its channel: the expiry is recorded and
  *      the image restarts (criterion 33).
- *   7. The record names the web session worker's channel and the reset counts (counter 1).
+ *   7. The record names the web session worker's channel and the reset counts (counter 1). The
+ *      program asks for a restart with crux_app_restart(): in an interrupt it is refused, and then
+ *      it restarts the image (criterion 18).
+ *   8. The restart does not count (counter 1): it is the one that the limit of prj.conf allows. The
+ *      program asks again.
+ *   9. The second restart in a row counts (counter 2). The program asks again.
+ *  10. The third counts too: counter 3 = N, safe mode. The program asks once more, without a name.
+ *  11. A restart does not leave safe mode.
  *
  * The base image has no application, so "the application is not initialised" of criterion 11 shows
  * as "no application: safe mode"; the fixture application of delivery stage 3 shows the rest. */
@@ -31,6 +38,7 @@
 
 #include <crux/app.h>
 #include <crux/framework_test.h>
+#include <zephyr/irq_offload.h>
 #include <zephyr/kernel.h>
 
 #include "scenario.h"
@@ -103,6 +111,32 @@ static void leave_safe_mode(void)
     scenario_say("recovery scenario: restart requested");
 }
 
+static crux_app_result_t in_interrupt;
+
+static void restart_in_interrupt(const void *unused)
+{
+    ARG_UNUSED(unused);
+    in_interrupt = crux_app_restart("interrupt");
+}
+
+/* Boot 7: a restart that an interrupt handler asks for does not happen. */
+static void refuse_in_interrupt(void)
+{
+    irq_offload(restart_in_interrupt, NULL);
+    if (in_interrupt != CRUX_APP_ERR_REFUSED) {
+        fail("a restart in an interrupt");
+        return;
+    }
+    scenario_say("recovery scenario: restart refused in an interrupt");
+}
+
+/* Ask for a restart; it returns only when no reset happened. */
+static void restart(const char *reason)
+{
+    (void)crux_app_restart(reason);
+    fail("the restart returned");
+}
+
 int main(void)
 {
     char text[64];
@@ -137,8 +171,15 @@ int main(void)
     if (boot == 5) {
         leave_safe_mode();
     } else if (boot == 7) {
+        refuse_in_interrupt();
+        restart("supply");
+    } else if (boot == 8 || boot == 9) {
+        restart("supply");
+    } else if (boot == 10) {
+        restart(NULL);
+    } else if (boot == 11) {
         scenario_say("recovery scenario done");
-    } else if (boot > 7) {
+    } else if (boot > 11) {
         fail("more boots than planned");
     }
     for (;;) {

@@ -32,7 +32,7 @@ typedef struct {
  * causes holds BOOT_CAUSE_* bits and counts only when cause_captured. threshold is N.
  */
 void crux_framework_recovery_boot(bool cause_captured, uint32_t causes, uint32_t image_id,
-                                  uint8_t threshold, recovery_boot_t *out);
+                                  uint8_t threshold, uint8_t restart_limit, recovery_boot_t *out);
 
 /* The reset cause of this boot, before step 1 clears its flags: a fault between that and
  * crux_framework_recovery_boot() then still counts, for example, a watchdog reset. */
@@ -46,13 +46,26 @@ void crux_framework_recovery_cause(uint32_t causes);
  * step 1, and at a second call, it does nothing, so no fault is counted twice. When the read itself
  * faults, the second pass through the handler leaves the region as it was and stores no record.
  */
-void crux_framework_recovery_load(uint32_t image_id, uint8_t threshold);
+void crux_framework_recovery_load(uint32_t image_id, uint8_t threshold, uint8_t restart_limit);
 
 /* Write a fault record, best effort. The first record of a boot stays: a later one is dropped. */
 void crux_framework_recovery_fault(boot_fault_reason_t reason, const char *name, uint32_t uptime_ms,
                                    uint32_t detail);
 
-/* The counter to zero: a successful boot or an authorised operator command. */
+/*
+ * Write the record of a restart that the application asks for, just before the reset. False, with
+ * nothing written, before step 1 has read the region. The record of a fault of this boot stays and
+ * then counts; a fault that comes after the restart record replaces it. A second call before the
+ * reset, from another thread, keeps the record of the first.
+ */
+bool crux_framework_recovery_restart(const char *name, uint32_t uptime_ms);
+
+/* The reset did not happen: after the last of the calls above has ended so, the region holds what
+ * it held before the restart record, unless a fault has replaced it. */
+void crux_framework_recovery_cancel_restart(void);
+
+/* The counter and the restarts in a row to zero: a successful boot or an authorised operator
+ * command. */
 void crux_framework_recovery_clear_counter(void);
 
 /* Set or clear the operator reset marker. */

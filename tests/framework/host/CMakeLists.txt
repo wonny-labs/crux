@@ -88,12 +88,22 @@ foreach(end reset halt)
         ../../../framework/src/recovery.c ../../../framework/src/boot_record.c)
     target_include_directories(${target} PRIVATE fatal_stand_in fakes ../../../framework/src)
     target_compile_definitions(${target} PRIVATE CONFIG_THREAD_NAME=1
-        CONFIG_CRUX_FRAMEWORK_SAFE_MODE_THRESHOLD=3 CRUX_FRAMEWORK_IMAGE_ID_TEXT="host-test")
+        CONFIG_CRUX_FRAMEWORK_SAFE_MODE_THRESHOLD=3 CONFIG_CRUX_FRAMEWORK_APP_RESTART_LIMIT=2
+        CRUX_FRAMEWORK_IMAGE_ID_TEXT="host-test")
     target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Werror)
     add_test(NAME fatal_handler_${end} COMMAND ${target})
 endforeach()
 target_compile_definitions(crux_framework_fatal_handler_reset_test PRIVATE
     CONFIG_CRUX_FRAMEWORK_FATAL_RESET=1)
+
+# The restart that an application asks for, over the real recovery.c and against fakes of its ports.
+add_executable(crux_framework_app_restart_test test_app_restart.c ../../../framework/src/app_restart.c
+    ../../../framework/src/recovery.c ../../../framework/src/boot_record.c)
+target_include_directories(crux_framework_app_restart_test PRIVATE ../../../framework/src
+    ../../../framework/include ../../../components/base/include
+    ../../../components/logging/include ../../../components/system/include)
+target_compile_options(crux_framework_app_restart_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_test(NAME app_restart COMMAND crux_framework_app_restart_test)
 
 # The retained region of the adapter zone, over fakes of Zephyr's retention calls.
 add_executable(crux_framework_retained_zephyr_test test_retained_zephyr.c

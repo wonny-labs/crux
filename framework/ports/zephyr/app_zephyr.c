@@ -75,6 +75,11 @@ void crux_framework_app_port_post(uint32_t requests)
     k_sem_give(&wake);
 }
 
+bool crux_framework_app_port_in_interrupt(void)
+{
+    return k_is_in_isr();
+}
+
 void crux_framework_app_port_call(uint32_t requests)
 {
     if (requests == 0u || atomic_get(&started) == 0) {

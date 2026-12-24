@@ -42,20 +42,22 @@ enum {
  * maximum is N (project-specific reading of the specification; no other source). */
 #define BOOT_COUNTER_MAX 255u
 
-/* Why the supervisor or the fatal error handler wrote the record. */
+/* Why the supervisor, the fatal error handler or a restart of the application wrote the record. */
 typedef enum {
     BOOT_FAULT_NONE = 0,     /* no record */
     BOOT_FAULT_DEADLINE = 1, /* a startup step passed its deadline; the name is the step */
     BOOT_FAULT_CHANNEL = 2,  /* a task watchdog channel expired; the name is the channel */
     BOOT_FAULT_FATAL = 3,    /* the fatal error handler ran; detail is the Zephyr reason */
     BOOT_FAULT_STOP = 4,     /* an application stop returned an error or passed its deadline */
+    BOOT_FAULT_RESTART = 5,  /* not a fault: the application asked for a restart; detail is the
+                                number of such restarts in a row, this one included */
 } boot_fault_reason_t;
 
 typedef struct {
     boot_fault_reason_t reason;
     char name[BOOT_NAME_SIZE]; /* terminated; empty when the reason names none */
     uint32_t uptime_ms;        /* uptime of the boot that wrote it, when it was written */
-    uint32_t detail;           /* the fatal error reason, otherwise 0 */
+    uint32_t detail;           /* the fatal error reason, the restarts in a row, otherwise 0 */
     uint32_t sequence;         /* one more than the record before it */
     bool consumed;             /* a boot has read and reported it */
 } boot_fault_t;
@@ -88,6 +90,7 @@ typedef enum {
     BOOT_CLASS_FAULT,       /* a fault reset: the counter counts it */
     BOOT_CLASS_POWER_CYCLE, /* the region did not survive: counter zero, no record */
     BOOT_CLASS_NEW_IMAGE,   /* another image wrote the region: counter zero, its record reported */
+    BOOT_CLASS_RESTART,     /* a restart that the application asked for, which does not count */
 } boot_class_t;
 
 typedef struct {
@@ -95,8 +98,9 @@ typedef struct {
     uint32_t causes;     /* BOOT_CAUSE_* bits that were latched, when captured */
     bool region_valid;   /* the adapter found the region and it decoded */
     boot_region_t region;
-    uint32_t image_id; /* the running image */
-    uint8_t threshold; /* N: safe mode from this many consecutive fault resets, at least 1 */
+    uint32_t image_id;     /* the running image */
+    uint8_t threshold;     /* N: safe mode from this many consecutive fault resets, at least 1 */
+    uint8_t restart_limit; /* L: the restarts of the application in a row that do not count */
 } boot_input_t;
 
 typedef struct {
@@ -125,6 +129,11 @@ typedef struct {
  *   and DEBUG count only through one of these. Without a captured cause only the record counts.
  * - A fault reset adds one to the counter until it reaches the threshold, where it saturates; safe
  *   mode holds while the counter is at or above the threshold.
+ * - The record of a restart that the application asked for makes no fault reset while its number is
+ *   at most restart_limit; above it the reset is a fault reset, unless the marker is set. Only a
+ *   latched WATCHDOG makes it one anyway, because some SoCs report a lockup and a software reset
+ *   from one bit. A fault reset without such a record starts the number of restarts again, as
+ *   everything that clears the counter does.
  * - The marker is cleared, and a reported record is marked consumed, so a later reset counts and
  *   reports it no more.
  */
@@ -144,7 +153,15 @@ typedef struct {
  */
 void crux_framework_boot_fault_set(boot_region_t *region, const boot_fault_info_t *info);
 
-/* The counter to zero: a successful boot or an authorised operator command. */
+/*
+ * Write the record of a restart that the application asks for: the reason BOOT_FAULT_RESTART, and
+ * in detail one more than the restart record before it, or one when the record before it is not a
+ * restart. Nothing for a NULL region.
+ */
+void crux_framework_boot_restart_set(boot_region_t *region, const char *name, uint32_t uptime_ms);
+
+/* The counter and the restarts in a row to zero: a successful boot or an authorised operator
+ * command. A restart record that no boot has read yet stays, as the first one after this. */
 void crux_framework_boot_counter_clear(boot_region_t *region);
 
 /* Set or clear the operator reset marker. */

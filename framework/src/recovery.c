@@ -33,6 +33,10 @@ static enum { NOT_LOADED, LOADING, LOADED } load_state;
 /* The reset cause that step 1 captured and cleared, for a fault before step 1 has decided. */
 static bool cause_known;
 static uint32_t known_causes;
+/* The calls of crux_framework_recovery_restart() whose reset has not happened yet, and the record
+ * that the first of them replaced. */
+static unsigned int restarting;
+static boot_fault_t before_restart;
 
 /* Encode and write under the lock that the caller holds. */
 static void store(void)
@@ -62,7 +66,7 @@ static void read_and_decide(boot_input_t *in, recovery_boot_t *result)
 /* The parameters keep the order of recovery.h, which callers and its host tests name. */
 /* NOLINTNEXTLINE(bugprone-easily-swappable-parameters) */
 void crux_framework_recovery_boot(bool cause_captured, uint32_t causes, uint32_t image_id,
-                                  uint8_t threshold, recovery_boot_t *out)
+                                  uint8_t threshold, uint8_t restart_limit, recovery_boot_t *out)
 {
     boot_input_t in;
     recovery_boot_t result;
@@ -72,6 +76,7 @@ void crux_framework_recovery_boot(bool cause_captured, uint32_t causes, uint32_t
     in.causes = causes;
     in.image_id = image_id;
     in.threshold = threshold;
+    in.restart_limit = restart_limit;
     read_and_decide(&in, &result);
 
     const unsigned int key = crux_framework_retained_port_lock();
@@ -80,6 +85,7 @@ void crux_framework_recovery_boot(bool cause_captured, uint32_t causes, uint32_t
     reported = result.decision.fault;
     reported_valid = result.decision.fault_reported;
     load_state = LOADED;
+    restarting = 0u;
     store();
     crux_framework_retained_port_unlock(key);
     if (out != NULL) {
@@ -98,7 +104,7 @@ void crux_framework_recovery_cause(uint32_t causes)
 
 /* The order of crux_framework_recovery_boot(). */
 /* NOLINTNEXTLINE(bugprone-easily-swappable-parameters) */
-void crux_framework_recovery_load(uint32_t image_id, uint8_t threshold)
+void crux_framework_recovery_load(uint32_t image_id, uint8_t threshold, uint8_t restart_limit)
 {
     const unsigned int key = crux_framework_retained_port_lock();
 
@@ -112,6 +118,7 @@ void crux_framework_recovery_load(uint32_t image_id, uint8_t threshold)
         in.causes = known_causes;
         in.image_id = image_id;
         in.threshold = threshold;
+        in.restart_limit = restart_limit;
         read_and_decide(&in, &result);
         region = result.decision.region;
         load_state = LOADED;
@@ -119,18 +126,55 @@ void crux_framework_recovery_load(uint32_t image_id, uint8_t threshold)
     crux_framework_retained_port_unlock(key);
 }
 
+/* Whether this boot has left no record yet: once the region is loaded, only this boot can have left
+ * one that is not consumed. Under the lock. */
+static bool record_free(void)
+{
+    return region.fault.reason == BOOT_FAULT_NONE || region.fault.consumed;
+}
+
 void crux_framework_recovery_fault(boot_fault_reason_t reason, const char *name, uint32_t uptime_ms,
                                    uint32_t detail)
 {
     const unsigned int key = crux_framework_retained_port_lock();
 
-    /* Once the region is loaded, only this boot can have left a record that is not consumed. */
-    if (load_state != LOADING &&
-        (region.fault.reason == BOOT_FAULT_NONE || region.fault.consumed)) {
+    /* A restart record gives way: the fault must not pass as the restart that it came into. */
+    if (load_state != LOADING && (record_free() || region.fault.reason == BOOT_FAULT_RESTART)) {
         const boot_fault_info_t info = {reason, name, uptime_ms, detail};
 
         crux_framework_boot_fault_set(&region, &info);
         store();
+    }
+    crux_framework_retained_port_unlock(key);
+}
+
+bool crux_framework_recovery_restart(const char *name, uint32_t uptime_ms)
+{
+    const unsigned int key = crux_framework_retained_port_lock();
+    const bool loaded = load_state == LOADED;
+
+    if (loaded) {
+        if (record_free()) {
+            before_restart = region.fault;
+            crux_framework_boot_restart_set(&region, name, uptime_ms);
+            store();
+        }
+        restarting++;
+    }
+    crux_framework_retained_port_unlock(key);
+    return loaded;
+}
+
+void crux_framework_recovery_cancel_restart(void)
+{
+    const unsigned int key = crux_framework_retained_port_lock();
+
+    if (restarting > 0u) {
+        restarting--;
+        if (restarting == 0u && !record_free() && region.fault.reason == BOOT_FAULT_RESTART) {
+            region.fault = before_restart;
+            store();
+        }
     }
     crux_framework_retained_port_unlock(key);
 }
@@ -140,6 +184,9 @@ void crux_framework_recovery_clear_counter(void)
     const unsigned int key = crux_framework_retained_port_lock();
 
     crux_framework_boot_counter_clear(&region);
+    if (before_restart.reason == BOOT_FAULT_RESTART) {
+        before_restart.detail = 0u; /* also when the restart under way is refused */
+    }
     store();
     crux_framework_retained_port_unlock(key);
 }

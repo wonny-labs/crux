@@ -27,6 +27,7 @@ static int checks;
 #define IMAGE_A 0x1111u
 #define IMAGE_B 0x2222u
 #define N 3u
+#define L 2u
 
 /* The boot after a reset with these causes, over the region the last boot wrote. */
 static boot_decision_t boot(const boot_region_t *region, bool valid, uint32_t causes,
@@ -39,6 +40,7 @@ static boot_decision_t boot(const boot_region_t *region, bool valid, uint32_t ca
         .region = valid ? *region : (boot_region_t){0},
         .image_id = image,
         .threshold = N,
+        .restart_limit = L,
     };
     boot_decision_t out;
 
@@ -455,12 +457,238 @@ static void test_a_held_or_failed_application_keeps_the_counter(void)
     }
 }
 
+/* What the next boot reads after the application asked for a restart. */
+static boot_region_t restarted(const boot_region_t *region)
+{
+    boot_region_t next = *region;
+
+    crux_framework_boot_restart_set(&next, "supply", 100u);
+    return round_trip(&next);
+}
+
+static void test_restarts_up_to_the_limit_do_not_count(void)
+{
+    boot_region_t region = region_with(1u);
+
+    for (uint32_t restart = 1; restart <= L; restart++) {
+        region = restarted(&region);
+        CHECK(!region.fault.consumed);
+        const boot_decision_t out = boot(&region, true, BOOT_CAUSE_SOFTWARE, IMAGE_A);
+
+        CHECK(out.boot_class == BOOT_CLASS_RESTART);
+        CHECK(out.region.counter == 1u);
+        CHECK(!out.safe_mode);
+        CHECK(out.fault_reported);
+        CHECK(out.fault.reason == BOOT_FAULT_RESTART);
+        CHECK(strcmp(out.fault.name, "supply") == 0);
+        CHECK(out.fault.uptime_ms == 100u);
+        CHECK(out.fault.detail == restart);
+        CHECK(out.region.fault.consumed);
+        region = round_trip(&out.region);
+    }
+}
+
+/* Safe mode comes at restart L + N, and stays: a restart does not leave it. */
+static void test_restarts_above_the_limit_lead_to_safe_mode(void)
+{
+    boot_region_t region = region_with(0u);
+
+    for (uint32_t restart = 1; restart <= L + N + 2u; restart++) {
+        region = restarted(&region);
+        const boot_decision_t out = boot(&region, true, BOOT_CAUSE_SOFTWARE, IMAGE_A);
+
+        CHECK(out.boot_class == (restart > L ? BOOT_CLASS_FAULT : BOOT_CLASS_RESTART));
+        CHECK(out.fault.detail == restart);
+        CHECK(out.safe_mode == (restart >= L + N));
+        region = round_trip(&out.region);
+    }
+}
+
+static void test_a_restart_within_the_limit_does_not_leave_safe_mode(void)
+{
+    const boot_region_t safe = region_with(N);
+    const boot_region_t region = restarted(&safe);
+    const boot_decision_t out = boot(&region, true, BOOT_CAUSE_SOFTWARE, IMAGE_A);
+
+    CHECK(out.boot_class == BOOT_CLASS_RESTART);
+    CHECK(out.region.counter == N);
+    CHECK(out.safe_mode);
+}
+
+static void test_a_limit_of_zero_counts_every_restart(void)
+{
+    const boot_region_t before = region_with(0u);
+    const boot_input_t in = {
+        .cause_captured = true,
+        .causes = BOOT_CAUSE_SOFTWARE,
+        .region_valid = true,
+        .region = restarted(&before),
+        .image_id = IMAGE_A,
+        .threshold = N,
+        .restart_limit = 0u,
+    };
+    boot_decision_t out;
+
+    CHECK(crux_framework_boot_decide(&in, &out));
+    CHECK(out.boot_class == BOOT_CLASS_FAULT);
+    CHECK(out.region.counter == 1u);
+}
+
+/* One status bit serves a lockup and a software reset on some SoCs, so a lockup cannot be told from
+ * the restart. Only a latched watchdog shows that something went wrong after the record. */
+static void test_only_a_latched_watchdog_makes_a_restart_a_fault(void)
+{
+    static const uint32_t others[] = {
+        BOOT_CAUSE_SOFTWARE,   BOOT_CAUSE_SOFTWARE | BOOT_CAUSE_CPU_LOCKUP,
+        BOOT_CAUSE_CPU_LOCKUP, BOOT_CAUSE_PIN,
+        BOOT_CAUSE_DEBUG,      0u,
+    };
+    const boot_region_t before = region_with(0u);
+    const boot_region_t region = restarted(&before);
+
+    for (size_t index = 0; index < sizeof others / sizeof others[0]; index++) {
+        CHECK(boot(&region, true, others[index], IMAGE_A).boot_class == BOOT_CLASS_RESTART);
+    }
+    const boot_decision_t out =
+        boot(&region, true, BOOT_CAUSE_SOFTWARE | BOOT_CAUSE_WATCHDOG, IMAGE_A);
+
+    CHECK(out.boot_class == BOOT_CLASS_FAULT);
+    CHECK(out.region.counter == 1u);
+    CHECK(out.fault.reason == BOOT_FAULT_RESTART);
+}
+
+static void test_a_restart_without_a_captured_cause_does_not_count(void)
+{
+    const boot_region_t before = region_with(1u);
+    const boot_input_t in = {
+        .cause_captured = false,
+        .region_valid = true,
+        .region = restarted(&before),
+        .image_id = IMAGE_A,
+        .threshold = N,
+        .restart_limit = L,
+    };
+    boot_decision_t out;
+
+    CHECK(crux_framework_boot_decide(&in, &out));
+    CHECK(out.boot_class == BOOT_CLASS_RESTART);
+    CHECK(out.region.counter == 1u);
+}
+
+/* The operator reset marker keeps its rule: only a watchdog or the record of a fault counts. */
+static void test_the_marker_covers_a_restart_above_the_limit(void)
+{
+    boot_region_t region = region_with(0u);
+
+    for (uint32_t restart = 0; restart <= L; restart++) {
+        region = restarted(&region);
+        region.fault.consumed = true;
+    }
+    region.fault.consumed = false;
+    CHECK(boot(&region, true, BOOT_CAUSE_SOFTWARE, IMAGE_A).boot_class == BOOT_CLASS_FAULT);
+    crux_framework_boot_marker_set(&region, true);
+    const boot_decision_t out = boot(&region, true, BOOT_CAUSE_SOFTWARE, IMAGE_A);
+
+    CHECK(out.boot_class == BOOT_CLASS_RESTART);
+    CHECK(out.region.counter == 0u);
+}
+
+static uint32_t next_number(const boot_region_t *region)
+{
+    return restarted(region).fault.detail;
+}
+
+static void test_what_starts_the_number_of_restarts_again(void)
+{
+    const boot_region_t before = region_with(0u);
+    const boot_region_t first = restarted(&before);
+    const boot_region_t read = boot(&first, true, BOOT_CAUSE_SOFTWARE, IMAGE_A).region;
+
+    CHECK(next_number(&read) == 2u);
+    /* A reset that is no fault leaves it. */
+    boot_region_t region = boot(&read, true, BOOT_CAUSE_PIN, IMAGE_A).region;
+
+    CHECK(next_number(&region) == 2u);
+    region = read;
+    crux_framework_boot_marker_set(&region, true);
+    region = boot(&region, true, BOOT_CAUSE_SOFTWARE, IMAGE_A).region;
+    CHECK(next_number(&region) == 2u);
+    /* A fault with and without a record. */
+    region = read;
+    crux_framework_boot_fault_set(&region, &(boot_fault_info_t){BOOT_FAULT_CHANNEL, "x", 1u, 0u});
+    region = boot(&region, true, BOOT_CAUSE_WATCHDOG, IMAGE_A).region;
+    CHECK(next_number(&region) == 1u);
+    region = boot(&read, true, BOOT_CAUSE_WATCHDOG, IMAGE_A).region;
+    CHECK(next_number(&region) == 1u);
+    /* Everything that clears the counter. */
+    region = read;
+    crux_framework_boot_counter_clear(&region);
+    CHECK(next_number(&region) == 1u);
+    region = boot(&first, true, BOOT_CAUSE_SOFTWARE, IMAGE_B).region;
+    CHECK(region.counter == 0u);
+    crux_framework_boot_restart_set(&region, "supply", 1u);
+    CHECK(region.fault.detail == 1u);
+    region = boot(&read, true, BOOT_CAUSE_POR, IMAGE_A).region;
+    CHECK(next_number(&region) == 1u);
+    region = boot(NULL, false, BOOT_CAUSE_PIN, IMAGE_A).region;
+    CHECK(next_number(&region) == 1u);
+}
+
+/* The stable period can end between the record and the reset: this restart is then the first. */
+static void test_a_clear_after_the_record_leaves_one_restart(void)
+{
+    boot_region_t region = region_with(2u);
+
+    region = restarted(&region);
+    region.fault.detail = 9u;
+    crux_framework_boot_counter_clear(&region);
+    CHECK(region.counter == 0u);
+    CHECK(region.fault.detail == 1u);
+    CHECK(!region.fault.consumed);
+}
+
+static void test_the_number_of_restarts_does_not_wrap(void)
+{
+    boot_region_t region = region_with(0u);
+
+    region = restarted(&region);
+    region.fault.detail = UINT32_MAX;
+    CHECK(next_number(&region) == UINT32_MAX);
+    crux_framework_boot_restart_set(NULL, "supply", 1u);
+}
+
+/* Whatever the order of restarts and faults, safe mode comes after at most N * (L + 1) resets. */
+static void test_every_mix_of_restarts_and_faults_reaches_safe_mode(void)
+{
+    const unsigned most = N * (L + 1u);
+    unsigned latest = 0u;
+
+    for (uint32_t mix = 0; mix < (1u << most); mix++) {
+        boot_region_t region = region_with(0u);
+        unsigned reached = 0u;
+
+        for (unsigned reset = 0; reset < most && reached == 0u; reset++) {
+            const bool restart = (mix & (1u << reset)) != 0u;
+            const boot_region_t left = restart ? restarted(&region) : region;
+            const boot_decision_t out =
+                boot(&left, true, restart ? BOOT_CAUSE_SOFTWARE : BOOT_CAUSE_WATCHDOG, IMAGE_A);
+
+            reached = out.safe_mode ? reset + 1u : 0u;
+            region = out.region;
+        }
+        CHECK(reached != 0u);
+        latest = reached > latest ? reached : latest;
+    }
+    CHECK(latest == most);
+}
+
 static void test_the_names(void)
 {
     CHECK(strcmp(crux_framework_boot_fault_reason_name(BOOT_FAULT_DEADLINE), "deadline") == 0);
     CHECK(strcmp(crux_framework_boot_fault_reason_name(BOOT_FAULT_CHANNEL), "channel") == 0);
     CHECK(strcmp(crux_framework_boot_fault_reason_name(BOOT_FAULT_FATAL), "fatal") == 0);
     CHECK(strcmp(crux_framework_boot_fault_reason_name(BOOT_FAULT_STOP), "stop") == 0);
+    CHECK(strcmp(crux_framework_boot_fault_reason_name(BOOT_FAULT_RESTART), "restart") == 0);
     CHECK(strcmp(crux_framework_boot_fault_reason_name(BOOT_FAULT_NONE), "none") == 0);
     // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange): deliberate out-of-range value
     CHECK(strcmp(crux_framework_boot_fault_reason_name((boot_fault_reason_t)99), "unknown") == 0);
@@ -468,6 +696,7 @@ static void test_the_names(void)
     CHECK(strcmp(crux_framework_boot_class_name(BOOT_CLASS_NOT_FAULT), "normal") == 0);
     CHECK(strcmp(crux_framework_boot_class_name(BOOT_CLASS_POWER_CYCLE), "power") == 0);
     CHECK(strcmp(crux_framework_boot_class_name(BOOT_CLASS_NEW_IMAGE), "image") == 0);
+    CHECK(strcmp(crux_framework_boot_class_name(BOOT_CLASS_RESTART), "restart") == 0);
     // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange): deliberate out-of-range value
     CHECK(strcmp(crux_framework_boot_class_name((boot_class_t)99), "unknown") == 0);
 }
@@ -501,6 +730,17 @@ int main(void)
     test_invalid_arguments_are_refused();
     test_the_stable_period_must_pass_without_interruption();
     test_a_held_or_failed_application_keeps_the_counter();
+    test_restarts_up_to_the_limit_do_not_count();
+    test_restarts_above_the_limit_lead_to_safe_mode();
+    test_a_restart_within_the_limit_does_not_leave_safe_mode();
+    test_a_limit_of_zero_counts_every_restart();
+    test_only_a_latched_watchdog_makes_a_restart_a_fault();
+    test_a_restart_without_a_captured_cause_does_not_count();
+    test_the_marker_covers_a_restart_above_the_limit();
+    test_what_starts_the_number_of_restarts_again();
+    test_a_clear_after_the_record_leaves_one_restart();
+    test_the_number_of_restarts_does_not_wrap();
+    test_every_mix_of_restarts_and_faults_reaches_safe_mode();
     test_the_names();
     test_the_image_identifier_depends_on_the_text();
     printf("%d checks, %d failures\n", checks, failures);

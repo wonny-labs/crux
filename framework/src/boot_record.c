@@ -53,7 +53,7 @@ static uint32_t get32(const uint8_t *at)
 
 static bool reason_known(uint32_t reason)
 {
-    return reason <= (uint32_t)BOOT_FAULT_STOP;
+    return reason <= (uint32_t)BOOT_FAULT_RESTART;
 }
 
 /* Copy name into a field of BOOT_NAME_SIZE bytes, cut and terminated, the rest zero. */
@@ -136,21 +136,46 @@ uint32_t crux_framework_boot_image_id(const char *text)
     return hash;
 }
 
-/* An unconsumed record that names a fault. */
-static bool record_names_fault(const boot_fault_t *fault)
+/* A record that no boot has read. */
+static bool record_unread(const boot_fault_t *fault)
 {
     return !fault->consumed && fault->reason != BOOT_FAULT_NONE;
+}
+
+/* The restart of the application that ended the last boot. */
+static bool record_names_restart(const boot_fault_t *fault)
+{
+    return record_unread(fault) && fault->reason == BOOT_FAULT_RESTART;
+}
+
+/* The restarts in a row, up to the last record; zero after the record of a fault. */
+static uint32_t restarts_in_a_row(const boot_fault_t *fault)
+{
+    return fault->reason == BOOT_FAULT_RESTART ? fault->detail : 0u;
+}
+
+/* The next restart is the first one again. */
+static void forget_restarts(boot_fault_t *fault)
+{
+    if (fault->reason == BOOT_FAULT_RESTART) {
+        fault->detail = 0u;
+    }
 }
 
 static bool is_fault_reset(const boot_input_t *in)
 {
     const uint32_t causes = in->cause_captured ? in->causes : 0u;
+    const boot_fault_t *fault = &in->region.fault;
+    const bool restart = record_names_restart(fault);
 
-    if ((causes & BOOT_CAUSE_WATCHDOG) != 0u || record_names_fault(&in->region.fault)) {
+    if ((causes & BOOT_CAUSE_WATCHDOG) != 0u || (record_unread(fault) && !restart)) {
         return true;
     }
     if (in->region.marker) {
         return false;
+    }
+    if (restart) {
+        return restarts_in_a_row(fault) > in->restart_limit;
     }
     /* CPU_LOCKUP together with SOFTWARE is a SOFTWARE reset; either alone is a fault reset too. */
     return (causes & (BOOT_CAUSE_SOFTWARE | BOOT_CAUSE_CPU_LOCKUP)) != 0u;
@@ -185,19 +210,24 @@ bool crux_framework_boot_decide(const boot_input_t *in, boot_decision_t *out)
         decision.region = in->region;
         decision.region.image_id = in->image_id;
         decision.region.marker = false;
-        if (record_names_fault(&in->region.fault)) {
+        if (record_unread(&in->region.fault)) {
             decision.fault_reported = true;
             decision.fault = in->region.fault;
             decision.region.fault.consumed = true;
         }
         if (in->region.image_id != in->image_id) {
             decision.boot_class = BOOT_CLASS_NEW_IMAGE;
-            decision.region.counter = 0u;
+            crux_framework_boot_counter_clear(&decision.region);
         } else if (is_fault_reset(in)) {
             decision.boot_class = BOOT_CLASS_FAULT;
             if (decision.region.counter < in->threshold) {
                 decision.region.counter++;
             }
+            if (!record_names_restart(&in->region.fault)) {
+                forget_restarts(&decision.region.fault);
+            }
+        } else if (record_names_restart(&in->region.fault)) {
+            decision.boot_class = BOOT_CLASS_RESTART;
         } else {
             decision.boot_class = BOOT_CLASS_NOT_FAULT;
         }
@@ -221,10 +251,26 @@ void crux_framework_boot_fault_set(boot_region_t *region, const boot_fault_info_
     region->fault.consumed = false;
 }
 
+void crux_framework_boot_restart_set(boot_region_t *region, const char *name, uint32_t uptime_ms)
+{
+    if (region == NULL) {
+        return;
+    }
+    const uint32_t before = restarts_in_a_row(&region->fault);
+    const boot_fault_info_t info = {BOOT_FAULT_RESTART, name, uptime_ms,
+                                    before < UINT32_MAX ? before + 1u : before};
+
+    crux_framework_boot_fault_set(region, &info);
+}
+
 void crux_framework_boot_counter_clear(boot_region_t *region)
 {
     if (region != NULL) {
         region->counter = 0u;
+        forget_restarts(&region->fault);
+        if (record_names_restart(&region->fault)) {
+            region->fault.detail = 1u;
+        }
     }
 }
 
@@ -248,6 +294,8 @@ const char *crux_framework_boot_fault_reason_name(boot_fault_reason_t reason)
         return "fatal";
     case BOOT_FAULT_STOP:
         return "stop";
+    case BOOT_FAULT_RESTART:
+        return "restart";
     default:
         return "unknown";
     }
@@ -264,6 +312,8 @@ const char *crux_framework_boot_class_name(boot_class_t boot_class)
         return "power";
     case BOOT_CLASS_NEW_IMAGE:
         return "image";
+    case BOOT_CLASS_RESTART:
+        return "restart";
     default:
         return "unknown";
     }

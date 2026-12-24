@@ -171,6 +171,9 @@ _Static_assert(CONFIG_CRUX_FRAMEWORK_WATCHDOG_TIMEOUT_MS >=
 _Static_assert(CONFIG_CRUX_FRAMEWORK_SAFE_MODE_THRESHOLD >= 1 &&
                    CONFIG_CRUX_FRAMEWORK_SAFE_MODE_THRESHOLD <= BOOT_COUNTER_MAX,
                "the safe-mode threshold must fit the boot counter");
+_Static_assert(CONFIG_CRUX_FRAMEWORK_APP_RESTART_LIMIT >= 0 &&
+                   CONFIG_CRUX_FRAMEWORK_APP_RESTART_LIMIT <= UINT8_MAX,
+               "the restart limit must fit boot_input_t");
 
 /* The public enumerations mirror the portable core's, value for value. */
 _Static_assert((int)CRUX_FRAMEWORK_SERVICE_COUNT == (int)SERVICE_COUNT &&
@@ -399,7 +402,8 @@ static void decide_boot(void)
 
     crux_framework_recovery_boot(fw.cause_status == CRUX_OK, fw.cause.causes,
                                  crux_framework_boot_image_id(CRUX_FRAMEWORK_IMAGE_ID_TEXT),
-                                 (uint8_t)CONFIG_CRUX_FRAMEWORK_SAFE_MODE_THRESHOLD, &fw.boot);
+                                 (uint8_t)CONFIG_CRUX_FRAMEWORK_SAFE_MODE_THRESHOLD,
+                                 (uint8_t)CONFIG_CRUX_FRAMEWORK_APP_RESTART_LIMIT, &fw.boot);
     atomic_store(&fw.safe_mode, decision->safe_mode);
     (void)snprintf(text, sizeof text, "boot class=%s counter=%u threshold=%u safe mode=%s %s",
                    crux_framework_boot_class_name(decision->boot_class),
@@ -412,6 +416,14 @@ static void decide_boot(void)
         text);
     if (decision->fault_reported) {
         crux_framework_recovery_last_fault_text(fault, sizeof fault);
+    }
+    if (decision->fault_reported && decision->fault.reason == BOOT_FAULT_RESTART) {
+        /* In a row: with no successful boot, no fault and nothing else that clears the counter. */
+        (void)snprintf(text, sizeof text, "last %s in a row=%lu limit=%u", fault,
+                       (unsigned long)decision->fault.detail,
+                       (unsigned)CONFIG_CRUX_FRAMEWORK_APP_RESTART_LIMIT);
+        say(decision->boot_class == BOOT_CLASS_FAULT ? CRUX_LOG_WARN : CRUX_LOG_INFO, text);
+    } else if (decision->fault_reported) {
         (void)snprintf(text, sizeof text, "last fault %s sequence=%lu", fault,
                        (unsigned long)decision->fault.sequence);
         say(CRUX_LOG_WARN, text);
@@ -1787,6 +1799,11 @@ void crux_framework_control_planned_reset(void)
         say_factory_reset(factory_reset());
     }
 #endif
+}
+
+void crux_framework_control_safe_state(void)
+{
+    (void)crux_framework_contract_safe_state(&fw.app);
 }
 
 void crux_framework_control_reset_abandoned(void)

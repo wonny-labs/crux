@@ -42,8 +42,9 @@ typedef enum {
  *               than its reload period before stop returns, because the channel is deleted only
  *               then.
  *   safe_state  puts the outputs into the product's safe state and never blocks. It can run at
- *               the same time as the application's threads (from the supervisor before a reset),
- *               so it is idempotent, takes no lock, allocates nothing and logs nothing.
+ *               the same time as the application's threads (from the supervisor before a reset, or
+ *               from the caller of crux_app_restart()), so it is idempotent, takes no lock,
+ *               allocates nothing and logs nothing.
  * An entry returns 0 for success. The descriptor is borrowed for the program's life.
  */
 typedef struct crux_app {
@@ -60,6 +61,7 @@ typedef enum {
     CRUX_APP_ERR_CLOSED = -2,    /* outside init */
     CRUX_APP_ERR_DUPLICATE = -3, /* the name or the table is registered already */
     CRUX_APP_ERR_FULL = -4,      /* beyond the free capacity */
+    CRUX_APP_ERR_REFUSED = -5,   /* the restart cannot happen now */
 } crux_app_result_t;
 
 /* The user data of the descriptor. */
@@ -102,6 +104,29 @@ crux_framework_health_t crux_app_service_health(const crux_app_context_t *contex
  * reset. A report while the application is not running is dropped.
  */
 void crux_app_report_fault(crux_app_context_t *context);
+
+/*
+ * Restart the device on purpose, for example when the supply fails (section 5.1). The caller has
+ * stopped what must stop and saved what must be saved: this call does not run stop, and it waits
+ * for no save and no update. It records reason, runs safe_state when init has succeeded, and resets
+ * the device. The application's other threads and commands can run until the reset. While a new
+ * image is on trial, this reset returns to the previous image, as any reset does.
+ *
+ * Such a restart does not count towards safe mode, up to CONFIG_CRUX_FRAMEWORK_APP_RESTART_LIMIT of
+ * them in a row; each one above the limit counts as a fault reset. It does not leave safe mode.
+ *
+ * reason is a short name in printable ASCII for the log and the status service, copied and cut to
+ * 15 bytes; NULL or an empty text gives "application".
+ *
+ * From any thread, also in safe mode and before init, but not from an interrupt. The reset writes
+ * the log lines that wait out on the caller's stack, as crux_system_reset() does.
+ *
+ * Returns only when no reset happened, always with CRUX_APP_ERR_REFUSED, and then no restart is
+ * recorded. In an interrupt, and before the first startup step has read the boot record, nothing
+ * has run; when the reset itself is refused, safe_state has run. The caller can then use
+ * crux_system_reset() of <crux/system.h>, which counts as a fault reset.
+ */
+crux_app_result_t crux_app_restart(const char *reason);
 
 #ifdef __cplusplus
 }

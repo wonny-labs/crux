@@ -43,7 +43,8 @@ void k_sys_fatal_error_handler(unsigned int reason, const struct arch_esf *esf)
 #endif
 
     crux_framework_recovery_load(crux_framework_boot_image_id(CRUX_FRAMEWORK_IMAGE_ID_TEXT),
-                                 (uint8_t)CONFIG_CRUX_FRAMEWORK_SAFE_MODE_THRESHOLD);
+                                 (uint8_t)CONFIG_CRUX_FRAMEWORK_SAFE_MODE_THRESHOLD,
+                                 (uint8_t)CONFIG_CRUX_FRAMEWORK_APP_RESTART_LIMIT);
     crux_framework_recovery_fault(BOOT_FAULT_FATAL, name, k_uptime_get_32(), (uint32_t)reason);
     if (IS_ENABLED(CONFIG_CRUX_FRAMEWORK_FATAL_RESET)) {
         sys_reboot(SYS_REBOOT_WARM);
