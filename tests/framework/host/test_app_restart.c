@@ -39,7 +39,7 @@ static int checks;
 
 static uint8_t bytes[BOOT_REGION_SIZE];
 static char calls[96];
-static char log_text[CRUX_LOG_TEXT_MAX];
+static char log_text[CRUX_LOG_TAG_MAX + CRUX_LOG_TEXT_MAX]; /* the last line, with its tag */
 static bool in_interrupt;
 static bool reset_refused;
 static jmp_buf ended; /* a reset does not return */
@@ -94,10 +94,10 @@ void crux_framework_control_safe_state(void)
 
 crux_status_t crux_log_write(crux_log_level_t level, const char *tag, const char *text)
 {
-    (void)tag;
     CHECK(level <= CRUX_LOG_WARN);
+    CHECK(strlen(tag) <= CRUX_LOG_TAG_MAX && strlen(text) <= CRUX_LOG_TEXT_MAX);
     called("log ");
-    (void)snprintf(log_text, sizeof log_text, "%s", text);
+    (void)snprintf(log_text, sizeof log_text, "%s: %s", tag, text);
     return CRUX_OK;
 }
 
@@ -160,7 +160,7 @@ static void test_the_record_comes_first_and_safe_state_before_the_reset(void)
     step_1(BOOT_CAUSE_PIN);
     CHECK(restarts("supply"));
     CHECK(strcmp(calls, "write safe_state log reset ") == 0);
-    CHECK(strcmp(log_text, "restart requested by the application: supply") == 0);
+    CHECK(strcmp(log_text, "framework: restart requested by the application: supply") == 0);
     const boot_region_t region = stored();
 
     CHECK(region.fault.reason == BOOT_FAULT_RESTART);
@@ -183,7 +183,7 @@ static void test_a_refused_reset_leaves_no_record(void)
     CHECK(!restarts("supply"));
     reset_refused = false;
     CHECK(strcmp(calls, "write safe_state log reset write log ") == 0);
-    CHECK(strcmp(log_text, "restart refused status=-5") == 0);
+    CHECK(strcmp(log_text, "framework: restart refused status=-5") == 0);
     CHECK(stored().fault.reason == BOOT_FAULT_NONE);
     CHECK(stored().fault.sequence == before.fault.sequence);
 }
@@ -193,14 +193,15 @@ static void test_the_name_has_a_default_and_is_cut(void)
     step_1(BOOT_CAUSE_POR);
     CHECK(restarts(NULL));
     CHECK(strcmp(stored().fault.name, "application") == 0);
-    CHECK(strcmp(log_text, "restart requested by the application: application") == 0);
+    CHECK(strcmp(log_text, "framework: restart requested by the application: application") == 0);
     step_1(BOOT_CAUSE_POR);
     CHECK(restarts(""));
     CHECK(strcmp(stored().fault.name, "application") == 0);
     step_1(BOOT_CAUSE_POR);
     CHECK(restarts("a name of more than fifteen bytes"));
     CHECK(strcmp(stored().fault.name, "a name of more ") == 0);
-    CHECK(strcmp(log_text, "restart requested by the application: a name of more ") == 0);
+    CHECK(strcmp(log_text, "framework: restart requested by the application: a name of more ") ==
+          0);
 }
 
 int main(void)
