@@ -142,12 +142,11 @@ static boot_region_t stored(void)
     return region;
 }
 
-static boot_region_t region_of(uint32_t image_id, uint8_t count)
+static boot_region_t region_of(uint32_t image_id)
 {
     boot_region_t region;
 
     crux_framework_boot_region_init(&region, image_id);
-    region.counter = count;
     return region;
 }
 
@@ -162,8 +161,9 @@ static void boot_with_early_fault(uint32_t image_id, const char *thread)
 
 static void test_an_early_fault_keeps_the_counter_of_the_same_image(void)
 {
-    const boot_region_t before = region_of(IMAGE_A, 1u);
+    boot_region_t before = region_of(IMAGE_A);
 
+    before.counter = 1u;
     power_on(&before);
     boot_with_early_fault(IMAGE_A, "main");
     CHECK(stored().image_id == IMAGE_A);
@@ -183,8 +183,9 @@ static void test_an_early_fault_keeps_the_counter_of_the_same_image(void)
 
 static void test_an_early_fault_over_a_damaged_region_starts_at_zero_and_counts(void)
 {
-    const boot_region_t before = region_of(IMAGE_A, 2u);
+    boot_region_t before = region_of(IMAGE_A);
 
+    before.counter = 2u;
     power_on(&before);
     shared->bytes[BOOT_REGION_SIZE - 1u] ^= 0xffu;
     boot_with_early_fault(IMAGE_A, "main");
@@ -198,8 +199,9 @@ static void test_an_early_fault_over_a_damaged_region_starts_at_zero_and_counts(
 
 static void test_an_early_fault_over_the_region_of_another_image_starts_at_zero(void)
 {
-    boot_region_t before = region_of(IMAGE_B, 2u);
+    boot_region_t before = region_of(IMAGE_B);
 
+    before.counter = 2u;
     crux_framework_boot_fault_set(&before, &(boot_fault_info_t){BOOT_FAULT_CHANNEL, "web", 5u, 0u});
     power_on(&before);
     boot_with_early_fault(IMAGE_A, "main");
@@ -215,7 +217,7 @@ static void test_an_early_fault_over_the_region_of_another_image_starts_at_zero(
 /* A new image faults early, and the boot loader starts the previous one again. */
 static void test_the_previous_image_reports_the_early_fault_of_the_new_one(void)
 {
-    const boot_region_t before = region_of(IMAGE_A, 0u);
+    const boot_region_t before = region_of(IMAGE_A);
 
     power_on(&before);
     boot_with_early_fault(IMAGE_B, "main");
@@ -287,7 +289,7 @@ static void test_a_latched_power_on_clears_the_count_of_the_early_faults(void)
 
 static void test_an_early_fault_after_a_planned_reset_counts(void)
 {
-    boot_region_t before = region_of(IMAGE_A, 0u);
+    boot_region_t before = region_of(IMAGE_A);
 
     before.marker = true;
     power_on(&before);

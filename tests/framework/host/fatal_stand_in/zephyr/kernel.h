@@ -7,12 +7,10 @@
 
 #define ARG_UNUSED(x) (void)(x)
 
-/* 1 for a macro that is defined as 1, otherwise 0, as Zephyr's IS_ENABLED(). */
-#define IS_ENABLED(option) STAND_IN_IS_ENABLED_1(option)
-#define STAND_IN_IS_ENABLED_1(value) STAND_IN_IS_ENABLED_2(STAND_IN_ONE_##value)
-#define STAND_IN_ONE_1 unused,
-#define STAND_IN_IS_ENABLED_2(one_or_junk) STAND_IN_SECOND(one_or_junk 1, 0, 0)
-#define STAND_IN_SECOND(ignored, value, ...) value
+/* True for a macro that is defined as 1, as Zephyr's IS_ENABLED(): the text of any other one is its
+ * own name. */
+#define IS_ENABLED(option) STAND_IN_IS_ONE(option)
+#define STAND_IN_IS_ONE(value) (#value[0] == '1')
 
 typedef struct k_thread *k_tid_t;
 
