@@ -51,12 +51,12 @@ tests:
         - "log scenario: log status answers while the medium hangs"
         - "log scenario: factory reset requested while the medium hangs"
         - "factory reset: the file log did not stop, nothing was removed"
-        # Boot 5: nothing was removed; then the factory reset of a medium that works.
+        # Boot 5: nothing was removed; then the factory reset of a medium that works. Its own result can
+        # be lost, because the process ends right after it.
         - "log scenario boot 5"
         - "file log on level=warn"
         - "log scenario: the refused factory reset removed nothing"
         - "log scenario: factory reset requested"
-        - "factory reset done"
         # Boot 6: no line of an earlier start, and the settings have their defaults.
         - "log scenario boot 6"
         - "file log on level=info"
