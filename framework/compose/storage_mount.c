@@ -306,6 +306,53 @@ storage_port_status_t crux_framework_storage_port_files_bind(void)
     }
 }
 
+/* The directory of the file log. As that of the file area, a factory reset empties it in any image
+ * with Access. */
+#define LOGS_DIRECTORY "logs"
+
+/* From the binding of the log root: its limit, 0 while it is not bound, and the size of the volume.
+ */
+static uint64_t logs_limit;
+static uint64_t logs_volume_bytes;
+
+storage_port_status_t crux_framework_storage_port_logs_bind(unsigned long files,
+                                                            unsigned long file_bytes)
+{
+    char path[PATH_CAPACITY];
+    struct fs_statvfs volume_info;
+
+    if (directory_path(path, sizeof path, LOGS_DIRECTORY) != 0 ||
+        fs_statvfs(volume()->mnt_point, &volume_info) != 0 || volume_info.f_frsize == 0u) {
+        return STORAGE_PORT_ERR_BIND;
+    }
+    if (make_directory(path) != 0) {
+        return STORAGE_PORT_ERR_LAYOUT;
+    }
+    const uint64_t limit = files * counted(file_bytes, (uint64_t)volume_info.f_frsize);
+
+    logs_limit = 0u;
+    switch (crux_file_zephyr_bind_root_limited(STORAGE_PORT_LOGS_ROOT, path, limit)) {
+    case CRUX_FILE_OK:
+        logs_limit = limit;
+        logs_volume_bytes = (uint64_t)volume_info.f_frsize * volume_info.f_blocks;
+        return STORAGE_PORT_OK;
+    case CRUX_FILE_ERR_INVALID_STATE:
+        return STORAGE_PORT_ERR_ALREADY_BOUND;
+    default:
+        return STORAGE_PORT_ERR_BIND;
+    }
+}
+
+storage_port_status_t crux_framework_storage_port_volume_fits(unsigned long long other_bytes,
+                                                              _Bool *fit)
+{
+    if (logs_limit == 0u) {
+        return STORAGE_PORT_ERR_BIND;
+    }
+    *fit = logs_volume_bytes >= logs_limit && logs_volume_bytes - logs_limit >= other_bytes;
+    return STORAGE_PORT_OK;
+}
+
 /*
  * The factory reset's calls (storage_port.h). They use the file system's own listing and removal,
  * which show every entry, and not Crux File, whose listing leaves out directories and names it
@@ -327,6 +374,7 @@ static int reset_path_of(int root, const char *relative)
 {
     const char *name = root == STORAGE_PORT_APP_ROOT     ? APP_DIRECTORY
                        : root == STORAGE_PORT_FILES_ROOT ? SFTP_DIRECTORY
+                       : root == STORAGE_PORT_LOGS_ROOT  ? LOGS_DIRECTORY
                                                          : NULL;
     int length = -1;
 

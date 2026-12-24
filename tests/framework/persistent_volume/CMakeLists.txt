@@ -6,8 +6,8 @@
 # product does it, with web management off.
 #
 # CRUX_PERSISTENT_VOLUME_SCENARIO, set by testcase.yaml, picks the case: power_cut
-# (src/test_volume_power_cut.c), or blank, damaged, unreadable and
-# prepare (src/test_volume_start.c).
+# (src/test_volume_power_cut.c), blank, damaged, unreadable and prepare (src/test_volume_start.c), or
+# log_power_cut, log_small and log_blank (src/test_volume_log.c), which add log_file.conf.
 
 cmake_minimum_required(VERSION 3.20.0)
 include("${CMAKE_CURRENT_LIST_DIR}/../../support/emmc_sim/emmc_sim.cmake")
@@ -37,6 +37,17 @@ elseif(CRUX_PERSISTENT_VOLUME_SCENARIO MATCHES "^(blank|damaged|unreadable|prepa
     target_sources(app PRIVATE src/test_volume_start.c)
     string(TOUPPER "VOLUME_${CRUX_PERSISTENT_VOLUME_SCENARIO}" crux_volume_case)
     target_compile_definitions(app PRIVATE "${crux_volume_case}=1")
+elseif(CRUX_PERSISTENT_VOLUME_SCENARIO MATCHES "^log_(power_cut|small|blank)$")
+    # Nothing sets CONFIG_CRUX_LOG_FILE: a kept volume with the settings on it turns it on.
+    if(NOT CONFIG_CRUX_FRAMEWORK_LOG_FILE)
+        message(FATAL_ERROR "The file log is on by default with a kept volume and settings in a file")
+    endif()
+    target_sources(app PRIVATE src/test_volume_log.c)
+    string(TOUPPER "VOLUME_${CRUX_PERSISTENT_VOLUME_SCENARIO}" crux_volume_case)
+    target_compile_definitions(app PRIVATE "${crux_volume_case}=1")
+    target_link_libraries(app PRIVATE crux::log_file crux::logging)
+    # Test-only: the count of a root's bytes, which a restart makes and this process does not.
+    target_include_directories(app PRIVATE "${ZEPHYR_CRUX_MODULE_DIR}/components/file/src")
 else()
     message(FATAL_ERROR "Unknown CRUX_PERSISTENT_VOLUME_SCENARIO: ${CRUX_PERSISTENT_VOLUME_SCENARIO}")
 endif()

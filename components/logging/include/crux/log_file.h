@@ -96,7 +96,9 @@ crux_status_t crux_log_file_stop(void);
  * messages were dropped or lost during the call (messages_dropped), although the write succeeded.
  * Limit: once messages_dropped has reached 4294967295, where it stays, such a loss no longer shows
  * here.
- * @retval CRUX_ERR_NOT_READY Not started, stopped before the write, or after a fatal error.
+ * @retval CRUX_ERR_NOT_READY Not started, stopped before the write, or after a fatal error. A call
+ * that already waits for a File call that hangs still ends with CRUX_ERR_TIMEOUT after a fatal
+ * error.
  * @retval CRUX_ERR_NOT_SUPPORTED Not in thread context.
  */
 crux_status_t crux_log_file_sync(uint32_t timeout_ms);

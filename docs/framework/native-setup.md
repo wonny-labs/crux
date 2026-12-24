@@ -120,11 +120,11 @@ ordinary Twister usage and was not run for this page.
 A pass ends with lines like these, in the form of the log of the `base` job of the `ci` run:
 
 ```text
-INFO    - 26 of 26 executed test configurations passed (100.00%), 0 built (not run), 0 ...
-INFO    - 70 of 70 executed test cases passed (100.00%) on 1 out of total ... platforms ...
+INFO    - 30 of 30 executed test configurations passed (100.00%), 0 built (not run), 0 ...
+INFO    - 74 of 74 executed test cases passed (100.00%) on 1 out of total ... platforms ...
 ```
 
-Counts change when a scenario is added, so read them as an example. All 26 Twister ids of the table below must be
+Counts change when a scenario is added, so read them as an example. All 30 Twister ids of the table below must be
 present and passed; a lower count means that a scenario did not run. The scenario `interactive` runs a pytest file,
 which needs the run-test requirements installed above.
 
@@ -137,10 +137,11 @@ which needs the run-test requirements installed above.
 | `identity_required` | `crux.framework.native_sim.identity_required`, `.identity_required.store_unusable`, `.identity_required.certificate_unread` |
 | `interactive` | `crux.framework.native_sim.interactive` |
 | `link_down` | `crux.framework.native_sim.link_down` |
+| `log_file` | `crux.framework.native_sim.log_file` |
 | `management_listener` | `crux.framework.native_sim.management_listener` |
 | `network_settings` | `crux.framework.native_sim.network_settings` |
 | `no_watchdog` | `crux.framework.native_sim.no_watchdog` |
-| `persistent_volume` | `crux.framework.native_sim.persistent_volume.power_cut`, `.blank`, `.damaged`, `.unreadable`, `.prepare` |
+| `persistent_volume` | `crux.framework.native_sim.persistent_volume.power_cut`, `.blank`, `.damaged`, `.unreadable`, `.prepare`, `.log_power_cut`, `.log_small`, `.log_blank` |
 | `recovery` | `crux.framework.native_sim.recovery` |
 | `serial_only` | `crux.framework.native_sim.serial_only`, `.serial_only.file_area`, `.serial_only.status_refused` |
 | `storage` | `crux.framework.native_sim.storage` |
@@ -196,12 +197,12 @@ first one; CI starts each matrix leg on a fresh runner. These commands run from 
 CMake 3.20 or newer, Ninja and a C compiler; the virtual environment above provides the first two.
 
 The host tests are the programs `tests/framework/host/test_*.c`: `time_sync_policy`, `startup`, `management_policy`,
-`root_clear`, `boot_record`, `recovery`, `supervision`, `device_state`, `reboot_policy`, `app_contract`, `app_requests`,
-`app_commands`, `cli_modules`, `cli_start` (three tests), `file_area_start` (32 tests), `network_settings_start`, `storage_mount` (four tests),
+`root_clear`, `boot_record`, `recovery`, `recovery_early`, `fatal_handler` (two tests), `retained_zephyr`, `supervision`, `device_state`, `reboot_policy`, `app_contract`, `app_requests`,
+`app_commands`, `cli_modules`, `cli_start` (three tests), `file_area_start` (41 tests), `network_settings_start`, `storage_mount` (four tests), `storage_logs`, `log_file_start`, `log_file_commands`,
 `update_start`, `update_interlock`, `update_trial`, `supervision_commands` (three tests),
 `configuration_close` (twelve tests), `factory_reset`, `image_trial` and `service_progress`, and the two corpus runs of the fuzz targets, `crux_framework_fuzz_boot_record_corpus` and
-`crux_framework_fuzz_management_text_corpus` (`tests/framework/host/CMakeLists.txt`). CTest lists these 76 and ends with
-`100% tests passed, 0 tests failed out of 76`.
+`crux_framework_fuzz_management_text_corpus` (`tests/framework/host/CMakeLists.txt`). CTest lists these 92 and ends with
+`100% tests passed, 0 tests failed out of 92`.
 
 ## Run the tooling tests and the boundary check
 

@@ -371,12 +371,14 @@ class ManagementNotBuilt(unittest.TestCase):
         # Changed with the start of Access without web management (gap C7): the zone's start is split
         # into access_start.c and the web part management_start.c, joined by web_start.h.
         # Changed with the network settings in the framework: their part takes the health type and
-        # the grants of the policy. The update commands take the grants too.
+        # the grants of the policy. The update commands take the grants too, and the commands of the file
+        # log the permission names.
         allowed = {"tests/framework/fixture/image/src/composition.c", "framework/compose/management_start.c",
                    "framework/compose/access_start.c", "framework/compose/web_start.h",
                    "framework/src/framework.c", "framework/compose/supervision_start.c",
                    "framework/include/crux/app_management.h",
-                   "framework/src/network_settings_start.h", "framework/src/update_start.h"}
+                   "framework/src/network_settings_start.h", "framework/src/update_start.h",
+                   "framework/src/log_file_commands.c"}
         paths = [p for tree in ("tests/framework/fixture/image", "framework")
                  for p in (ROOT / tree).rglob("*") if p.suffix in (".c", ".h")]
         for path in sorted(paths):

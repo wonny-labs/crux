@@ -127,17 +127,40 @@ storage_port_status_t crux_framework_storage_port_root_full(_Bool *full);
  */
 storage_port_status_t crux_framework_storage_port_files_bind(void);
 
+/* The File root of the file log (log_file_start.h): the directory "logs" of the mounted volume. It
+ * overlaps no other root. */
+#define STORAGE_PORT_LOGS_ROOT 5
+
+/*
+ * Create the directory "logs" of the mounted volume, if it is not there yet, and bind it as the
+ * File root STORAGE_PORT_LOGS_ROOT with a byte limit that holds this number of files of this size,
+ * each rounded up to the volume's allocation unit. Same results and rules as
+ * crux_framework_storage_port_store_bind(); a volume that does not give its allocation unit is
+ * STORAGE_PORT_ERR_BIND.
+ */
+storage_port_status_t crux_framework_storage_port_logs_bind(unsigned long files,
+                                                            unsigned long file_bytes);
+
+/*
+ * Whether the volume, used bytes included, holds the byte limit of that root and this many bytes of
+ * others. A file system keeps some bytes for itself, so the caller adds a reserve. It compares what
+ * the binding read and makes no file system call. STORAGE_PORT_ERR_BIND when the root is not bound;
+ * *fit is then unchanged.
+ */
+storage_port_status_t crux_framework_storage_port_volume_fits(unsigned long long other_bytes,
+                                                              _Bool *fit);
+
 /*
  * The two calls of a factory reset (root_clear.h). They work on the directory of
- * STORAGE_PORT_APP_ROOT ("app") or STORAGE_PORT_FILES_ROOT ("sftp") with the file system's own
- * calls, not with Crux File, so they see every entry of any type and any name; a Crux File listing
- * shows only regular files whose names it can decode. They bind nothing, create nothing and need no
- * File root to be bound. relative is a path below that directory, with "/" between names, and ""
- * for the directory itself. The file systems that Crux File supports have no symbolic links, so no
- * path leads out of the directory through a link. No File handle may write to either directory
- * once the reset has started: the framework refuses the reset while the application runs, and
- * stops SSH first. They keep their state in static storage and are not reentrant: the factory
- * reset, on the reboot thread, is their only caller.
+ * STORAGE_PORT_APP_ROOT ("app"), STORAGE_PORT_FILES_ROOT ("sftp") or STORAGE_PORT_LOGS_ROOT
+ * ("logs") with the file system's own calls, not with Crux File, so they see every entry of any
+ * type and any name; a Crux File listing shows only regular files whose names it can decode. They
+ * bind nothing, create nothing and need no File root to be bound. relative is a path below that
+ * directory, with "/" between names, and "" for the directory itself. The file systems that Crux
+ * File supports have no symbolic links, so no path leads out of the directory through a link. No
+ * File handle may write to any of them once the reset has started: the framework refuses the reset
+ * while the application runs, and stops SSH and the file log first. They keep their state in static
+ * storage and are not reentrant: the factory reset, on the reboot thread, is their only caller.
  *
  * first_entry: the first entry of the directory at relative, "." and ".." left out. It writes the
  * entry's name into name (capacity bytes) and whether it is a directory, or sets *end when the

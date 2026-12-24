@@ -15,7 +15,7 @@ PUBLIC_HEADERS = (
     "management_status.h", "security_event.h", "status.h", "system.h", "time.h", "time_authority.h",
     "tls_certificate.h", "tls_certificate_start.h", "web.h", "web_management.h", "web_session.h",
     "cli.h", "reboot.h", "netif.h", "configuration.h", "file_service.h",
-    "network_settings.h", "update_agent.h", "image_state.h",
+    "network_settings.h", "update_agent.h", "image_state.h", "log_file.h",
 )
 
 # Composition interfaces, as (component, header): the zone of framework/compose may include these.

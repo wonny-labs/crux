@@ -45,7 +45,10 @@ elseif(CRUX_RELIANCE_VOLUME_SCENARIO MATCHES "^(blank|damaged|unreadable|prepare
     target_compile_definitions(app PRIVATE "${crux_volume_case}=1")
 elseif(CRUX_RELIANCE_VOLUME_SCENARIO STREQUAL "services")
     target_sources(app PRIVATE src/test_services.c)
-    target_link_libraries(app PRIVATE crux::access crux::file_service)
+    if(NOT CONFIG_CRUX_FRAMEWORK_LOG_FILE)
+        message(FATAL_ERROR "The services case needs the framework's file log")
+    endif()
+    target_link_libraries(app PRIVATE crux::access crux::file_service crux::log_file crux::logging)
     # Test-only: the logins, which only a channel adapter makes in a product, and the storage calls of the
     # factory reset.
     target_include_directories(app PRIVATE "${CRUX_ROOT}/components/access/adapter" "${CRUX_ROOT}/framework/src")

@@ -524,13 +524,17 @@ ZTEST(log_file, test_l_a_sync_ends_while_others_keep_logging)
     (void)start_helper(keep_logging);
     (void)k_msleep(200);
     LOG_INF("mine");
+    uint32_t dropped = status_now().messages_dropped;
     crux_status_t result = crux_log_file_sync(4u * PATIENCE_MS);
+    /* This thread runs before the two that count, so nothing is counted after the answer. */
+    bool more_dropped = status_now().messages_dropped != dropped;
     uint32_t left = log_buffered_cnt();
     atomic_set(&helper_stops, 1);
     atomic_set(&log_mode, LOG_WORKS);
     zassert_ok(k_thread_join(&helper, K_MSEC(PATIENCE_MS)));
-    /* IO when messages were dropped meanwhile, which this many can cause. */
-    zassert_true(result == CRUX_OK || result == CRUX_ERR_IO, "%d", (int)result);
+    /* IO when messages were dropped meanwhile, which this many can cause. The status can show a
+     * drop later than the sync does, so IO without a higher count is no error. */
+    zassert_true(result == CRUX_ERR_IO || (result == CRUX_OK && !more_dropped), "%d", (int)result);
     zassert_true(left > 0u);
     hand_over();
 }

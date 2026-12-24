@@ -175,7 +175,8 @@ Limits:
 - The certificate of HTTPS management names the default address. After a change, a client that connects by address reports a
   name that does not match.
 - There is no web route for the network settings, and one interface only, Zephyr's default one.
-- The five stored values take five of the 32 places of the parameter table, so the application has 27.
+- The five stored values take five of the 32 places of the parameter table, so the application has 27, or 25 with the
+  [log files](#log-files), whose settings take two.
 - A save that is asked for while a restart already stops the application is not waited for. The next start then uses the default
   address, or the old set, and never a mix of two.
 
@@ -195,6 +196,7 @@ exists. A session has the built-in commands of Crux: `help`, `logout` and `passw
 | `reboot` | Restarts the device | the permission of Crux Reboot |
 | `recovery clear`, `recovery exit` | Set the boot counter to zero; leave safe mode and restart | the permission of Crux Reboot |
 | `factory reset` | [Factory reset](#factory-reset) | `access.manage` |
+| `log status`, `log file ...` | Show and set the [log files](#log-files), in an image that has them | the status read permission; `access.manage` |
 
 A module of a product adds its own commands with one record at build time
 ([how to add one](../../templates/product/README.md#add-a-command), rules in
@@ -210,8 +212,9 @@ The command answers `restart requested`. The reset then runs before the restart,
 `factory reset done result=0` or `factory reset failed, repeat it result=...`. After a successful reset, type
 `!setup` at the login prompt.
 
-It removes every entry below the application data root and below the [file area](#file-area) (after it stops SSH,
-which ends every SSH and SFTP session), in every image with Access, then the settings file, and then erases the accounts.
+It removes every entry below the application data root, below the [file area](#file-area) (after it stops SSH,
+which ends every SSH and SFTP session) and below the [log files](#log-files)' directory (after it stops the file log),
+in every image with Access, then the settings file, and then erases the accounts.
 The address of the device goes back to [the default one](#network-address).
 Before it removes anything it waits for a save that is running, saves the changes that nobody had saved, and ends
 saving until the restart; the settings file that it then removes holds them. Open console and
@@ -231,6 +234,7 @@ its blocks; the erase method is a product decision ([specification section 5.3](
 | The settings store did not become ready at the start (`configuration saving not ready`) | No setting can be saved in this boot, so the factory reset goes on without the save | Nothing |
 | An update has hung, in an image with the [update commands](#update-commands) (`an update hangs, nothing was removed`) | Nothing is removed; the device restarts | Repeat it after the restart |
 | SSH does not stop, or is still starting | Nothing is removed (`ssh did not stop`) | Repeat it |
+| The file log does not stop: a write does not end within 5 seconds, for example because the volume hangs, or an operator is changing or clearing the log files (`the file log did not stop, nothing was removed`) | Nothing is removed; the device restarts. When the volume hangs, the watchdog can reset the device first, and that reset counts towards safe mode | Repeat it after the restart |
 | An entry or the settings file cannot be removed, a directory cannot be read (for example a file named `sftp`), or a path is 256 bytes or longer | The reset fails before the accounts are erased; some data may already be gone | Repeat it; if it fails again, the volume needs repair or preparation |
 | A root holds more than 1024 entries, files and directories together | The reset removes 1024 and fails before the accounts are erased | Repeat it; each repeat removes the next 1024 |
 | The account erase fails, or power is lost during it | Accounts can come back | Repeat it until it ends with `result=0` |
@@ -252,8 +256,9 @@ cycle clears it.
 
 ## File area
 
-`CONFIG_CRUX_FRAMEWORK_FILE_AREA` starts the Crux File service with one area, `files`, on the directory `sftp` of the
-framework's volume (`framework/compose/file_area_start.c`). An image that serves SFTP or has the
+`CONFIG_CRUX_FRAMEWORK_FILE_AREA` starts the Crux File service with the area `files`, on the directory `sftp` of the
+framework's volume (`framework/compose/file_area_start.c`), and in an image with [log files](#log-files) the read-only
+area `logs`. This section is about `files`. An image that serves SFTP or has the
 [update commands](#update-commands) always has it. Another image may turn it on for commands of the product that read and write files; it needs `CONFIG_CRUX_FILE_SERVICE`, and the
 product does not call `crux_file_service_start()` itself.
 
@@ -289,6 +294,58 @@ product does not call `crux_file_service_start()` itself.
 A [factory reset](#factory-reset) empties the area. It does not wait for a product command that uses the area on an open
 console session: such a command can leave a file there or make the reset fail.
 
+## Log files
+
+`CONFIG_CRUX_FRAMEWORK_LOG_FILE` (Experimental) keeps the log of the image in files on the framework's volume, so that
+an operator can read after a restart what happened before it. The [logging contract](../logging-contract.md#file-log)
+says what a file holds, when lines are written and what can be lost. This section is about the framework's part.
+
+- **When it is on.** By default, when the image keeps its volume (`CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP`), saves settings
+  to storage and uses deferred logging with Zephyr's log thread. There the files, and the setting that turns them
+  off, survive a restart. Any other image with health supervision and Access can set `CONFIG_CRUX_LOG_FILE=y`; a product
+  that wants no log files sets `CONFIG_CRUX_LOG_FILE=n`.
+- **Size.** At most `CONFIG_CRUX_LOG_FILE_FILES` times `CONFIG_CRUX_LOG_FILE_FILE_BYTES` (512 KiB by default), in the
+  directory `logs`, with each file rounded up to the volume's allocation unit. At each start the framework adds this
+  to the limits of the application data root and of the file area and to
+  `CONFIG_CRUX_FRAMEWORK_STORAGE_RESERVE_BYTES` (256 KiB, not measured) for accounts and settings. If the volume is
+  smaller than the sum, the file log stays off and the log says `file log off: volume too small`.
+- **First line of a start.** The boot counter, the image version, the start of the Crux and application commits, and the
+  reset cause.
+- **Safe mode.** The file log runs there too.
+- **Restart.** A planned restart waits up to 500 ms for the last lines. A reset by the watchdog or a fatal error does not.
+
+| Command | What it does | Permission | Channels |
+|---|---|---|---|
+| `log status` | Shows the state, the last error, the level, the messages written and dropped, how full the queue is, and the limits of the files. It never waits for the volume, so it does not show what the files take now | the status read permission | serial, SSH |
+| `log file on`, `log file off` | Turns the file log on or off, and saves it | `access.manage` | serial, SSH |
+| `log file level <error\|warn\|info\|debug>` | Sets the least severe level for the files (default `info`), and saves it. The console keeps its own | `access.manage` | serial, SSH |
+| `log file clear` | Removes the log files. One that a reader holds open stays, and the answer counts it. One command removes 64 files at most and says when more are left | `access.manage` | serial, SSH |
+
+`log file on`, `off`, `level` and `clear` use the volume and wait for as long as it hangs.
+
+Each change leaves a security event, `log.setting_changed` or `log.files_cleared`, with the user. When the answer is
+`changed, but not saved`, the change lasts until the restart. The image must save settings for a change to survive;
+otherwise the file log starts with its defaults. The two settings, `log.file.enabled` and `log.file.level`, take two of the
+places for the parameters that an application registers (`<crux/app_management.h>`).
+
+**Who may read the files.** In an image with the [file area](#file-area), the area `logs` serves them, over SFTP and to
+the product's commands, to a role with `log.read`. The framework gives that permission only to a role with
+`access.manage`. The read-only role does not get it, because the log can hold more than the status shows. A product can
+grant it to a role in its policy. Nobody can write the area.
+
+**What to keep in mind.** The files are not encrypted, and nothing detects a change in them. They hold account names and
+network addresses, and whatever the product logs: see [what must not be logged](../logging-contract.md#what-must-not-be-logged).
+They are not the audit record.
+
+| The status or the log says | Meaning | What to do |
+|---|---|---|
+| `off, storage not available` | The volume or its log directory could not be used at this start, or access control did not start. The data can still be good. The log lines before it say which part failed | Restart the device first. Repair or prepare the volume only if it stays: preparing deletes the data |
+| `off, volume too small` | The limits do not fit | Build with smaller limits or a larger volume |
+| `last error: volume full` | Other data fills the volume | Free space; the file log goes on by itself within a minute |
+| `last error: a log file is in use` | A reader holds a file that the file log needs | Close the reader; the file log goes on by itself |
+| `last progress` above about 60 s | A call to the volume hangs. The console output goes on. In an image with an application the watchdog normally resets the device within about 30 s of the hang, because the framework's storage worker waits for the same volume | Without an application, restart the device |
+| `its settings could not be read` | A saved setting is not readable, so the file log uses its default: on, also when an operator had turned it off, or level `info` | Set it again |
+
 ## SSH and SFTP
 
 `CONFIG_CRUX_FRAMEWORK_SSH` (on by default when Crux's `CONFIG_CRUX_SSH` is on) adds SSH and SFTP. Only the Wolf
@@ -304,9 +361,9 @@ GPL-3.0-or-later or commercial. A product builds it as [the template says](../..
 - **Device identity.** A boot that enters safe mode because a required identity is missing or not established also
   leaves SSH off. That option (`CONFIG_CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY`) needs web management, so at the
   pinned Zephyr no image has both.
-- **Commands.** An SSH session has the built-in commands of Crux and, with [network settings](#network-address), `network show` and `network set`. The framework's own commands (the table above) run
-  on the serial console only. A product command runs over SSH only with `CONFIG_CRUX_FRAMEWORK_APP_COMMANDS_SSH`.
-- **Files.** SFTP serves the [file area](#file-area), with its roles and limits. The area has no subdirectories over
+- **Commands.** An SSH session has the built-in commands of Crux and, with [network settings](#network-address), `network show` and `network set`. Of the framework's own commands, only
+  those of the [log files](#log-files) run over SSH. A product command runs over SSH only with `CONFIG_CRUX_FRAMEWORK_APP_COMMANDS_SSH`.
+- **Files.** SFTP serves the [file area](#file-area), with its roles and limits, and the [log files](#log-files) to read. An area has no subdirectories over
   SFTP, and a path of 256 bytes or more ends the connection ([SFTP design](../sftp-design.md)).
 
 The scenario `tests/framework/ssh` runs SSH on `native_sim`; no CI job runs it. Status:
