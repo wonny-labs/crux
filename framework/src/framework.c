@@ -33,11 +33,12 @@
  *                   reboot thread. Without web management the step is named "device services".
  *   file area       with CONFIG_CRUX_FRAMEWORK_FILE_AREA, in an image whose SSH step does not start
  *                   it for SFTP, and in every image with the update commands, whose serial console
- *                   reads the area: the Crux File service with its one area (file_area_port.h). It
- *                   needs the services part, and comes before the command line because no operation
- *                   of the File service may run before its start returned. So a start that hangs
- *                   at every boot keeps the serial console out of reach, as one of the step storage
- *                   access does. It also runs in safe mode.
+ *                   reads the area: the Crux File service with its area, and that of the log
+ *                   files when they are built (file_area_port.h). It needs the services part, and
+ *                   comes before the command line because no operation of the File service may
+ *                   run before its start returned. So a start that hangs at every boot keeps the
+ *                   serial console out of reach, as one of the step storage access does. It also
+ *                   runs in safe mode.
  *   command line (9)  the command tables of the image's modules to the Crux registry, with the
  *                   guard of the application commands, then the Crux serial console on the UART of
  *                   the alias crux-serial0, with its first-account setup.
@@ -1217,7 +1218,7 @@ static bool identity_refused;
 
 #ifdef CONFIG_CRUX_FRAMEWORK_LOG_FILE
 /* Start the file log, in safe mode too: the log of a failing device is the one that is needed.
- * After a failed core part it says that it has no volume, and its lines stay on the console. */
+ * After a failed core part it stays off and says so, and its lines stay on the console. */
 static void start_log_file(void)
 {
     log_file_boot_t boot = {
@@ -1770,9 +1771,10 @@ void crux_framework_control_image_health(image_health_inputs_t *inputs)
  * gets past this in normal operation; in safe mode it does not run, so the reset passes there
  * (specification section 5.3). With SSH the server stops next, which ends
  * every SSH and SFTP session, so that no session writes a file or a setting while the reset removes
- * it; a server that does not stop fails the reset before anything is removed. With the update
- * commands a restart that goes on over an update that hangs also fails it first, because the stop
- * of SSH would wait for that update's session. */
+ * it; a server that does not stop fails the reset before anything is removed. So does a file log
+ * whose write does not end in time (LOG_FILE_CLOSE_MS). With the update commands a restart that
+ * goes on over an update that hangs also fails it first, because the stop of SSH would wait for
+ * that update's session. */
 static management_port_status_t factory_reset(void)
 {
 #ifdef CONFIG_CRUX_FRAMEWORK_UPDATE
@@ -1825,10 +1827,11 @@ void crux_framework_control_planned_reset(void)
     /* A factory reset runs here, once no application thread is left to write its data root
      * (factory_reset() refuses it otherwise), and before the marker: a power cut during it leaves
      * no marker, and the operator repeats it. Its time counts against the reboot thread's channel,
-     * whose reload has a part for the SSH stop and the end of saving (REBOOT_FACTORY_RESET_MS in
-     * reboot_zephyr.c); up to ROOT_CLEAR_ENTRIES_MAX removals from each root and the writes have
-     * the 13 s that a Crux Reboot call leaves of REBOOT_CALL_MS. Not measured; on FatFs each
-     * removal lists the directory again from its start, so about a thousand files can take longer.
+     * whose reload has a part for the stops of SSH and the file log and the end of saving
+     * (REBOOT_RELOAD_MS in reboot_zephyr.c); up to ROOT_CLEAR_ENTRIES_MAX removals from each
+     * root and the writes have the 13 s that a Crux Reboot call leaves of REBOOT_CALL_MS. Not
+     * measured; on FatFs each removal lists the directory again from its start, so about a thousand
+     * files can take longer.
      * A reset that runs longer expires the channel: the watchdog resets the device, the operator
      * can repeat the factory reset, and that fault reset counts towards safe mode. The reset
      * follows whatever the result, as Crux's guide asks: the erase leaves the store unusable until

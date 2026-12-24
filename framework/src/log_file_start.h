@@ -53,11 +53,11 @@ typedef enum {
     LOG_FILE_BUSY,      /* another change runs, or a factory reset has begun: nothing changed */
     LOG_FILE_FAILED,    /* the configuration refused it, or the files or the file log did */
     LOG_FILE_NOT_SAVED, /* changed for this boot, but not saved: a restart brings the old value */
-    LOG_FILE_INCOMPLETE /* a clear left files */
+    LOG_FILE_INCOMPLETE /* a clear left files, or did not see the end of them */
 } log_file_result_t;
 
 /* The changes of an operator, on a thread that may wait on storage: each waits for a running write
- * of the file log. The caller has checked the permission. */
+ * of the file log, without a limit when the volume hangs. The caller has checked the permission. */
 log_file_result_t crux_framework_log_file_enable(bool enabled);
 log_file_result_t crux_framework_log_file_level(crux_log_level_t level);
 
@@ -68,7 +68,8 @@ typedef struct {
 } log_file_cleared_t;
 
 /* Remove the log files, and go on with a new one when the file log runs. A file that a reader has
- * open stays. The counts are always set. */
+ * open stays. One call removes 64 files at most, more than the file log keeps. The counts are
+ * always set. */
 log_file_result_t crux_framework_log_file_clear(log_file_cleared_t *cleared);
 
 typedef struct {
@@ -78,16 +79,13 @@ typedef struct {
     crux_log_file_status_t log;
 } log_file_state_t;
 
-/* Copies values and never waits. Any thread. */
+/* Copies values. It never waits, also while the volume hangs. Any thread. */
 void crux_framework_log_file_state(log_file_state_t *state);
 
-/* The files and their bytes. It lists the root, so it can wait on storage. False when the root
- * cannot be listed. */
-bool crux_framework_log_file_usage(unsigned int *files, uint64_t *bytes);
-
 /* Before a factory reset removes the files: stop the file log for good in this boot. False when a
- * change of an operator runs; the caller then removes nothing. It waits for a running write, which
- * the watchdog bounds. */
+ * change of an operator runs or when a write has not ended after this long; the caller then removes
+ * nothing. A starting value, not measured on a target. */
+#define LOG_FILE_CLOSE_MS 5000u
 bool crux_framework_log_file_close(void);
 
 /* Before a planned reset: write what waits, for at most this long. After a close it does nothing.

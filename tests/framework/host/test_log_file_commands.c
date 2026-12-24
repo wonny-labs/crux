@@ -34,7 +34,6 @@ static int checks;
 static struct {
     log_file_result_t result;
     log_file_state_t state;
-    bool usage_known;
     int enables;
     bool enabled;
     int levels;
@@ -74,15 +73,6 @@ log_file_result_t crux_framework_log_file_clear(log_file_cleared_t *cleared)
 void crux_framework_log_file_state(log_file_state_t *state)
 {
     *state = fake.state;
-}
-
-bool crux_framework_log_file_usage(unsigned int *files, uint64_t *bytes)
-{
-    /* The state is out before the listing, which can hang with the file system. */
-    CHECK(strstr(fake.output, "file log: ") != NULL);
-    *files = 3u;
-    *bytes = 150000u;
-    return fake.usage_known;
 }
 
 crux_access_session_t crux_cli_session(const crux_cli_call_t *call)
@@ -265,16 +255,22 @@ static void a_clear_says_what_it_removed(void)
     CHECK(event_was(FRAMEWORK_EVENT_LOG_CLEARED, CRUX_SECURITY_EVENT_FAILED, ""));
     fake.result = LOG_FILE_BUSY;
     CHECK(log_file("clear", NULL) == CRUX_CLI_ERR_FAILED && fake.events == 0);
+    fake.result = LOG_FILE_INCOMPLETE;
+    fake.removed = 64u;
+    fake.left = 0u;
+    CHECK(log_file("clear", NULL) == CRUX_CLI_ERR_FAILED);
+    CHECK(strcmp(fake.output, "log files removed: 64\nmore are left, repeat it\n") == 0);
     fake.result = LOG_FILE_FAILED;
     fake.removed = 0u;
     fake.left = 0u;
     CHECK(log_file("clear", NULL) == CRUX_CLI_ERR_FAILED && fake.events == 1);
 }
 
+/* This program has no fake of Crux File, so it links only while the commands ask the volume for
+ * nothing. */
 static void the_status_shows_the_state_the_losses_and_the_sizes(void)
 {
     memset(&fake, 0, sizeof fake);
-    fake.usage_known = true;
     fake.state = (log_file_state_t){.enabled = true,
                                     .level = CRUX_LOG_INFO,
                                     .log = {.state = CRUX_LOG_FILE_RUNNING,
@@ -290,7 +286,7 @@ static void the_status_shows_the_state_the_losses_and_the_sizes(void)
                               "messages dropped: 7\n"
                               "waiting: 512 of 8192 bytes\n"
                               "last progress: 3 s ago\n"
-                              "files: 3, 150000 of 524288 bytes\n") == 0);
+                              "files: at most 8 of 65536 bytes each\n") == 0);
 }
 
 static bool status_has(const char *line)
@@ -304,11 +300,10 @@ static void the_status_says_why_nothing_is_written(void)
     memset(&fake, 0, sizeof fake);
     fake.state.level = CRUX_LOG_WARN;
     CHECK(status_has("file log: off, turned off\n") && status_has("level: warn\n"));
-    CHECK(status_has("files: not readable\n"));
     fake.state.enabled = true;
     CHECK(status_has("file log: off\n"));
-    fake.state.obstacle = "no volume";
-    CHECK(status_has("file log: off, no volume\n"));
+    fake.state.obstacle = "storage not available";
+    CHECK(status_has("file log: off, storage not available\n"));
     fake.state.obstacle = NULL;
     fake.state.log.state = CRUX_LOG_FILE_WAITING;
     CHECK(status_has("file log: waiting\n") && status_has("last error: none\n"));

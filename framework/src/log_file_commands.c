@@ -16,8 +16,6 @@
 #include <string.h>
 
 #define LINE_SIZE 96u
-#define FILES_MAX_BYTES                                                                            \
-    ((unsigned long)CONFIG_CRUX_LOG_FILE_FILES * (unsigned long)CONFIG_CRUX_LOG_FILE_FILE_BYTES)
 
 static crux_cli_result_t say(crux_cli_call_t *call, const char *text)
 {
@@ -131,12 +129,12 @@ static crux_cli_result_t say_state(crux_cli_call_t *call, const log_file_state_t
     return say(call, line);
 }
 
+/* The limits of the files and not what they take now: a listing would wait with a volume that
+ * hangs, and this command is for that case too. */
 static crux_cli_result_t status(crux_cli_call_t *call, size_t argc, const char *const *argv,
                                 void *context)
 {
     log_file_state_t state;
-    unsigned int files = 0u;
-    uint64_t bytes = 0u;
     char line[LINE_SIZE];
 
     (void)argc;
@@ -149,12 +147,9 @@ static crux_cli_result_t status(crux_cli_call_t *call, size_t argc, const char *
     if (result != CRUX_CLI_OK) {
         return result;
     }
-    /* Last, because the listing waits with a file system that hangs. */
-    if (!crux_framework_log_file_usage(&files, &bytes)) {
-        return say(call, "files: not readable\n");
-    }
-    (void)snprintf(line, sizeof line, "files: %u, %lu of %lu bytes\n", files, (unsigned long)bytes,
-                   FILES_MAX_BYTES);
+    (void)snprintf(line, sizeof line, "files: at most %lu of %lu bytes each\n",
+                   (unsigned long)CONFIG_CRUX_LOG_FILE_FILES,
+                   (unsigned long)CONFIG_CRUX_LOG_FILE_FILE_BYTES);
     return say(call, line);
 }
 
@@ -260,7 +255,8 @@ static crux_cli_result_t clear(crux_cli_call_t *call)
                        "log files removed: %u\nleft: %u, in use or not removable\n",
                        cleared.removed, cleared.left);
     } else {
-        (void)snprintf(line, sizeof line, "log files removed: %u\n", cleared.removed);
+        (void)snprintf(line, sizeof line, "log files removed: %u\n%s", cleared.removed,
+                       result == LOG_FILE_INCOMPLETE ? "more are left, repeat it\n" : "");
     }
     return result == LOG_FILE_DONE ? say(call, line) : refuse(call, line);
 }

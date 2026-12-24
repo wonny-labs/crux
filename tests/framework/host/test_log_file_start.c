@@ -30,6 +30,7 @@ static int checks;
     } while (0)
 
 #define FILES_MAX 4u
+#define LOGS ((uint64_t)CONFIG_CRUX_LOG_FILE_FILES * CONFIG_CRUX_LOG_FILE_FILE_BYTES)
 
 static struct {
     /* the volume */
@@ -56,23 +57,27 @@ static struct {
     crux_log_level_t level;
     uint32_t sync_ms;
     void (*during_stop)(void);
+    bool write_hangs; /* a stop would then wait for ever */
+    int syncs;
     /* the root */
     crux_file_result_t open;
     bool present[FILES_MAX];
     bool held[FILES_MAX];
     size_t position;
     int listings;
+    int listings_opened;
+    bool endless; /* a removed file comes back */
     int removals_while_running;
     /* the log */
     crux_log_level_t line_level;
     char line[CRUX_LOG_TEXT_MAX + 1];
 } fake;
 
-storage_port_status_t crux_framework_storage_port_volume_holds(unsigned long long bytes,
-                                                               _Bool *holds)
+storage_port_status_t crux_framework_storage_port_volume_fits(unsigned long long other_bytes,
+                                                              _Bool *fit)
 {
     if (fake.volume == STORAGE_PORT_OK) {
-        *holds = fake.volume_bytes >= bytes;
+        *fit = fake.volume_bytes >= LOGS + other_bytes;
     }
     return fake.volume;
 }
@@ -152,6 +157,7 @@ crux_status_t crux_log_file_start(crux_file_root_t root, const char *start_text)
 
 crux_status_t crux_log_file_stop(void)
 {
+    CHECK(!fake.write_hangs);
     fake.stops++;
     fake.running = false;
     if (fake.during_stop != NULL) {
@@ -162,8 +168,12 @@ crux_status_t crux_log_file_stop(void)
 
 crux_status_t crux_log_file_sync(uint32_t timeout_ms)
 {
+    fake.syncs++;
     fake.sync_ms = timeout_ms;
-    return fake.running ? CRUX_OK : CRUX_ERR_NOT_READY;
+    if (!fake.running) {
+        return CRUX_ERR_NOT_READY;
+    }
+    return fake.write_hangs ? CRUX_ERR_TIMEOUT : CRUX_OK;
 }
 
 crux_status_t crux_log_file_set_level(crux_log_level_t maximum_level)
@@ -184,6 +194,7 @@ crux_file_result_t crux_file_dir_open(crux_file_root_t root, crux_file_dir_t **o
     CHECK(root == STORAGE_PORT_LOGS_ROOT);
     if (fake.open == CRUX_FILE_OK) {
         fake.listings++;
+        fake.listings_opened++;
         fake.position = 0u;
         *out = (crux_file_dir_t *)&fake;
     }
@@ -226,7 +237,7 @@ crux_file_result_t crux_file_remove_at(crux_file_root_t root, const char *name)
     if (number >= FILES_MAX || fake.held[number]) {
         return CRUX_FILE_ERR_INVALID_STATE;
     }
-    fake.present[number] = false;
+    fake.present[number] = fake.endless;
     return CRUX_FILE_OK;
 }
 
@@ -243,7 +254,6 @@ crux_status_t crux_log_write(crux_log_level_t level, const char *tag, const char
     "0123456789abcdef0123456789abcdef01234567-fedcba9876543210fedcba9876543210fedcba98-"           \
     "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
 #define OTHERS 1000u
-#define LOGS ((uint64_t)CONFIG_CRUX_LOG_FILE_FILES * CONFIG_CRUX_LOG_FILE_FILE_BYTES)
 
 static log_file_boot_t boot_of(uint32_t causes)
 {
@@ -368,18 +378,18 @@ static void a_volume_that_is_too_small_keeps_it_off(void)
     CHECK(!fake.running && fake.saves == 1 && fake.updated_enabled);
 }
 
-static void without_a_volume_it_stays_off(void)
+static void without_its_storage_it_stays_off(void)
 {
     const log_file_boot_t boot = boot_of(0u);
 
     blank();
     crux_framework_log_file_start(&boot, false);
-    CHECK(!fake.running && strcmp(fake.line, "file log off: no volume") == 0);
-    CHECK(obstacle() != NULL && strcmp(obstacle(), "no volume") == 0);
+    CHECK(!fake.running && strcmp(fake.line, "file log off: storage not available") == 0);
+    CHECK(obstacle() != NULL && strcmp(obstacle(), "storage not available") == 0);
     blank();
-    fake.volume = STORAGE_PORT_ERR_IO;
+    fake.volume = STORAGE_PORT_ERR_BIND;
     start();
-    CHECK(!fake.running && strcmp(fake.line, "file log off: no volume") == 0);
+    CHECK(!fake.running && strcmp(fake.line, "file log off: storage not available") == 0);
 }
 
 static void the_settings_come_first_in_the_table_and_no_role_reaches_them(void)
@@ -470,13 +480,10 @@ static void put_files(void)
 static void a_clear_removes_every_file_and_goes_on(void)
 {
     log_file_cleared_t cleared = {99u, 99u};
-    uint64_t bytes = 0u;
 
     blank();
     start();
     put_files();
-    CHECK(crux_framework_log_file_usage(&cleared.removed, &bytes) && cleared.removed == FILES_MAX);
-    CHECK(bytes == (uint64_t)FILES_MAX * 1000u);
     CHECK(crux_framework_log_file_clear(&cleared) == LOG_FILE_DONE);
     CHECK(cleared.removed == FILES_MAX && cleared.left == 0u);
     CHECK(fake.running && fake.stops == 1 && fake.starts == 2 && fake.removals_while_running == 0);
@@ -494,6 +501,19 @@ static void a_clear_leaves_the_file_of_a_reader_and_says_so(void)
     CHECK(crux_framework_log_file_clear(&cleared) == LOG_FILE_INCOMPLETE);
     CHECK(cleared.removed == FILES_MAX - 1u && cleared.left == 1u);
     CHECK(fake.present[1] && !fake.present[2] && !fake.present[3] && fake.running);
+}
+
+/* A volume that was written elsewhere can hold more files than one clear removes. */
+static void a_clear_that_did_not_see_the_end_is_not_done(void)
+{
+    log_file_cleared_t cleared = {0u, 0u};
+
+    blank();
+    start();
+    put_files();
+    fake.endless = true;
+    CHECK(crux_framework_log_file_clear(&cleared) == LOG_FILE_INCOMPLETE);
+    CHECK(cleared.removed == 64u && cleared.left == 0u && fake.running);
 }
 
 /* Also while it is off, which is when an operator wants the old files gone. */
@@ -546,7 +566,30 @@ static void a_planned_reset_waits_half_a_second_at_most(void)
     CHECK(fake.sync_ms == 500u);
 }
 
-/* Last: the close is for good in this program. */
+/* The status is for a volume that hangs too, so it asks the volume for nothing. */
+static void the_state_makes_no_file_call(void)
+{
+    log_file_state_t state;
+
+    blank();
+    start();
+    fake.write_hangs = true;
+    crux_framework_log_file_state(&state);
+    CHECK(state.log.state == CRUX_LOG_FILE_RUNNING);
+    CHECK(fake.listings_opened == 0 && fake.syncs == 0 && fake.stops == 0);
+}
+
+/* The next two are last: a close is for good in this program. The factory reset removes nothing
+ * after a false, so the file log need not be stopped. */
+static void a_close_with_a_write_that_hangs_says_no_in_time(void)
+{
+    blank();
+    start();
+    fake.write_hangs = true;
+    CHECK(!crux_framework_log_file_close());
+    CHECK(fake.syncs == 1 && fake.sync_ms == 5000u && fake.stops == 0);
+}
+
 static void after_a_close_nothing_starts_it_again(void)
 {
     log_file_cleared_t cleared = {0};
@@ -569,7 +612,7 @@ int main(void)
     the_stored_settings_apply();
     settings_that_cannot_be_read_leave_the_default_and_a_warning();
     a_volume_that_is_too_small_keeps_it_off();
-    without_a_volume_it_stays_off();
+    without_its_storage_it_stays_off();
     the_settings_come_first_in_the_table_and_no_role_reaches_them();
     off_stops_at_once_and_is_saved();
     a_level_applies_at_once_and_is_saved();
@@ -577,9 +620,12 @@ int main(void)
     a_change_that_is_not_saved_applies_and_says_so();
     a_clear_removes_every_file_and_goes_on();
     a_clear_leaves_the_file_of_a_reader_and_says_so();
+    a_clear_that_did_not_see_the_end_is_not_done();
     a_clear_works_while_it_is_off_and_does_not_turn_it_on();
     one_change_runs_at_a_time();
     a_planned_reset_waits_half_a_second_at_most();
+    the_state_makes_no_file_call();
+    a_close_with_a_write_that_hangs_says_no_in_time();
     after_a_close_nothing_starts_it_again();
     printf("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

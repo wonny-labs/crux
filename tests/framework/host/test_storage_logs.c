@@ -33,6 +33,7 @@ struct fs_mount_t stand_in_entry_crux_framework_storage = {.mnt_point = "/VOL:"}
 
 static int mkdir_result;
 static int statvfs_result;
+static int statvfs_calls;
 static struct fs_statvfs volume_info;
 static crux_file_result_t bind_result;
 static crux_file_root_t bound_root;
@@ -61,6 +62,7 @@ int fs_unlink(const char *path)
 int fs_statvfs(const char *path, struct fs_statvfs *info)
 {
     CHECK(strcmp(path, "/VOL:") == 0);
+    statvfs_calls++;
     *info = volume_info;
     return statvfs_result;
 }
@@ -189,21 +191,49 @@ static void a_root_that_cannot_be_bound_says_why(void)
     CHECK(crux_framework_storage_port_logs_bind(8u, 65536u) == STORAGE_PORT_ERR_BIND);
 }
 
+/* The limit is 524288 bytes in these volumes of 1 MiB, of 8 GiB, which is more than 32 bits hold,
+ * and of one unit too few. */
 static void the_volume_holds_up_to_its_own_size(void)
 {
-    bool holds = false;
+    bool fit = false;
 
     volume_of(4096u, 256u);
-    CHECK(crux_framework_storage_port_volume_holds(1048576u, &holds) == STORAGE_PORT_OK && holds);
-    CHECK(crux_framework_storage_port_volume_holds(1048577u, &holds) == STORAGE_PORT_OK && !holds);
-    /* 8 GiB: more than 32 bits hold. */
+    CHECK(crux_framework_storage_port_logs_bind(8u, 65536u) == STORAGE_PORT_OK);
+    statvfs_calls = 0;
+    CHECK(crux_framework_storage_port_volume_fits(524288u, &fit) == STORAGE_PORT_OK && fit);
+    CHECK(crux_framework_storage_port_volume_fits(524289u, &fit) == STORAGE_PORT_OK && !fit);
     volume_of(4096u, 2097152u);
-    CHECK(crux_framework_storage_port_volume_holds(8589934592u, &holds) == STORAGE_PORT_OK &&
-          holds);
-    CHECK(crux_framework_storage_port_volume_holds(8589934593u, &holds) == STORAGE_PORT_OK &&
-          !holds);
-    statvfs_result = -EIO;
-    CHECK(crux_framework_storage_port_volume_holds(1u, &holds) == STORAGE_PORT_ERR_IO);
+    CHECK(crux_framework_storage_port_logs_bind(8u, 65536u) == STORAGE_PORT_OK);
+    CHECK(crux_framework_storage_port_volume_fits(8589410304u, &fit) == STORAGE_PORT_OK && fit);
+    CHECK(crux_framework_storage_port_volume_fits(8589410305u, &fit) == STORAGE_PORT_OK && !fit);
+    volume_of(4096u, 127u);
+    CHECK(crux_framework_storage_port_logs_bind(8u, 65536u) == STORAGE_PORT_OK);
+    CHECK(crux_framework_storage_port_volume_fits(0u, &fit) == STORAGE_PORT_OK && !fit);
+    /* Only the bindings asked the volume. */
+    CHECK(statvfs_calls == 2);
+}
+
+static void without_the_root_nothing_is_said_about_the_size(void)
+{
+    bool fit = true;
+
+    volume_of(4096u, 256u);
+    bind_result = CRUX_FILE_ERR_NOT_FOUND;
+    CHECK(crux_framework_storage_port_logs_bind(8u, 65536u) == STORAGE_PORT_ERR_BIND);
+    CHECK(crux_framework_storage_port_volume_fits(0u, &fit) == STORAGE_PORT_ERR_BIND && fit);
+}
+
+/* Files of 10000 bytes take 12288 each on this volume, and one block is for the others. */
+static void the_logs_fit_as_the_limit_counts_them(void)
+{
+    bool fit = true;
+
+    volume_of(4096u, 3u * 3u);
+    CHECK(crux_framework_storage_port_logs_bind(3u, 10000u) == STORAGE_PORT_OK);
+    CHECK(crux_framework_storage_port_volume_fits(4096u, &fit) == STORAGE_PORT_OK && !fit);
+    volume_of(4096u, 3u * 3u + 1u);
+    CHECK(crux_framework_storage_port_logs_bind(3u, 10000u) == STORAGE_PORT_OK);
+    CHECK(crux_framework_storage_port_volume_fits(4096u, &fit) == STORAGE_PORT_OK && fit);
 }
 
 static void a_factory_reset_reaches_the_log_files(void)
@@ -221,6 +251,8 @@ int main(void)
     the_limit_counts_each_file_in_whole_units();
     a_root_that_cannot_be_bound_says_why();
     the_volume_holds_up_to_its_own_size();
+    without_the_root_nothing_is_said_about_the_size();
+    the_logs_fit_as_the_limit_counts_them();
     a_factory_reset_reaches_the_log_files();
     printf("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

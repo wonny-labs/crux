@@ -14,9 +14,7 @@
 #include <string.h>
 
 #define LOG_TAG "framework"
-/* The most of the log files, and of a commit in the first line of a start: enough to find it. */
-#define FILES_MAX_BYTES                                                                            \
-    ((uint64_t)CONFIG_CRUX_LOG_FILE_FILES * (uint64_t)CONFIG_CRUX_LOG_FILE_FILE_BYTES)
+/* The most of a commit in the first line of a start: enough to find it. */
 #define COMMIT_DIGITS 12
 /* The room for a name that crux_file_dir_read() needs. */
 #define NAME_CAPACITY 64u
@@ -170,7 +168,7 @@ void crux_framework_log_file_start(const log_file_boot_t *boot, bool volume)
 {
     char text[CRUX_LOG_TEXT_MAX];
     crux_config_value_t value;
-    bool holds = false;
+    bool fit = false;
 
     describe(boot);
     bool settings_read = load(&enabled_setting, &enabled_spec, &value);
@@ -181,10 +179,11 @@ void crux_framework_log_file_start(const log_file_boot_t *boot, bool volume)
     (void)crux_log_file_set_level((crux_log_level_t)value.data.u32);
 
     obstacle = NULL;
-    if (!volume || crux_framework_storage_port_volume_holds(boot->other_max_bytes + FILES_MAX_BYTES,
-                                                            &holds) != STORAGE_PORT_OK) {
-        obstacle = "no volume";
-    } else if (!holds) {
+    if (!volume ||
+        crux_framework_storage_port_volume_fits(boot->other_max_bytes, &fit) != STORAGE_PORT_OK) {
+        /* Not "no volume": the volume can be good after a failure of another part. */
+        obstacle = "storage not available";
+    } else if (!fit) {
         obstacle = "volume too small";
     }
 
@@ -325,10 +324,11 @@ static bool file_at(unsigned int place, char name[NAME_CAPACITY], bool *end)
 }
 
 /* The root is for the log files alone, so every file in it goes. One that cannot be removed stays
- * in the listing, and the next one is looked for behind it. */
+ * in the listing, and the next one is looked for behind it. Done only when the end of the listing
+ * was seen and nothing stayed. */
 static log_file_result_t remove_files(log_file_cleared_t *cleared)
 {
-    for (unsigned int tries = 0u; tries < CLEAR_TRIES_MAX; tries++) {
+    for (unsigned int tries = 0u; tries <= CLEAR_TRIES_MAX; tries++) {
         char name[NAME_CAPACITY];
         bool end = false;
 
@@ -336,6 +336,9 @@ static log_file_result_t remove_files(log_file_cleared_t *cleared)
             return LOG_FILE_FAILED;
         }
         if (end) {
+            return cleared->left == 0u ? LOG_FILE_DONE : LOG_FILE_INCOMPLETE;
+        }
+        if (tries == CLEAR_TRIES_MAX) {
             break;
         }
         if (crux_file_remove_at(STORAGE_PORT_LOGS_ROOT, name) == CRUX_FILE_OK) {
@@ -344,7 +347,7 @@ static log_file_result_t remove_files(log_file_cleared_t *cleared)
             cleared->left++;
         }
     }
-    return cleared->left == 0u ? LOG_FILE_DONE : LOG_FILE_INCOMPLETE;
+    return LOG_FILE_INCOMPLETE;
 }
 
 log_file_result_t crux_framework_log_file_clear(log_file_cleared_t *cleared)
@@ -373,33 +376,16 @@ void crux_framework_log_file_state(log_file_state_t *state)
     (void)crux_log_file_get_status(&state->log);
 }
 
-bool crux_framework_log_file_usage(unsigned int *files, uint64_t *bytes)
-{
-    crux_file_dir_t *dir = NULL;
-    crux_file_result_t result = crux_file_dir_open(STORAGE_PORT_LOGS_ROOT, &dir);
-    bool end = false;
-
-    *files = 0u;
-    *bytes = 0u;
-    if (result != CRUX_FILE_OK) {
-        return false;
-    }
-    while (result == CRUX_FILE_OK && !end && *files < CLEAR_TRIES_MAX) {
-        char name[NAME_CAPACITY];
-        crux_file_info_t info = {0};
-
-        result = crux_file_dir_read(dir, name, sizeof name, &info, &end);
-        if (result == CRUX_FILE_OK && !end) {
-            (*files)++;
-            *bytes += info.size;
-        }
-    }
-    return crux_file_dir_close(&dir) == CRUX_FILE_OK && result == CRUX_FILE_OK;
-}
-
 bool crux_framework_log_file_close(void)
 {
     if (!gate_take(GATE_CLOSED) && atomic_load(&gate) != GATE_CLOSED) {
+        return false;
+    }
+    /* crux_log_file_stop() waits for a running write without a limit, so wait here first. After any
+     * other answer a write has just ended or none runs, and the stop finds the file log idle. A
+     * write that starts to hang between the two calls is left to the watchdog, and nothing has been
+     * removed then either. */
+    if (crux_log_file_sync(LOG_FILE_CLOSE_MS) == CRUX_ERR_TIMEOUT) {
         return false;
     }
     return crux_log_file_stop() == CRUX_OK;

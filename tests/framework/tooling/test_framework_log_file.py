@@ -176,6 +176,8 @@ class Wiring(unittest.TestCase):
         code = c_code(read("framework/ports/zephyr/reboot_zephyr.c"))
         self.assertGuarded(code, code.index("#define REBOOT_LOG_SYNC_MS LOG_FILE_SYNC_MS"))
         self.assertRegex(code, r"#define REBOOT_RELOAD_MS[^\n]*(\\\n[^\n]*)*REBOOT_LOG_SYNC_MS")
+        self.assertGuarded(code, code.index("#define REBOOT_LOG_CLOSE_MS LOG_FILE_CLOSE_MS"))
+        self.assertRegex(code, r"#define REBOOT_RELOAD_MS[^\n]*(\\\n[^\n]*)*REBOOT_LOG_CLOSE_MS")
 
 
 if __name__ == "__main__":

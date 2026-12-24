@@ -142,12 +142,13 @@ storage_port_status_t crux_framework_storage_port_logs_bind(unsigned long files,
                                                             unsigned long file_bytes);
 
 /*
- * Whether the mounted volume has at least this many bytes in all, used ones included. A file system
- * keeps some of them for itself, so the caller adds a reserve. STORAGE_PORT_ERR_IO when the volume
- * does not answer; *holds is then unchanged. Needs no File root.
+ * Whether the volume, used bytes included, holds the byte limit of that root and this many bytes of
+ * others. A file system keeps some bytes for itself, so the caller adds a reserve. It compares what
+ * the binding read and makes no file system call. STORAGE_PORT_ERR_BIND when the root is not bound;
+ * *fit is then unchanged.
  */
-storage_port_status_t crux_framework_storage_port_volume_holds(unsigned long long bytes,
-                                                               _Bool *holds);
+storage_port_status_t crux_framework_storage_port_volume_fits(unsigned long long other_bytes,
+                                                              _Bool *fit);
 
 /*
  * The two calls of a factory reset (root_clear.h). They work on the directory of

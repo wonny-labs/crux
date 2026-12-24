@@ -416,7 +416,7 @@ management_port_status_t crux_framework_mgmt_port_core_start(const management_po
     if (config->file_area && crux_framework_storage_port_files_bind() != STORAGE_PORT_OK) {
         note(CRUX_LOG_ERROR, FILE_AREA_NOT_BOUND);
     }
-    /* The same for the root of the log files: the file log then waits and says so. */
+    /* The same for the root of the log files: the file log then stays off and says so. */
     if (config->log_files > 0u &&
         crux_framework_storage_port_logs_bind(config->log_files, config->log_file_bytes) !=
             STORAGE_PORT_OK) {

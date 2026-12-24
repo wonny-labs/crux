@@ -245,7 +245,7 @@ ZTEST(persistent_volume, test_a_volume_that_does_not_mount_stays_as_it_is)
 
     zassert_equal(crux_framework_start(NULL), CRUX_FRAMEWORK_OK);
     zassert_not_null(strstr(volume_log(), "not formatted: restart first"), "%s", volume_log());
-    check_off("file log off: no volume");
+    check_off("file log off: storage not available");
     zassert_equal(disk_digest_volume(), inside);
 }
 #endif

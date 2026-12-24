@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
-/* The file log of the framework on native_sim. One run, five boots, on LittleFS over the flash
+/* The file log of the framework on native_sim. One run, six boots, on LittleFS over the flash
  * simulator, whose file on the host keeps the volume across the restarts. Each boot prints what the
  * console harness of testcase.yaml matches, in order:
  *
@@ -14,8 +14,10 @@
  *   3. A line logged just before the planned restart is in the files. A write to the medium then
  *      never ends: the console and the application's thread go on, and the reset comes from the
  *      framework's storage worker, which waits for the same volume.
- *   4. What was written before the hang is there. The administrator runs the factory reset.
- *   5. The files hold this start only, and the settings have their defaults.
+ *   4. What was written before the hang is there. While a write hangs again, log status answers,
+ * and a factory reset gives up before it removes anything. Its restart goes on.
+ *   5. The account and the files are still there. The factory reset now removes them.
+ *   6. The files hold this start only, and the settings have their defaults.
  *
  * What this scenario cannot show: a real medium, its timing or its wear, and a power cut inside a
  * write, which the scenario persistent_volume covers on the eMMC model. */
@@ -482,12 +484,34 @@ static void boot_4(void)
     write_and_read();
     require(holds_text(MARKER_KEPT), "the line that was written before the hang");
     scenario_say("log scenario: the files kept what was written before the hang");
+
+    (void)crux_log_write(CRUX_LOG_WARN, "scenario", "for the write that hangs");
+    hold_the_next_write(MEDIUM_HANGS);
+    scenario_console_type("log status");
+    expect("file log: running");
+    expect("files: at most 4 of 16384 bytes each");
+    expect("> ");
+    scenario_say("log scenario: log status answers while the medium hangs");
+    scenario_console_type("factory reset");
+    expect("restart requested");
+    scenario_say("log scenario: factory reset requested while the medium hangs");
+    /* It gives up after LOG_FILE_CLOSE_MS, well before the channel of the storage worker ends. */
+}
+
+static void boot_5(void)
+{
+    login(USER, SECOND_PASSWORD);
+    expect("> ");
+    admin = session_of(USER, SECOND_PASSWORD);
+    write_and_read();
+    require(holds_text(MARKER_KEPT), "a line that the refused factory reset should have left");
+    scenario_say("log scenario: the refused factory reset removed nothing");
     scenario_console_type("factory reset");
     expect("restart requested");
     scenario_say("log scenario: factory reset requested");
 }
 
-static void boot_5(void)
+static void boot_6(void)
 {
     setup_first_account();
     login(USER, FIRST_PASSWORD);
@@ -507,7 +531,7 @@ static void boot_5(void)
 
 int main(void)
 {
-    static void (*const boots[])(void) = {boot_1, boot_2, boot_3, boot_4, boot_5};
+    static void (*const boots[])(void) = {boot_1, boot_2, boot_3, boot_4, boot_5, boot_6};
     const int boot = scenario_boot_number();
     char text[64];
 

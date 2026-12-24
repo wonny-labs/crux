@@ -42,14 +42,23 @@ tests:
         - "log scenario marker: logged while the medium hangs"
         - "log scenario: the application and the console output go on"
         - "fault latched reason=channel name=storage"
-        # Boot 4: the files hold what was written before the hang; then the factory reset.
+        # Boot 4: the files hold what was written before the hang; a factory reset gives up while the
+        # medium hangs again.
         - "log scenario boot 4"
         - "last fault channel storage"
         - "file log on level=warn"
         - "log scenario: the files kept what was written before the hang"
-        - "log scenario: factory reset requested"
-        # Boot 5: no line of an earlier start, and the settings have their defaults.
+        - "log scenario: log status answers while the medium hangs"
+        - "log scenario: factory reset requested while the medium hangs"
+        - "factory reset: the file log did not stop, nothing was removed"
+        # Boot 5: nothing was removed; then the factory reset of a medium that works.
         - "log scenario boot 5"
+        - "file log on level=warn"
+        - "log scenario: the refused factory reset removed nothing"
+        - "log scenario: factory reset requested"
+        - "factory reset done"
+        # Boot 6: no line of an earlier start, and the settings have their defaults.
+        - "log scenario boot 6"
         - "file log on level=info"
         - "log scenario: the factory reset removed the files and the settings"
         - "log scenario done"

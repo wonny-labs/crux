@@ -310,6 +310,11 @@ storage_port_status_t crux_framework_storage_port_files_bind(void)
  * with Access. */
 #define LOGS_DIRECTORY "logs"
 
+/* From the binding of the log root: its limit, 0 while it is not bound, and the size of the volume.
+ */
+static uint64_t logs_limit;
+static uint64_t logs_volume_bytes;
+
 storage_port_status_t crux_framework_storage_port_logs_bind(unsigned long files,
                                                             unsigned long file_bytes)
 {
@@ -325,8 +330,11 @@ storage_port_status_t crux_framework_storage_port_logs_bind(unsigned long files,
     }
     const uint64_t limit = files * counted(file_bytes, (uint64_t)volume_info.f_frsize);
 
+    logs_limit = 0u;
     switch (crux_file_zephyr_bind_root_limited(STORAGE_PORT_LOGS_ROOT, path, limit)) {
     case CRUX_FILE_OK:
+        logs_limit = limit;
+        logs_volume_bytes = (uint64_t)volume_info.f_frsize * volume_info.f_blocks;
         return STORAGE_PORT_OK;
     case CRUX_FILE_ERR_INVALID_STATE:
         return STORAGE_PORT_ERR_ALREADY_BOUND;
@@ -335,15 +343,13 @@ storage_port_status_t crux_framework_storage_port_logs_bind(unsigned long files,
     }
 }
 
-storage_port_status_t crux_framework_storage_port_volume_holds(unsigned long long bytes,
-                                                               _Bool *holds)
+storage_port_status_t crux_framework_storage_port_volume_fits(unsigned long long other_bytes,
+                                                              _Bool *fit)
 {
-    struct fs_statvfs volume_info;
-
-    if (fs_statvfs(volume()->mnt_point, &volume_info) != 0) {
-        return STORAGE_PORT_ERR_IO;
+    if (logs_limit == 0u) {
+        return STORAGE_PORT_ERR_BIND;
     }
-    *holds = (uint64_t)volume_info.f_frsize * volume_info.f_blocks >= bytes;
+    *fit = logs_volume_bytes >= logs_limit && logs_volume_bytes - logs_limit >= other_bytes;
     return STORAGE_PORT_OK;
 }
 
