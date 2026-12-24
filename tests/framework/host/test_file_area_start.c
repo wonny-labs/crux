@@ -3,9 +3,10 @@
 /* The start of the file area, against fakes of the Crux File service, the Crux SSH server and
  * Logging. CMakeLists.txt builds one program per image: "alone" has no SSH and starts the area
  * itself (framework/compose/file_area_start.c), "ssh_sftp" starts it through the SSH step
- * (framework/compose/ssh_start.c), "ssh" has no SFTP and so no area, and "ssh_sftp_update" has the
- * update commands, whose image starts the area in a step before the SSH step. The start runs once
- * per program, so the first argument picks the scenario of a run. */
+ * (framework/compose/ssh_start.c), "ssh" has no SFTP and so no area, "ssh_sftp_update" has the
+ * update commands, whose image starts the area in a step before the SSH step, and "alone_log" has
+ * the file log, whose files are a second area. The start runs once per program, so the first
+ * argument picks the scenario of a run. */
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -156,14 +157,40 @@ static bool logged_only(crux_log_level_t level, const char *text)
 }
 #endif
 
-/* The one area: its name, root, permissions, limits and modes, and the roots it may not use. */
+/* The area of the log files: with the file log only, readable with a permission of its own, and
+ * writable by nobody through the File service. */
+static void check_log_area(void)
+{
+#ifdef CONFIG_CRUX_FRAMEWORK_LOG_FILE
+    CHECK(given->area_count == 2u);
+    if (given->area_count != 2u) {
+        return;
+    }
+
+    const crux_file_area_t *area = &given->areas[1];
+
+    CHECK(strcmp(area->name, "logs") == 0);
+    CHECK(area->root == STORAGE_PORT_LOGS_ROOT);
+    CHECK(strcmp(area->read_permission, "log.read") == 0);
+    CHECK(area->write_permission == NULL);
+    CHECK(area->write_modes == 0u);
+    CHECK(area->max_file_bytes == 1024u);
+    CHECK(area->max_area_bytes == 4096u);
+    CHECK(area->max_entries == 4u);
+#else
+    CHECK(given->area_count == 1u);
+#endif
+}
+
+/* The area of the files: its name, root, permissions, limits and modes, and the roots that no area
+ * may use. */
 static void check_area(void)
 {
     CHECK(given != NULL);
     if (given == NULL) {
         return;
     }
-    CHECK(given->area_count == 1u);
+    check_log_area();
     CHECK(given->reserved_root_count == 2u);
     CHECK(given->reserved_roots[0] == STORAGE_PORT_STORE_ROOT_A);
     CHECK(given->reserved_roots[1] == STORAGE_PORT_STORE_ROOT_B);

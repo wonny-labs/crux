@@ -182,6 +182,7 @@ typedef struct {
 } crux_security_event_record_t;
 
 /** A project's identifier, for its name in a line and its admission class. */
+/* NOLINTNEXTLINE(clang-analyzer-optin.performance.Padding): projects fill it by position */
 typedef struct {
     crux_security_event_id_t id; /**< 0x8000 and above. */
     /** 1 to 24 of [a-z0-9_.-], and no name Crux uses. Borrowed for the program's life. */

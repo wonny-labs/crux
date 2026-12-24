@@ -1,0 +1,64 @@
+common:
+  platform_allow:
+    - native_sim/native/64
+  integration_platforms:
+    - native_sim/native/64
+  tags:
+    - framework
+tests:
+  crux.framework.native_sim.log_file:
+    timeout: 600
+    harness: console
+    harness_config:
+      type: multi_line
+      ordered: true
+      # Only lines whose order the code fixes: the framework logs the state of the file log at the
+      # start, before the scenario's own lines, and a scenario line follows the log lines before it.
+      regex:
+        # Boot 1: the files, their readers, the known secrets, a slow medium.
+        - "log scenario boot 1"
+        - "file log on level=info"
+        - "log scenario: the files hold this start from its first line on"
+        - "log scenario: the read-only account sees log status only"
+        - "log scenario: only the administrator reads the files"
+        - "log scenario: no known secret is in the files"
+        - "log scenario: a write to the medium takes 5 s"
+        - "log scenario marker: logged during the write"
+        - "log scenario: the write still runs, and the console and the watchdog go on"
+        - "log.setting_changed"
+        - "log scenario: the file log is off, restart requested"
+        # Boot 2: it is still off; then on again, and the files are removed.
+        - "log scenario boot 2"
+        - "file log off: turned off"
+        - "log scenario: turning it off survived the restart"
+        - "log.files_cleared"
+        - "log scenario: a file that is read stays, and goes with the next clear"
+        - "log scenario: restart requested"
+        # Boot 3: the last line before a planned restart is there; then a medium that hangs.
+        - "log scenario boot 3"
+        - "file log on level=warn"
+        - "log scenario: the line before the planned restart is in the files"
+        - "log scenario: a write to the medium never ends"
+        - "log scenario marker: logged while the medium hangs"
+        - "log scenario: the application and the console output go on"
+        - "fault latched reason=channel name=storage"
+        # Boot 4: the files hold what was written before the hang; a factory reset gives up while the
+        # medium hangs again.
+        - "log scenario boot 4"
+        - "last fault channel storage"
+        - "file log on level=warn"
+        - "log scenario: the files kept what was written before the hang"
+        - "log scenario: log status answers while the medium hangs"
+        - "log scenario: factory reset requested while the medium hangs"
+        - "factory reset: the file log did not stop, nothing was removed"
+        # Boot 5: nothing was removed; then the factory reset of a medium that works. Its own result can
+        # be lost, because the process ends right after it.
+        - "log scenario boot 5"
+        - "file log on level=warn"
+        - "log scenario: the refused factory reset removed nothing"
+        - "log scenario: factory reset requested"
+        # Boot 6: no line of an earlier start, and the settings have their defaults.
+        - "log scenario boot 6"
+        - "file log on level=info"
+        - "log scenario: the factory reset removed the files and the settings"
+        - "log scenario done"

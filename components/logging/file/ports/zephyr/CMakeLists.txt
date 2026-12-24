@@ -18,10 +18,9 @@ if(CONFIG_CRUX_FILE_SERVICE AND (CONFIG_CRUX_FILE_POOL_SIZE LESS 5 OR CONFIG_CRU
                         "defaults: remove the lower values from the image's configuration")
 endif()
 
-get_filename_component(CRUX_LOG_FILE_DIR "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
 add_library(crux_log_file INTERFACE)
 add_library(crux::log_file ALIAS crux_log_file)
-target_include_directories(crux_log_file INTERFACE "${CRUX_LOG_FILE_DIR}/include")
+# <crux/log_file.h> is beside <crux/logging.h>, in the include directory of crux::logging.
 target_link_libraries(crux_log_file INTERFACE crux::base crux::logging crux::file)
 
 add_library(crux_log_file_zephyr STATIC ../../src/log_file_core.c log_file_zephyr.c)

@@ -110,7 +110,8 @@ void crux_app_report_fault(crux_app_context_t *context);
  * stopped what must stop and saved what must be saved: this call does not run stop, and it waits
  * for no save and no update. It records reason, runs safe_state when init has succeeded, and resets
  * the device. The application's other threads and commands can run until the reset. While a new
- * image is on trial, this reset returns to the previous image, as any reset does.
+ * image is on trial, this reset returns to the previous image, as any reset does. The last lines
+ * can be missing from the log files, unless the caller waits for crux_log_file_sync() first.
  *
  * Such a restart does not count towards safe mode, up to CONFIG_CRUX_FRAMEWORK_APP_RESTART_LIMIT of
  * them in a row; each one above the limit counts as a fault reset. It does not leave safe mode.

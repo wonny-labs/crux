@@ -10,6 +10,8 @@
  *
  * The area is named "files". Its root is STORAGE_PORT_FILES_ROOT, which the Access start binds, and
  * the Access start also adds the two permissions below to the roles (management_port.h, file_area).
+ * With CONFIG_CRUX_FRAMEWORK_LOG_FILE a second area, "logs", shows the files of the file log
+ * (STORAGE_PORT_LOGS_ROOT) for reading only: no session can write, rename or remove them there.
  */
 
 /* Defined in an image that the framework serves SFTP from: the SSH step then starts the area,
@@ -23,6 +25,9 @@
  * only permissions that every image checks. */
 #define FILE_AREA_PORT_PERMISSION_READ "file.read"
 #define FILE_AREA_PORT_PERMISSION_WRITE "file.write"
+/* The read permission of the log files, which only a role that manages accounts gets: they hold the
+ * names of users and what they did. */
+#define FILE_AREA_PORT_PERMISSION_LOG_READ "log.read"
 
 /*
  * Start the File service with the area. It runs once, from thread context, after the services part

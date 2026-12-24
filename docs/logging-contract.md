@@ -74,10 +74,14 @@ before adopting a board composition. No physical verification is implied.
 
 ## File log
 
-`crux::log_file` (`<crux/log_file.h>`, `CONFIG_CRUX_LOG_FILE`, Experimental, off by default) keeps the image's
+`crux::log_file` (`<crux/log_file.h>`, `CONFIG_CRUX_LOG_FILE`, Experimental) keeps the image's
 log in files, so that messages from before a reset can be read after it. It is a second output next to the UART or
 the console. It is Zephyr only: a Host build has no `crux::log_file`. The reasons for its design are in
 [File log amendment](design/logging-design.md#file-log-amendment).
+
+It is off by default, except in an image of the Crux framework that keeps its volume and settings. There the framework
+starts it, gives it a root with a limit, checks the size of the volume and adds the commands
+([log files](framework/capabilities.md#log-files)). The rest of this section is for every image.
 
 It is not an audit log. Messages can be dropped, and the files are neither signed nor encrypted. Use the
 [security event store](security-event-contract.md#file-store) for the record of management activity.
@@ -106,7 +110,7 @@ The files are `log-NNNNNNNNNN.log` in the root, numbered upwards. The newest is 
 The oldest is removed first, and earlier when the volume is full.
 
 The volume can hold other data too. Then size it for that data and the full set of log files: neither the build nor
-the start checks this. When other data fills the volume, the log gives up its own older files, down to the newest one,
+`crux_log_file_start()` checks this. When other data fills the volume, the log gives up its own older files, down to the newest one,
 and no file of others. When the log fills it, the others get "no space". A File root with a
 [byte limit](file-contract.md#root-byte-limits) prevents that.
 

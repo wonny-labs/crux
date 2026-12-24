@@ -263,6 +263,19 @@ class NativeSimScenario(unittest.TestCase):
         self.assertIsNotNone(block, "test_base.c has no list serial_commands")
         return re.findall(r'"([^"]+)"', block.group(1))
 
+    # Commands that the base image does not have: it keeps no log files. The scenario log_file types them.
+    NOT_IN_THE_BASE_IMAGE = {"framework/src/log_file_commands.c"}
+
+    def base_command_entries(self):
+        return [entry for entry in self.framework_command_entries() if entry[2] not in self.NOT_IN_THE_BASE_IMAGE]
+
+    def test_the_commands_outside_the_base_image_are_typed_in_their_scenario(self):
+        names = {name for name, _, path in self.framework_command_entries() if path in self.NOT_IN_THE_BASE_IMAGE}
+        self.assertEqual({"log status", "log file"}, names)
+        code = code_of(read("tests/framework/log_file/src/test_log_file.c"))
+        for name in names:
+            self.assertRegex(code, rf'"{name}[ "]')
+
     def framework_command_entries(self):
         """(name, access, path) of every CRUX_CLI_COMMAND in the framework's sources."""
         entries = []
@@ -282,11 +295,11 @@ class NativeSimScenario(unittest.TestCase):
 
     def test_the_scenario_types_every_registered_command_at_the_login_prompt(self):
         # Criteria 29 and 34 (serial part): the list that the scenario types without a login holds
-        # every command of the framework's tables and Crux's built-in commands, each once.
+        # every command of the image's framework tables and Crux's built-in commands, each once.
         listed = self.scenario_commands()
         self.assertEqual(len(listed), len(set(listed)), listed)
         expected = set(self.CRUX_BUILTIN_COMMANDS)
-        expected.update(name for name, _, _ in self.framework_command_entries())
+        expected.update(name for name, _, _ in self.base_command_entries())
         self.assertEqual(expected, set(listed))
 
     def test_the_administrator_holds_every_permission_a_framework_command_names(self):
@@ -329,7 +342,7 @@ class NativeSimScenario(unittest.TestCase):
         names = dict(re.findall(r'#define (MANAGEMENT_PERMISSION_[A-Z_]+) "([^"]+)"', header))
         names.update(self.CRUX_PERMISSIONS)
         expected = {"help", "logout", "passwd"}  # CRUX_CLI_SESSION_ONLY at the pin
-        for name, access, _ in self.framework_command_entries():
+        for name, access, _ in self.base_command_entries():
             symbol = re.fullmatch(r"CRUX_CLI_PERMISSION\(\s*([A-Z_]+)\s*\)", access)
             if access == "CRUX_CLI_SESSION_ONLY" or (symbol and names[symbol.group(1)] in held):
                 expected.add(name)
