@@ -139,9 +139,10 @@ set_tests_properties(SecurityEventStore.sink PROPERTIES TIMEOUT 120)
 if(TARGET crux_security_event_store_core AND TARGET crux_file_fake)
 function(security_event_store_unit name file_bytes files)
     add_executable(security_event_store_${name} store_file.c
-        ../../components/security_event/store/src/security_event_store.c)
+        ../../components/security_event/store/src/security_event_store.c
+        ../../components/file/src/line_files.c)
     target_include_directories(security_event_store_${name} PRIVATE
-        ../../components/security_event/store/include)
+        ../../components/security_event/store/include ../../components/file/src)
     target_link_libraries(security_event_store_${name} PRIVATE crux_security_event_api
         crux_file_fake)
     target_compile_definitions(security_event_store_${name} PRIVATE
@@ -160,10 +161,11 @@ security_event_store_unit(file_default ${CRUX_SECURITY_EVENT_STORE_FILE_BYTES}
 set(_security_event_store_path_sizes
     CRUX_SECURITY_EVENT_STORE_FILE_BYTES=4096 CRUX_SECURITY_EVENT_STORE_FILES=32)
 foreach(suite IN ITEMS path secrets)
-    set(_sources store_${suite}.c ../../components/security_event/store/src/security_event_store.c)
+    set(_sources store_${suite}.c ../../components/security_event/store/src/security_event_store.c
+        ../../components/file/src/line_files.c)
     add_executable(security_event_store_${suite} ${_sources})
     target_include_directories(security_event_store_${suite} PRIVATE
-        ../../components/security_event/store/include)
+        ../../components/security_event/store/include ../../components/file/src)
     target_link_libraries(security_event_store_${suite} PRIVATE security_event_test_core
         crux_interrupt crux_file_fake Threads::Threads)
     target_compile_options(security_event_store_${suite} PRIVATE ${_security_event_warnings})

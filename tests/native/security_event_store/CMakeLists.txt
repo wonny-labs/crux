@@ -20,11 +20,13 @@ target_sources(app PRIVATE
   ${CRUX_ROOT}/components/security_event/src/security_event_drain.c
   ${CRUX_ROOT}/components/security_event/src/security_event_fields.c
   ${CRUX_ROOT}/components/security_event/src/security_event_line.c
-  ${CRUX_ROOT}/components/security_event/store/src/security_event_store.c)
+  ${CRUX_ROOT}/components/security_event/store/src/security_event_store.c
+  ${CRUX_ROOT}/components/file/src/line_files.c)
 target_include_directories(app PRIVATE
   ${CRUX_ROOT}/components/security_event/include
   ${CRUX_ROOT}/components/security_event/src
   ${CRUX_ROOT}/components/security_event/store/include
+  ${CRUX_ROOT}/components/file/src
   ${CRUX_ROOT}/components/access/include
   ${CRUX_ROOT}/components/logging/include
   ${CRUX_ROOT}/components/interrupt/src)

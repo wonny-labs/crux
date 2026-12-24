@@ -280,7 +280,10 @@ endif()
 # Zephyr library with its header on the Zephyr include path, and no crux:: target of its own.
 if(CONFIG_CRUX_SECURITY_EVENT_STORE)
     zephyr_library_named(crux_security_event_store)
-    zephyr_library_sources(../components/security_event/store/src/security_event_store.c)
+    # line_files is a private part of File, compiled into its user.
+    zephyr_library_sources(../components/security_event/store/src/security_event_store.c
+        ../components/file/src/line_files.c)
+    zephyr_library_include_directories(../components/file/src)
     zephyr_include_directories(../components/security_event/store/include)
     zephyr_library_compile_definitions(
         CRUX_SECURITY_EVENT_STORE_FILE_BYTES=${CONFIG_CRUX_SECURITY_EVENT_STORE_FILE_BYTES}

@@ -46,8 +46,11 @@ if(TARGET crux_file_api)
         "Bytes at which the security event store starts a new file (1024 to 1048576)")
     set(CRUX_SECURITY_EVENT_STORE_FILES 4 CACHE STRING
         "Security event store files kept, the current one included (2 to 32)")
-    add_library(crux_security_event_store_core STATIC store/src/security_event_store.c)
-    target_include_directories(crux_security_event_store_core PUBLIC store/include)
+    # line_files is a private part of File, compiled into its user: it has no target of its own.
+    add_library(crux_security_event_store_core STATIC store/src/security_event_store.c
+        ../file/src/line_files.c)
+    target_include_directories(crux_security_event_store_core PUBLIC store/include
+        PRIVATE ../file/src)
     target_link_libraries(crux_security_event_store_core
         PUBLIC crux_security_event_api crux_file_api)
     target_compile_definitions(crux_security_event_store_core PRIVATE
