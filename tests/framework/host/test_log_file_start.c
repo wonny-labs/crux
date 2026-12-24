@@ -45,9 +45,9 @@ static struct {
     crux_config_service_result_t update;
     crux_config_service_result_t save;
     const char *save_failed_name;
-    bool updated_enabled;
     uint32_t updated_level;
     int saves;
+    bool updated_enabled;
     /* the file log */
     bool running;
     int starts;
@@ -57,17 +57,17 @@ static struct {
     crux_log_level_t level;
     uint32_t sync_ms;
     void (*during_stop)(void);
-    bool write_hangs; /* a stop would then wait for ever */
-    int syncs;
     /* the root */
     crux_file_result_t open;
     bool present[FILES_MAX];
     bool held[FILES_MAX];
+    bool endless;     /* a removed file comes back */
+    bool write_hangs; /* a stop would then wait for ever */
     size_t position;
     int listings;
     int listings_opened;
-    bool endless; /* a removed file comes back */
     int removals_while_running;
+    int syncs; /* of the file log */
     /* the log */
     crux_log_level_t line_level;
     char line[CRUX_LOG_TEXT_MAX + 1];

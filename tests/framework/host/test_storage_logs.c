@@ -228,10 +228,10 @@ static void the_logs_fit_as_the_limit_counts_them(void)
 {
     bool fit = true;
 
-    volume_of(4096u, 3u * 3u);
+    volume_of(4096u, 9u);
     CHECK(crux_framework_storage_port_logs_bind(3u, 10000u) == STORAGE_PORT_OK);
     CHECK(crux_framework_storage_port_volume_fits(4096u, &fit) == STORAGE_PORT_OK && !fit);
-    volume_of(4096u, 3u * 3u + 1u);
+    volume_of(4096u, 10u);
     CHECK(crux_framework_storage_port_logs_bind(3u, 10000u) == STORAGE_PORT_OK);
     CHECK(crux_framework_storage_port_volume_fits(4096u, &fit) == STORAGE_PORT_OK && fit);
 }
