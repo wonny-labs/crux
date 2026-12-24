@@ -12,7 +12,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
-#include <unistd.h>
+#include <time.h>
 
 #include <crux/app.h>
 #include <crux/logging.h>
@@ -138,7 +138,7 @@ void crux_framework_control_safe_state(void)
         if (now > atomic_load(&most_inside)) {
             atomic_store(&most_inside, now);
         }
-        (void)usleep(50000);
+        (void)nanosleep(&(struct timespec){0, 50000000L}, NULL);
         (void)atomic_fetch_sub(&inside, 1);
     }
 }

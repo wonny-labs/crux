@@ -103,6 +103,8 @@ target_include_directories(crux_framework_app_restart_test PRIVATE ../../../fram
     ../../../framework/include ../../../components/base/include
     ../../../components/logging/include ../../../components/system/include)
 target_compile_options(crux_framework_app_restart_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+# nanosleep() is POSIX and not ISO C.
+target_compile_definitions(crux_framework_app_restart_test PRIVATE _POSIX_C_SOURCE=200809L)
 target_link_libraries(crux_framework_app_restart_test PRIVATE Threads::Threads)
 add_test(NAME app_restart COMMAND crux_framework_app_restart_test)
 
