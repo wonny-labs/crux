@@ -134,9 +134,11 @@ static void refuse_in_interrupt(void)
     scenario_say("recovery scenario: restart refused in an interrupt");
 }
 
-/* Ask for a restart; it returns only when no reset happened. */
+/* Ask for a restart; it returns only when no reset happened. The line before it also copies the log
+ * of this boot to the console, which the reset would otherwise cut. */
 static void restart(const char *reason)
 {
+    scenario_say("recovery scenario: ask for a restart");
     (void)crux_app_restart(reason);
     fail("the restart returned");
 }
