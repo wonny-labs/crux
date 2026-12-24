@@ -24,10 +24,10 @@ _Static_assert(CRUX_SECURITY_EVENT_STORE_FILES >= 2 && CRUX_SECURITY_EVENT_STORE
 
 #define PREFIX "events-"
 
-_Static_assert(sizeof(PREFIX) - 1u <= CRUX_LINE_FILES_PREFIX_MAX, "a file name fits its buffer");
+_Static_assert(sizeof(PREFIX) - 1u <= CRUX_FILE_LINES_PREFIX_MAX, "a file name fits its buffer");
 
 static char text[CRUX_SECURITY_EVENT_LINE_MAX + 1u];
-static const crux_line_files_config_t config = {
+static const crux_file_lines_config_t config = {
     .prefix = PREFIX,
     .file_bytes = CRUX_SECURITY_EVENT_STORE_FILE_BYTES,
     .files = CRUX_SECURITY_EVENT_STORE_FILES,
@@ -35,18 +35,18 @@ static const crux_line_files_config_t config = {
     .line_max = CRUX_SECURITY_EVENT_LINE_MAX,
     .sync_each_line = true, /* A line is on the volume before the drain forms the next one. */
 };
-static crux_line_files_t store;
+static crux_file_lines_t store;
 
 static bool store_write(void *context, const char *line, size_t length)
 {
     (void)context;
-    return crux_line_files_write(&store, line, length) == CRUX_FILE_OK;
+    return crux_file_lines_write(&store, line, length) == CRUX_FILE_OK;
 }
 
 static void store_close(void *context)
 {
     (void)context;
-    (void)crux_line_files_close(&store); /* Each line was synced, so there is nothing to report. */
+    (void)crux_file_lines_close(&store); /* Each line was synced, so there is nothing to report. */
 }
 
 static const crux_security_event_sink_t store_sink = {store_write, store_close, NULL};
@@ -56,7 +56,7 @@ crux_status_t crux_security_event_store_attach(crux_file_root_t root)
     crux_status_t status = crux_security_event_set_sink(&store_sink);
     if (status == CRUX_OK) {
         /* The drain has not started, so nothing else uses the store. */
-        crux_line_files_init(&store, &config, root);
+        crux_file_lines_init(&store, &config, root);
     }
     return status;
 }

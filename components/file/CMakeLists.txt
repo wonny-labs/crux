@@ -32,3 +32,10 @@ target_compile_options(crux_file_linux PRIVATE -Wall -Wextra -Wpedantic -Werror)
 add_library(crux_file INTERFACE)
 add_library(crux::file ALIAS crux_file)
 target_link_libraries(crux_file INTERFACE crux_file_api crux_file_linux)
+
+# Lines in a bounded set of files (src/line_files.h). Private implementation only: deliberately no
+# public alias or include interface. It links crux_file, so the provider follows it in a static link.
+add_library(crux_file_lines STATIC src/line_files.c)
+target_include_directories(crux_file_lines PRIVATE src)
+target_link_libraries(crux_file_lines PRIVATE crux_file)
+target_compile_options(crux_file_lines PRIVATE -Wall -Wextra -Wpedantic -Werror)

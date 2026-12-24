@@ -279,10 +279,14 @@ endif()
 # crux_security_event_store_attach() with its File root before crux_security_event_start(). It is a
 # Zephyr library with its header on the Zephyr include path, and no crux:: target of its own.
 if(CONFIG_CRUX_SECURITY_EVENT_STORE)
+    # A private part of File, as a library of its own so that an image holds it once whatever the
+    # number of its users. It is built only for a user, and the store is the only one.
+    zephyr_library_named(crux_file_lines)
+    zephyr_library_sources(../components/file/src/line_files.c)
+    zephyr_library_link_libraries(crux::file)
+
     zephyr_library_named(crux_security_event_store)
-    # line_files is a private part of File, compiled into its user.
-    zephyr_library_sources(../components/security_event/store/src/security_event_store.c
-        ../components/file/src/line_files.c)
+    zephyr_library_sources(../components/security_event/store/src/security_event_store.c)
     zephyr_library_include_directories(../components/file/src)
     zephyr_include_directories(../components/security_event/store/include)
     zephyr_library_compile_definitions(

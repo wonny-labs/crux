@@ -4,15 +4,15 @@
 
 #include <string.h>
 
-#define DIGITS CRUX_LINE_FILES_DIGITS
-#define SUFFIX CRUX_LINE_FILES_SUFFIX
+#define DIGITS CRUX_FILE_LINES_DIGITS
+#define SUFFIX CRUX_FILE_LINES_SUFFIX
 /* Stale files removed in one open, which bounds the open's time. It is more than a lowered number
  * of files (at most 32) leaves. If more remain, the open fails and the next one goes on, so a line
  * is never kept while a stale file is left. */
 #define STALE_PER_OPEN 32u
 
 /* Leaves the name of the file with this number in files->name. */
-static void name_of(crux_line_files_t *files, uint32_t number)
+static void name_of(crux_file_lines_t *files, uint32_t number)
 {
     size_t prefix = strlen(files->config->prefix);
     memcpy(files->name, files->config->prefix, prefix);
@@ -24,7 +24,7 @@ static void name_of(crux_line_files_t *files, uint32_t number)
 }
 
 /* The number of the listed name. Only a name that name_of() makes is one of these files. */
-static bool number_of(const crux_line_files_t *files, uint32_t *number)
+static bool number_of(const crux_file_lines_t *files, uint32_t *number)
 {
     const char *name = files->name;
     size_t prefix = strlen(files->config->prefix);
@@ -55,12 +55,12 @@ static bool number_before(uint32_t left, uint32_t right)
     return (int32_t)(left - right) < 0;
 }
 
-static bool in_window(const crux_line_files_t *files, uint32_t number)
+static bool in_window(const crux_file_lines_t *files, uint32_t number)
 {
     return files->newest - number < files->config->files;
 }
 
-static crux_file_result_t release(crux_line_files_t *files)
+static crux_file_result_t release(crux_file_lines_t *files)
 {
     if (files->file == NULL) {
         return CRUX_FILE_OK;
@@ -77,7 +77,7 @@ static crux_file_result_t release(crux_line_files_t *files)
 }
 
 /* The newest file in the root, if there is one. */
-static crux_file_result_t find_newest(crux_line_files_t *files, bool *found)
+static crux_file_result_t find_newest(crux_file_lines_t *files, bool *found)
 {
     crux_file_dir_t *dir = NULL;
     crux_file_info_t info;
@@ -104,7 +104,7 @@ static crux_file_result_t find_newest(crux_line_files_t *files, bool *found)
 
 /* Finds one file outside the window and leaves its name in files->name. The listing is closed
  * before the caller removes it, because a listing is not a snapshot. */
-static crux_file_result_t find_stale(crux_line_files_t *files, bool *found)
+static crux_file_result_t find_stale(crux_file_lines_t *files, bool *found)
 {
     crux_file_dir_t *dir = NULL;
     crux_file_info_t info;
@@ -128,7 +128,7 @@ static crux_file_result_t find_stale(crux_line_files_t *files, bool *found)
 
 /* Removes the files outside the window, up to STALE_PER_OPEN. Succeeds only when none is
  * left, so that a line is kept only within the bound. */
-static crux_file_result_t remove_stale(crux_line_files_t *files)
+static crux_file_result_t remove_stale(crux_file_lines_t *files)
 {
     crux_file_result_t result = CRUX_FILE_OK;
     for (unsigned removed = 0; result == CRUX_FILE_OK; ++removed) {
@@ -146,7 +146,7 @@ static crux_file_result_t remove_stale(crux_line_files_t *files)
     return result;
 }
 
-static crux_file_result_t write_all(crux_line_files_t *files, const void *data, size_t length,
+static crux_file_result_t write_all(crux_file_lines_t *files, const void *data, size_t length,
                                     bool sync)
 {
     size_t transferred = 0;
@@ -165,7 +165,7 @@ static crux_file_result_t write_all(crux_line_files_t *files, const void *data, 
 }
 
 /* Where the last line of the held file starts: just after its last line feed. */
-static crux_file_result_t last_line_start(crux_line_files_t *files, uint64_t *start)
+static crux_file_result_t last_line_start(crux_file_lines_t *files, uint64_t *start)
 {
     uint64_t position = 0;
     *start = 0;
@@ -194,7 +194,7 @@ static crux_file_result_t last_line_start(crux_line_files_t *files, uint64_t *st
  * between them leaves a line that still has no line feed, which the next open closes again. A file
  * with no room for the line feed keeps the '#' line without one, which a reader skips either way;
  * the next line then starts a new file, so nothing is appended to it. */
-static crux_file_result_t close_torn_line(crux_line_files_t *files)
+static crux_file_result_t close_torn_line(crux_file_lines_t *files)
 {
     if (files->size == 0u) {
         return CRUX_FILE_OK;
@@ -232,7 +232,7 @@ static crux_file_result_t close_torn_line(crux_line_files_t *files)
 }
 
 /* Holds the newest file, positioned at its end, or makes the first one. */
-static crux_file_result_t open_newest(crux_line_files_t *files)
+static crux_file_result_t open_newest(crux_file_lines_t *files)
 {
     bool found = false;
     crux_file_result_t result = find_newest(files, &found);
@@ -263,7 +263,7 @@ static crux_file_result_t open_newest(crux_line_files_t *files)
 }
 
 /* Starts the next file. The number that leaves the window goes first. */
-static crux_file_result_t rotate(crux_line_files_t *files)
+static crux_file_result_t rotate(crux_file_lines_t *files)
 {
     uint32_t next = files->newest + 1u;
     crux_file_result_t result = release(files);
@@ -286,9 +286,9 @@ static crux_file_result_t rotate(crux_line_files_t *files)
 
 /* After any failure the handle is given up, and the next line opens the files again: File keeps no
  * promise about a handle after an error, and a LittleFS handle keeps its first error. */
-crux_file_result_t crux_line_files_write(crux_line_files_t *files, const char *line, size_t length)
+crux_file_result_t crux_file_lines_write(crux_file_lines_t *files, const char *line, size_t length)
 {
-    const crux_line_files_config_t *config = files->config;
+    const crux_file_lines_config_t *config = files->config;
     if (length == 0u || length > config->line_max || memchr(line, '\n', length) != NULL) {
         return CRUX_FILE_ERR_INVALID_ARGUMENT;
     }
@@ -313,12 +313,12 @@ crux_file_result_t crux_line_files_write(crux_line_files_t *files, const char *l
     return CRUX_FILE_OK;
 }
 
-crux_file_result_t crux_line_files_close(crux_line_files_t *files)
+crux_file_result_t crux_file_lines_close(crux_file_lines_t *files)
 {
     return release(files);
 }
 
-void crux_line_files_init(crux_line_files_t *files, const crux_line_files_config_t *config,
+void crux_file_lines_init(crux_file_lines_t *files, const crux_file_lines_config_t *config,
                           crux_file_root_t root)
 {
     (void)release(files);
