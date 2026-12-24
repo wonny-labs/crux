@@ -560,7 +560,8 @@ ZTEST(log_file, test_n_a_sync_does_not_cross_a_restart)
     zassert_equal(helper_result, CRUX_ERR_NOT_READY, "%d", (int)helper_result);
 }
 
-/* Last, because a panic is for good. It comes in the middle of a pass. */
+/* Last, because a panic is for good. It comes in the middle of a pass, and while a sync waits for
+ * the log thread. */
 ZTEST(log_file, test_z_after_a_panic_nothing_is_written)
 {
     zassert_equal(crux_log_file_sync(PATIENCE_MS), CRUX_OK);
@@ -573,11 +574,19 @@ ZTEST(log_file, test_z_after_a_panic_nothing_is_written)
     }
     zassert_equal(crux_log_file_sync(200u), CRUX_ERR_TIMEOUT);
     zassert_ok(k_sem_take(&disk_reached, K_MSEC(PATIENCE_MS)));
+    atomic_set(&log_mode, LOG_HOLDS);
+    LOG_INF("held back");
+    zassert_ok(k_sem_take(&log_reached, K_MSEC(PATIENCE_MS)));
+    (void)start_helper(sync_once);
+    (void)k_msleep(50);
     atomic_val_t calls = atomic_get(&file_calls);
     log_panic();
     LOG_ERR("after the panic");
     k_sem_give(&disk_release);
     (void)k_msleep(300);
+    k_sem_give(&log_release);
+    zassert_ok(k_thread_join(&helper, K_MSEC(1000)), "the sync waits on after the panic");
+    zassert_equal(helper_result, CRUX_ERR_NOT_READY, "%d", (int)helper_result);
     zassert_equal(status_now().state, CRUX_LOG_FILE_OFF);
     zassert_equal(crux_log_file_sync(100u), CRUX_ERR_NOT_READY);
     zassert_equal(crux_log_file_stop(), CRUX_OK);

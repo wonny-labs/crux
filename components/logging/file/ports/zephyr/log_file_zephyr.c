@@ -464,7 +464,10 @@ crux_status_t crux_log_file_sync(uint32_t timeout_ms)
     (void)k_mutex_lock(&sync_lock, K_FOREVER);
     pass_asked = true; /* Also when the time is over: what has come is written then. */
     k_sem_give(&wake);
-    if (all_seen) {
+    if (halted()) {
+        /* The thread may have given its last answers. If the panic comes later, so do they. */
+        caller.result = CRUX_ERR_NOT_READY;
+    } else if (all_seen) {
         sys_slist_append(&sync_callers, &caller.node);
         int waited = 0;
         while (!caller.done && waited == 0) {
