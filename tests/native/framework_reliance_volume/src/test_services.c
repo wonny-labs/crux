@@ -1,13 +1,13 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
 /* What a product does with the volume, through the services that it uses: accounts in the
- * credential store, an upload through the File service, a volume that is full, and the calls of a
- * factory reset. It also counts the threads that use the file system in this image.
+ * credential store, an upload through the File service, the log files, a volume that is full, and
+ * the calls of a factory reset. It also counts the threads that use the file system in this image.
  *
  * The image starts from the medium that it finds. On a blank one it prepares the volume first. On
- * the medium of an earlier run it changes nothing and checks that the account and the upload are
- * there: run_restart.py starts it twice on one medium, in processes of their own, which the case
- * for a restart needs because the start of the framework runs once per program.
+ * the medium of an earlier run it checks that the account, the upload and the log are there, and
+ * only the log grows: run_restart.py starts it twice on one medium, in processes of their own,
+ * which the case for a restart needs because the start of the framework runs once per program.
  *
  * What this scenario cannot show: SFTP and its threads, anything on a board, stack use or timing.
  */
@@ -21,7 +21,10 @@
 
 #include <crux/access.h>
 #include <crux/app.h>
+#include <crux/file.h>
 #include <crux/file_service.h>
+#include <crux/log_file.h>
+#include <crux/logging.h>
 #include <crux_access_adapter.h>
 #include <storage_port.h>
 #include <zephyr/devicetree.h>
@@ -37,6 +40,10 @@
 #define AREA "files"
 #define UPLOAD "update.bin"
 #define UPLOAD_SIZE (300u * 1024u + 77u)
+#define LOG_STORED "a line of the first start"
+#define LOG_AFTER_FULL "a line after the volume was full"
+/* Longer than the longest wait of the file log after an error. */
+#define LOG_SYNC_MS 70000u
 
 static const crux_access_origin_t origin = {CRUX_ACCESS_CHANNEL_SERIAL, {0}, 0u};
 static uint8_t image[UPLOAD_SIZE];
@@ -121,6 +128,45 @@ static void check_upload(crux_access_session_t session)
     zassert_equal(crux_file_service_close(&transfer), CRUX_FILE_SERVICE_OK);
 }
 
+static void log_and_sync(const char *text)
+{
+    zassert_equal(crux_log_write(CRUX_LOG_INFO, "services", text), CRUX_OK);
+    zassert_equal(crux_log_file_sync(LOG_SYNC_MS), CRUX_OK, "%s", text);
+}
+
+/* Whether one of the log files holds the text. */
+static bool logged(const char *text)
+{
+    static char content[CONFIG_CRUX_LOG_FILE_FILE_BYTES + 1];
+    crux_file_dir_t *dir = NULL;
+    bool found_text = false;
+    bool end = false;
+
+    zassert_equal(crux_file_dir_open(STORAGE_PORT_LOGS_ROOT, &dir), CRUX_FILE_OK);
+    while (!found_text) {
+        char name[64];
+        crux_file_info_t info = {0};
+        crux_file_t *file = NULL;
+        size_t got = 0u;
+
+        zassert_equal(crux_file_dir_read(dir, name, sizeof name, &info, &end), CRUX_FILE_OK);
+        if (end) {
+            break;
+        }
+        zassert_equal(crux_file_open_at(STORAGE_PORT_LOGS_ROOT, name, CRUX_FILE_READ, &file),
+                      CRUX_FILE_OK, "%s", name);
+
+        const crux_file_result_t read = crux_file_read(file, content, sizeof content - 1u, &got);
+
+        zassert_true(read == CRUX_FILE_OK || read == CRUX_FILE_PARTIAL, "%s: %d", name, (int)read);
+        zassert_equal(crux_file_close(&file), CRUX_FILE_OK);
+        content[got] = '\0';
+        found_text = strstr(content, text) != NULL;
+    }
+    zassert_equal(crux_file_dir_close(&dir), CRUX_FILE_OK);
+    return found_text;
+}
+
 /* The suite has the name of the shared cases, because Twister expects the names that it finds in
  * this folder from every scenario of the folder. */
 ZTEST_SUITE(persistent_volume, NULL, NULL, NULL, NULL, NULL);
@@ -143,6 +189,7 @@ ZTEST(persistent_volume, test_01_the_framework_mounts_the_volume_itself)
 
     zassert_not_null(strstr(log, "phase storage access ok"), "%s", log);
     zassert_is_null(strstr(log, "file area not bound"), "%s", log);
+    zassert_not_null(strstr(log, "file log on level=info"), "%s", log);
     TC_PRINT("start on a volume that %s\n", second_start ? "an earlier run left" : "is new");
 }
 
@@ -165,6 +212,8 @@ ZTEST(persistent_volume, test_02_an_account_and_an_upload_are_stored)
     upload(session);
     check_upload(session);
     crux_access_logout(&session);
+    log_and_sync(LOG_STORED);
+    zassert_true(logged(LOG_STORED));
 }
 
 ZTEST(persistent_volume, test_03_the_account_and_the_upload_survive_a_restart)
@@ -180,6 +229,8 @@ ZTEST(persistent_volume, test_03_the_account_and_the_upload_survive_a_restart)
 
     check_upload(session);
     crux_access_logout(&session);
+    zassert_true(logged(LOG_STORED), "the log of the first start");
+    zassert_true(logged(LOG_AFTER_FULL), "the log of the first start");
 }
 
 /* Fill the volume to the last block that a file can have. */
@@ -212,11 +263,17 @@ ZTEST(persistent_volume, test_04_a_full_volume_keeps_the_accounts)
     crux_access_result_t created = crux_access_account_create(
         session, READER, "read-only", READER_PASSWORD, strlen(READER_PASSWORD));
 
+    /* The file log may find no room now. It must go on by itself once there is some. */
+    zassert_equal(crux_log_write(CRUX_LOG_INFO, "services", "a line on the full volume"), CRUX_OK);
+    (void)crux_log_file_sync(1000u);
+
     TC_PRINT("an account on a full volume: result %d\n", (int)created);
     zassert_true(created == CRUX_ACCESS_OK || created == CRUX_ACCESS_ERR_STORE, "%d", (int)created);
     check_upload(session);
 
     zassert_ok(fs_unlink(VOLUME "/filler"), "a full volume cannot be emptied");
+    log_and_sync(LOG_AFTER_FULL);
+    zassert_true(logged(LOG_AFTER_FULL));
     if (created != CRUX_ACCESS_OK) {
         zassert_equal(crux_access_account_create(session, READER, "read-only", READER_PASSWORD,
                                                  strlen(READER_PASSWORD)),

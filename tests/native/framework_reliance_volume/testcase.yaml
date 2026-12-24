@@ -33,8 +33,14 @@ tests:
     extra_args:
       - CRUX_RELIANCE_VOLUME_SCENARIO=prepare
       - CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP=n
-  # Accounts and an upload on the volume. The runner starts this image twice more on one medium.
+  # Accounts, an upload and the log files on the volume. The runner starts this image twice more on one
+  # medium. The file area is smaller than its default, which the volume of 4 MiB could not hold with the logs.
   crux.framework.native_sim.reliance_volume.services:
     timeout: 300
     extra_args:
       - CRUX_RELIANCE_VOLUME_SCENARIO=services
+      - CONFIG_CRUX_LOG_FILE=y
+      - CONFIG_CRUX_LOG_FILE_FILES=4
+      - CONFIG_CRUX_LOG_FILE_FILE_BYTES=16384
+      - CONFIG_CRUX_FRAMEWORK_SFTP_AREA_MAX_BYTES=2097152
+      - CONFIG_CRUX_FRAMEWORK_SFTP_FILE_MAX_BYTES=1048576

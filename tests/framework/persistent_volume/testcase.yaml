@@ -32,3 +32,21 @@ tests:
     extra_args:
       - CRUX_PERSISTENT_VOLUME_SCENARIO=prepare
       - CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP=n
+  # The log files, on by default in this image: a power cut at each write and flush command of a series
+  # of writes that changes files, a volume that is too small, and one that does not mount.
+  crux.framework.native_sim.persistent_volume.log_power_cut:
+    timeout: 900
+    extra_args:
+      - CRUX_PERSISTENT_VOLUME_SCENARIO=log_power_cut
+      - EXTRA_CONF_FILE=log_file.conf
+  crux.framework.native_sim.persistent_volume.log_small:
+    timeout: 300
+    extra_args:
+      - CRUX_PERSISTENT_VOLUME_SCENARIO=log_small
+      - EXTRA_CONF_FILE=log_file.conf
+      - CONFIG_CRUX_FRAMEWORK_STORAGE_RESERVE_BYTES=524288
+  crux.framework.native_sim.persistent_volume.log_blank:
+    timeout: 300
+    extra_args:
+      - CRUX_PERSISTENT_VOLUME_SCENARIO=log_blank
+      - EXTRA_CONF_FILE=log_file.conf
