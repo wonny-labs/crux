@@ -47,9 +47,11 @@ if(TARGET crux_file_api)
     set(CRUX_SECURITY_EVENT_STORE_FILES 4 CACHE STRING
         "Security event store files kept, the current one included (2 to 32)")
     add_library(crux_security_event_store_core STATIC store/src/security_event_store.c)
-    target_include_directories(crux_security_event_store_core PUBLIC store/include)
+    target_include_directories(crux_security_event_store_core PUBLIC store/include
+        PRIVATE ../file/src)
     target_link_libraries(crux_security_event_store_core
-        PUBLIC crux_security_event_api crux_file_api)
+        PUBLIC crux_security_event_api crux_file_api
+        PRIVATE crux_file_lines)
     target_compile_definitions(crux_security_event_store_core PRIVATE
         CRUX_SECURITY_EVENT_STORE_FILE_BYTES=${CRUX_SECURITY_EVENT_STORE_FILE_BYTES}
         CRUX_SECURITY_EVENT_STORE_FILES=${CRUX_SECURITY_EVENT_STORE_FILES})
