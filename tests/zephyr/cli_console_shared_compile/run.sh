@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 # Cross-build check of the serial console that shares its UART with Crux Logging
 # (CONFIG_CRUX_CLI_CONSOLE_UART_SHARED, Experimental) on the RT1060-EVKB, with the console on LPUART1. It builds
 # and inspects an image and never flashes or runs one: nothing here operates the board.
@@ -7,7 +8,7 @@
 #
 # 1. The fixture builds for CRUX_BOARD_TARGET (default and only board: mimxrt1060_evk@B//qspi). The resolved
 #    configuration selects the shared mode and not Zephyr's UART backend or console, crux-serial0 is the board's
-#    console UART, and the ELF defines the console, its start and the Logging backend.
+#    console UART, and the ELF defines the console, its start, the Logging backend and the file log beside it.
 # 2. The refusals on this board: Zephyr's UART console left on, as the board has it by default; Zephyr's UART log
 #    backend beside the shared console; and a console rate that differs from the UART's.
 #
@@ -38,7 +39,7 @@ build="$out/image"
 
 config="$build/zephyr/.config"
 for line in CONFIG_CRUX_CLI_CONSOLE=y CONFIG_CRUX_CLI_CONSOLE_UART_SHARED=y CONFIG_CRUX_LOGGING_CONSOLE_BACKEND=y \
-    CONFIG_CRUX_LOGGING=y CONFIG_CRUX_SERIAL=y CONFIG_CRUX_CLI_CONSOLE_BAUD_RATE=115200 \
+    CONFIG_CRUX_LOGGING=y CONFIG_CRUX_LOG_FILE=y CONFIG_CRUX_SERIAL=y CONFIG_CRUX_CLI_CONSOLE_BAUD_RATE=115200 \
     CONFIG_ENTROPY_MCUX_TRNG=y; do
     grep -qx "$line" "$config" || fail "the resolved configuration lacks $line"
 done
@@ -55,8 +56,9 @@ nm="$(sed -n 's/^CMAKE_NM:[A-Z]*=//p' "$build/CMakeCache.txt")"
 # The symbols are read into a variable before grep, never piped: grep -q ends at its first match, nm then gets
 # SIGPIPE, and under pipefail the pipeline fails although the symbol is there.
 symbols="$("$nm" "$build/zephyr/zephyr.elf")"
-# The console's start and loop, and the queue of the new backend.
-for entry in crux_cli_serial_start crux_cli_console_run crux_log_queue_put; do
+# The console's start and loop, the queue of the new backend, and the file log's work, which its thread
+# calls, so that the linker keeps it: this image calls no function of the file log.
+for entry in crux_cli_serial_start crux_cli_console_run crux_log_queue_put crux_log_file_core_pass; do
     grep -qE " [Tt] ${entry}\$" <<< "$symbols" || fail "the ELF does not define $entry"
 done
 # The log source that the console reads, and the backend that Zephyr's logging calls: both are data.

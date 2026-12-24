@@ -65,19 +65,24 @@ static crux_file_result_t release(crux_file_lines_t *files)
     if (files->file == NULL) {
         return CRUX_FILE_OK;
     }
-    if (!files->unsynced) {
+    if (files->unsynced == 0u) {
         /* Each line was synced, so a close error loses nothing that was reported kept. */
         (void)crux_file_close(&files->file);
         return CRUX_FILE_OK;
     }
-    files->unsynced = false;
+    uint32_t lines = files->unsynced;
+    files->unsynced = 0u;
     crux_file_result_t result = crux_file_sync(files->file);
     crux_file_result_t closed = crux_file_close(&files->file);
-    return result == CRUX_FILE_OK ? closed : result;
+    result = result == CRUX_FILE_OK ? closed : result;
+    if (result != CRUX_FILE_OK) {
+        files->lost += lines;
+    }
+    return result;
 }
 
-/* The newest file in the root, if there is one. */
-static crux_file_result_t find_newest(crux_file_lines_t *files, bool *found)
+/* The newest file in the root, if there is one, and the number of the oldest. */
+static crux_file_result_t find_newest(crux_file_lines_t *files, uint32_t *oldest, bool *found)
 {
     crux_file_dir_t *dir = NULL;
     crux_file_info_t info;
@@ -90,10 +95,16 @@ static crux_file_result_t find_newest(crux_file_lines_t *files, bool *found)
             break;
         }
         uint32_t number = 0;
-        if (number_of(files, &number) && (!*found || number_before(files->newest, number))) {
-            files->newest = number;
-            *found = true;
+        if (!number_of(files, &number)) {
+            continue;
         }
+        if (!*found || number_before(files->newest, number)) {
+            files->newest = number;
+        }
+        if (!*found || number_before(number, *oldest)) {
+            *oldest = number;
+        }
+        *found = true;
     }
     if (dir != NULL) {
         crux_file_result_t closed = crux_file_dir_close(&dir);
@@ -158,7 +169,7 @@ static crux_file_result_t write_all(crux_file_lines_t *files, const void *data, 
         return result;
     }
     if (!sync) {
-        files->unsynced = true;
+        files->unsynced += 1u;
         return CRUX_FILE_OK;
     }
     return crux_file_sync(files->file);
@@ -235,7 +246,8 @@ static crux_file_result_t close_torn_line(crux_file_lines_t *files)
 static crux_file_result_t open_newest(crux_file_lines_t *files)
 {
     bool found = false;
-    crux_file_result_t result = find_newest(files, &found);
+    uint32_t oldest = 0;
+    crux_file_result_t result = find_newest(files, &oldest, &found);
     if (result == CRUX_FILE_OK && found) {
         result = remove_stale(files);
     }
@@ -322,10 +334,29 @@ crux_file_result_t crux_file_lines_init(crux_file_lines_t *files,
                                         const crux_file_lines_config_t *config,
                                         crux_file_root_t root)
 {
+    files->lost = 0u;
     crux_file_result_t result = release(files);
     files->config = config;
     files->root = root;
     files->newest = 0u;
     files->size = 0u;
     return result;
+}
+
+crux_file_result_t crux_file_lines_remove_oldest(crux_file_lines_t *files)
+{
+    if (files->file != NULL) {
+        return CRUX_FILE_ERR_INVALID_STATE;
+    }
+    bool found = false;
+    uint32_t oldest = 0;
+    crux_file_result_t result = find_newest(files, &oldest, &found);
+    if (result != CRUX_FILE_OK) {
+        return result;
+    }
+    if (!found || oldest == files->newest) {
+        return CRUX_FILE_ERR_NOT_FOUND;
+    }
+    name_of(files, oldest);
+    return crux_file_remove_at(files->root, files->name);
 }

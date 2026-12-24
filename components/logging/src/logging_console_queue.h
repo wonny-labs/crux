@@ -1,10 +1,17 @@
-/* Private to Logging: the log text of a console that shares its UART with Logging
- * (CONFIG_CRUX_LOGGING_CONSOLE_BACKEND, which CONFIG_CRUX_CLI_CONSOLE_UART_SHARED selects).
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Private to Logging: the bounded queue between a Logging backend and the thread that writes the
+ * text out. It has two users: a console that shares its UART with Logging
+ * (CONFIG_CRUX_LOGGING_CONSOLE_BACKEND, which CONFIG_CRUX_CLI_CONSOLE_UART_SHARED selects), and
+ * the file log (CONFIG_CRUX_LOG_FILE). Each has a queue of its own.
  *
- * A Logging backend formats each message into a stage and puts it in a bounded queue; the console
- * thread takes entries out between its reads and prints them. Portable, so that it is tested on the
- * Host. It holds no lock of its own: the caller holds one lock around each queue call, and uses
- * the stage for one message at a time. It never waits and never allocates.
+ * A Logging backend formats each message into a stage and puts it in the queue; the other thread
+ * takes entries out and writes them. Portable, so that it is tested on the Host. It holds no lock
+ * of its own: the caller holds one lock around each queue call, and uses the stage for one message
+ * at a time. It never waits and never allocates.
+ *
+ * The console's queue holds text (crux_log_queue_put and _get). The file log's holds records: the
+ * text of one line with its time, level and source (crux_log_queue_put_record and _get_record).
+ * One queue holds one of the two kinds.
  *
  * Drop policy: drop new. An entry that does not fit is dropped and counted, and nothing already
  * queued is touched. The count becomes one line, "--- N log messages dropped ---", in the queue's
@@ -49,6 +56,12 @@ void crux_log_stage_append(crux_log_stage_t *stage, const void *data, size_t len
  * nothing was added since the begin. */
 size_t crux_log_stage_finish(crux_log_stage_t *stage);
 
+/* Ends the message as one line of a file, in place of crux_log_stage_finish(): line ends at its end
+ * are dropped, and a LF or TAB inside becomes a space, so that a message cannot make a second line.
+ * A message that was cut ends with "...". Returns the length, which is 0 for a message with no
+ * text. */
+size_t crux_log_stage_finish_line(crux_log_stage_t *stage);
+
 /* False when the storage is missing or smaller than CRUX_LOG_QUEUE_MIN. */
 bool crux_log_queue_init(crux_log_queue_t *queue, void *storage, size_t capacity);
 /* Puts one entry of 1 to CRUX_LOG_QUEUE_ENTRY_MAX bytes, whole or not at all. False means dropped
@@ -60,5 +73,22 @@ void crux_log_queue_add_dropped(crux_log_queue_t *queue, uint32_t count);
  * length; 0 when there is nothing. With a capacity below CRUX_LOG_QUEUE_ENTRY_MAX it takes nothing.
  */
 size_t crux_log_queue_get(crux_log_queue_t *queue, char *text, size_t capacity);
+
+/* What the file log keeps with a text. */
+typedef struct {
+    uint64_t up_ms;     /* When the message was logged, in milliseconds since the start. */
+    const char *source; /* A string that stays, because only the pointer is queued. */
+    uint8_t level;
+    uint32_t dropped; /* Not 0: no message, but this many dropped here. The rest is not set. */
+} crux_log_record_t;
+
+/* As crux_log_queue_put(), for a record with a text of 0 to CRUX_LOG_QUEUE_ENTRY_MAX bytes. Its
+ * member dropped is not read: the queue counts. */
+bool crux_log_queue_put_record(crux_log_queue_t *queue, const crux_log_record_t *record,
+                               const char *text, size_t length);
+/* Takes the oldest record and its text, or a count of dropped messages where they are missing.
+ * False when there is nothing, or when the capacity is below CRUX_LOG_QUEUE_ENTRY_MAX. */
+bool crux_log_queue_get_record(crux_log_queue_t *queue, crux_log_record_t *record, char *text,
+                               size_t capacity, size_t *length);
 
 #endif

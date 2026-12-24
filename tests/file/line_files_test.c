@@ -164,6 +164,202 @@ static void starting_over_reports_a_failed_sync_or_close(void)
     CHECK(crux_file_lines_init(&each, &each_config, ROOT) == CRUX_FILE_OK);
 }
 
+/* The lines before the failed one were accepted and not synced. Giving up the file syncs them. */
+static void a_failed_write_keeps_the_lines_before_it(void)
+{
+    start();
+    CHECK(put(&pass, "one") == CRUX_FILE_OK);
+    CHECK(put(&pass, "two") == CRUX_FILE_OK);
+    crux_file_fake_fail(CRUX_FILE_FAKE_WRITE, 0, CRUX_FILE_ERR_IO);
+    CHECK(put(&pass, "three") == CRUX_FILE_ERR_IO);
+    CHECK(crux_file_fake_calls(CRUX_FILE_FAKE_SYNC) == 1u);
+    CHECK(pass.lost == 0u);
+    CHECK(holds("pass-0000000001.log", "one\ntwo\n"));
+    CHECK(put(&pass, "four") == CRUX_FILE_OK);
+    CHECK(crux_file_lines_close(&pass) == CRUX_FILE_OK);
+    CHECK(holds("pass-0000000001.log", "one\ntwo\nfour\n"));
+
+    /* A write that stops half way leaves a torn line, which the next open closes. */
+    start();
+    CHECK(put(&pass, "one") == CRUX_FILE_OK);
+    crux_file_fake_limit_write(3u);
+    CHECK(put(&pass, "three") == CRUX_FILE_PARTIAL);
+    crux_file_fake_limit_write(SIZE_MAX);
+    CHECK(put(&pass, "four") == CRUX_FILE_OK);
+    CHECK(crux_file_lines_close(&pass) == CRUX_FILE_OK);
+    CHECK(holds("pass-0000000001.log", "one\n#hr\nfour\n"));
+    CHECK(pass.lost == 0u);
+}
+
+/* The user cannot see the sync inside a failed write, so the lines that it lost are counted. */
+static void lines_whose_sync_failed_are_counted(void)
+{
+    start();
+    CHECK(put(&pass, "one") == CRUX_FILE_OK);
+    CHECK(put(&pass, "two") == CRUX_FILE_OK);
+    crux_file_fake_fail(CRUX_FILE_FAKE_WRITE, 0, CRUX_FILE_ERR_IO);
+    crux_file_fake_fail(CRUX_FILE_FAKE_SYNC, 0, CRUX_FILE_ERR_IO);
+    CHECK(put(&pass, "three") == CRUX_FILE_ERR_IO);
+    CHECK(pass.lost == 2u); /* "three" is not one of them: its own result said so. */
+    CHECK(put(&pass, "four") == CRUX_FILE_OK);
+    crux_file_fake_fail(CRUX_FILE_FAKE_CLOSE, 0, CRUX_FILE_ERR_IO);
+    CHECK(crux_file_lines_close(&pass) == CRUX_FILE_ERR_IO);
+    CHECK(pass.lost == 3u);
+
+    /* At a rotation. */
+    start();
+    CHECK(pass.lost == 0u); /* An init starts the count again. */
+    for (unsigned index = 0; index < 3u; ++index) {
+        CHECK(put(&pass, "0123456789") == CRUX_FILE_OK);
+    }
+    crux_file_fake_fail(CRUX_FILE_FAKE_SYNC, 0, CRUX_FILE_ERR_IO);
+    CHECK(put(&pass, "0123456789") == CRUX_FILE_ERR_IO);
+    CHECK(pass.lost == 3u);
+
+    /* Starting over: the count is that of the files it gave up. */
+    start();
+    CHECK(put(&pass, "one") == CRUX_FILE_OK);
+    crux_file_fake_fail(CRUX_FILE_FAKE_SYNC, 0, CRUX_FILE_ERR_IO);
+    CHECK(crux_file_lines_init(&pass, &pass_config, ROOT) == CRUX_FILE_ERR_IO);
+    CHECK(pass.lost == 1u);
+
+    /* A line that was synced is never lost. */
+    start();
+    CHECK(put(&each, "one") == CRUX_FILE_OK);
+    crux_file_fake_fail(CRUX_FILE_FAKE_WRITE, 0, CRUX_FILE_ERR_IO);
+    CHECK(put(&each, "two") == CRUX_FILE_ERR_IO);
+    CHECK(each.lost == 0u);
+}
+
+/* As after a power loss: what had not reached the medium is gone. */
+static void power_cycle(void)
+{
+    (void)crux_file_lines_close(&pass);
+    crux_file_fake_cut_after(0, NULL);
+    crux_file_fake_power_on();
+    crux_file_fake_write_through(0);
+    crux_file_fake_unbind_all();
+    CHECK(crux_file_fake_bind_root(ROOT, "/volume/lines") == CRUX_FILE_OK);
+    (void)crux_file_lines_init(&pass, &pass_config, ROOT);
+}
+
+/* Appends the whole lines of the files, which start with 'a', in the order of the files. */
+static void collect(char *lines, size_t size)
+{
+    char name[32];
+    size_t used = 0;
+    for (unsigned number = 1; number < 9u; ++number) {
+        char content[64] = {0};
+        size_t count = 0;
+        crux_file_t *file = NULL;
+        (void)snprintf(name, sizeof(name), "pass-%010u.log", number);
+        if (crux_file_open_at(ROOT, name, CRUX_FILE_READ, &file) != CRUX_FILE_OK) {
+            continue;
+        }
+        CHECK(crux_file_read(file, content, sizeof(content) - 1u, &count) == CRUX_FILE_OK);
+        (void)crux_file_close(&file);
+        for (char *line = content; *line != '\0';) {
+            char *end = strchr(line, '\n');
+            if (end == NULL) {
+                break;
+            }
+            *end = '\0';
+            if (line[0] != '#') {
+                int length = snprintf(&lines[used], size - used, "%s ", line);
+                used += (size_t)length;
+            }
+            line = end + 1;
+        }
+    }
+}
+
+/* A cut at every mutation of a pass that also rotates. The pass before it is kept, what is left of
+ * the cut pass is its first lines, and the next pass goes on. */
+static void a_cut_inside_a_pass_keeps_its_first_lines_only(void)
+{
+    static const char *const cut_pass[] = {"a2........", "a3........", "a4........", "a5........"};
+    for (unsigned through = 0; through < 2u; ++through) {
+        bool finished = false;
+        unsigned cuts = 0;
+        unsigned shortest = 5u;
+        for (uint32_t cut = 0; !finished && cut < 200u; ++cut) {
+            start();
+            CHECK(put(&pass, "a1........") == CRUX_FILE_OK);
+            CHECK(crux_file_lines_close(&pass) == CRUX_FILE_OK);
+            crux_file_fake_write_through(through);
+            crux_file_fake_cut_after(cut, NULL);
+            finished = true;
+            for (size_t index = 0; finished && index < 4u; ++index) {
+                finished = put(&pass, cut_pass[index]) == CRUX_FILE_OK;
+            }
+            finished = crux_file_lines_close(&pass) == CRUX_FILE_OK && finished;
+            power_cycle();
+            CHECK(put(&pass, "a9........") == CRUX_FILE_OK);
+            CHECK(crux_file_lines_close(&pass) == CRUX_FILE_OK);
+            char lines[128] = {0};
+            collect(lines, sizeof(lines));
+            unsigned kept = (unsigned)(strlen(lines) / 11u) - 1u;
+            char expected[128] = "a1........ ";
+            size_t used = strlen(expected);
+            for (unsigned index = 1; index < kept && index < 5u; ++index) {
+                (void)snprintf(&expected[used], sizeof(expected) - used, "%s ",
+                               cut_pass[index - 1u]);
+                used = strlen(expected);
+            }
+            (void)snprintf(&expected[used], sizeof(expected) - used, "a9........ ");
+            CHECK(strcmp(lines, expected) == 0);
+            CHECK(!finished || kept == 5u);
+            shortest = kept < shortest ? kept : shortest;
+            ++cuts;
+        }
+        CHECK(finished);
+        CHECK(cuts > 3u);
+        CHECK(shortest == 1u);
+    }
+}
+
+/* For a full volume: the oldest file goes, and never the newest. */
+static void the_oldest_file_can_be_removed(void)
+{
+    start();
+    CHECK(crux_file_lines_remove_oldest(&pass) == CRUX_FILE_ERR_NOT_FOUND);
+    for (unsigned index = 0; index < 7u; ++index) {
+        CHECK(put(&pass, "0123456789") == CRUX_FILE_OK);
+    }
+    CHECK(put(&each, "another") == CRUX_FILE_OK);
+    /* A held file is in use, so it must be given up first. */
+    CHECK(crux_file_lines_remove_oldest(&pass) == CRUX_FILE_ERR_INVALID_STATE);
+    CHECK(crux_file_lines_close(&pass) == CRUX_FILE_OK);
+    CHECK(crux_file_lines_remove_oldest(&pass) == CRUX_FILE_OK);
+    CHECK(!crux_file_fake_exists(ROOT, "pass-0000000001.log"));
+    CHECK(crux_file_fake_exists(ROOT, "pass-0000000002.log"));
+    CHECK(crux_file_lines_remove_oldest(&pass) == CRUX_FILE_OK);
+    CHECK(!crux_file_fake_exists(ROOT, "pass-0000000002.log"));
+    CHECK(crux_file_lines_remove_oldest(&pass) == CRUX_FILE_ERR_NOT_FOUND);
+    CHECK(crux_file_fake_exists(ROOT, "pass-0000000003.log"));
+    CHECK(crux_file_fake_exists(ROOT, "each-0000000001.log"));
+    CHECK(put(&pass, "next") == CRUX_FILE_OK);
+    CHECK(crux_file_lines_close(&pass) == CRUX_FILE_OK);
+    CHECK(holds("pass-0000000003.log", "0123456789\nnext\n"));
+
+    /* Across the wrap of the number, the oldest is the one before it. */
+    start();
+    crux_file_t *file = NULL;
+    CHECK(crux_file_open_at(ROOT, "pass-4294967295.log", CRUX_FILE_CREATE_REPLACE, &file) ==
+          CRUX_FILE_OK);
+    CHECK(crux_file_close(&file) == CRUX_FILE_OK);
+    CHECK(crux_file_open_at(ROOT, "pass-0000000000.log", CRUX_FILE_CREATE_REPLACE, &file) ==
+          CRUX_FILE_OK);
+    CHECK(crux_file_close(&file) == CRUX_FILE_OK);
+    CHECK(crux_file_lines_remove_oldest(&pass) == CRUX_FILE_OK);
+    CHECK(!crux_file_fake_exists(ROOT, "pass-4294967295.log"));
+    CHECK(crux_file_fake_exists(ROOT, "pass-0000000000.log"));
+
+    start();
+    crux_file_fake_fail(CRUX_FILE_FAKE_DIR_OPEN, 0, CRUX_FILE_ERR_IO);
+    CHECK(crux_file_lines_remove_oldest(&pass) == CRUX_FILE_ERR_IO);
+}
+
 static void a_line_it_cannot_frame_is_refused(void)
 {
     char line[LINE_MAX_BYTES + 1u];
@@ -185,6 +381,10 @@ int main(void)
     a_rotation_inside_a_pass_syncs_the_full_file();
     a_failed_sync_or_close_of_a_pass_is_reported();
     starting_over_reports_a_failed_sync_or_close();
+    a_failed_write_keeps_the_lines_before_it();
+    lines_whose_sync_failed_are_counted();
+    a_cut_inside_a_pass_keeps_its_first_lines_only();
+    the_oldest_file_can_be_removed();
     a_line_it_cannot_frame_is_refused();
     printf("file_line_files: %u checks, %u failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

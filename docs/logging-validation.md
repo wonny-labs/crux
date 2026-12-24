@@ -75,6 +75,8 @@ Host synchronous locking/I/O can block; Zephyr does not wait for native capacity
 but copying/critical sections/scheduling still take time. Neither provider has a
 whole-call worst-case latency guarantee. Task context only; no public panic,
 flush/drain, timestamps, per-tag registry, File/Network logging or persistence.
+The [file log](logging-contract.md#file-log) is a separate target with its own tests
+([test suites](../tests/suites.md#portable-logging)); this record does not cover it.
 
 Earlier local process-exit delays remain unresolved. Subsequent successful tests
 neither establish their cause nor prove them fixed. Issue #29 remains open;

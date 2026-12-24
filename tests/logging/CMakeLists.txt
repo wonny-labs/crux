@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 add_executable(crux_logging_common common.c ../../components/logging/src/logging.c)
 target_include_directories(crux_logging_common PRIVATE ../../components/logging/src)
 target_link_libraries(crux_logging_common PRIVATE crux_logging_api)
@@ -12,4 +13,20 @@ target_compile_options(crux_logging_host_test PRIVATE -Wall -Wextra -Wpedantic -
 foreach(case IN ITEMS output concurrent full broken pending)
     add_test(NAME Logging.Host.${case} COMMAND crux_logging_host_test ${case})
     set_tests_properties(Logging.Host.${case} PROPERTIES TIMEOUT 10)
+endforeach()
+
+# The file log: the queue's records, and the portable core over the in-memory File fake.
+add_executable(crux_log_file_queue_test file/queue_test.c
+    ../../components/logging/src/logging_console_queue.c)
+add_executable(crux_log_file_core_test file/core_test.c
+    ../../components/logging/file/src/log_file_core.c
+    ../../components/logging/src/logging_console_queue.c ../../components/file/src/line_files.c)
+target_include_directories(crux_log_file_core_test PRIVATE ../../components/logging/file/include
+    ../../components/logging/file/src ../../components/file/src)
+target_link_libraries(crux_log_file_core_test PRIVATE crux_file_fake crux_logging_api)
+foreach(test IN ITEMS queue core)
+    target_include_directories(crux_log_file_${test}_test PRIVATE file ../../components/logging/src)
+    target_compile_options(crux_log_file_${test}_test PRIVATE -Wall -Wextra -Wpedantic -Werror -UNDEBUG)
+    add_test(NAME Logging.File.${test} COMMAND crux_log_file_${test}_test)
+    set_tests_properties(Logging.File.${test} PROPERTIES TIMEOUT 20)
 endforeach()

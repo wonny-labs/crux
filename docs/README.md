@@ -136,7 +136,7 @@ The records of the tests behind a contract are under [Studies and records](#stud
 | Execution and messaging | [Thread and Sync](thread-sync.md), [messaging](messaging-contract.md) |
 | Communication and networking | [Serial](serial-contract.md), [networking](networking-contract.md) |
 | Storage and configuration | [File](file-contract.md), [Configuration](configuration-contract.md), [File root binding](file-composition-interface.md), [eMMC on Reliance Edge](emmc-reliance-composition.md) |
-| Diagnostics and system | [Logging](logging-contract.md), [system health and reset](design/system-health-design.md) |
+| Diagnostics and system | [Logging](logging-contract.md), [log files](logging-contract.md#file-log), [system health and reset](design/system-health-design.md) |
 | Device I/O (use Zephyr's APIs: see [Choosing an API](choosing-an-api.md)) | [GPIO](gpio-contract.md), [I2C](i2c-contract.md), [SPI](spi-contract.md) |
 | Boot and update | [Image state contract](image-state-contract.md), [update agent contract](update-agent-contract.md) |
 

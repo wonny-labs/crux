@@ -312,6 +312,8 @@ The Serial, Settings (`tests/native/configuration_settings`) and NVS startup (`t
 
 `scripts/test-logging.sh --host-only` runs the independent C17/C++17 consumer and scenario checks. The full script also checks rejected native compositions, UART-emulator output and the revision-B EVKB cross-build. Its composition test compiles Logging on `tests/zephyr/board_fixture` (LPUART2, next to Serial on LPUART3). Logging-only external profiles verify public usage and the exclusion of unrelated components. Root Host tests include `Logging.*`. See [Logging validation](../docs/logging-validation.md).
 
+The [file log](../docs/logging-contract.md#file-log) has the Host suites `Logging.File.*`: the queue, and when lines are written, what they say and what a failure or a power cut leaves, with the File fake and a clock that the test sets. The full script also runs `tests/logging/zephyr/file` on `native_sim`, on LittleFS and on FatFs over a RAM disk: the backend, the thread, storage that hangs or fails, and the panic. It does not cover Reliance Edge, and it cuts no power.
+
 ## Portable System Health and Reset
 
 The root Host suite includes the common lifecycle and real Linux monotonic-provider tests. `scripts/test-system.sh --host-only` runs independent C17/C++17 consumers and scenario policy checks; the full script adds native ownership and configuration, `native_sim` mappings and the revision-B EVKB cross-build. Its composition test compiles System on `tests/zephyr/board_fixture` with WDOG1 and on an RT1064 board, and checks that a watchdog node of another driver is refused. Normal Host reset and reset-cause services are unsupported. See [System validation](../docs/system-validation.md).

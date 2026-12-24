@@ -319,6 +319,74 @@ config CRUX_LOGGING_CONSOLE_QUEUE_BYTES
 	  console's port fails, the backend writes the whole queue directly while the log thread waits:
 	  2048 bytes take about 180 ms at 115200 baud.
 
+config CRUX_LOG_FILE
+	bool "Log messages kept in files [EXPERIMENTAL]"
+	depends on CRUX_LOGGING
+	# Zephyr's formatter, which the backend uses as Zephyr's own backends do.
+	select LOG_OUTPUT
+	select EXPERIMENTAL
+	help
+	  Experimental tier (ADR-0001 Decision 4): the symbol, and what it builds, may change in any
+	  release. Off by default, and nothing changes in an image that leaves it off.
+
+	  A second output of the image's log, next to the console or UART: crux::log_file. Messages
+	  wait in a queue from the start of the system. Once the image has called crux_log_file_start()
+	  with a File root, a thread appends them to at most CONFIG_CRUX_LOG_FILE_FILES files of at most
+	  CONFIG_CRUX_LOG_FILE_FILE_BYTES each, 30 seconds after the first waiting message, or at once
+	  for an error. The oldest file goes first. Logging never waits for a file: what does not fit
+	  the queue is dropped and counted.
+
+	  The image also needs one of the CONFIG_CRUX_FILE_* selections. It is not an audit log, the
+	  files are not encrypted, and they hold whatever the image logs: see docs/logging-contract.md.
+
+if CRUX_LOG_FILE
+
+config CRUX_LOG_FILE_QUEUE_BYTES
+	int "Bytes of log text queued for the files"
+	default 8192
+	range 1024 65536
+	help
+	  Static memory for the messages that wait to be written. Each takes its text and 16 bytes, or
+	  24 on a 64-bit system. The default holds about 70 messages of 100 bytes.
+
+config CRUX_LOG_FILE_FILE_BYTES
+	int "Bytes at which the file log starts a new file"
+	default 65536
+	range 1024 1048576
+	help
+	  A line that would take the current file past this size goes to a new file.
+
+config CRUX_LOG_FILE_FILES
+	int "Log files kept, the current one included"
+	default 8
+	range 2 32
+	help
+	  The total is at most this times CONFIG_CRUX_LOG_FILE_FILE_BYTES: 512 KiB with the defaults.
+
+config CRUX_LOG_FILE_PRIORITY
+	int "Zephyr priority of the file log thread"
+	default 13
+	range 0 NUM_PREEMPT_PRIORITIES
+	help
+	  The Zephyr preemptive priority of the thread that writes the files, 0 to
+	  CONFIG_NUM_PREEMPT_PRIORITIES - 1. The default is below the application's threads and above
+	  Zephyr's log thread. The build refuses a value that is not a preemptive priority.
+
+config CRUX_LOG_FILE_STACK_BYTES
+	int "Stack of the file log thread"
+	default 4096
+	range 1024 65536
+	help
+	  The thread calls the file system. The default is a starting value that nobody has measured on
+	  a target: measure it with the image's file system (CONFIG_THREAD_STACK_INFO and
+	  CONFIG_INIT_STACKS).
+
+module = CRUX_LOG_FILE
+module-str = the file log
+source "subsys/logging/Kconfig.template.log_config"
+
+endif # CRUX_LOG_FILE
+
 config CRUX_GPIO
 	bool "Crux synchronous GPIO line"
 	depends on CRUX_MODULE && GPIO
@@ -735,10 +803,19 @@ configdefault FS_LITTLEFS_PROG_SIZE
 configdefault FS_LITTLEFS_READ_SIZE
 	default 512 if CRUX_FILE_LITTLEFS_FLASH_DISK
 
+# The file system must hold every File handle, so its limit follows the pool's default below.
+configdefault FS_LITTLEFS_NUM_FILES
+	default 5 if CRUX_LOG_FILE && CRUX_FILE_SERVICE
+
+configdefault FS_FATFS_NUM_FILES
+	default 5 if CRUX_LOG_FILE && CRUX_FILE_SERVICE
+
 config CRUX_FILE_POOL_SIZE
 	int "Crux File open-handle pool size"
 	depends on CRUX_MODULE
 	range 4 32
+	# The file log holds one while it writes, next to the File service's transfers.
+	default 5 if CRUX_LOG_FILE && CRUX_FILE_SERVICE
 	default 4
 	help
 	  How many Crux File handles can be open at once in the image. A full pool makes
@@ -756,6 +833,7 @@ config CRUX_FILE_DIR_POOL_SIZE
 	int "Crux File listing pool size"
 	depends on CRUX_MODULE
 	range 1 8
+	default 3 if CRUX_LOG_FILE && CRUX_FILE_SERVICE
 	default 2
 	help
 	  How many Crux File listings can be open at once. A full pool makes crux_file_dir_open

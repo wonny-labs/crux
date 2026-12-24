@@ -495,7 +495,8 @@ nothing more about it.
   "...")`. Count the most handles that the product's code holds at once, and add those that other
   Crux services in the same image hold.
 - A Zephyr image sets the pools with `CONFIG_CRUX_FILE_POOL_SIZE` (default 4, range 4 to 32) and
-  `CONFIG_CRUX_FILE_DIR_POOL_SIZE` (default 2, range 1 to 8) in `zephyr/Kconfig`. The Host build has
+  `CONFIG_CRUX_FILE_DIR_POOL_SIZE` (default 2, range 1 to 8) in `zephyr/Kconfig`. With both the File
+  service and the [file log](logging-contract.md#file-log) the defaults are 5 and 3. The Host build has
   the CMake cache variables `CRUX_FILE_POOL_SIZE` and `CRUX_FILE_DIR_POOL_SIZE` with the same
   defaults and ranges (`components/file/CMakeLists.txt`). 4 is the minimum that File itself
   requires (`components/file/src/file.c:5`). One value holds for the whole image: every user of
