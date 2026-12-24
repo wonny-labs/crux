@@ -120,11 +120,11 @@ ordinary Twister usage and was not run for this page.
 A pass ends with lines like these, in the form of the log of the `base` job of the `ci` run:
 
 ```text
-INFO    - 25 of 25 executed test configurations passed (100.00%), 0 built (not run), 0 ...
-INFO    - 69 of 69 executed test cases passed (100.00%) on 1 out of total ... platforms ...
+INFO    - 29 of 29 executed test configurations passed (100.00%), 0 built (not run), 0 ...
+INFO    - 73 of 73 executed test cases passed (100.00%) on 1 out of total ... platforms ...
 ```
 
-Counts change when a scenario is added, so read them as an example. All 25 Twister ids of the table below must be
+Counts change when a scenario is added, so read them as an example. All 29 Twister ids of the table below must be
 present and passed; a lower count means that a scenario did not run. The scenario `interactive` runs a pytest file,
 which needs the run-test requirements installed above.
 
@@ -136,10 +136,11 @@ which needs the run-test requirements installed above.
 | `identity_required` | `crux.framework.native_sim.identity_required`, `.identity_required.store_unusable`, `.identity_required.certificate_unread` |
 | `interactive` | `crux.framework.native_sim.interactive` |
 | `link_down` | `crux.framework.native_sim.link_down` |
+| `log_file` | `crux.framework.native_sim.log_file` |
 | `management_listener` | `crux.framework.native_sim.management_listener` |
 | `network_settings` | `crux.framework.native_sim.network_settings` |
 | `no_watchdog` | `crux.framework.native_sim.no_watchdog` |
-| `persistent_volume` | `crux.framework.native_sim.persistent_volume.power_cut`, `.blank`, `.damaged`, `.unreadable`, `.prepare` |
+| `persistent_volume` | `crux.framework.native_sim.persistent_volume.power_cut`, `.blank`, `.damaged`, `.unreadable`, `.prepare`, `.log_power_cut`, `.log_small`, `.log_blank` |
 | `recovery` | `crux.framework.native_sim.recovery` |
 | `serial_only` | `crux.framework.native_sim.serial_only`, `.serial_only.file_area`, `.serial_only.status_refused` |
 | `storage` | `crux.framework.native_sim.storage` |
