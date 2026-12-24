@@ -155,9 +155,9 @@ thread for the application's own work. The fixture application of `tests/framewo
 Health supervision follows specification sections 4 and 5 of the framework. The supervisor feeds the
 watchdog only while the current step is within its deadline and no task watchdog channel of a framework thread (time
 synchronisation, reboot) has expired; a hang latches the fault, writes the last-fault record to the retained region
-and ends in a reset. The framework's fatal error handler writes a minimal record and resets: in thread context
-through Crux System, and in the fault exception of a Cortex-M by halting, so that the armed hardware watchdog
-resets the device; with no armed watchdog the halt is final. Consecutive fault
+and ends in a reset. The framework's fatal error handler writes a minimal record and resets the device at once,
+also in interrupt context and without a watchdog. It counts a fault that comes before startup step 1
+([specification section 5.1](design/framework-spec.md#51-retained-region-and-reset-classification-d4)). Consecutive fault
 resets lead to safe mode, which leaves out time synchronisation and the application, and the serial command
 `recovery exit` leaves it through Crux Reboot with the operator reset marker. The rules are portable C with host
 tests (`framework/src/boot_record.c`, `supervision.c`, `device_state.c`, `reboot_policy.c`), the threads, the

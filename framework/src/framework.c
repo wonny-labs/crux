@@ -380,7 +380,9 @@ static void capture_reset_cause(void)
         say(CRUX_LOG_WARN, text);
         return;
     }
-    /* The copy is kept, so the flags can go: one read and one clear per boot (gap C2). */
+    /* The copy is kept, also for the fatal error handler, so the flags can go: one read and one
+     * clear per boot (gap C2). */
+    crux_framework_recovery_cause(cause.causes);
     const crux_status_t cleared = crux_system_reset_cause_clear();
 
     (void)snprintf(text, sizeof text, "reset cause=0x%03lx supported=0x%03lx captured, flags %s",

@@ -1,33 +1,37 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
 /*
- * The framework's fatal error policy (specification sections 4.3 and 4.8): Zephyr documents
+ * The framework's fatal error policy (specification sections 4.3, 4.8 and 5.1): Zephyr documents
  * k_sys_fatal_error_handler() as the place where an application introduces its own policy, and the
  * framework owns it, so a product defines no handler of its own.
  *
  * The handler calls no application entry. It writes a minimal record, with the reason and the name
- * of the thread that failed, through the retained port, which takes no mutex. Then it resets:
- * crux_system_reset() where the handler runs in thread context (native_sim), otherwise
- * k_fatal_halt(), after which the armed, unfed hardware watchdog resets the device within T. Crux
- * refuses its reset in interrupt context, and on a Cortex-M the handler runs in the fault
- * exception. In a build whose watchdog is not armed the halt is final; a product build does not run
- * the application in that case (D14). Label: the handler is an established mechanism; the halt that
- * leaves the reset to the watchdog is a project-specific workaround, because zephyr/sys/reboot.h,
- * which Zephyr's own default handler uses with CONFIG_RESET_ON_FATAL_ERROR (kernel/fatal.c), is not
- * on the allow-list of the adapter zone.
+ * of the thread that failed, through the retained port, which takes no mutex, and then resets the
+ * device at once with sys_reboot(), in thread and in interrupt context. Label: standard, because
+ * Zephyr's own default handler does the same with CONFIG_RESET_ON_FATAL_ERROR (kernel/fatal.c).
+ * crux_system_reset() is not used: it takes a mutex and refuses interrupt context, and on a
+ * Cortex-M the handler runs in the fault exception. Unlike Zephyr's handler, this one does not call
+ * LOG_PANIC(), which would run every log backend, with polled output, in a system that has just
+ * failed and hold the reset back. Deferred log lines that are not written yet are lost; the next
+ * boot logs the record.
+ *
+ * With CONFIG_CRUX_FRAMEWORK_FATAL_RESET=n the handler halts, for work with a debugger; an armed
+ * hardware watchdog then resets the device within T, and with none armed the halt is final.
+ *
+ * A fault before startup step 1 is counted here, because step 1 did not run
+ * (crux_framework_recovery_load()): project-specific workaround, as Zephyr has no boot counter.
  *
  * Status: built in CI for the board and run on native_sim; never run on a board.
  */
 
 #include "../../src/recovery.h"
 
-#include <crux/system.h>
-
 #include <stddef.h>
 #include <stdint.h>
 
 #include <zephyr/fatal.h>
 #include <zephyr/kernel.h>
+#include <zephyr/sys/reboot.h>
 
 void k_sys_fatal_error_handler(unsigned int reason, const struct arch_esf *esf)
 {
@@ -38,7 +42,11 @@ void k_sys_fatal_error_handler(unsigned int reason, const struct arch_esf *esf)
     const char *name = NULL;
 #endif
 
+    crux_framework_recovery_load(crux_framework_boot_image_id(CRUX_FRAMEWORK_IMAGE_ID_TEXT),
+                                 (uint8_t)CONFIG_CRUX_FRAMEWORK_SAFE_MODE_THRESHOLD);
     crux_framework_recovery_fault(BOOT_FAULT_FATAL, name, k_uptime_get_32(), (uint32_t)reason);
-    (void)crux_system_reset();
+    if (IS_ENABLED(CONFIG_CRUX_FRAMEWORK_FATAL_RESET)) {
+        sys_reboot(SYS_REBOOT_WARM);
+    }
     k_fatal_halt(reason);
 }
