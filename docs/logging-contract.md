@@ -145,7 +145,7 @@ but not within 10 seconds of the last one. Each write opens the newest file, app
 | Event | Effect |
 | --- | --- |
 | Power cut | What was not written is lost: up to 30 seconds of messages, or more while writes fail. Lines from before the last sync stay |
-| Fatal error or `log_panic()` | What was queued is lost, and no other line is written until the restart. If threads still run, the File operation that had begun is finished: at most one line, with the change of files that it needs, or one sync and close. The UART or console still shows the messages |
+| Fatal error or `log_panic()` | What was queued is lost, and no other line is written until the restart. If threads still run, the File operation that had begun is finished: at most one line, with the change of files that it needs, or one sync and close. After `log_panic()` the UART or console still shows the messages. The framework's fatal error handler resets without that call, so there they are lost too |
 | Full queue | New messages are dropped. Their number is written as a line and counted in the status |
 | File error | The state is `FAILED`, with a new attempt every minute. The line that failed is kept |
 | Root not bound, or a reader holds the file | The state is `WAITING`, with a new attempt every 10 seconds |

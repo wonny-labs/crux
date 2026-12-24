@@ -72,6 +72,21 @@ class TaskWatchdogChannels(unittest.TestCase):
         self.assertIn("fault injection is for the native_sim scenarios only", cmake)
 
 
+class FatalErrorReset(unittest.TestCase):
+    def test_the_reset_cause_is_kept_for_the_fault_path_before_its_flags_are_cleared(self):
+        code = c_code(ROOT / "framework" / "src" / "framework.c")
+        calls = re.findall(r"\b(crux_system_reset_cause_get|crux_framework_recovery_cause|"
+                           r"crux_system_reset_cause_clear|crux_framework_recovery_boot)\(", code)
+        self.assertEqual(["crux_system_reset_cause_get", "crux_framework_recovery_cause",
+                          "crux_system_reset_cause_clear", "crux_framework_recovery_boot"], calls)
+
+    def test_only_the_fatal_error_handler_resets_without_crux_system(self):
+        # The boundary check allows the header for the whole adapter zone; this keeps its one use.
+        users = [p.relative_to(ROOT).as_posix() for p in sources()
+                 if re.search(r"zephyr/sys/reboot\.h|\bsys_reboot\(", c_code(p))]
+        self.assertEqual(["framework/ports/zephyr/fatal_zephyr.c"], users)
+
+
 class ImageIdentity(unittest.TestCase):
     # Specification section 5.1: another image clears the boot counter. A product's update can change
     # only its application code, so the identity also names the application's commit (delivery stage 3).

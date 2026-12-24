@@ -1556,7 +1556,7 @@ class FrameworkAdapterSupervision(unittest.TestCase):
     """The adapter zone of the module, framework/ports/zephyr, holds the health supervision of the framework.
 
     Its list is the kernel and SNTP headers plus the Zephyr headers that the supervisor thread, the
-    task watchdog, the retained region and the fatal error handler need
+    task watchdog, the retained region and the fatal error handler with its reset need
     (FRAMEWORK_OS_ZEPHYR_HEADERS). No other tree may include the supervision headers.
     """
 
@@ -1564,6 +1564,7 @@ class FrameworkAdapterSupervision(unittest.TestCase):
         "zephyr/task_wdt/task_wdt.h",
         "zephyr/retention/retention.h",
         "zephyr/fatal.h",
+        "zephyr/sys/reboot.h",
         "zephyr/device.h",
         "zephyr/devicetree.h",
     }
@@ -1597,7 +1598,7 @@ class FrameworkAdapterSupervision(unittest.TestCase):
     def test_the_retained_memory_driver_header_stays_out(self):
         # The framework uses the retention API, not the retained memory driver underneath it.
         for name in ("zephyr/drivers/retained_mem.h", "zephyr/drivers/watchdog.h",
-                     "zephyr/drivers/hwinfo.h", "zephyr/sys/reboot.h", "zephyr/logging/log.h"):
+                     "zephyr/drivers/hwinfo.h", "zephyr/logging/log.h"):
             files = {"framework/ports/zephyr/supervisor.c": f"#include <{name}>\n"}
             self.assertEqual([name], reasons(run(files)), name)
 

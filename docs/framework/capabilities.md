@@ -81,6 +81,16 @@ and cleared.
 
 - Without a watchdog behind `crux-watchdog0`, the watchdog is not armed and the device reports degraded; a product
   build does not start an application then.
+- After a fatal error (a CPU fault, a kernel panic or a stack overflow that Zephyr detects) the device resets at once,
+  with or without a watchdog. The next boot logs `last fault fatal` with the thread, and the status service shows the
+  record. The first fault of a boot is the one that is kept. Log lines that were still queued are lost.
+  To examine the halted device with a debugger, build with `CONFIG_CRUX_FRAMEWORK_FATAL_RESET=n`; an armed watchdog
+  still resets it.
+- A fault in a driver or in an init function of the application, before the framework starts, is counted too. If it
+  comes at every start, the device resets without end, because safe mode begins only in the framework's first startup
+  step. A fault before the retained region is ready leaves no record: the next start that reaches the first step counts
+  one fault reset, however many such faults came before
+  ([specification section 5.2](design/framework-spec.md#52-boot-counter-and-safe-mode-d4)).
 - Crux System needs `WATCHDOG`, `HWINFO` and `REBOOT` and no other owner of the native watchdog (`WDT_SHELL`,
   `HWINFO_SHELL`, `TASK_WDT_HW_FALLBACK`); the `base-config` check of CI checks the resolved configuration. The timeout
   is 500 ms to 64000 ms in steps of 500 ms (Crux behaviour, from `system_zephyr.c`).

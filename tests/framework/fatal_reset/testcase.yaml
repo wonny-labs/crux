@@ -1,0 +1,29 @@
+common:
+  platform_allow:
+    - native_sim/native/64
+  integration_platforms:
+    - native_sim/native/64
+  tags:
+    - framework
+tests:
+  crux.framework.native_sim.fatal_reset:
+    timeout: 300
+    # The first four boots end in a fatal error on purpose, and Zephyr prints its fatal error line.
+    ignore_faults: true
+    harness: console
+    harness_config:
+      type: multi_line
+      ordered: true
+      regex:
+        - "fatal reset scenario boot 1: fault while the drivers start"
+        - "fatal reset scenario boot 2: fault in an init function of the application"
+        - "fatal reset scenario boot 3: fault in an interrupt before main"
+        - "fatal reset scenario boot 4"
+        - "reset cause=0x004 supported=0x005 captured, flags cleared"
+        - "boot class=fault counter=3 threshold=3 safe mode=yes retained region"
+        - "last fault fatal main"
+        - "fatal reset scenario: fault in an interrupt after startup"
+        - "fatal reset scenario boot 5"
+        - "boot class=fault counter=3 threshold=3 safe mode=yes retained region"
+        - "last fault fatal main"
+        - "fatal reset scenario done"
