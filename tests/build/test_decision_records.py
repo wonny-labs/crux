@@ -122,7 +122,7 @@ class Adr0032AmendmentTest(unittest.TestCase):
             "CRUX_WEB_MANAGEMENT_API_H",
             "CRUX_WEB_SESSION_API_H",
             "consumer_poc.periodic",
-            "header guard와 test 이름은 이번에 등록만",
+            "header guards and test names: register only, this time",
         ):
             with self.subTest(name=name):
                 self.assertIn(name, n7)
@@ -131,8 +131,8 @@ class Adr0032AmendmentTest(unittest.TestCase):
         text = (DECISIONS / ADR_0032).read_text(encoding="utf-8")
         (n8,) = [r for r in text.splitlines() if r.startswith("| N8 |")]
         for words in (
-            "통합 먼저",
-            "crux 통합을 먼저 하고 crux-codesys는 이름 변경과 pin 갱신을 한 PR로 나중에 할까요?",
+            "integration first",
+            "Integrate Crux first, and do the crux-codesys rename and pin move later in one PR?",
             "same pull request",
             "temporary exception",
             "CRUX_APP_EXTENSION",
