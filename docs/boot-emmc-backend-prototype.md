@@ -77,7 +77,7 @@ eMMC device.
 
 **Owner decision, 2026-12-04:** adopt D1 to D9 as recommended, with the start of the disk reserved and the slots on
 8 MiB multiples. The owner also asked for a review against industry standards and practice and against the CRA
-requirements, with the result reflected here. The "Owner decision" column says what each adoption means now.
+requirements, and for its result to be reflected here. The "Owner decision" column says what each adoption means now.
 
 **Later owner decision on D3:** adopt the third choice, a bootloader whose driver refuses erase. The pull request that
 adds `CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE` records the approval.
