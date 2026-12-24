@@ -49,7 +49,7 @@ target_include_directories(crux_logging_zephyr PRIVATE ../../src .)
 target_link_libraries(crux_logging_zephyr PRIVATE crux_logging_api zephyr_interface)
 zephyr_append_cmake_library(crux_logging_zephyr)
 if(CONFIG_CRUX_LOGGING_CONSOLE_BACKEND)
-    target_sources(crux_logging_zephyr PRIVATE logging_console_backend.c ../../src/logging_console_queue.c)
+    target_sources(crux_logging_zephyr PRIVATE logging_console_backend.c)
 endif()
 target_compile_options(crux_logging_zephyr PRIVATE -Wall -Wextra -Werror)
 

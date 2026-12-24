@@ -17,5 +17,6 @@ target_sources(app PRIVATE src/main.c)
 # crux::log_file alone gives what a composition needs; crux::file_zephyr binds the root.
 target_link_libraries(app PRIVATE crux::log_file crux::file_zephyr crux::time)
 target_compile_options(app PRIVATE -Wall -Wextra -Werror)
-# Holds or fails the storage below the file system.
-target_link_options(app PUBLIC -Wl,--wrap=disk_access_write)
+# Holds or fails the storage below the file system, and counts the File calls of the file log.
+target_link_options(app PUBLIC -Wl,--wrap=disk_access_write,--wrap=crux_file_write
+  -Wl,--wrap=crux_file_sync,--wrap=crux_file_close)

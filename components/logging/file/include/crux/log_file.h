@@ -32,7 +32,8 @@ extern "C" {
 enum { CRUX_LOG_FILE_START_TEXT_MAX = 128 };
 
 typedef enum {
-    CRUX_LOG_FILE_OFF = 0,     /**< Not started, or stopped. Messages wait in the queue. */
+    CRUX_LOG_FILE_OFF = 0,     /**< Not started, or stopped: messages wait in the queue. Also after
+                                    a fatal error, for good. */
     CRUX_LOG_FILE_WAITING = 1, /**< Started. Nothing written yet, or the root or a file is not
                                     available now, such as while a reader has the file open. */
     CRUX_LOG_FILE_RUNNING = 2, /**< The last write succeeded. */
@@ -67,7 +68,8 @@ typedef struct {
 crux_status_t crux_log_file_start(crux_file_root_t root, const char *start_text);
 
 /**
- * Stop writing and leave no file open, for example before the root's files are erased.
+ * Stop writing and leave no file open, for example before the root's files are erased. After a
+ * fatal error it makes no File call, so a file can stay open.
  *
  * Waits for a write that is running, for as long as its File calls take. Messages that were not
  * written stay in the queue for a later start. Does nothing when not started.
@@ -80,11 +82,17 @@ crux_status_t crux_log_file_stop(void);
 /**
  * Write what was logged before this call now, for example before a planned restart.
  *
+ * It waits for Zephyr's log thread, which hands the messages over, and then for the write. Messages
+ * that were dropped or lost before are not written; the status counts them.
+ *
  * @param timeout_ms The longest wait. The write goes on after a timeout.
  * @retval CRUX_OK Written and synced.
- * @retval CRUX_ERR_TIMEOUT Not finished in time.
- * @retval CRUX_ERR_IO The write failed: crux_log_file_get_status() says why.
- * @retval CRUX_ERR_NOT_READY Not started, or after a fatal error.
+ * @retval CRUX_ERR_TIMEOUT Not finished in time: the log thread still had messages, or the write
+ * was still running.
+ * @retval CRUX_ERR_IO This write did not succeed. Either a File call failed (state FAILED), or the
+ * files are not available now, because the root is not bound, a reader has a file open or no File
+ * handle is free (state WAITING). crux_log_file_get_status() gives the File error.
+ * @retval CRUX_ERR_NOT_READY Not started, stopped before the write, or after a fatal error.
  * @retval CRUX_ERR_NOT_SUPPORTED Not in thread context.
  */
 crux_status_t crux_log_file_sync(uint32_t timeout_ms);
@@ -92,7 +100,9 @@ crux_status_t crux_log_file_sync(uint32_t timeout_ms);
 /**
  * Set the least severe level that is written, initially CRUX_LOG_INFO.
  *
- * It applies to later messages, and to this output only. It cannot bring back what
+ * It is applied when Zephyr's log thread hands a message over, shortly after it was logged. So the
+ * last messages before this call can still follow the new level: call crux_log_file_sync() first
+ * where that matters. It applies to this output only. It cannot bring back what
  * crux_log_set_level() or a module's own log level leaves out. printk text is CRUX_LOG_INFO.
  *
  * @retval CRUX_OK Set.

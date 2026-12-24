@@ -69,6 +69,9 @@ typedef struct {
     bool (*wall_ms)(int64_t *wall_ms);
     /* crux_log_file_inbox_take() under the caller's lock. */
     bool (*take)(crux_log_record_t *record, char *text, size_t capacity, size_t *length);
+    /* True for good after a panic. A line or a sync that has begun is finished, and nothing else
+     * begins, not even the close of a file. The state is OFF after that. */
+    bool (*halted)(void);
 } crux_log_file_ports_t;
 
 /* What a line holds, so that a lost line can be counted or written again. */

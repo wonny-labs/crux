@@ -313,8 +313,13 @@ void crux_log_file_core_start(crux_log_file_core_t *core, const crux_log_file_po
 
 void crux_log_file_core_stop(crux_log_file_core_t *core)
 {
-    (void)crux_file_lines_close(&core->files); /* As in the start. */
-    settle_losses(core);
+    if (core->state == CRUX_LOG_FILE_OFF) {
+        return;
+    }
+    if (!core->ports->halted()) {
+        (void)crux_file_lines_close(&core->files); /* As in the start. */
+        settle_losses(core);
+    }
     core->state = CRUX_LOG_FILE_OFF;
     core->error = CRUX_FILE_OK;
 }
@@ -352,19 +357,33 @@ static bool only_not_now(crux_file_result_t result)
            result == CRUX_FILE_ERR_INVALID_STATE;
 }
 
+/* Writes the held line. The log gives way when the volume is full, by its oldest file, and the line
+ * is tried once more. */
+static crux_file_result_t write_or_make_room(crux_log_file_core_t *core)
+{
+    crux_file_result_t result = write_line(core);
+    if (!volume_is_full(result) || core->ports->halted() ||
+        crux_file_lines_remove_oldest(&core->files) != CRUX_FILE_OK || core->ports->halted()) {
+        return result;
+    }
+    return write_line(core);
+}
+
 void crux_log_file_core_pass(crux_log_file_core_t *core)
 {
     crux_file_result_t result = CRUX_FILE_OK;
-    while (result == CRUX_FILE_OK && next_line(core)) {
-        result = write_line(core);
-        /* The log gives way first, by its oldest file, and the line is tried once more. */
-        if (volume_is_full(result) && crux_file_lines_remove_oldest(&core->files) == CRUX_FILE_OK) {
-            result = write_line(core);
-        }
+    while (result == CRUX_FILE_OK && next_line(core) && !core->ports->halted()) {
+        result = write_or_make_room(core);
+    }
+    if (core->ports->halted()) {
+        /* The file stays as it is, and open: closing it can write too. */
+        core->state = CRUX_LOG_FILE_OFF;
+        core->error = CRUX_FILE_OK;
+        return;
     }
     crux_file_result_t closed = crux_file_lines_close(&core->files);
     settle_losses(core);
-    if (volume_is_full(closed)) {
+    if (volume_is_full(closed) && !core->ports->halted()) {
         /* Found out at the sync: the lines are lost, but the next pass has room. */
         (void)crux_file_lines_remove_oldest(&core->files);
     }

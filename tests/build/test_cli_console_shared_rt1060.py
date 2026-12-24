@@ -24,6 +24,7 @@ REQUIRED_CONFIG = (
     "CONFIG_CRUX_CLI_CONSOLE_UART_SHARED=y",
     "CONFIG_CRUX_LOGGING_CONSOLE_BACKEND=y",
     "CONFIG_CRUX_LOGGING=y",
+    "CONFIG_CRUX_LOG_FILE=y",
     "CONFIG_CRUX_SERIAL=y",
     "CONFIG_CRUX_CLI_CONSOLE_BAUD_RATE=115200",
     "CONFIG_ENTROPY_MCUX_TRNG=y",
@@ -41,6 +42,7 @@ REQUIRED_SYMBOLS = (
     ("R", "crux_logging_console"),
     ("r", "crux_logging_console_backend"),
     ("T", "crux_log_queue_put"),
+    ("T", "crux_log_file_start"),
 )
 DTS = ("\taliases {\n\t\tcrux-serial0 = &lpuart1;\n\t};\n",
        "\tchosen {\n\t\tzephyr,console = &lpuart1;\n\t};\n")

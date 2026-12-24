@@ -20,7 +20,7 @@ One line per component and for the framework, quoted from the [readiness table](
 | `configuration` | Experimental | E3 link only | A physical restart is not demonstrated; the Settings File backend is not qualified |
 | `file` | Unstable; Experimental: the root byte limit, no physical run; Deprecated: the Kconfig aliases `CONFIG_CRUX_FILE_FATFS_RT1060`, `_RT1060_RAM_DISK` and `_RT1060_COMPILE_CHECK` of the three FatFs selections | E4, narrow slice, for one selection; FatFs on the microSD, on earlier source | No physical run covers the roots, stat, rename and listing additions |
 | `serial` | Experimental; frozen for new product code | E3 | No physical UART test has been performed |
-| `logging` | Experimental | E3; the file log E2 | Physical acceptance remains open |
+| `logging` | Experimental | E3 | Physical acceptance remains open |
 | `system` | Experimental | E3 | Physical acceptance pending |
 | `gpio` | Experimental; frozen as Experimental | E3 | Neither board is qualified for physical use; no output or interrupt API |
 | `i2c` | Experimental, as `gpio`: frozen | E3 | No application consumer or physical bus |

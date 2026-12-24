@@ -364,7 +364,7 @@ config CRUX_LOG_FILE_FILES
 	  The total is at most this times CONFIG_CRUX_LOG_FILE_FILE_BYTES: 512 KiB with the defaults.
 
 config CRUX_LOG_FILE_PRIORITY
-	int "File log thread"
+	int "Zephyr priority of the file log thread"
 	default 13
 	range 0 NUM_PREEMPT_PRIORITIES
 	help

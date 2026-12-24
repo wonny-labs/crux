@@ -117,5 +117,15 @@ class LoggingSourcesTest(unittest.TestCase):
                 self.assertEqual(expected, f"crux.{area}")
 
 
+class QueueBuild(unittest.TestCase):
+    def test_the_log_queue_is_built_once_for_its_two_users(self):
+        """The console's backend and the file log can be in one image, whose link refuses two copies."""
+        builders = [path.relative_to(REPO).as_posix()
+                    for folder in (REPO / "components", REPO / "zephyr")
+                    for path in sorted(folder.rglob("CMakeLists.txt"))
+                    if "logging_console_queue.c" in path.read_text()]
+        self.assertEqual(builders, ["zephyr/CMakeLists.txt"])
+
+
 if __name__ == "__main__":
     unittest.main()

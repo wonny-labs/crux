@@ -52,7 +52,7 @@ static int format(void)
 #endif
 
 /* The storage: passes writes on, holds them until told, or fails them. */
-enum { DISK_WORKS, DISK_HOLDS, DISK_FAILS };
+enum { DISK_WORKS, DISK_HOLDS, DISK_HOLDS_THEN_FAILS, DISK_FAILS };
 static atomic_t disk_mode;
 static atomic_t disk_writes_left; /* Before the next one fails, with DISK_FAILS. */
 static K_SEM_DEFINE(disk_reached, 0, 1);
@@ -67,21 +67,65 @@ int __wrap_disk_access_write(const char *disk, const uint8_t *data, uint32_t sta
         k_sem_give(&disk_reached);
         (void)k_sem_take(&disk_release, K_FOREVER);
     }
+    if (atomic_cas(&disk_mode, DISK_HOLDS_THEN_FAILS, DISK_WORKS)) {
+        k_sem_give(&disk_reached);
+        (void)k_sem_take(&disk_release, K_FOREVER);
+        return -EIO;
+    }
     if (atomic_get(&disk_mode) == DISK_FAILS && atomic_dec(&disk_writes_left) <= 0) {
         return -EIO;
     }
     return __real_disk_access_write(disk, data, start, count);
 }
+
+/* Counts the File calls that can change the volume. */
+static atomic_t file_calls;
+crux_file_result_t __real_crux_file_write(crux_file_t *file, const void *data, size_t length,
+                                          size_t *written);
+crux_file_result_t __wrap_crux_file_write(crux_file_t *file, const void *data, size_t length,
+                                          size_t *written);
+crux_file_result_t __wrap_crux_file_write(crux_file_t *file, const void *data, size_t length,
+                                          size_t *written)
+{
+    (void)atomic_inc(&file_calls);
+    return __real_crux_file_write(file, data, length, written);
+}
+crux_file_result_t __real_crux_file_sync(crux_file_t *file);
+crux_file_result_t __wrap_crux_file_sync(crux_file_t *file);
+crux_file_result_t __wrap_crux_file_sync(crux_file_t *file)
+{
+    (void)atomic_inc(&file_calls);
+    return __real_crux_file_sync(file);
+}
+crux_file_result_t __real_crux_file_close(crux_file_t **file);
+crux_file_result_t __wrap_crux_file_close(crux_file_t **file);
+crux_file_result_t __wrap_crux_file_close(crux_file_t **file)
+{
+    (void)atomic_inc(&file_calls);
+    return __real_crux_file_close(file);
+}
 /* NOLINTEND(bugprone-reserved-identifier) */
 
-/* A second output beside the files, as the UART is in a product. */
+/* A second output beside the files, as the UART is in a product. It can hold Zephyr's log thread
+ * at a message, or take its time for each. */
+enum { LOG_WORKS, LOG_HOLDS, LOG_IS_SLOW };
 static atomic_t other_output;
+static atomic_t log_mode;
+static K_SEM_DEFINE(log_reached, 0, 1);
+static K_SEM_DEFINE(log_release, 0, 1);
 
 static void count_message(const struct log_backend *const backend, union log_msg_generic *message)
 {
     ARG_UNUSED(backend);
     ARG_UNUSED(message);
     (void)atomic_inc(&other_output);
+    if (atomic_cas(&log_mode, LOG_HOLDS, LOG_WORKS)) {
+        k_sem_give(&log_reached);
+        (void)k_sem_take(&log_release, K_FOREVER);
+    }
+    if (atomic_get(&log_mode) == LOG_IS_SLOW) {
+        (void)k_msleep(1);
+    }
 }
 
 static void ignore_panic(const struct log_backend *const backend)
@@ -415,20 +459,131 @@ ZTEST(log_file, test_j_wrong_calls_are_refused)
     zassert_equal(crux_log_file_sync(10u), CRUX_ERR_NOT_READY);
 }
 
-/* Last, because a panic is for good. */
+/* A message is not in the files while Zephyr's log thread still has it. */
+ZTEST(log_file, test_k_a_sync_waits_for_the_log_thread)
+{
+    zassert_equal(crux_log_file_sync(PATIENCE_MS), CRUX_OK);
+    atomic_set(&log_mode, LOG_HOLDS);
+    LOG_INF("held back");
+    zassert_ok(k_sem_take(&log_reached, K_MSEC(PATIENCE_MS)));
+    crux_status_t held = crux_log_file_sync(400u);
+    k_sem_give(&log_release);
+    zassert_equal(held, CRUX_ERR_TIMEOUT, "%d", (int)held);
+    zassert_equal(crux_log_file_sync(PATIENCE_MS), CRUX_OK);
+    zassert_true(wrote("held back\n"), "%s", content);
+}
+
+static K_THREAD_STACK_DEFINE(helper_stack, 2048);
+static struct k_thread helper;
+static atomic_t helper_stops;
+static crux_status_t helper_result;
+
+static void keep_logging(void *first, void *second, void *third)
+{
+    ARG_UNUSED(first);
+    ARG_UNUSED(second);
+    ARG_UNUSED(third);
+    while (atomic_get(&helper_stops) == 0) {
+        LOG_INF("another thread");
+        LOG_INF("another thread");
+        LOG_INF("another thread");
+        (void)k_msleep(1);
+    }
+}
+
+static void sync_once(void *first, void *second, void *third)
+{
+    ARG_UNUSED(first);
+    ARG_UNUSED(second);
+    ARG_UNUSED(third);
+    helper_result = crux_log_file_sync(PATIENCE_MS);
+}
+
+static k_tid_t start_helper(k_thread_entry_t entry)
+{
+    return k_thread_create(&helper, helper_stack, K_THREAD_STACK_SIZEOF(helper_stack), entry, NULL,
+                           NULL, NULL, K_LOWEST_APPLICATION_THREAD_PRIO, 0, K_NO_WAIT);
+}
+
+/* Messages come faster than the outputs take them, so the log thread always has some. */
+ZTEST(log_file, test_l_a_sync_ends_while_others_keep_logging)
+{
+    atomic_set(&helper_stops, 0);
+    atomic_set(&log_mode, LOG_IS_SLOW);
+    (void)start_helper(keep_logging);
+    (void)k_msleep(200);
+    LOG_INF("mine");
+    crux_status_t result = crux_log_file_sync(PATIENCE_MS);
+    uint32_t left = log_buffered_cnt();
+    atomic_set(&helper_stops, 1);
+    atomic_set(&log_mode, LOG_WORKS);
+    zassert_ok(k_thread_join(&helper, K_MSEC(PATIENCE_MS)));
+    zassert_equal(result, CRUX_OK, "%d", (int)result);
+    zassert_true(left > 0u);
+    hand_over();
+}
+
+/* The waiter learns of its own write, although a later one has ended before it runs. */
+ZTEST(log_file, test_m_a_sync_gets_the_result_of_its_own_write)
+{
+    zassert_equal(crux_log_file_sync(PATIENCE_MS), CRUX_OK);
+    k_sem_reset(&disk_reached);
+    k_sem_reset(&disk_release);
+    atomic_set(&disk_mode, DISK_HOLDS_THEN_FAILS);
+    LOG_INF("for the write that fails");
+    k_tid_t waiter = start_helper(sync_once);
+    zassert_ok(k_sem_take(&disk_reached, K_MSEC(PATIENCE_MS)));
+    k_thread_suspend(waiter);
+    k_sem_give(&disk_release);
+    for (unsigned wait = 0; wait < 100u && status_now().state != CRUX_LOG_FILE_FAILED; ++wait) {
+        (void)k_msleep(10);
+    }
+    zassert_equal(status_now().state, CRUX_LOG_FILE_FAILED);
+    zassert_equal(crux_log_file_sync(PATIENCE_MS), CRUX_OK);
+    k_thread_resume(waiter);
+    zassert_ok(k_thread_join(&helper, K_MSEC(PATIENCE_MS)));
+    zassert_equal(helper_result, CRUX_ERR_IO, "%d", (int)helper_result);
+}
+
+ZTEST(log_file, test_n_a_sync_does_not_cross_a_restart)
+{
+    zassert_equal(crux_log_file_sync(PATIENCE_MS), CRUX_OK);
+    atomic_set(&log_mode, LOG_HOLDS);
+    LOG_INF("of the first start");
+    zassert_ok(k_sem_take(&log_reached, K_MSEC(PATIENCE_MS)));
+    (void)start_helper(sync_once);
+    (void)k_msleep(50);
+    zassert_equal(crux_log_file_stop(), CRUX_OK);
+    zassert_equal(crux_log_file_start(ROOT, START), CRUX_OK);
+    k_sem_give(&log_release);
+    zassert_ok(k_thread_join(&helper, K_MSEC(PATIENCE_MS)));
+    zassert_equal(helper_result, CRUX_ERR_NOT_READY, "%d", (int)helper_result);
+}
+
+/* Last, because a panic is for good. It comes in the middle of a pass. */
 ZTEST(log_file, test_z_after_a_panic_nothing_is_written)
 {
     zassert_equal(crux_log_file_sync(PATIENCE_MS), CRUX_OK);
-    (void)read_files();
-    size_t length = strlen(content);
+    k_sem_reset(&disk_reached);
+    k_sem_reset(&disk_release);
+    atomic_set(&disk_mode, DISK_HOLDS);
+    /* More than a sector, so that the storage holds one of the writes and not the sync. */
+    for (unsigned index = 0; index < 20u; ++index) {
+        LOG_INF("a message that is long enough to fill a sector %u", index);
+    }
+    zassert_equal(crux_log_file_sync(200u), CRUX_ERR_TIMEOUT);
+    zassert_ok(k_sem_take(&disk_reached, K_MSEC(PATIENCE_MS)));
+    atomic_val_t calls = atomic_get(&file_calls);
     log_panic();
     LOG_ERR("after the panic");
+    k_sem_give(&disk_release);
+    (void)k_msleep(300);
+    zassert_equal(status_now().state, CRUX_LOG_FILE_OFF);
     zassert_equal(crux_log_file_sync(100u), CRUX_ERR_NOT_READY);
-    (void)k_msleep(100);
-    (void)read_files();
-    zassert_equal(strlen(content), length);
     zassert_equal(crux_log_file_stop(), CRUX_OK);
     zassert_equal(crux_log_file_start(ROOT, START), CRUX_ERR_NOT_READY);
+    zassert_equal(atomic_get(&file_calls), calls, "%ld more File calls",
+                  (long)(atomic_get(&file_calls) - calls));
 }
 
 ZTEST_SUITE(log_file, NULL, setup, before, NULL, NULL);

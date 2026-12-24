@@ -24,8 +24,7 @@ add_library(crux::log_file ALIAS crux_log_file)
 target_include_directories(crux_log_file INTERFACE "${CRUX_LOG_FILE_DIR}/include")
 target_link_libraries(crux_log_file INTERFACE crux::base crux::logging crux::file)
 
-add_library(crux_log_file_zephyr STATIC ../../src/log_file_core.c ../../../src/logging_console_queue.c
-    log_file_zephyr.c)
+add_library(crux_log_file_zephyr STATIC ../../src/log_file_core.c log_file_zephyr.c)
 target_include_directories(crux_log_file_zephyr PRIVATE ../../src ../../../src ../../../../file/src)
 target_link_libraries(crux_log_file_zephyr PRIVATE crux_log_file zephyr_interface)
 if(CONFIG_CRUX_TIME)

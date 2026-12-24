@@ -28,6 +28,7 @@ class PlacementCheck(unittest.TestCase):
         self.scratch = tempfile.TemporaryDirectory()
         self.root = Path(self.scratch.name)
         files = [source for source, _, _ in check.WORKERS]
+        files += [source for source, _, _ in check.NATIVE_THREADS]
         files += [check.PLACEMENT, check.SSH_PROVIDER, check.SSH_SETTINGS, "zephyr/Kconfig"]
         files += [path.relative_to(ROOT).as_posix() for path in WIRED]
         for name in files:
@@ -134,6 +135,15 @@ class PlacementCheck(unittest.TestCase):
         extra = self.root / "zephyr/example.c"
         extra.write_text("K_THREAD_DEFINE(example, 1024, run, NULL, NULL, NULL, 7, 0, 0);\n")
         self.assert_caught("zephyr/example.c: creates a native thread")
+
+    def test_the_file_log_thread_at_a_fixed_priority(self):
+        self.edit("components/logging/file/ports/zephyr/log_file_zephyr.c",
+                  "K_PRIO_PREEMPT(CONFIG_CRUX_LOG_FILE_PRIORITY)", "K_PRIO_PREEMPT(13)")
+        self.assert_caught("must define one thread, at K_PRIO_PREEMPT(CONFIG_CRUX_LOG_FILE_PRIORITY)")
+
+    def test_another_default_for_the_file_log_thread(self):
+        self.edit("zephyr/Kconfig", "\tdefault 13\n", "\tdefault 3\n")
+        self.assert_caught("CRUX_LOG_FILE_PRIORITY must default to 13")
 
     def test_an_ssh_thread_at_a_fixed_priority(self):
         self.edit(check.SSH_PROVIDER, "CRUX_SSH_WOLF_WORKER_PRIORITY, 0, K_NO_WAIT",

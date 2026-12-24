@@ -61,7 +61,19 @@ static bool take(crux_log_record_t *record, char *text, size_t capacity, size_t 
     return taken;
 }
 
-static const crux_log_file_ports_t ports = {up_ms, wall_ms, take};
+static bool panicked;
+
+static bool halted(void)
+{
+    return panicked;
+}
+
+static void begin_panic(void)
+{
+    panicked = true;
+}
+
+static const crux_log_file_ports_t ports = {up_ms, wall_ms, take, halted};
 
 /* Does what the thread does until this time. */
 static void run_until(uint64_t end_ms)
@@ -343,6 +355,73 @@ static void a_gap_at_the_end_of_the_queue_is_reported_in_the_same_pass(void)
                      "up=0 err crux.network: one\n"
                      "up=0 --- 3 log messages dropped ---\n"));
     CHECK(crux_log_file_core_due(&core, &inbox) == UINT64_MAX);
+}
+
+static unsigned changing_calls(void)
+{
+    return crux_file_fake_calls(CRUX_FILE_FAKE_OPEN) + crux_file_fake_calls(CRUX_FILE_FAKE_WRITE) +
+           crux_file_fake_calls(CRUX_FILE_FAKE_SYNC) + crux_file_fake_calls(CRUX_FILE_FAKE_CLOSE) +
+           crux_file_fake_calls(CRUX_FILE_FAKE_REMOVE);
+}
+
+/* A panic while a line is written, with and without a full volume, and one between two passes. */
+static void after_a_panic_no_file_call_begins(void)
+{
+    for (unsigned full = 0; full < 2u; ++full) {
+        fresh();
+        begin();
+        if (full == 1u) {
+            /* Older files, which a full volume would take. */
+            for (unsigned index = 0; index < 40u; ++index) {
+                (void)log_at(0u, CRUX_LOG_ERROR, net, "a line that fills the older files");
+            }
+            run_until(0u);
+        }
+        for (unsigned index = 0; index < 4u; ++index) {
+            (void)log_at(now_ms, CRUX_LOG_ERROR, net, "text");
+        }
+        unsigned skip = crux_file_fake_calls(CRUX_FILE_FAKE_WRITE) + 1u;
+        crux_file_fake_on_call(CRUX_FILE_FAKE_WRITE, 1u, begin_panic);
+        if (full == 1u) {
+            crux_file_fake_fail(CRUX_FILE_FAKE_WRITE, 1u, CRUX_FILE_ERR_NO_SPACE);
+        }
+        unsigned syncs = crux_file_fake_calls(CRUX_FILE_FAKE_SYNC);
+        unsigned removes = crux_file_fake_calls(CRUX_FILE_FAKE_REMOVE);
+        run_until(now_ms + CRUX_LOG_FILE_GAP_MS);
+        CHECK(crux_file_fake_calls(CRUX_FILE_FAKE_WRITE) == skip + 1u);
+        CHECK(crux_file_fake_calls(CRUX_FILE_FAKE_REMOVE) == removes);
+        CHECK(full == 1u || crux_file_fake_calls(CRUX_FILE_FAKE_SYNC) == syncs);
+        CHECK(core.state == CRUX_LOG_FILE_OFF);
+        CHECK(crux_log_file_core_due(&core, &inbox) == UINT64_MAX);
+        unsigned calls = changing_calls();
+        crux_log_file_core_pass(&core);
+        crux_log_file_core_stop(&core);
+        CHECK(changing_calls() == calls);
+        panicked = false;
+        (void)crux_file_lines_close(&core.files); /* For the next test only. */
+    }
+    fresh();
+    begin();
+    (void)log_at(0u, CRUX_LOG_ERROR, net, "text");
+    unsigned calls = changing_calls();
+    panicked = true;
+    run_until(0u);
+    CHECK(changing_calls() == calls);
+    panicked = false;
+}
+
+/* Whatever a pass does, the next one is not due at once, so that no caller can spin. */
+static void a_pass_that_takes_nothing_does_not_come_back_at_once(void)
+{
+    fresh();
+    begin();
+    run_until(CRUX_LOG_FILE_DELAY_MS);
+    (void)log_at(CRUX_LOG_FILE_DELAY_MS, CRUX_LOG_ERROR, net, "never taken");
+    now_ms += CRUX_LOG_FILE_GAP_MS;
+    CHECK(crux_log_file_core_due(&core, &inbox) <= now_ms);
+    crux_log_file_core_pass(&core); /* Without inbox_begin(), so take() gives nothing. */
+    CHECK(inbox.queue.used > 0u);
+    CHECK(crux_log_file_core_due(&core, &inbox) == now_ms + CRUX_LOG_FILE_GAP_MS);
 }
 
 static void files_rotate_and_stay_within_their_number(void)
@@ -643,6 +722,8 @@ int main(void)
     a_pass_ends_while_messages_keep_coming();
     a_full_queue_drops_what_is_new_and_says_so();
     a_gap_at_the_end_of_the_queue_is_reported_in_the_same_pass();
+    after_a_panic_no_file_call_begins();
+    a_pass_that_takes_nothing_does_not_come_back_at_once();
     files_rotate_and_stay_within_their_number();
     a_root_that_is_not_bound_yet_is_waited_for();
     a_full_handle_pool_only_delays();

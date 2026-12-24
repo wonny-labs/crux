@@ -89,7 +89,8 @@ wait in RAM from the start of the system, so those from before the call are writ
 call: if the root is not bound yet, the messages wait until it is. `start_text` goes into the first line of this
 start. Give it what tells one start from the next, such as the boot count, the image version and the reset cause.
 
-`crux_log_file_sync()` writes what was logged before the call, for example before a planned restart.
+`crux_log_file_sync()` writes what was logged before the call, for example before a planned restart. `CRUX_OK` is
+the only result that says so: check it, and give it time for Zephyr's log thread and the storage.
 `crux_log_file_stop()` leaves no file open, for example before the root's files are erased. Remove the files with
 Crux File; the file log has no call for it.
 
@@ -101,6 +102,11 @@ minute means that a File call hangs.
 The files are `log-NNNNNNNNNN.log` in the root, numbered upwards. The newest is the current one. At most
 `CONFIG_CRUX_LOG_FILE_FILES` are kept, each of at most `CONFIG_CRUX_LOG_FILE_FILE_BYTES`: 512 KiB with the defaults.
 The oldest is removed first, and earlier when the volume is full.
+
+The volume can hold other data too. Then size it for that data and the full set of log files: neither the build nor
+the start checks this. When other data fills the volume, the log gives up its own older files, down to the newest one,
+and no file of others. When the log fills it, the others get "no space". A File root with a
+[byte limit](file-contract.md#root-byte-limits) prevents that.
 
 One message is one line that ends with a line feed:
 
@@ -121,7 +127,8 @@ up=81240 wall=1798068081 --- 12 log messages dropped ---
 
 A line that starts with `#` is what a power cut or a failed write left of a line. It holds no complete message.
 
-The level for the files is `CRUX_LOG_INFO` until `crux_log_file_set_level()` changes it. It cannot bring back what
+The level for the files is `CRUX_LOG_INFO` until `crux_log_file_set_level()` changes it. The change applies to
+messages that Zephyr's log thread has not handed over yet, so also to the last ones before the call. It cannot bring back what
 `crux_log_set_level()` or a module's own level leaves out.
 
 ### When messages are written, and what can be lost
@@ -132,7 +139,7 @@ but not within 10 seconds of the last one. Each write opens the newest file, app
 | Event | Effect |
 | --- | --- |
 | Power cut | What was not written is lost: up to 30 seconds of messages, or more while writes fail. Lines from before the last sync stay |
-| Fatal error or `log_panic()` | What was queued is lost, and nothing is written until the restart. The UART or console still shows it |
+| Fatal error or `log_panic()` | What was queued is lost, and nothing is written until the restart: only a line or a sync that has begun is finished. The UART or console still shows the messages |
 | Full queue | New messages are dropped. Their number is written as a line and counted in the status |
 | File error | The state is `FAILED`, with a new attempt every minute. The line that failed is kept |
 | Root not bound, or a reader holds the file | The state is `WAITING`, with a new attempt every 10 seconds |
