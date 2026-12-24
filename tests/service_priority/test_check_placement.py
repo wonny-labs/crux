@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """The placement check passes on the tree and catches each defect it is there for."""
 import importlib.util
 import shutil

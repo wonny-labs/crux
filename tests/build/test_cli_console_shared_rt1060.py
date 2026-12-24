@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Host checks of the RT1060-EVKB cross-build of the console that shares its UART with Logging.
 
 The cross-build is tests/zephyr/cli_console_shared_compile/run.sh, which scripts/test-management-mbed-rt1060.sh

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 # Cross-build check of the serial console that shares its UART with Crux Logging
 # (CONFIG_CRUX_CLI_CONSOLE_UART_SHARED, Experimental) on the RT1060-EVKB, with the console on LPUART1. It builds
 # and inspects an image and never flashes or runs one: nothing here operates the board.

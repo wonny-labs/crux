@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Every thread that Crux's services create must be placed by its per-service priority (ADR-0002 P3).
 
 The native_sim suite in tests/service_priority/zephyr reads the priorities back from the kernel, from a

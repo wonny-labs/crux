@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # No board, SoC or revision check: the binding selects the UART by devicetree (logging_binding.c),
 # and a board revision that changes the hardware changes its devicetree.
 set(CRUX_LOGGING_PROVIDER zephyr CACHE STRING "Logging provider for this composition")
