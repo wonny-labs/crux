@@ -26,6 +26,8 @@ _Static_assert((uint32_t)BOOT_CAUSE_CPU_LOCKUP == (uint32_t)CRUX_RESET_CAUSE_CPU
 static boot_region_t region;
 static boot_fault_t reported;
 static bool reported_valid;
+/* This boot has taken the region over and counted its record, in step 1 or on the fault path. */
+static bool loaded;
 
 /* Encode and write under the lock that the caller holds. */
 static void store(void)
@@ -36,35 +38,43 @@ static void store(void)
     (void)crux_framework_retained_port_write(bytes, sizeof bytes);
 }
 
+/* Read the region and decide the boot from it and from the causes in *in. Changes no state here. */
+static void read_and_decide(boot_input_t *in, recovery_boot_t *result)
+{
+    uint8_t bytes[BOOT_REGION_SIZE];
+
+    memset(result, 0, sizeof *result);
+    result->retained = crux_framework_retained_port_present();
+    in->region_valid = result->retained && crux_framework_retained_port_read(bytes, sizeof bytes) &&
+                       crux_framework_boot_region_decode(bytes, &in->region);
+    result->region_valid = in->region_valid;
+    if (!crux_framework_boot_decide(in, &result->decision)) {
+        /* Only a threshold of zero gets here, and Kconfig refuses one: count nothing. */
+        crux_framework_boot_region_init(&result->decision.region, in->image_id);
+    }
+}
+
 /* The parameters keep the order of recovery.h, which callers and its host tests name. */
 /* NOLINTNEXTLINE(bugprone-easily-swappable-parameters) */
 void crux_framework_recovery_boot(bool cause_captured, uint32_t causes, uint32_t image_id,
                                   uint8_t threshold, recovery_boot_t *out)
 {
-    uint8_t bytes[BOOT_REGION_SIZE];
     boot_input_t in;
     recovery_boot_t result;
 
     memset(&in, 0, sizeof in);
-    memset(&result, 0, sizeof result);
     in.cause_captured = cause_captured;
     in.causes = causes;
     in.image_id = image_id;
     in.threshold = threshold;
-    result.retained = crux_framework_retained_port_present();
-    in.region_valid = result.retained && crux_framework_retained_port_read(bytes, sizeof bytes) &&
-                      crux_framework_boot_region_decode(bytes, &in.region);
-    result.region_valid = in.region_valid;
+    read_and_decide(&in, &result);
 
     const unsigned int key = crux_framework_retained_port_lock();
 
-    if (!crux_framework_boot_decide(&in, &result.decision)) {
-        /* Only a threshold of zero gets here, and Kconfig refuses one: count nothing. */
-        crux_framework_boot_region_init(&result.decision.region, image_id);
-    }
     region = result.decision.region;
     reported = result.decision.fault;
     reported_valid = result.decision.fault_reported;
+    loaded = true;
     store();
     crux_framework_retained_port_unlock(key);
     if (out != NULL) {
@@ -72,15 +82,39 @@ void crux_framework_recovery_boot(bool cause_captured, uint32_t causes, uint32_t
     }
 }
 
+/* The order of crux_framework_recovery_boot(). */
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters) */
+void crux_framework_recovery_load(uint32_t image_id, uint8_t threshold)
+{
+    const unsigned int key = crux_framework_retained_port_lock();
+
+    if (!loaded) {
+        boot_input_t in;
+        recovery_boot_t result;
+
+        /* First, so that a second fault while this reads does not read again. */
+        loaded = true;
+        memset(&in, 0, sizeof in);
+        in.image_id = image_id;
+        in.threshold = threshold;
+        read_and_decide(&in, &result);
+        region = result.decision.region;
+    }
+    crux_framework_retained_port_unlock(key);
+}
+
 void crux_framework_recovery_fault(boot_fault_reason_t reason, const char *name, uint32_t uptime_ms,
                                    uint32_t detail)
 {
     const unsigned int key = crux_framework_retained_port_lock();
 
-    const boot_fault_info_t info = {reason, name, uptime_ms, detail};
+    /* Once the region is loaded, only this boot can have left a record that is not consumed. */
+    if (region.fault.reason == BOOT_FAULT_NONE || region.fault.consumed) {
+        const boot_fault_info_t info = {reason, name, uptime_ms, detail};
 
-    crux_framework_boot_fault_set(&region, &info);
-    store();
+        crux_framework_boot_fault_set(&region, &info);
+        store();
+    }
     crux_framework_retained_port_unlock(key);
 }
 

@@ -10,8 +10,9 @@
  * those of boot_record.h; this file holds the state.
  *
  * Callers: crux_framework_recovery_boot() once, from the start function;
- * crux_framework_recovery_fault() from the supervisor thread and from the fatal error handler; the
- * others from any thread. No call blocks.
+ * crux_framework_recovery_load() from the fatal error handler; crux_framework_recovery_fault() from
+ * the supervisor thread and from the fatal error handler; the others from any thread. No call
+ * blocks.
  */
 
 #include <stdbool.h>
@@ -33,7 +34,16 @@ typedef struct {
 void crux_framework_recovery_boot(bool cause_captured, uint32_t causes, uint32_t image_id,
                                   uint8_t threshold, recovery_boot_t *out);
 
-/* Write a fault record, best effort. */
+/*
+ * For the fault path, before crux_framework_recovery_fault(): a fatal error can come before step 1,
+ * in an init function of a driver or of the application. The first call of a boot reads the region
+ * and counts a record that no boot has read, by the rules of crux_framework_boot_decide() without a
+ * captured cause, because the reset cause is read in step 1 only. Nothing is written until the
+ * record is. After step 1, and at a second call, it does nothing, so no fault is counted twice.
+ */
+void crux_framework_recovery_load(uint32_t image_id, uint8_t threshold);
+
+/* Write a fault record, best effort. The first record of a boot stays: a later one is dropped. */
 void crux_framework_recovery_fault(boot_fault_reason_t reason, const char *name, uint32_t uptime_ms,
                                    uint32_t detail);
 

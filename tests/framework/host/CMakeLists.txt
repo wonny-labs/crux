@@ -71,6 +71,30 @@ target_include_directories(crux_framework_recovery_test PRIVATE ../../../framewo
 target_compile_options(crux_framework_recovery_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
 add_test(NAME recovery COMMAND crux_framework_recovery_test)
 
+# Faults before startup step 1 and the first cause of a boot. Each boot is a child process, so the
+# program uses POSIX fork() and a shared mapping.
+add_executable(crux_framework_recovery_early_test test_recovery_early.c ../../../framework/src/recovery.c
+    ../../../framework/src/boot_record.c)
+target_include_directories(crux_framework_recovery_early_test PRIVATE ../../../framework/src fakes)
+target_compile_definitions(crux_framework_recovery_early_test PRIVATE _DEFAULT_SOURCE)
+target_compile_options(crux_framework_recovery_early_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_test(NAME recovery_early COMMAND crux_framework_recovery_early_test)
+
+# The fatal error handler of the adapter zone over the real recovery.c: fatal_stand_in/ holds what it
+# needs of three Zephyr headers. One program per value of CONFIG_CRUX_FRAMEWORK_FATAL_RESET.
+foreach(end reset halt)
+    set(target crux_framework_fatal_handler_${end}_test)
+    add_executable(${target} test_fatal_handler.c ../../../framework/ports/zephyr/fatal_zephyr.c
+        ../../../framework/src/recovery.c ../../../framework/src/boot_record.c)
+    target_include_directories(${target} PRIVATE fatal_stand_in fakes ../../../framework/src)
+    target_compile_definitions(${target} PRIVATE CONFIG_THREAD_NAME=1
+        CONFIG_CRUX_FRAMEWORK_SAFE_MODE_THRESHOLD=3 CRUX_FRAMEWORK_IMAGE_ID_TEXT="host-test")
+    target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    add_test(NAME fatal_handler_${end} COMMAND ${target})
+endforeach()
+target_compile_definitions(crux_framework_fatal_handler_reset_test PRIVATE
+    CONFIG_CRUX_FRAMEWORK_FATAL_RESET=1)
+
 # The supervisor's decisions, the device and application states and the operator reset marker
 # rule of the framework's health supervision: ISO C only. The supervisor thread, the task watchdog
 # and the reboot thread that carry them out are not built on the host.
