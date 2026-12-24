@@ -165,7 +165,8 @@ Limits:
 - The certificate of HTTPS management names the default address. After a change, a client that connects by address reports a
   name that does not match.
 - There is no web route for the network settings, and one interface only, Zephyr's default one.
-- The five stored values take five of the 32 places of the parameter table, so the application has 27.
+- The five stored values take five of the 32 places of the parameter table, so the application has 27, or 25 with the
+  [log files](#log-files), whose settings take two.
 - A save that is asked for while a restart already stops the application is not waited for. The next start then uses the default
   address, or the old set, and never a mix of two.
 
@@ -223,7 +224,7 @@ its blocks; the erase method is a product decision ([specification section 5.3](
 | The settings store did not become ready at the start (`configuration saving not ready`) | No setting can be saved in this boot, so the factory reset goes on without the save | Nothing |
 | An update has hung, in an image with the [update commands](#update-commands) (`an update hangs, nothing was removed`) | Nothing is removed; the device restarts | Repeat it after the restart |
 | SSH does not stop, or is still starting | Nothing is removed (`ssh did not stop`) | Repeat it |
-| The file log does not stop, because its volume hangs or an operator is changing or clearing it (`the file log did not stop, nothing was removed`) | Nothing is removed; the device restarts | Repeat it |
+| The file log does not stop: a write does not end within 5 seconds, for example because the volume hangs, or an operator is changing or clearing the log files (`the file log did not stop, nothing was removed`) | Nothing is removed; the device restarts. When the volume hangs, the watchdog can reset the device first, and that reset counts towards safe mode | Repeat it after the restart |
 | An entry or the settings file cannot be removed, a directory cannot be read (for example a file named `sftp`), or a path is 256 bytes or longer | The reset fails before the accounts are erased; some data may already be gone | Repeat it; if it fails again, the volume needs repair or preparation |
 | A root holds more than 1024 entries, files and directories together | The reset removes 1024 and fails before the accounts are erased | Repeat it; each repeat removes the next 1024 |
 | The account erase fails, or power is lost during it | Accounts can come back | Repeat it until it ends with `result=0` |
@@ -294,8 +295,9 @@ says what a file holds, when lines are written and what can be lost. This sectio
   off, survive a restart. Any other image with health supervision and Access can set `CONFIG_CRUX_LOG_FILE=y`; a product
   that wants no log files sets `CONFIG_CRUX_LOG_FILE=n`.
 - **Size.** At most `CONFIG_CRUX_LOG_FILE_FILES` times `CONFIG_CRUX_LOG_FILE_FILE_BYTES` (512 KiB by default), in the
-  directory `logs`. At each start the framework adds this to the limits of the application data root and of the file area and
-  to `CONFIG_CRUX_FRAMEWORK_STORAGE_RESERVE_BYTES` (256 KiB, not measured) for accounts and settings. If the volume is
+  directory `logs`, with each file rounded up to the volume's allocation unit. At each start the framework adds this
+  to the limits of the application data root and of the file area and to
+  `CONFIG_CRUX_FRAMEWORK_STORAGE_RESERVE_BYTES` (256 KiB, not measured) for accounts and settings. If the volume is
   smaller than the sum, the file log stays off and the log says `file log off: volume too small`.
 - **First line of a start.** The boot counter, the image version, the start of the Crux and application commits, and the
   reset cause.
@@ -304,10 +306,12 @@ says what a file holds, when lines are written and what can be lost. This sectio
 
 | Command | What it does | Permission | Channels |
 |---|---|---|---|
-| `log status` | Shows the state, the last error, the level, the messages written and dropped, and the size of the files | the status read permission | serial, SSH |
+| `log status` | Shows the state, the last error, the level, the messages written and dropped, how full the queue is, and the limits of the files. It never waits for the volume, so it does not show what the files take now | the status read permission | serial, SSH |
 | `log file on`, `log file off` | Turns the file log on or off, and saves it | `access.manage` | serial, SSH |
 | `log file level <error\|warn\|info\|debug>` | Sets the least severe level for the files (default `info`), and saves it. The console keeps its own | `access.manage` | serial, SSH |
-| `log file clear` | Removes the log files. One that a reader holds open stays, and the answer counts it | `access.manage` | serial, SSH |
+| `log file clear` | Removes the log files. One that a reader holds open stays, and the answer counts it. One command removes 64 files at most and says when more are left | `access.manage` | serial, SSH |
+
+`log file on`, `off`, `level` and `clear` use the volume and wait for as long as it hangs.
 
 Each change leaves a security event, `log.setting_changed` or `log.files_cleared`, with the user. When the answer is
 `changed, but not saved`, the change lasts until the restart. The image must save settings for a change to survive;
@@ -325,11 +329,12 @@ They are not the audit record.
 
 | The status or the log says | Meaning | What to do |
 |---|---|---|
-| `off, no volume` | The volume is not mounted | Repair or prepare the volume |
+| `off, storage not available` | The volume or its log directory could not be used at this start, or access control did not start. The data can still be good. The log lines before it say which part failed | Restart the device first. Repair or prepare the volume only if it stays: preparing deletes the data |
 | `off, volume too small` | The limits do not fit | Build with smaller limits or a larger volume |
 | `last error: volume full` | Other data fills the volume | Free space; the file log goes on by itself within a minute |
 | `last error: a log file is in use` | A reader holds a file that the file log needs | Close the reader; the file log goes on by itself |
-| `last progress` above about 60 s | A call to the volume hangs. The console output goes on | Restart the device |
+| `last progress` above about 60 s | A call to the volume hangs. The console output goes on. In an image with an application the watchdog normally resets the device within about 30 s of the hang, because the framework's storage worker waits for the same volume | Without an application, restart the device |
+| `its settings could not be read` | A saved setting is not readable, so the file log uses its default: on, also when an operator had turned it off, or level `info` | Set it again |
 
 ## SSH and SFTP
 

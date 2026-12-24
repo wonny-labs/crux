@@ -121,7 +121,8 @@ name and result of each:
    the services of this step and the reboot thread stay started. With
    `CONFIG_CRUX_FRAMEWORK_UPDATE_HEALTH_CONFIRM`, the update agent and the reboot thread also start when step 3 or
    the services of this step failed, so that an image on trial can go back. With `CONFIG_CRUX_FRAMEWORK_FILE_AREA` in an image
-   without SFTP or with the update commands, the step "file area" follows: the Crux File service with its one area
+   without SFTP or with the update commands, the step "file area" follows: the Crux File service with its area
+   `files`, and `logs` when the image keeps [log files](capabilities.md#log-files)
    (`framework/src/file_area_port.h`), before any command can use it.
 6. command line: the Crux serial console on the UART of the devicetree alias `crux-serial0`, with its login, its
    first-account setup and the commands of the image's modules, the framework's included
@@ -253,6 +254,7 @@ answer; no other thread of this repository runs.
 | serial console | Crux, started by `framework/compose/cli_start.c` | 11 (`CONFIG_CRUX_CLI_CONSOLE_PRIORITY`) | Crux's default | Reads the UART of `crux-serial0` and runs the login and the commands. |
 | network settings worker, not in the base image | Crux, started by `framework/src/network_settings_start.c` | 11 (`CONFIG_CRUX_NETWORK_SETTINGS_WORKER_PRIORITY`, the default with `CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS`) | `CRUX_THREAD_STACK_BYTES` of Crux | Saves a changed network address. Not measured. |
 | SSH listener and connection workers, only with SSH | Crux, started by `framework/compose/ssh_start.c` | the lowest application priority, unless `CONFIG_CRUX_SSH_LISTENER_PRIORITY` or `CONFIG_CRUX_SSH_WORKER_PRIORITY` is set | `CONFIG_CRUX_SSH_LISTENER_STACK_BYTES`: 4096 bytes by default; `CONFIG_CRUX_SSH_WORKER_STACK_BYTES`: 16384 bytes by default for each of up to `CONFIG_CRUX_SSH_MAX_CONNECTIONS` (4) workers | Accept connections and serve SSH and SFTP sessions. No task watchdog channel. Not measured on a target. |
+| file log, only with `CONFIG_CRUX_LOG_FILE` | Crux, when the kernel starts | 13 (`CONFIG_CRUX_LOG_FILE_PRIORITY`) | `CONFIG_CRUX_LOG_FILE_STACK_BYTES`: 4096 bytes by default | Writes the log lines to the [log files](capabilities.md#log-files). No task watchdog channel. Not measured on a target. |
 | HTTP server | Zephyr | the lowest preemptive priority; Crux has no setting for it | `CONFIG_HTTP_SERVER_STACK_SIZE`: 16384 bytes | Accepts connections, runs each TLS handshake inside accept and serves requests. Not measured. |
 | log processing | Zephyr, deferred logging | 14 | 2048 bytes | Writes the log lines to LPUART1 at 115200 baud. |
 
