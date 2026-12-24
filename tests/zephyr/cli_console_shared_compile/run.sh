@@ -55,8 +55,9 @@ nm="$(sed -n 's/^CMAKE_NM:[A-Z]*=//p' "$build/CMakeCache.txt")"
 # The symbols are read into a variable before grep, never piped: grep -q ends at its first match, nm then gets
 # SIGPIPE, and under pipefail the pipeline fails although the symbol is there.
 symbols="$("$nm" "$build/zephyr/zephyr.elf")"
-# The console's start and loop, the queue of the new backend, and the file log that shares the queue's code.
-for entry in crux_cli_serial_start crux_cli_console_run crux_log_queue_put crux_log_file_start; do
+# The console's start and loop, the queue of the new backend, and the file log's work, which its thread
+# calls, so that the linker keeps it: this image calls no function of the file log.
+for entry in crux_cli_serial_start crux_cli_console_run crux_log_queue_put crux_log_file_core_pass; do
     grep -qE " [Tt] ${entry}\$" <<< "$symbols" || fail "the ELF does not define $entry"
 done
 # The log source that the console reads, and the backend that Zephyr's logging calls: both are data.

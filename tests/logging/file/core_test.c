@@ -44,6 +44,7 @@ static bool wall_ms(int64_t *wall)
     return wall_set;
 }
 
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): in the order of the line */
 static bool log_at(uint64_t at_ms, crux_log_level_t level, const char *source, const char *text)
 {
     now_ms = at_ms;
@@ -431,12 +432,12 @@ static void files_rotate_and_stay_within_their_number(void)
     char text[32];
     for (unsigned index = 0; index < 200u; ++index) {
         (void)snprintf(text, sizeof(text), "message %u.", index);
-        (void)log_at(index * 1000u, CRUX_LOG_INFO, net, text);
-        run_until(index * 1000u);
+        (void)log_at((uint64_t)index * 1000u, CRUX_LOG_INFO, net, text);
+        run_until((uint64_t)index * 1000u);
     }
     run_until(300000u);
     CHECK(read_files() == FILES);
-    CHECK(strlen(content) <= FILES * FILE_BYTES);
+    CHECK(strlen(content) <= (size_t)FILES * FILE_BYTES);
     CHECK(core.written == 200u);
     CHECK(core.lost == 0u && inbox.dropped == 0u);
     /* The newest messages, with none missing between them. */
@@ -520,8 +521,8 @@ static void a_full_volume_costs_the_oldest_files_first(void)
     begin();
     crux_file_fake_set_capacity(2000u);
     for (unsigned index = 0; index < 100u; ++index) {
-        (void)log_at(index * 1000u, CRUX_LOG_INFO, net, "a message of some length");
-        run_until(index * 1000u);
+        (void)log_at((uint64_t)index * 1000u, CRUX_LOG_INFO, net, "a message of some length");
+        run_until((uint64_t)index * 1000u);
     }
     run_until(200000u);
     CHECK(core.state == CRUX_LOG_FILE_RUNNING);
@@ -533,8 +534,8 @@ static void a_full_volume_costs_the_oldest_files_first(void)
     fresh();
     begin();
     for (unsigned index = 0; index < 45u; ++index) {
-        (void)log_at(index * 1000u, CRUX_LOG_INFO, net, "a message of some length");
-        run_until(index * 1000u);
+        (void)log_at((uint64_t)index * 1000u, CRUX_LOG_INFO, net, "a message of some length");
+        run_until((uint64_t)index * 1000u);
     }
     run_until(100000u);
     CHECK(read_files() == 3u);

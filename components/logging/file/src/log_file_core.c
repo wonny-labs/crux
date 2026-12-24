@@ -8,7 +8,7 @@
 #define DIGITS_MAX 20u
 
 _Static_assert(CRUX_LOG_FILE_PREFIX_MAX >=
-                   sizeof("up= wall= inf : ") + 2u * DIGITS_MAX + CRUX_LOG_FILE_SOURCE_MAX,
+                   sizeof("up= wall= inf : ") + (size_t)2 * DIGITS_MAX + CRUX_LOG_FILE_SOURCE_MAX,
                "the longest start of a line must fit");
 _Static_assert(CRUX_LOG_QUEUE_ENTRY_MAX >= sizeof("start: ") + (size_t)CRUX_LOG_FILE_START_TEXT_MAX,
                "the start line must fit");
@@ -58,6 +58,7 @@ bool crux_log_file_inbox_put(crux_log_file_inbox_t *inbox, const crux_log_record
     return inbox_changed(inbox, waited, urgent, record->up_ms);
 }
 
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): a count, then its time */
 bool crux_log_file_inbox_add_dropped(crux_log_file_inbox_t *inbox, uint32_t count, uint64_t now_ms)
 {
     if (count == 0u) {
@@ -120,6 +121,7 @@ static size_t append_text(char *line, size_t used, const char *text, size_t limi
     return used;
 }
 
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): as in append_text() */
 static size_t append_number(char *line, size_t used, uint64_t value)
 {
     char reversed[DIGITS_MAX];

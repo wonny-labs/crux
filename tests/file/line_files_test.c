@@ -300,10 +300,13 @@ static void a_cut_inside_a_pass_keeps_its_first_lines_only(void)
             collect(lines, sizeof(lines));
             unsigned kept = (unsigned)(strlen(lines) / 11u) - 1u;
             char expected[128] = "a1........ ";
+            size_t used = strlen(expected);
             for (unsigned index = 1; index < kept && index < 5u; ++index) {
-                strcat(strcat(expected, cut_pass[index - 1u]), " ");
+                (void)snprintf(&expected[used], sizeof(expected) - used, "%s ",
+                               cut_pass[index - 1u]);
+                used = strlen(expected);
             }
-            strcat(expected, "a9........ ");
+            (void)snprintf(&expected[used], sizeof(expected) - used, "a9........ ");
             CHECK(strcmp(lines, expected) == 0);
             CHECK(!finished || kept == 5u);
             shortest = kept < shortest ? kept : shortest;

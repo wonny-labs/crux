@@ -42,7 +42,7 @@ REQUIRED_SYMBOLS = (
     ("R", "crux_logging_console"),
     ("r", "crux_logging_console_backend"),
     ("T", "crux_log_queue_put"),
-    ("T", "crux_log_file_start"),
+    ("T", "crux_log_file_core_pass"),
 )
 DTS = ("\taliases {\n\t\tcrux-serial0 = &lpuart1;\n\t};\n",
        "\tchosen {\n\t\tzephyr,console = &lpuart1;\n\t};\n")
