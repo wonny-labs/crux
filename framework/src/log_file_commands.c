@@ -178,21 +178,25 @@ static void record(crux_cli_call_t *call, uint16_t id, bool succeeded, const cha
     crux_security_event_emit(&event);
 }
 
-/* Record a change of a setting, and say what came of it. The callers name the setting by its key
- * and the value by its word. */
-/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters) */
-static crux_cli_result_t changed(crux_cli_call_t *call, log_file_result_t result, const char *key,
-                                 const char *value, const char *done)
+/* A change of a setting: its key and the word of the new value for the event, and the answer. */
+typedef struct {
+    const char *key;
+    const char *value;
+    const char *done;
+} change_t;
+
+/* Record a change of a setting, and say what came of it. */
+static crux_cli_result_t changed(crux_cli_call_t *call, log_file_result_t result, change_t change)
 {
     char subject[LINE_SIZE];
 
     if (result == LOG_FILE_BUSY) {
         return refuse(call, "busy, try again\n");
     }
-    (void)snprintf(subject, sizeof subject, "%s:%s", key, value);
+    (void)snprintf(subject, sizeof subject, "%s:%s", change.key, change.value);
     record(call, FRAMEWORK_EVENT_LOG_CHANGED, result == LOG_FILE_DONE, subject);
     if (result == LOG_FILE_DONE) {
-        return say(call, done);
+        return say(call, change.done);
     }
     if (result == LOG_FILE_NOT_SAVED) {
         return refuse(call, "changed, but not saved: a restart brings the old setting back\n");
@@ -215,7 +219,12 @@ static crux_cli_result_t enable(crux_cli_call_t *call, bool enabled)
             (void)snprintf(done, sizeof done, "file log on\n");
         }
     }
-    return changed(call, result, LOG_FILE_KEY_ENABLED, enabled ? "on" : "off", done);
+    return changed(call, result,
+                   (change_t){
+                       .key = LOG_FILE_KEY_ENABLED,
+                       .value = enabled ? "on" : "off",
+                       .done = done,
+                   });
 }
 
 static crux_cli_result_t set_level(crux_cli_call_t *call, const char *name)
@@ -226,7 +235,11 @@ static crux_cli_result_t set_level(crux_cli_call_t *call, const char *name)
         if (strcmp(name, levels[index].name) == 0) {
             (void)snprintf(done, sizeof done, "file log level %s\n", levels[index].name);
             return changed(call, crux_framework_log_file_level(levels[index].level),
-                           LOG_FILE_KEY_LEVEL, levels[index].name, done);
+                           (change_t){
+                               .key = LOG_FILE_KEY_LEVEL,
+                               .value = levels[index].name,
+                               .done = done,
+                           });
         }
     }
     return CRUX_CLI_ERR_USAGE;
