@@ -162,19 +162,30 @@ static void forget_restarts(boot_fault_t *fault)
     }
 }
 
+/* Whether the reset can be the one that the restart record announced: no watchdog came first, and
+ * no lockup. CPU_LOCKUP together with SOFTWARE can be either, because some SoCs report both from
+ * one bit. */
+static bool restart_took_place(const boot_input_t *in)
+{
+    const uint32_t causes = in->cause_captured ? in->causes : 0u;
+
+    return record_names_restart(&in->region.fault) && (causes & BOOT_CAUSE_WATCHDOG) == 0u &&
+           (causes & (BOOT_CAUSE_SOFTWARE | BOOT_CAUSE_CPU_LOCKUP)) != BOOT_CAUSE_CPU_LOCKUP;
+}
+
 static bool is_fault_reset(const boot_input_t *in)
 {
     const uint32_t causes = in->cause_captured ? in->causes : 0u;
     const boot_fault_t *fault = &in->region.fault;
-    const bool restart = record_names_restart(fault);
 
-    if ((causes & BOOT_CAUSE_WATCHDOG) != 0u || (record_unread(fault) && !restart)) {
+    if ((causes & BOOT_CAUSE_WATCHDOG) != 0u ||
+        (record_unread(fault) && fault->reason != BOOT_FAULT_RESTART)) {
         return true;
     }
     if (in->region.marker) {
         return false;
     }
-    if (restart) {
+    if (restart_took_place(in)) {
         return restarts_in_a_row(fault) > in->restart_limit;
     }
     /* CPU_LOCKUP together with SOFTWARE is a SOFTWARE reset; either alone is a fault reset too. */
@@ -223,10 +234,10 @@ bool crux_framework_boot_decide(const boot_input_t *in, boot_decision_t *out)
             if (decision.region.counter < in->threshold) {
                 decision.region.counter++;
             }
-            if (!record_names_restart(&in->region.fault)) {
+            if (!restart_took_place(in)) {
                 forget_restarts(&decision.region.fault);
             }
-        } else if (record_names_restart(&in->region.fault)) {
+        } else if (restart_took_place(in)) {
             decision.boot_class = BOOT_CLASS_RESTART;
         } else {
             decision.boot_class = BOOT_CLASS_NOT_FAULT;

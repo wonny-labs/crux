@@ -55,13 +55,13 @@ void crux_framework_recovery_fault(boot_fault_reason_t reason, const char *name,
 /*
  * Write the record of a restart that the application asks for, just before the reset. False, with
  * nothing written, before step 1 has read the region. The record of a fault of this boot stays and
- * then counts; a fault that comes after the restart record replaces it. A second call before the
- * reset, from another thread, keeps the record of the first.
+ * then counts; a fault that comes after the restart record replaces it. One restart at a time
+ * (crux_framework_app_port_lock_restart()).
  */
 bool crux_framework_recovery_restart(const char *name, uint32_t uptime_ms);
 
-/* The reset did not happen: after the last of the calls above has ended so, the region holds what
- * it held before the restart record, unless a fault has replaced it. */
+/* The reset did not happen: the region holds again what it held before the restart record, unless a
+ * fault has replaced that. */
 void crux_framework_recovery_cancel_restart(void);
 
 /* The counter and the restarts in a row to zero: a successful boot or an authorised operator

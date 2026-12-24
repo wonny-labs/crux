@@ -32,6 +32,7 @@ static K_THREAD_STACK_DEFINE(app_stack, CONFIG_CRUX_FRAMEWORK_APP_THREAD_STACK);
 static struct k_thread app_thread;
 static K_SEM_DEFINE(wake, 0, 1);
 static K_SEM_DEFINE(done, 0, 1);
+static K_MUTEX_DEFINE(restart_mutex);
 static atomic_t pending;
 static app_port_work_t work_function;
 static atomic_t started;
@@ -78,6 +79,16 @@ void crux_framework_app_port_post(uint32_t requests)
 bool crux_framework_app_port_in_interrupt(void)
 {
     return k_is_in_isr();
+}
+
+void crux_framework_app_port_lock_restart(void)
+{
+    (void)k_mutex_lock(&restart_mutex, K_FOREVER);
+}
+
+void crux_framework_app_port_unlock_restart(void)
+{
+    (void)k_mutex_unlock(&restart_mutex);
 }
 
 void crux_framework_app_port_call(uint32_t requests)

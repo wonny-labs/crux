@@ -534,27 +534,39 @@ static void test_a_limit_of_zero_counts_every_restart(void)
     CHECK(out.region.counter == 1u);
 }
 
-/* One status bit serves a lockup and a software reset on some SoCs, so a lockup cannot be told from
- * the restart. Only a latched watchdog shows that something went wrong after the record. */
-static void test_only_a_latched_watchdog_makes_a_restart_a_fault(void)
+/* One status bit serves a lockup and a software reset on some SoCs, so both flags together can be
+ * the restart. A lockup alone and a watchdog are not: something went wrong after the record. */
+static void test_a_watchdog_or_a_lockup_after_the_record_is_a_fault(void)
 {
-    static const uint32_t others[] = {
-        BOOT_CAUSE_SOFTWARE,   BOOT_CAUSE_SOFTWARE | BOOT_CAUSE_CPU_LOCKUP,
-        BOOT_CAUSE_CPU_LOCKUP, BOOT_CAUSE_PIN,
-        BOOT_CAUSE_DEBUG,      0u,
+    static const uint32_t restarts[] = {
+        BOOT_CAUSE_SOFTWARE,
+        BOOT_CAUSE_SOFTWARE | BOOT_CAUSE_CPU_LOCKUP,
+        BOOT_CAUSE_PIN,
+        BOOT_CAUSE_DEBUG,
+        0u,
+    };
+    static const uint32_t faults[] = {
+        BOOT_CAUSE_WATCHDOG,
+        BOOT_CAUSE_SOFTWARE | BOOT_CAUSE_WATCHDOG,
+        BOOT_CAUSE_CPU_LOCKUP,
+        BOOT_CAUSE_CPU_LOCKUP | BOOT_CAUSE_PIN,
     };
     const boot_region_t before = region_with(0u);
     const boot_region_t region = restarted(&before);
 
-    for (size_t index = 0; index < sizeof others / sizeof others[0]; index++) {
-        CHECK(boot(&region, true, others[index], IMAGE_A).boot_class == BOOT_CLASS_RESTART);
+    for (size_t index = 0; index < sizeof restarts / sizeof restarts[0]; index++) {
+        CHECK(boot(&region, true, restarts[index], IMAGE_A).boot_class == BOOT_CLASS_RESTART);
     }
-    const boot_decision_t out =
-        boot(&region, true, BOOT_CAUSE_SOFTWARE | BOOT_CAUSE_WATCHDOG, IMAGE_A);
+    for (size_t index = 0; index < sizeof faults / sizeof faults[0]; index++) {
+        const boot_decision_t out = boot(&region, true, faults[index], IMAGE_A);
 
-    CHECK(out.boot_class == BOOT_CLASS_FAULT);
-    CHECK(out.region.counter == 1u);
-    CHECK(out.fault.reason == BOOT_FAULT_RESTART);
+        CHECK(out.boot_class == BOOT_CLASS_FAULT);
+        CHECK(out.region.counter == 1u);
+        CHECK(out.fault.reason == BOOT_FAULT_RESTART);
+        CHECK(out.fault.detail == 1u);
+        /* This fault, too, starts the number of restarts again. */
+        CHECK(restarted(&out.region).fault.detail == 1u);
+    }
 }
 
 static void test_a_restart_without_a_captured_cause_does_not_count(void)
@@ -657,21 +669,27 @@ static void test_the_number_of_restarts_does_not_wrap(void)
     crux_framework_boot_restart_set(NULL, "supply", 1u);
 }
 
-/* Whatever the order of restarts and faults, safe mode comes after at most N * (L + 1) resets. */
+/* Whatever the order of restarts, faults and restarts that a watchdog ends, safe mode comes after
+ * at most N * (L + 1) resets. */
 static void test_every_mix_of_restarts_and_faults_reaches_safe_mode(void)
 {
     const unsigned most = N * (L + 1u);
     unsigned latest = 0u;
+    uint32_t mixes = 1u;
 
-    for (uint32_t mix = 0; mix < (1u << most); mix++) {
+    for (unsigned reset = 0; reset < most; reset++) {
+        mixes *= 3u;
+    }
+    for (uint32_t mix = 0; mix < mixes; mix++) {
         boot_region_t region = region_with(0u);
         unsigned reached = 0u;
+        uint32_t rest = mix;
 
-        for (unsigned reset = 0; reset < most && reached == 0u; reset++) {
-            const bool restart = (mix & (1u << reset)) != 0u;
-            const boot_region_t left = restart ? restarted(&region) : region;
+        for (unsigned reset = 0; reset < most && reached == 0u; reset++, rest /= 3u) {
+            const uint32_t kind = rest % 3u; /* a restart, a fault, a restart ended by one */
+            const boot_region_t left = kind != 1u ? restarted(&region) : region;
             const boot_decision_t out =
-                boot(&left, true, restart ? BOOT_CAUSE_SOFTWARE : BOOT_CAUSE_WATCHDOG, IMAGE_A);
+                boot(&left, true, kind == 0u ? BOOT_CAUSE_SOFTWARE : BOOT_CAUSE_WATCHDOG, IMAGE_A);
 
             reached = out.safe_mode ? reset + 1u : 0u;
             region = out.region;
@@ -734,7 +752,7 @@ int main(void)
     test_restarts_above_the_limit_lead_to_safe_mode();
     test_a_restart_within_the_limit_does_not_leave_safe_mode();
     test_a_limit_of_zero_counts_every_restart();
-    test_only_a_latched_watchdog_makes_a_restart_a_fault();
+    test_a_watchdog_or_a_lockup_after_the_record_is_a_fault();
     test_a_restart_without_a_captured_cause_does_not_count();
     test_the_marker_covers_a_restart_above_the_limit();
     test_what_starts_the_number_of_restarts_again();

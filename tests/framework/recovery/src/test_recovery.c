@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
-/* The recovery scenario of the framework on native_sim. One run, eleven boots: the
+/* The recovery scenario of the framework on native_sim. One run, twelve boots: the
  * simulated watchdog of Crux System restarts the simulated process after a missed feed, which
  * then reads the reset cause SOFTWARE (gap C11), and the retained region over the test-only
  * retained memory of ../common survives the restart. Each boot arms one fault, starts the framework
@@ -28,7 +28,9 @@
  *      program asks again.
  *   9. The second restart in a row counts (counter 2). The program asks again.
  *  10. The third counts too: counter 3 = N, safe mode. The program asks once more, without a name.
- *  11. A restart does not leave safe mode.
+ *  11. A restart does not leave safe mode. The program latches a failed stop and asks for a restart
+ *      before the supervisor's next pass.
+ *  12. The record names the failed stop and not the restart.
  *
  * The base image has no application, so "the application is not initialised" of criterion 11 shows
  * as "no application: safe mode"; the fixture application of delivery stage 3 shows the rest. */
@@ -40,6 +42,7 @@
 #include <crux/framework_test.h>
 #include <zephyr/kernel.h>
 
+#include "../../../../framework/src/supervisor_port.h"
 #include "scenario.h"
 
 #define USER "operator"
@@ -184,8 +187,14 @@ int main(void)
     } else if (boot == 10) {
         restart(NULL);
     } else if (boot == 11) {
+        scenario_say("recovery scenario: latch a failed stop");
+        /* No time passes on native_sim between the two calls, so the supervisor cannot run. */
+        crux_framework_supv_port_latch(BOOT_FAULT_STOP, "app stop");
+        (void)crux_app_restart("supply");
+        fail("the restart returned");
+    } else if (boot == 12) {
         scenario_say("recovery scenario done");
-    } else if (boot > 11) {
+    } else if (boot > 12) {
         fail("more boots than planned");
     }
     for (;;) {

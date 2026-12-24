@@ -89,9 +89,9 @@ and cleared.
 - A fault in a driver or in an init function of the application, before the framework starts, is counted too. If it
   comes at every start, the device resets without end, because safe mode begins only in the framework's first startup
   step. A fault before the retained region is ready leaves no record: the next start that reaches the first step counts
-  one fault reset, however many such faults came before
-  ([specification section 5.2](design/framework-spec.md#52-boot-counter-and-safe-mode-d4)).
-- An application restarts the device on purpose with `crux_app_restart()`, for example when the supply fails. The first
+  one fault reset, however many such faults came before, or none when an application restart within its limit came just
+  before them ([specification section 5.2](design/framework-spec.md#52-boot-counter-and-safe-mode-d4)).
+- An application restarts the device on purpose with `crux_app_restart()` (rules in `<crux/app.h>`), for example when the supply fails. The first
   `CONFIG_CRUX_FRAMEWORK_APP_RESTART_LIMIT` (default 10) restarts in a row do not count towards safe mode; each further
   one does ([specification section 5.1](design/framework-spec.md#51-retained-region-and-reset-classification-d4)). The
   next boot logs `boot class=restart` and `last restart <name> <uptime in ms> in a row=<number> limit=<limit>`; above the

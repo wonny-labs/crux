@@ -559,20 +559,19 @@ static void test_a_refused_restart_leaves_the_region_as_it_was(void)
     }
 }
 
-/* Two threads ask at the same time: one restart, and the record stays while one of them goes on. */
-static void test_two_restarts_of_one_boot_are_one(void)
+/* A restart after a refused one is the same restart, not one more in a row. */
+static void test_a_restart_after_a_refused_one_is_not_one_more(void)
 {
     power_on(NULL);
     if (new_boot()) {
         (void)step_1(IMAGE_A, BOOT_CAUSE_PIN);
         CHECK(restart("first"));
-        CHECK(restart("second"));
-        CHECK(stored().fault.detail == 1u);
-        CHECK(strcmp(stored().fault.name, "first") == 0);
         crux_framework_recovery_cancel_restart();
-        CHECK(stored().fault.reason == BOOT_FAULT_RESTART);
         crux_framework_recovery_cancel_restart();
         CHECK(stored().fault.reason == BOOT_FAULT_NONE);
+        CHECK(restart("second"));
+        CHECK(stored().fault.detail == 1u);
+        CHECK(strcmp(stored().fault.name, "second") == 0);
         end_of_boot();
     }
 }
@@ -631,6 +630,32 @@ static void test_an_early_fault_after_a_restart_counts_the_fault_only(void)
     }
 }
 
+/* The limit of specification section 5.1: a fault before the region is ready leaves no record, so
+ * the next boot sees only the restart before it. With no restart before it, the fault counts. */
+static void test_a_fault_before_the_region_is_ready_hides_behind_a_restart(void)
+{
+    for (unsigned with_restart = 0; with_restart < 2u; with_restart++) {
+        power_on(NULL);
+        if (new_boot()) {
+            (void)step_1(IMAGE_A, BOOT_CAUSE_PIN);
+            CHECK(with_restart == 0u || restart("supply"));
+            end_of_boot();
+        }
+        shared->present = false;
+        boot_with_early_fault(IMAGE_A, "main");
+        boot_with_early_fault(IMAGE_A, "main");
+        shared->present = true;
+        if (new_boot()) {
+            const recovery_boot_t out = step_1(IMAGE_A, BOOT_CAUSE_SOFTWARE);
+
+            CHECK(out.decision.boot_class ==
+                  (with_restart != 0u ? BOOT_CLASS_RESTART : BOOT_CLASS_FAULT));
+            CHECK(out.decision.region.counter == (with_restart != 0u ? 0u : 1u));
+            end_of_boot();
+        }
+    }
+}
+
 int main(void)
 {
     shared = mmap(NULL, sizeof *shared, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
@@ -659,10 +684,11 @@ int main(void)
     test_a_fault_after_the_restart_record_replaces_it();
     test_a_restart_after_a_fault_of_this_boot_does_not_hide_it();
     test_a_refused_restart_leaves_the_region_as_it_was();
-    test_two_restarts_of_one_boot_are_one();
+    test_a_restart_after_a_refused_one_is_not_one_more();
     test_a_fault_stays_when_the_restart_is_refused();
     test_a_clear_during_a_refused_restart_clears_the_restarts();
     test_an_early_fault_after_a_restart_counts_the_fault_only();
+    test_a_fault_before_the_region_is_ready_hides_behind_a_restart();
     CHECK(shared->writes_unlocked == 0);
     printf("%d checks, %d failures\n", shared->checks, shared->failures);
     return shared->failures == 0 ? 0 : 1;

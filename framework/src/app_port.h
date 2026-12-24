@@ -25,6 +25,11 @@ void crux_framework_app_port_post(uint32_t requests);
 /* True in an interrupt handler, where crux_app_restart() refuses. */
 bool crux_framework_app_port_in_interrupt(void);
 
+/* One restart of crux_app_restart() at a time: a second caller waits here until the first one has
+ * been refused, and for good when the reset comes. Thread context only. */
+void crux_framework_app_port_lock_restart(void);
+void crux_framework_app_port_unlock_restart(void);
+
 /* Ask for the requests and wait until the work function has run them. One caller at a time: the
  * start function during startup, and after startup the reboot thread before a planned reset. */
 void crux_framework_app_port_call(uint32_t requests);

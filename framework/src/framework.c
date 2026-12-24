@@ -336,7 +336,6 @@ static const uint32_t dependencies = 0u
 #define STEP_PREREQUISITES "start prerequisites"
 #define STEP_FILE_AREA "file area"
 #define STEP_SSH "ssh"
-#define CALL_STOP "app stop"
 #define CALL_OPERATOR_START "app start"
 
 static void say(crux_log_level_t level, const char *text)
@@ -1863,6 +1862,13 @@ void crux_framework_control_planned_reset(void)
 void crux_framework_control_safe_state(void)
 {
     (void)crux_framework_contract_safe_state(&fw.app);
+}
+
+bool crux_framework_control_stop_failed(void)
+{
+    /* Set when stop returns its error, on the application thread, and by the supervisor for a fault
+     * that it has recorded already. */
+    return crux_framework_contract_conditions(&fw.app, false).fault_latched;
 }
 
 void crux_framework_control_reset_abandoned(void)

@@ -43,8 +43,8 @@ typedef enum {
  *               then.
  *   safe_state  puts the outputs into the product's safe state and never blocks. It can run at
  *               the same time as the application's threads (from the supervisor before a reset, or
- *               from the caller of crux_app_restart()), so it is idempotent, takes no lock,
- *               allocates nothing and logs nothing.
+ *               from the caller of crux_app_restart(), or from both at once), so it is idempotent,
+ *               takes no lock, allocates nothing, logs nothing and does not call that function.
  * An entry returns 0 for success. The descriptor is borrowed for the program's life.
  */
 typedef struct crux_app {
@@ -119,7 +119,8 @@ void crux_app_report_fault(crux_app_context_t *context);
  * reason is a short name in printable ASCII for the log and the status service, copied and cut to
  * 15 bytes; NULL or an empty text gives "application".
  *
- * From any thread, also in safe mode and before init, but not from an interrupt. The reset writes
+ * From any thread, also in safe mode and before init, but not from an interrupt. A second caller
+ * waits for the first one, which returns only when its reset is refused. The reset writes
  * the log lines that wait out on the caller's stack, as crux_system_reset() does.
  *
  * Returns only when no reset happened, always with CRUX_APP_ERR_REFUSED, and then no restart is

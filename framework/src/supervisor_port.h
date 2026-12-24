@@ -72,6 +72,13 @@ void crux_framework_supv_port_delete_channel(int handle);
 void crux_framework_supv_port_latch(boot_fault_reason_t reason, const char *name);
 
 /*
+ * Whether a fault has been latched, or is due now and only waits for the supervisor's next pass: it
+ * is then latched, so that the reset follows also when the caller's own is refused. True with its
+ * reason and its name; false leaves both as they are. Any thread; it never waits.
+ */
+bool crux_framework_supv_port_fault(boot_fault_reason_t *reason, char name[BOOT_NAME_SIZE]);
+
+/*
  * The thread with the least unused stack, as the supervisor last measured it (about every ten
  * periods). False before the first measurement, or in an image without stack information.
  */

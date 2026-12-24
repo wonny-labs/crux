@@ -33,9 +33,7 @@ static enum { NOT_LOADED, LOADING, LOADED } load_state;
 /* The reset cause that step 1 captured and cleared, for a fault before step 1 has decided. */
 static bool cause_known;
 static uint32_t known_causes;
-/* The calls of crux_framework_recovery_restart() whose reset has not happened yet, and the record
- * that the first of them replaced. */
-static unsigned int restarting;
+/* The record that a restart record of this boot replaced. */
 static boot_fault_t before_restart;
 
 /* Encode and write under the lock that the caller holds. */
@@ -85,7 +83,6 @@ void crux_framework_recovery_boot(bool cause_captured, uint32_t causes, uint32_t
     reported = result.decision.fault;
     reported_valid = result.decision.fault_reported;
     load_state = LOADED;
-    restarting = 0u;
     store();
     crux_framework_retained_port_unlock(key);
     if (out != NULL) {
@@ -153,13 +150,10 @@ bool crux_framework_recovery_restart(const char *name, uint32_t uptime_ms)
     const unsigned int key = crux_framework_retained_port_lock();
     const bool loaded = load_state == LOADED;
 
-    if (loaded) {
-        if (record_free()) {
-            before_restart = region.fault;
-            crux_framework_boot_restart_set(&region, name, uptime_ms);
-            store();
-        }
-        restarting++;
+    if (loaded && record_free()) {
+        before_restart = region.fault;
+        crux_framework_boot_restart_set(&region, name, uptime_ms);
+        store();
     }
     crux_framework_retained_port_unlock(key);
     return loaded;
@@ -169,12 +163,9 @@ void crux_framework_recovery_cancel_restart(void)
 {
     const unsigned int key = crux_framework_retained_port_lock();
 
-    if (restarting > 0u) {
-        restarting--;
-        if (restarting == 0u && !record_free() && region.fault.reason == BOOT_FAULT_RESTART) {
-            region.fault = before_restart;
-            store();
-        }
+    if (!record_free() && region.fault.reason == BOOT_FAULT_RESTART) {
+        region.fault = before_restart;
+        store();
     }
     crux_framework_retained_port_unlock(key);
 }

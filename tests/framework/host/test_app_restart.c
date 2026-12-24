@@ -4,12 +4,15 @@
  * recovery.c, with the ports, the log and Crux System faked in this file: the order of the record,
  * safe_state and the reset, and what a refusal leaves. The fakes note each call by name. */
 
+#include <pthread.h>
 #include <setjmp.h>
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <unistd.h>
 
 #include <crux/app.h>
 #include <crux/logging.h>
@@ -42,10 +45,21 @@ static char calls[96];
 static char log_text[CRUX_LOG_TAG_MAX + CRUX_LOG_TEXT_MAX]; /* the last line, with its tag */
 static bool in_interrupt;
 static bool reset_refused;
+static bool stop_failed;
+static boot_fault_reason_t due;    /* what the supervisor finds, BOOT_FAULT_NONE for nothing */
+static boot_fault_reason_t due_at; /* what becomes due while safe_state runs */
+static pthread_mutex_t restart_mutex = PTHREAD_MUTEX_INITIALIZER;
+/* Two threads at once: the calls are then not noted by name. */
+static bool concurrent;
+static atomic_int inside;
+static atomic_int most_inside;
 static jmp_buf ended; /* a reset does not return */
 
 static void called(const char *name)
 {
+    if (concurrent) {
+        return;
+    }
     (void)strncat(calls, name, sizeof calls - strlen(calls) - 1u);
 }
 
@@ -87,9 +101,46 @@ uint64_t crux_framework_supv_port_uptime_ms(void)
     return 42150u;
 }
 
+void crux_framework_app_port_lock_restart(void)
+{
+    (void)pthread_mutex_lock(&restart_mutex);
+}
+
+void crux_framework_app_port_unlock_restart(void)
+{
+    (void)pthread_mutex_unlock(&restart_mutex);
+}
+
+bool crux_framework_supv_port_fault(boot_fault_reason_t *reason, char name[BOOT_NAME_SIZE])
+{
+    if (due == BOOT_FAULT_NONE) {
+        return false;
+    }
+    *reason = due;
+    (void)snprintf(name, BOOT_NAME_SIZE, "worker");
+    return true;
+}
+
+bool crux_framework_control_stop_failed(void)
+{
+    return stop_failed;
+}
+
 void crux_framework_control_safe_state(void)
 {
     called("safe_state ");
+    if (due_at != BOOT_FAULT_NONE) {
+        due = due_at;
+    }
+    if (concurrent) {
+        const int now = atomic_fetch_add(&inside, 1) + 1;
+
+        if (now > atomic_load(&most_inside)) {
+            atomic_store(&most_inside, now);
+        }
+        (void)usleep(50000);
+        (void)atomic_fetch_sub(&inside, 1);
+    }
 }
 
 crux_status_t crux_log_write(crux_log_level_t level, const char *tag, const char *text)
@@ -134,6 +185,8 @@ static bool restarts(const char *reason)
         CHECK(crux_app_restart(reason) == CRUX_APP_ERR_REFUSED);
         return false;
     }
+    /* The reset came under the restart lock; the next boot finds the lock free. */
+    CHECK(pthread_mutex_unlock(&restart_mutex) == 0);
     return true;
 }
 
@@ -204,6 +257,77 @@ static void test_the_name_has_a_default_and_is_cut(void)
           0);
 }
 
+static void nothing_due(void)
+{
+    due = BOOT_FAULT_NONE;
+    due_at = BOOT_FAULT_NONE;
+    stop_failed = false;
+}
+
+/* The supervisor finds a fault once per period. A restart before its next pass must not hide it. */
+static void test_a_fault_that_waits_for_the_supervisor_is_recorded_first(void)
+{
+    static const boot_fault_reason_t reasons[] = {BOOT_FAULT_DEADLINE, BOOT_FAULT_CHANNEL,
+                                                  BOOT_FAULT_STOP};
+
+    for (size_t index = 0; index < sizeof reasons / sizeof reasons[0]; index++) {
+        step_1(BOOT_CAUSE_POR);
+        due = reasons[index];
+        CHECK(restarts("supply"));
+        nothing_due();
+        CHECK(stored().fault.reason == reasons[index]);
+        CHECK(strcmp(stored().fault.name, "worker") == 0);
+        CHECK(stored().fault.uptime_ms == 42150u);
+    }
+}
+
+/* The application thread has not handed its failed stop to the supervisor yet. */
+static void test_a_failed_stop_is_recorded_first(void)
+{
+    step_1(BOOT_CAUSE_POR);
+    stop_failed = true;
+    CHECK(restarts("supply"));
+    nothing_due();
+    CHECK(stored().fault.reason == BOOT_FAULT_STOP);
+    CHECK(strcmp(stored().fault.name, "app stop") == 0);
+}
+
+static void test_a_fault_that_comes_up_in_safe_state_replaces_the_restart(void)
+{
+    step_1(BOOT_CAUSE_POR);
+    due_at = BOOT_FAULT_CHANNEL;
+    CHECK(restarts("supply"));
+    nothing_due();
+    CHECK(stored().fault.reason == BOOT_FAULT_CHANNEL);
+}
+
+static void *restart_thread(void *argument)
+{
+    return crux_app_restart(argument) == CRUX_APP_ERR_REFUSED ? argument : NULL;
+}
+
+/* Two threads ask at once, and both resets are refused: safe_state runs for one after the other. */
+static void test_two_restarts_do_not_run_at_the_same_time(void)
+{
+    char first[] = "first";
+    char second[] = "second";
+    pthread_t threads[2];
+    void *results[2] = {NULL, NULL};
+
+    step_1(BOOT_CAUSE_POR);
+    concurrent = true;
+    reset_refused = true;
+    CHECK(pthread_create(&threads[0], NULL, restart_thread, first) == 0);
+    CHECK(pthread_create(&threads[1], NULL, restart_thread, second) == 0);
+    CHECK(pthread_join(threads[0], &results[0]) == 0);
+    CHECK(pthread_join(threads[1], &results[1]) == 0);
+    concurrent = false;
+    reset_refused = false;
+    CHECK(results[0] == first && results[1] == second);
+    CHECK(atomic_load(&most_inside) == 1);
+    CHECK(stored().fault.reason == BOOT_FAULT_NONE);
+}
+
 int main(void)
 {
     test_a_call_before_step_1_is_refused_and_runs_nothing();
@@ -211,6 +335,10 @@ int main(void)
     test_the_record_comes_first_and_safe_state_before_the_reset();
     test_a_refused_reset_leaves_no_record();
     test_the_name_has_a_default_and_is_cut();
+    test_a_fault_that_waits_for_the_supervisor_is_recorded_first();
+    test_a_failed_stop_is_recorded_first();
+    test_a_fault_that_comes_up_in_safe_state_replaces_the_restart();
+    test_two_restarts_do_not_run_at_the_same_time();
     printf("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

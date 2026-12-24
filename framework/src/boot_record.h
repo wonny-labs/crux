@@ -130,10 +130,10 @@ typedef struct {
  * - A fault reset adds one to the counter until it reaches the threshold, where it saturates; safe
  *   mode holds while the counter is at or above the threshold.
  * - The record of a restart that the application asked for makes no fault reset while its number is
- *   at most restart_limit; above it the reset is a fault reset, unless the marker is set. Only a
- *   latched WATCHDOG makes it one anyway, because some SoCs report a lockup and a software reset
- *   from one bit. A fault reset without such a record starts the number of restarts again, as
- *   everything that clears the counter does.
+ *   at most restart_limit; above it the reset is a fault reset, unless the marker is set. A latched
+ *   WATCHDOG, or CPU_LOCKUP without SOFTWARE, shows that something else ended the boot: such a
+ *   reset follows the rules above. Every fault reset but a restart above the limit starts the
+ *   number of restarts again, as everything that clears the counter does.
  * - The marker is cleared, and a reported record is marked consumed, so a later reset counts and
  *   reports it no more.
  */
