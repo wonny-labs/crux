@@ -36,7 +36,6 @@ This record is documentation only. It adds no code, check, target or Kconfig sym
 | The rule for a Zephyr patch release is: `west crux-pins` reports `MISMATCH`, the product moves the Zephyr revision and adds a `crux-override` for each moved module | `docs/product-composition.md:346-355` | Verified |
 | A FatFs range-check CVE is listed as "Not assessed. It is for dependency review", and no document defines that review | `docs/credential-store.md:242` | Verified |
 | Zephyr's Mbed TLS and PSA entropy glue (`modules/mbedtls/zephyr_entropy.c`) is replaced by a Crux copy, checked against the SHA-256 of the Zephyr source at the pin | `scripts/prepare-mbedtls-entropy.py:9-13`, `patches/zephyr/mbedtls-entropy-fail-closed.patch` | Verified |
-
 | A **product's** process for an advisory or upstream release is recorded: the product's named owner decides, a released product has a maintenance branch, and each product sets its own support period. The guide gives no number. It says nothing about Crux's own pins | `docs/product-composition.md:326-342` ("Upgrades and security fixes") | Verified |
 | `docs/baseline.md:1239` is titled "Module header and dependency review". It reviews header ownership and include paths, not vulnerabilities, so it is not the review that `docs/credential-store.md:242` names | `docs/baseline.md:1239-1257` | Verified |
 
