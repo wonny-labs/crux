@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Lines kept in a bounded set of files of one File root. Private: no installed header and no crux::
  * target. Users link the internal library crux_file_lines, so that an image holds the code once.
- * The security event store is one.
+ * The security event store and the file log are two.
  *
  * Files are <prefix>NNNNNNNNNN.log, numbered modulo 2^32. Every file kept is one of the newest
  * `files` numbers. A rotation removes the number that leaves that window before it creates the next
@@ -42,7 +42,8 @@ typedef struct {
     char *text;      /* line_max + 1 bytes, for a line and its line feed. */
     size_t line_max; /* Longest line, without its line feed: below file_bytes. */
     /* true: each line is synced before crux_file_lines_write() returns. false: the lines are synced
-     * once, when their file is given up at a rotation or crux_file_lines_close(). */
+     * once, when their file is given up: at a rotation, by crux_file_lines_close() or
+     * crux_file_lines_init(), or after a write that failed. */
     bool sync_each_line;
 } crux_file_lines_config_t;
 
@@ -52,8 +53,12 @@ typedef struct {
     crux_file_root_t root;
     crux_file_t *file; /* The newest file, held from the first line to the close. */
     uint32_t newest;
-    uint64_t size; /* Of the held file. */
-    bool unsynced; /* The held file has lines that no sync has covered. */
+    uint64_t size;     /* Of the held file. */
+    uint32_t unsynced; /* Lines in the held file that no sync has covered. */
+    /* Lines that a write accepted and that may be lost, because the sync or the close of their file
+     * failed. Counted since the last crux_file_lines_init(), with what that call gave up, and
+     * modulo 2^32. Always 0 with sync_each_line. */
+    uint32_t lost;
     char name[CRUX_FILE_LINES_NAME_SIZE];
     char chunk[64];
 } crux_file_lines_t;
@@ -72,6 +77,11 @@ crux_file_result_t crux_file_lines_init(crux_file_lines_t *files,
  * line feed. After any other failure the file is given up and the next line opens the files again;
  * lines that no sync had covered may then be lost. */
 crux_file_result_t crux_file_lines_write(crux_file_lines_t *files, const char *line, size_t length);
+
+/* Removes the oldest file, for a volume that is full. NOT_FOUND when no file but the newest is
+ * left, which is never removed. INVALID_STATE while a file is held, so close first; a failed write
+ * has already given the file up. INVALID_STATE also means that someone has the oldest file open. */
+crux_file_result_t crux_file_lines_remove_oldest(crux_file_lines_t *files);
 
 /* Gives up the held file, if there is one. The result matters only for lines that were not synced:
  * with sync_each_line it is always CRUX_FILE_OK. */
