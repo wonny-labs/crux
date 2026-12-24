@@ -1,6 +1,6 @@
 # ADR-0033: The SSH start as a composition interface
 
-Status: **Accepted** by the owner on 22 December 2026 in chat, relayed to the author: H1 at 07:47 UTC, as recommended, "추천대로 진행" ("proceed as recommended"); H2 later the same day, as recommended, "추천대로해줘" ("do as you recommended"). It amends [ADR-0004](0004-product-composition-of-management-services.md#the-owners-decisions) C8, as H1 states. ADR-0004 keeps its C8 row; this record says what changes.
+Status: **Accepted** by the owner on 22 December 2026, relayed to the author: H1 at 07:47 UTC, to proceed as recommended; H2 later the same day, as recommended. It amends [ADR-0004](0004-product-composition-of-management-services.md#the-owners-decisions) C8, as H1 states. ADR-0004 keeps its C8 row; this record says what changes.
 
 **Reader:** Crux maintainers and anyone who builds a product with SSH on Crux. **Decision:** a product starts and stops the SSH server, with the command line and SFTP, through one composition interface: the CMake target `crux::ssh_zephyr` and the header `<crux/ssh_zephyr.h>`, Experimental. The SSH provider interface stays private. A third function, `crux_ssh_host_key_fingerprint()`, gives the public fingerprint of the host key.
 
@@ -41,4 +41,4 @@ Scope. H1 and H2 decide the interface only. These parts of C8 and of the existin
 
 ## Decisions taken
 
-H1 and H2, accepted by the owner on 22 December 2026 in chat with the words quoted in the status line.
+H1 and H2, accepted by the owner on 22 December 2026, as the status line states.
