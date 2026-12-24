@@ -104,6 +104,17 @@ crux_file_result_t __wrap_crux_file_close(crux_file_t **file)
     (void)atomic_inc(&file_calls);
     return __real_crux_file_close(file);
 }
+/* As if this many threads were interrupted after they stored a message and before they counted it.
+ */
+static atomic_t uncounted;
+uint32_t __real_z_impl_log_buffered_cnt(void);
+uint32_t __wrap_z_impl_log_buffered_cnt(void);
+uint32_t __wrap_z_impl_log_buffered_cnt(void)
+{
+    uint32_t count = __real_z_impl_log_buffered_cnt();
+    uint32_t missing = (uint32_t)atomic_get(&uncounted);
+    return count > missing ? count - missing : 0u;
+}
 /* NOLINTEND(bugprone-reserved-identifier) */
 
 /* A second output beside the files, as the UART is in a product. It can hold Zephyr's log thread
@@ -513,12 +524,13 @@ ZTEST(log_file, test_l_a_sync_ends_while_others_keep_logging)
     (void)start_helper(keep_logging);
     (void)k_msleep(200);
     LOG_INF("mine");
-    crux_status_t result = crux_log_file_sync(PATIENCE_MS);
+    crux_status_t result = crux_log_file_sync(4u * PATIENCE_MS);
     uint32_t left = log_buffered_cnt();
     atomic_set(&helper_stops, 1);
     atomic_set(&log_mode, LOG_WORKS);
     zassert_ok(k_thread_join(&helper, K_MSEC(PATIENCE_MS)));
-    zassert_equal(result, CRUX_OK, "%d", (int)result);
+    /* IO when messages were dropped meanwhile, which this many can cause. */
+    zassert_true(result == CRUX_OK || result == CRUX_ERR_IO, "%d", (int)result);
     zassert_true(left > 0u);
     hand_over();
 }
@@ -560,8 +572,80 @@ ZTEST(log_file, test_n_a_sync_does_not_cross_a_restart)
     zassert_equal(helper_result, CRUX_ERR_NOT_READY, "%d", (int)helper_result);
 }
 
+/* Zephyr's count of waiting messages can be too low. The buffer does not run empty before the last
+ * message, so only the count could end the wait. */
+ZTEST(log_file, test_o_a_sync_does_not_trust_the_count_of_messages)
+{
+    enum { MESSAGES = 40 };
+    zassert_equal(crux_log_file_sync(PATIENCE_MS), CRUX_OK);
+    atomic_set(&log_mode, LOG_HOLDS);
+    for (unsigned index = 0; index < MESSAGES; ++index) {
+        LOG_INF("before mine %u", index);
+    }
+    LOG_INF("mine, the last");
+    zassert_ok(k_sem_take(&log_reached, K_MSEC(PATIENCE_MS)));
+    atomic_set(&uncounted, MESSAGES);
+    atomic_set(&log_mode, LOG_IS_SLOW);
+    k_sem_give(&log_release);
+    crux_status_t result = crux_log_file_sync(PATIENCE_MS);
+    bool in_file = wrote("mine, the last\n");
+    atomic_set(&uncounted, 0);
+    atomic_set(&log_mode, LOG_WORKS);
+    hand_over();
+    zassert_equal(result, CRUX_OK, "%d", (int)result);
+    zassert_true(in_file, "%s", content);
+}
+
+static K_THREAD_STACK_DEFINE(second_stack, 2048);
+static struct k_thread second;
+static crux_status_t second_result;
+
+static void sync_too(void *first, void *next, void *third)
+{
+    ARG_UNUSED(first);
+    ARG_UNUSED(next);
+    ARG_UNUSED(third);
+    second_result = crux_log_file_sync(PATIENCE_MS);
+}
+
+static void start_late(void *first, void *next, void *third)
+{
+    ARG_UNUSED(first);
+    ARG_UNUSED(next);
+    ARG_UNUSED(third);
+    second_result = crux_log_file_start(ROOT, START);
+}
+
+static void start_second(k_thread_entry_t entry)
+{
+    (void)k_thread_create(&second, second_stack, K_THREAD_STACK_SIZEOF(second_stack), entry, NULL,
+                          NULL, NULL, K_LOWEST_APPLICATION_THREAD_PRIO, 0, K_NO_WAIT);
+    (void)k_msleep(50);
+}
+
+/* The second caller comes while a write runs that then loses its message. The write after that one
+ * succeeds, and the message is still lost. */
+ZTEST(log_file, test_p_a_sync_reports_a_loss_in_the_write_before_its_own)
+{
+    zassert_equal(crux_log_file_sync(PATIENCE_MS), CRUX_OK);
+    uint32_t dropped = status_now().messages_dropped;
+    k_sem_reset(&disk_reached);
+    k_sem_reset(&disk_release);
+    atomic_set(&disk_mode, DISK_HOLDS_THEN_FAILS);
+    LOG_INF("lost on the way");
+    (void)start_helper(sync_once);
+    zassert_ok(k_sem_take(&disk_reached, K_MSEC(PATIENCE_MS)));
+    start_second(sync_too);
+    k_sem_give(&disk_release);
+    zassert_ok(k_thread_join(&helper, K_MSEC(PATIENCE_MS)));
+    zassert_ok(k_thread_join(&second, K_MSEC(PATIENCE_MS)));
+    zassert_equal(helper_result, CRUX_ERR_IO, "%d", (int)helper_result);
+    zassert_true(status_now().messages_dropped > dropped);
+    zassert_equal(second_result, CRUX_ERR_IO, "%d", (int)second_result);
+}
+
 /* Last, because a panic is for good. It comes in the middle of a pass, and while a sync waits for
- * the log thread. */
+ * the log thread and a start waits for the pass. */
 ZTEST(log_file, test_z_after_a_panic_nothing_is_written)
 {
     zassert_equal(crux_log_file_sync(PATIENCE_MS), CRUX_OK);
@@ -578,7 +662,7 @@ ZTEST(log_file, test_z_after_a_panic_nothing_is_written)
     LOG_INF("held back");
     zassert_ok(k_sem_take(&log_reached, K_MSEC(PATIENCE_MS)));
     (void)start_helper(sync_once);
-    (void)k_msleep(50);
+    start_second(start_late);
     atomic_val_t calls = atomic_get(&file_calls);
     log_panic();
     LOG_ERR("after the panic");
@@ -587,6 +671,8 @@ ZTEST(log_file, test_z_after_a_panic_nothing_is_written)
     k_sem_give(&log_release);
     zassert_ok(k_thread_join(&helper, K_MSEC(1000)), "the sync waits on after the panic");
     zassert_equal(helper_result, CRUX_ERR_NOT_READY, "%d", (int)helper_result);
+    zassert_ok(k_thread_join(&second, K_MSEC(1000)));
+    zassert_equal(second_result, CRUX_ERR_NOT_READY, "%d", (int)second_result);
     zassert_equal(status_now().state, CRUX_LOG_FILE_OFF);
     zassert_equal(crux_log_file_sync(100u), CRUX_ERR_NOT_READY);
     zassert_equal(crux_log_file_stop(), CRUX_OK);

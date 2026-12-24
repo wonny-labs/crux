@@ -83,15 +83,17 @@ crux_status_t crux_log_file_stop(void);
  * Write what was logged before this call now, for example before a planned restart.
  *
  * It waits for Zephyr's log thread, which hands the messages over, and then for the write. Messages
- * that were dropped or lost before are not written; the status counts them.
+ * that were dropped or lost before the call are not written; the status counts them. Zephyr reports
+ * what its own full log buffer dropped with a delay of about a second.
  *
  * @param timeout_ms The longest wait. The write goes on after a timeout.
- * @retval CRUX_OK Written and synced.
+ * @retval CRUX_OK Written and synced, and no loss of a message was reported during the call.
  * @retval CRUX_ERR_TIMEOUT Not finished in time: the log thread still had messages, or the write
  * was still running.
  * @retval CRUX_ERR_IO This write did not succeed. Either a File call failed (state FAILED), or the
  * files are not available now, because the root is not bound, a reader has a file open or no File
- * handle is free (state WAITING). crux_log_file_get_status() gives the File error.
+ * handle is free (state WAITING). crux_log_file_get_status() gives the File error. Also when
+ * messages were dropped or lost during the call (messages_dropped), although the write succeeded.
  * @retval CRUX_ERR_NOT_READY Not started, stopped before the write, or after a fatal error.
  * @retval CRUX_ERR_NOT_SUPPORTED Not in thread context.
  */

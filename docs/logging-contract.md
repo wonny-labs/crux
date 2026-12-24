@@ -90,7 +90,9 @@ call: if the root is not bound yet, the messages wait until it is. `start_text` 
 start. Give it what tells one start from the next, such as the boot count, the image version and the reset cause.
 
 `crux_log_file_sync()` writes what was logged before the call, for example before a planned restart. `CRUX_OK` is
-the only result that says so: check it, and give it time for Zephyr's log thread and the storage.
+the only result that says so: check it, and give it time for Zephyr's log thread and the storage. It returns
+`CRUX_ERR_IO` when the call sees a loss of messages, even if it wrote others. While other threads
+log without a pause it can take longer, or end with `CRUX_ERR_TIMEOUT`.
 `crux_log_file_stop()` leaves no file open, for example before the root's files are erased. Remove the files with
 Crux File; the file log has no call for it.
 
@@ -139,14 +141,15 @@ but not within 10 seconds of the last one. Each write opens the newest file, app
 | Event | Effect |
 | --- | --- |
 | Power cut | What was not written is lost: up to 30 seconds of messages, or more while writes fail. Lines from before the last sync stay |
-| Fatal error or `log_panic()` | What was queued is lost, and nothing is written until the restart: only a line or a sync that has begun is finished. The UART or console still shows the messages |
+| Fatal error or `log_panic()` | What was queued is lost, and no other line is written until the restart. If threads still run, the File operation that had begun is finished: at most one line, with the change of files that it needs, or one sync and close. The UART or console still shows the messages |
 | Full queue | New messages are dropped. Their number is written as a line and counted in the status |
 | File error | The state is `FAILED`, with a new attempt every minute. The line that failed is kept |
 | Root not bound, or a reader holds the file | The state is `WAITING`, with a new attempt every 10 seconds |
 | Failed sync | The messages of that write are counted as dropped, although some of them can be in the file |
 
 Logging never waits for a file. The file log's own thread makes every File call, so a slow or hanging storage
-delays neither the callers nor the other outputs.
+delays neither the callers nor the other outputs. It can delay other users of Crux File: File makes one call at a
+time, so each of them can wait for one File call of the file log, such as the write of a line or the sync.
 
 ### What the image must provide
 

@@ -366,6 +366,55 @@ static unsigned changing_calls(void)
 }
 
 /* A panic while a line is written, with and without a full volume, and one between two passes. */
+/* The change to a new file syncs the old one. If that finds the volume full, its messages are lost,
+ * and the pass goes on and succeeds. Who waits for the pass learns of the loss by core.lost. */
+static void a_pass_that_succeeds_after_a_loss_shows_it(void)
+{
+    fresh();
+    begin();
+    for (unsigned index = 0; index < 60u; ++index) {
+        (void)log_at(now_ms, CRUX_LOG_ERROR, net, "a line that fills the files");
+    }
+    run_until(now_ms); /* An older file, which the full volume takes. */
+    CHECK(core.lost == 0u && core.state == CRUX_LOG_FILE_RUNNING);
+    for (unsigned index = 0; index < 30u; ++index) {
+        (void)log_at(now_ms, CRUX_LOG_ERROR, net, "a line that fills the files");
+    }
+    crux_file_fake_fail(CRUX_FILE_FAKE_SYNC, 0u, CRUX_FILE_ERR_NO_SPACE);
+    run_until(now_ms + CRUX_LOG_FILE_GAP_MS);
+    CHECK(core.state == CRUX_LOG_FILE_RUNNING);
+    CHECK(core.lost > 0u);
+}
+
+/* The line that is being written is finished with all that it needs, here the rest of a rotation.
+ * No other line begins, and the file is not closed. */
+static void a_panic_in_a_rotation_ends_with_that_line(void)
+{
+    fresh();
+    begin();
+    for (unsigned index = 0; index < 100u; ++index) {
+        (void)log_at(now_ms, CRUX_LOG_ERROR, net, "a line that fills the files");
+        if (index == 60u) {
+            run_until(now_ms); /* The root has its full number of files now. */
+        }
+    }
+    unsigned removes = crux_file_fake_calls(CRUX_FILE_FAKE_REMOVE);
+    unsigned written = core.written;
+    crux_file_fake_on_call(CRUX_FILE_FAKE_REMOVE, 0u, begin_panic);
+    run_until(now_ms + CRUX_LOG_FILE_GAP_MS);
+    CHECK(panicked);
+    CHECK(crux_file_fake_calls(CRUX_FILE_FAKE_REMOVE) == removes + 1u);
+    CHECK(core.written > written);
+    CHECK(core.files.unsynced == 1u); /* The first line of the new file. */
+    CHECK(core.state == CRUX_LOG_FILE_OFF);
+    unsigned calls = changing_calls();
+    crux_log_file_core_pass(&core);
+    crux_log_file_core_stop(&core);
+    CHECK(changing_calls() == calls);
+    panicked = false;
+    (void)crux_file_lines_close(&core.files); /* For the next test only. */
+}
+
 static void after_a_panic_no_file_call_begins(void)
 {
     for (unsigned full = 0; full < 2u; ++full) {
@@ -724,6 +773,8 @@ int main(void)
     a_full_queue_drops_what_is_new_and_says_so();
     a_gap_at_the_end_of_the_queue_is_reported_in_the_same_pass();
     after_a_panic_no_file_call_begins();
+    a_panic_in_a_rotation_ends_with_that_line();
+    a_pass_that_succeeds_after_a_loss_shows_it();
     a_pass_that_takes_nothing_does_not_come_back_at_once();
     files_rotate_and_stay_within_their_number();
     a_root_that_is_not_bound_yet_is_waited_for();

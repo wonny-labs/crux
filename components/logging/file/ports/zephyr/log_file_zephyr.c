@@ -14,11 +14,12 @@
  * inbox_lock only, so it never waits for a File call.
  *
  * Panic. After log_panic() the backend ignores every message and touches no lock, because the panic
- * can have stopped a holder. What was still queued is lost. No write to a file begins then: a File
- * call needs threads and interrupts that a fatal error may have taken away, and a half-written file
- * system is worse than missing lines. The console or UART still shows those messages. If the system
- * goes on after the panic, the line that was being written is finished and the thread ends. Its
- * file stays open, because closing it can write too. */
+ * can have stopped a holder. What was still queued is lost. The console or UART still shows those
+ * messages. No other line is written then: a File call needs threads and interrupts that a fatal
+ * error may have taken away, and a half-written file system is worse than missing lines. A File
+ * operation that is running, such as the write of a line with the change to a new file that it
+ * needs, is not interrupted: if the system goes on after the panic, it is finished and the thread
+ * ends. The file stays open, because closing it can write too. */
 #include "log_file_core.h"
 
 #include <crux/log_file.h>
@@ -47,9 +48,8 @@ BUILD_ASSERT(CONFIG_CRUX_LOG_FILE_FILE_BYTES > CRUX_LOG_FILE_LINE_MAX,
 BUILD_ASSERT(CONFIG_CRUX_LOG_FILE_PRIORITY < CONFIG_NUM_PREEMPT_PRIORITIES,
              "CONFIG_CRUX_LOG_FILE_PRIORITY must be below CONFIG_NUM_PREEMPT_PRIORITIES");
 
-/* A thread that was interrupted while it logged can have stored its message and not counted it yet.
- * crux_log_file_sync() allows for this many of them. */
-#define UNCOUNTED_MAX 8u
+/* More messages than this do not fit Zephyr's log buffer. */
+#define BUFFERED_MAX ((uint32_t)(CONFIG_LOG_BUFFER_SIZE / sizeof(struct log_msg_hdr)))
 
 /* An idle thread wakes this often to show that it is alive. */
 #define PROGRESS_MS 60000u
@@ -81,6 +81,7 @@ static K_CONDVAR_DEFINE(sync_done);
 typedef struct {
     sys_snode_t node;
     uint32_t session; /* The start that it saw. */
+    uint32_t lost;    /* The messages that were lost before it. */
     bool taken;       /* By the pass that runs. */
     bool done;
     crux_status_t result;
@@ -90,7 +91,7 @@ static bool pass_asked; /* sync_lock. It outlives a caller that gave up. */
 
 static K_SEM_DEFINE(wake, 0, 1);
 static atomic_t dead;    /* Set by the panic, for good. */
-static atomic_t handled; /* Messages that process() has seen, modulo 2^32. */
+static atomic_t handled; /* Messages of this image that process() has seen, modulo 2^32. */
 static atomic_t maximum_level = ATOMIC_INIT(CRUX_LOG_INFO);
 
 static bool halted(void)
@@ -180,7 +181,11 @@ static void process(const struct log_backend *const backend, union log_msg_gener
     ARG_UNUSED(backend);
     if (!halted()) {
         queue_message(&generic->log);
-        (void)atomic_inc(&handled); /* Once it is in the inbox: wait_for_log_thread() needs that. */
+        /* Once it is in the inbox: wait_for_log_thread() needs that. It counts what leaves this
+         * image's log buffer, so not the messages of another domain. */
+        if (log_msg_get_domain(&generic->log) == Z_LOG_LOCAL_DOMAIN_ID) {
+            (void)atomic_inc(&handled);
+        }
     }
 }
 
@@ -276,6 +281,12 @@ static void publish(void)
     k_spin_unlock(&inbox_lock, key);
 }
 
+/* The messages lost in the files and those dropped before them. Under inbox_lock. */
+static uint32_t lost_in_all(uint32_t lost_in_files)
+{
+    return inbox.dropped > UINT32_MAX - lost_in_files ? UINT32_MAX : lost_in_files + inbox.dropped;
+}
+
 static bool is_pass_asked(void)
 {
     (void)k_mutex_lock(&sync_lock, K_FOREVER);
@@ -298,17 +309,25 @@ static void take_syncs(void)
 }
 
 /* Gives the callers that the pass took its result, and those of an earlier start NOT_READY. A
- * caller that came during the pass waits for the next one. Under core_lock. */
+ * caller that came during the pass waits for the next one. A pass can succeed after messages were
+ * lost, in it or in the one before: then the callers from before the loss get IO. Under
+ * core_lock. */
 static void answer_syncs(crux_status_t result)
 {
     sync_caller_t *caller;
     sync_caller_t *next;
+    k_spinlock_key_t key = k_spin_lock(&inbox_lock);
+    uint32_t lost = lost_in_all(core.lost);
+    k_spin_unlock(&inbox_lock, key);
     (void)k_mutex_lock(&sync_lock, K_FOREVER);
     SYS_SLIST_FOR_EACH_CONTAINER_SAFE(&sync_callers, caller, next, node)
     {
         bool stopped = core.state == CRUX_LOG_FILE_OFF || caller->session != session;
         if (stopped || caller->taken) {
-            caller->result = stopped ? CRUX_ERR_NOT_READY : result;
+            caller->result = caller->lost == lost ? result : CRUX_ERR_IO;
+            if (stopped) {
+                caller->result = CRUX_ERR_NOT_READY;
+            }
             caller->done = true;
             (void)sys_slist_find_and_remove(&sync_callers, &caller->node);
         }
@@ -388,17 +407,19 @@ crux_status_t crux_log_file_start(crux_file_root_t root, const char *start_text)
     if (start_text == NULL || memchr(start_text, '\0', CRUX_LOG_FILE_START_TEXT_MAX + 1u) == NULL) {
         return CRUX_ERR_INVALID_ARGUMENT;
     }
-    if (halted()) {
-        return CRUX_ERR_NOT_READY;
-    }
     (void)k_mutex_lock(&core_lock, K_FOREVER);
+    /* Under the lock: the thread takes it once more after a panic, to stop what was started. */
+    bool stopped = halted();
     bool off = core.state == CRUX_LOG_FILE_OFF;
-    if (off) {
+    if (off && !stopped) {
         session += 1u;
         crux_log_file_core_start(&core, &ports, &files_config, root, start_text);
         publish();
     }
     (void)k_mutex_unlock(&core_lock);
+    if (stopped) {
+        return CRUX_ERR_NOT_READY;
+    }
     if (!off) {
         return CRUX_ERR_INVALID_STATE;
     }
@@ -425,9 +446,10 @@ crux_status_t crux_log_file_stop(void)
  * time is over first. */
 static bool wait_for_log_thread(k_timepoint_t end)
 {
-    /* In this order, so that a message that is handled in between counts twice and not never. */
-    uint32_t last = log_buffered_cnt();
-    last += (uint32_t)atomic_get(&handled) + UNCOUNTED_MAX;
+    /* The messages leave the buffer in their order, so after a full buffer of them the earlier ones
+     * have all left it. log_buffered_cnt() would be less, but it counts a message only after it is
+     * stored, and any number of threads can be interrupted in between. */
+    uint32_t last = (uint32_t)atomic_get(&handled) + BUFFERED_MAX;
     log_thread_trigger();
     for (;;) {
         uint32_t size = 0;
@@ -455,6 +477,7 @@ crux_status_t crux_log_file_sync(uint32_t timeout_ms)
     k_spinlock_key_t key = k_spin_lock(&inbox_lock);
     bool started = published.state != CRUX_LOG_FILE_OFF;
     caller.session = published_session;
+    caller.lost = lost_in_all(published.messages_dropped);
     k_spin_unlock(&inbox_lock, key);
     if (halted() || !started) {
         return CRUX_ERR_NOT_READY;
@@ -498,9 +521,7 @@ crux_status_t crux_log_file_get_status(crux_log_file_status_t *out)
     k_spinlock_key_t key = k_spin_lock(&inbox_lock);
     crux_log_file_status_t status = published;
     int64_t age_ms = k_uptime_get() - progress_ms;
-    status.messages_dropped = inbox.dropped > UINT32_MAX - status.messages_dropped
-                                  ? UINT32_MAX
-                                  : status.messages_dropped + inbox.dropped;
+    status.messages_dropped = lost_in_all(status.messages_dropped);
     status.queued_bytes = (uint32_t)inbox.queue.used;
     k_spin_unlock(&inbox_lock, key);
     status.progress_age_ms = age_ms > (int64_t)UINT32_MAX ? UINT32_MAX : (uint32_t)age_ms;
