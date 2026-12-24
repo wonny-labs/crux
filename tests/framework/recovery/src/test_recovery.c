@@ -38,7 +38,6 @@
 
 #include <crux/app.h>
 #include <crux/framework_test.h>
-#include <zephyr/irq_offload.h>
 #include <zephyr/kernel.h>
 
 #include "scenario.h"
@@ -113,16 +112,21 @@ static void leave_safe_mode(void)
 
 static crux_app_result_t in_interrupt;
 
-static void restart_in_interrupt(const void *unused)
+/* The expiry of a kernel timer: it runs in the interrupt of the system clock. */
+static void restart_in_interrupt(struct k_timer *timer)
 {
-    ARG_UNUSED(unused);
+    ARG_UNUSED(timer);
     in_interrupt = crux_app_restart("interrupt");
 }
 
 /* Boot 7: a restart that an interrupt handler asks for does not happen. */
 static void refuse_in_interrupt(void)
 {
-    irq_offload(restart_in_interrupt, NULL);
+    static struct k_timer timer;
+
+    k_timer_init(&timer, restart_in_interrupt, NULL);
+    k_timer_start(&timer, K_MSEC(1), K_NO_WAIT);
+    (void)k_timer_status_sync(&timer);
     if (in_interrupt != CRUX_APP_ERR_REFUSED) {
         fail("a restart in an interrupt");
         return;
