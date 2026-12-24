@@ -88,7 +88,8 @@ and cleared.
   still resets it.
 - A fault in a driver or in an init function of the application, before the framework starts, is counted too. If it
   comes at every start, the device resets without end, because safe mode begins only in the framework's first startup
-  step. A fault before the retained region is ready resets but is not counted
+  step. A fault before the retained region is ready leaves no record: the next start that reaches the first step counts
+  one fault reset, however many such faults came before
   ([specification section 5.2](design/framework-spec.md#52-boot-counter-and-safe-mode-d4)).
 - Crux System needs `WATCHDOG`, `HWINFO` and `REBOOT` and no other owner of the native watchdog (`WDT_SHELL`,
   `HWINFO_SHELL`, `TASK_WDT_HW_FALLBACK`); the `base-config` check of CI checks the resolved configuration. The timeout

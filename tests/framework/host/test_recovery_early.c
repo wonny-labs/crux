@@ -33,6 +33,8 @@ static struct {
     int writes;
     int depth; /* of the lock, back at zero after every call */
     int writes_unlocked;
+    int nested;         /* faults in the read */
+    bool fault_in_read; /* the next read of the region faults */
 } *shared;
 
 #define CHECK(condition)                                                                           \
@@ -44,6 +46,9 @@ static struct {
         }                                                                                          \
     } while (0)
 
+static void fatal_error(uint32_t image_id, const char *thread);
+static void end_of_boot(void);
+
 bool crux_framework_retained_port_present(void)
 {
     return shared->present;
@@ -53,6 +58,15 @@ bool crux_framework_retained_port_read(uint8_t *buffer, size_t size)
 {
     if (!shared->present || size != sizeof shared->bytes) {
         return false;
+    }
+    if (shared->fault_in_read) {
+        /* One fault that repeats at every read: the handler runs again, resets and never returns.
+         */
+        shared->nested++;
+        CHECK(shared->nested == 1);
+        fatal_error(IMAGE_A, "nested");
+        shared->depth = 0;
+        end_of_boot();
     }
     memcpy(buffer, shared->bytes, size);
     return true;
@@ -349,6 +363,83 @@ static void test_the_first_cause_of_a_boot_stays(void)
     CHECK(stored().fault.sequence == 1u);
 }
 
+/* The handler's own read faults: the record of the last boot must survive for the next one. */
+static void test_a_fault_while_the_handler_loads_the_region_keeps_its_history(void)
+{
+    boot_region_t before = region_of(IMAGE_A);
+    uint8_t kept[BOOT_REGION_SIZE];
+
+    before.counter = 1u;
+    crux_framework_boot_fault_set(&before, &(boot_fault_info_t){BOOT_FAULT_FATAL, "old", 5u, 4u});
+    power_on(&before);
+    memcpy(kept, shared->bytes, sizeof kept);
+    shared->fault_in_read = true;
+    boot_with_early_fault(IMAGE_A, "main");
+    shared->fault_in_read = false;
+    CHECK(shared->nested == 1);
+    CHECK(memcmp(shared->bytes, kept, sizeof kept) == 0);
+    if (new_boot()) {
+        const recovery_boot_t out = step_1(IMAGE_A, BOOT_CAUSE_SOFTWARE);
+
+        CHECK(out.decision.region.counter == 2u);
+        CHECK(strcmp(out.decision.fault.name, "old") == 0);
+        end_of_boot();
+    }
+}
+
+/* Step 1 reads the reset cause and clears it. A fault between that and the decision must not lose a
+ * watchdog reset that left no record. */
+static void test_a_fault_after_the_cause_is_captured_still_counts_the_watchdog_reset(void)
+{
+    boot_region_t before = region_of(IMAGE_A);
+
+    before.counter = 1u;
+    power_on(&before);
+    if (new_boot()) {
+        crux_framework_recovery_cause(BOOT_CAUSE_WATCHDOG);
+        fatal_error(IMAGE_A, "main");
+        end_of_boot();
+    }
+    CHECK(stored().counter == 2u);
+    if (new_boot()) {
+        CHECK(step_1(IMAGE_A, BOOT_CAUSE_SOFTWARE).decision.region.counter == 3u);
+        end_of_boot();
+    }
+}
+
+/* Faults before the retention device is ready leave no record. The boot that reaches step 1 counts
+ * its software reset once, however many such faults came before. */
+static void test_faults_before_the_region_is_ready_count_as_one_reset(void)
+{
+    power_on(NULL);
+    shared->present = false;
+    boot_with_early_fault(IMAGE_A, "main");
+    boot_with_early_fault(IMAGE_A, "main");
+    shared->present = true;
+    if (new_boot()) {
+        const recovery_boot_t out = step_1(IMAGE_A, BOOT_CAUSE_SOFTWARE);
+
+        CHECK(out.decision.boot_class == BOOT_CLASS_FAULT);
+        CHECK(out.decision.region.counter == 1u);
+        CHECK(!out.decision.fault_reported);
+        end_of_boot();
+    }
+}
+
+static void test_a_record_after_such_a_fault_is_the_only_one_that_counts(void)
+{
+    power_on(NULL);
+    shared->present = false;
+    boot_with_early_fault(IMAGE_A, "main");
+    shared->present = true;
+    boot_with_early_fault(IMAGE_A, "main");
+    CHECK(stored().counter == 0u);
+    if (new_boot()) {
+        CHECK(step_1(IMAGE_A, BOOT_CAUSE_SOFTWARE).decision.region.counter == 1u);
+        end_of_boot();
+    }
+}
+
 /* Before the device of the region is ready, or in an image without a region. */
 static void test_an_early_fault_without_a_region_stores_nothing(void)
 {
@@ -379,6 +470,10 @@ int main(void)
     test_a_fault_after_step_1_is_not_counted_by_its_own_boot();
     test_the_first_cause_of_a_boot_stays();
     test_an_early_fault_without_a_region_stores_nothing();
+    test_a_fault_while_the_handler_loads_the_region_keeps_its_history();
+    test_a_fault_after_the_cause_is_captured_still_counts_the_watchdog_reset();
+    test_faults_before_the_region_is_ready_count_as_one_reset();
+    test_a_record_after_such_a_fault_is_the_only_one_that_counts();
     CHECK(shared->writes_unlocked == 0);
     printf("%d checks, %d failures\n", shared->checks, shared->failures);
     return shared->failures == 0 ? 0 : 1;

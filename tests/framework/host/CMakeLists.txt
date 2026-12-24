@@ -81,7 +81,7 @@ target_compile_options(crux_framework_recovery_early_test PRIVATE -Wall -Wextra 
 add_test(NAME recovery_early COMMAND crux_framework_recovery_early_test)
 
 # The fatal error handler of the adapter zone over the real recovery.c: fatal_stand_in/ holds what it
-# needs of three Zephyr headers. One program per value of CONFIG_CRUX_FRAMEWORK_FATAL_RESET.
+# needs of the Zephyr headers. One program per value of CONFIG_CRUX_FRAMEWORK_FATAL_RESET.
 foreach(end reset halt)
     set(target crux_framework_fatal_handler_${end}_test)
     add_executable(${target} test_fatal_handler.c ../../../framework/ports/zephyr/fatal_zephyr.c
@@ -94,6 +94,14 @@ foreach(end reset halt)
 endforeach()
 target_compile_definitions(crux_framework_fatal_handler_reset_test PRIVATE
     CONFIG_CRUX_FRAMEWORK_FATAL_RESET=1)
+
+# The retained region of the adapter zone, over fakes of Zephyr's retention calls.
+add_executable(crux_framework_retained_zephyr_test test_retained_zephyr.c
+    ../../../framework/ports/zephyr/retained_zephyr.c)
+target_include_directories(crux_framework_retained_zephyr_test PRIVATE fatal_stand_in ../../../framework/src)
+target_compile_definitions(crux_framework_retained_zephyr_test PRIVATE CONFIG_RETENTION=1)
+target_compile_options(crux_framework_retained_zephyr_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_test(NAME retained_zephyr COMMAND crux_framework_retained_zephyr_test)
 
 # The supervisor's decisions, the device and application states and the operator reset marker
 # rule of the framework's health supervision: ISO C only. The supervisor thread, the task watchdog

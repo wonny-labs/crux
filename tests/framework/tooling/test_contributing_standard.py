@@ -194,7 +194,8 @@ class StaticAnalysisSection(unittest.TestCase):
         # storage_mount.c, which a host test builds now, and that test added two.
         # update_trial.c and its test added two.
         # fatal_zephyr.c, which a host test builds now, that test and test_recovery_early.c added three.
-        self.assertEqual(77, len(analysed))
+        # retained_zephyr.c, which a host test builds now, and that test added two.
+        self.assertEqual(79, len(analysed))
         # access_start.c, the scenarios serial_only and identity_required and their variants
         # status_refused, store_unusable and certificate_unread added six; ssh_start.c and the
         # source of the scenario ssh added two.
@@ -204,16 +205,16 @@ class StaticAnalysisSection(unittest.TestCase):
         # host test built it, and the three sources of the scenario persistent_volume joined it.
         # The scenario update, its product part and its refused call added three.
         # fatal_zephyr.c left it when a host test built it, and the source of the scenario
-        # fatal_reset joined it.
-        self.assertEqual(50, len(missing))
+        # fatal_reset joined it. retained_zephyr.c left it when a host test built it.
+        self.assertEqual(49, len(missing))
         self.assertIn("clang-tidy 18", body)
         for family in ("bugprone", "clang-analyzer", "performance", "portability"):
             self.assertIn(f"`{family}`", body)
         self.assertIn("warnings are errors", body)
-        self.assertIn("the 77 sources", body)
+        self.assertIn("the 79 sources", body)
         self.assertIn("`scripts/framework/analyze_host.py`", body)
-        self.assertIn("did not analyse, 50:", body)
-        self.assertIn("of the 50 sources above", body)
+        self.assertIn("did not analyse, 49:", body)
+        self.assertIn("of the 49 sources above", body)
         # Criterion 41, delivery stage 3: the Zephyr sources from the native_sim compile database.
         self.assertIn("`scripts/framework/analyze_zephyr.py`", body)
         self.assertIn("`static-analysis-zephyr`", body)
@@ -226,7 +227,7 @@ class StaticAnalysisSection(unittest.TestCase):
         body = flat(section())
         # By path: the template's main() and the base image's main() share the basename main.c.
         paths = [path.relative_to(ROOT).as_posix() for path in not_analysed()]
-        self.assertEqual(50, len(paths))
+        self.assertEqual(49, len(paths))
         flagged = product_sources_with_warning_flags()
         # The base image, in the fixture folder, and the starter image are product sources.
         fixtures = ("tests/framework/fixture/image/", "templates/product/app/")
@@ -235,7 +236,7 @@ class StaticAnalysisSection(unittest.TestCase):
         product = {pathlib.PurePosixPath(p).name for p in set(paths) - scenario_paths}
         self.assertEqual(34, len(scenario_paths))
         self.assertEqual(34, len(scenario), "a basename of a scenario source is not unique")
-        self.assertEqual(16, len(set(paths) - scenario_paths))
+        self.assertEqual(15, len(set(paths) - scenario_paths))
         # Each product source is built with the flags by the CMake files that name them.
         self.assertEqual(product, product & flagged, sorted(product - flagged))
         # No scenario source is in a COMPILE_OPTIONS list, and no scenario file sets the flags on
@@ -247,7 +248,7 @@ class StaticAnalysisSection(unittest.TestCase):
         for path in scenario_cmake_files():
             self.assertNotRegex(path.read_text(), r"target_compile_options\(app", path.name)
         # The text says exactly that.
-        self.assertIn("16 of those 50 are product sources", body)
+        self.assertIn("15 of those 49 are product sources", body)
         self.assertIn("`-Wall -Wextra -Werror`", body)
         self.assertIn("The other 34 are the `native_sim` scenario sources", body)
         self.assertIn("not on the scenario source", body)

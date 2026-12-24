@@ -9,10 +9,10 @@
  * marker. Each change is written through the retained port at once (retained_port.h). The rules are
  * those of boot_record.h; this file holds the state.
  *
- * Callers: crux_framework_recovery_boot() once, from the start function;
- * crux_framework_recovery_load() from the fatal error handler; crux_framework_recovery_fault() from
- * the supervisor thread and from the fatal error handler; the others from any thread. No call
- * blocks.
+ * Callers: crux_framework_recovery_cause() and crux_framework_recovery_boot() once, from the start
+ * function; crux_framework_recovery_load() from the fatal error handler;
+ * crux_framework_recovery_fault() from the supervisor thread and from the fatal error handler; the
+ * others from any thread. No call blocks.
  */
 
 #include <stdbool.h>
@@ -34,12 +34,17 @@ typedef struct {
 void crux_framework_recovery_boot(bool cause_captured, uint32_t causes, uint32_t image_id,
                                   uint8_t threshold, recovery_boot_t *out);
 
+/* The reset cause of this boot, before step 1 clears its flags: a fault between that and
+ * crux_framework_recovery_boot() then still counts, for example, a watchdog reset. */
+void crux_framework_recovery_cause(uint32_t causes);
+
 /*
  * For the fault path, before crux_framework_recovery_fault(): a fatal error can come before step 1,
  * in an init function of a driver or of the application. The first call of a boot reads the region
- * and counts a record that no boot has read, by the rules of crux_framework_boot_decide() without a
- * captured cause, because the reset cause is read in step 1 only. Nothing is written until the
- * record is. After step 1, and at a second call, it does nothing, so no fault is counted twice.
+ * and counts a record that no boot has read, by the rules of crux_framework_boot_decide(). It knows
+ * the reset cause only once step 1 has captured it. Nothing is written until the record is. After
+ * step 1, and at a second call, it does nothing, so no fault is counted twice. When the read itself
+ * faults, the second pass through the handler leaves the region as it was and stores no record.
  */
 void crux_framework_recovery_load(uint32_t image_id, uint8_t threshold);
 

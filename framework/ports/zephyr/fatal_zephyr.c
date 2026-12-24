@@ -10,8 +10,10 @@
  * device at once with sys_reboot(), in thread and in interrupt context. Label: standard, because
  * Zephyr's own default handler does the same with CONFIG_RESET_ON_FATAL_ERROR (kernel/fatal.c).
  * crux_system_reset() is not used: it takes a mutex and refuses interrupt context, and on a
- * Cortex-M the handler runs in the fault exception. Deferred log lines that are not written yet are
- * lost; the next boot logs the record.
+ * Cortex-M the handler runs in the fault exception. Unlike Zephyr's handler, this one does not call
+ * LOG_PANIC(), which would run every log backend, with polled output, in a system that has just
+ * failed and hold the reset back. Deferred log lines that are not written yet are lost; the next
+ * boot logs the record.
  *
  * With CONFIG_CRUX_FRAMEWORK_FATAL_RESET=n the handler halts, for work with a debugger; an armed
  * hardware watchdog then resets the device within T, and with none armed the halt is final.

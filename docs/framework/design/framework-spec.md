@@ -301,7 +301,7 @@ The pattern is Crux's documented one for supervising several activities (Crux at
 | Policy | Degrade and report for a failure that is not a hang (SNTP rounds fail, a save fails, the link is down); reset for a hang (a channel expires, a deadline passes, `stop` returns an error, a fatal error); the reactions are in section 4.8 | D4 |
 | Retained record | Once it has latched the fault and stopped feeding, the supervisor writes the failing channel or step, the uptime and the reason into a retained RAM record with a checksum (Zephyr retention subsystem over `retained_mem`), best effort before the reset; the latch comes first, so a slow write or `safe_state` cannot delay the reset beyond T | Established mechanism (Zephyr retention); D4 for the order |
 | Fatal path record | The fatal error handler writes a minimal record; the fatal path and code in interrupt context must not block, so the image builds the retention and retained memory drivers without their mutexes (`CONFIG_RETENTION_MUTEX_FORCE_DISABLE`, `CONFIG_RETAINED_MEM_MUTEX_FORCE_DISABLE`) and the framework masks interrupts around each update | Established mechanism (Zephyr retention) |
-| Fatal error reset | After the record, the fatal error handler resets the device at once with Zephyr's `sys_reboot()`, in thread and in interrupt context, with or without an armed watchdog. `crux_system_reset()` cannot serve here, because it takes a lock and refuses interrupt context, and a halt would leave the device down when no watchdog is armed. `CONFIG_CRUX_FRAMEWORK_FATAL_RESET=n` keeps the halt for work with a debugger. The handler does not flush the log, so queued lines are lost; the next boot logs the record | Established mechanism (Zephyr's default handler does the same with `CONFIG_RESET_ON_FATAL_ERROR`, `kernel/fatal.c`) |
+| Fatal error reset | After the record, the fatal error handler resets the device at once with Zephyr's `sys_reboot()`, in thread and in interrupt context, with or without an armed watchdog. `crux_system_reset()` cannot serve here, because it takes a lock and refuses interrupt context, and a halt would leave the device down when no watchdog is armed. `CONFIG_CRUX_FRAMEWORK_FATAL_RESET=n` keeps the halt for work with a debugger. Zephyr's default handler first flushes the log with `LOG_PANIC()`; this one does not, because that runs every log backend, with polled output, in a system that has just failed and holds the reset back. Queued lines are lost; the next boot logs the record | Established mechanism (Zephyr's default handler resets in the same way with `CONFIG_RESET_ON_FATAL_ERROR`, `kernel/fatal.c`) |
 | Record use | The next boot reads the record once; placement and validity rules are in section 5.1 | D4 |
 | Reporting | The status service shows the device state, the application state, each service's health, the reset cause, the boot counter, the last-fault record and the watchdog state; liveness from outside is ping, link state and a light status endpoint | D4 |
 
@@ -406,6 +406,7 @@ Outputs keep a safe state during and across a reset only through the board's har
 
 - **Retained region**: the boot counter and the last-fault record share one retained region with a prefix and a checksum (Zephyr retention subsystem).
   By default it sits in on-chip RAM that neither the boot ROM nor Zephyr's startup initialises, named by the board overlay; external SDRAM is not assumed to retain data, because the boot ROM initialises the SDRAM controller again at every boot.
+  On a core with a data cache the image needs `CONFIG_CACHE_MANAGEMENT` (the default on the i.MX RT10xx), so that Zephyr's retained RAM driver writes each update back to RAM before a reset; the build checks it.
 - **Fault reset**: any one of these conditions makes a reset a fault reset, and Crux reports zero, one or several latched cause bits (`crux_reset_cause_t`):
   - the captured cause includes WATCHDOG, or a valid record names a deadline, a channel expiry or a fatal error;
   - without a valid operator reset marker, a SOFTWARE reset, or a reset whose captured cause includes CPU_LOCKUP.
@@ -427,7 +428,8 @@ Outputs keep a safe state during and across a reset only through the board's har
 - **First cause**: the first record of a boot stays; a fatal error that follows a latched hang, or a second fatal error, does not replace it, because the first fault explains the reset.
 - **Fault before startup step 1**: a driver or an init function can fail before step 1 has read the region.
   The fatal error handler then loads the region once and counts the record that the last boot left, by the rules above, before it writes its own record; so each early fault counts once, and the first boot that reaches step 1 can enter safe mode.
-  The handler does not read the reset cause, which belongs to step 1: a watchdog or power-on reset before an early fault is not seen by the handler, and a POR cause that is still latched at step 1 clears the count.
+  The handler knows the reset cause only once step 1 has captured it: a watchdog or power-on reset before an earlier fault is not seen by the handler, and a POR cause that is still latched at step 1 clears the count.
+  When the handler's own read of the region faults, it leaves the region as it was, so the history stays for the next boot, but this fault leaves no record.
   The retention device starts at `POST_KERNEL` priority 41 instead of Zephyr's 86, so that it is ready before the Ethernet (60) and SD host (85) drivers.
   41 is the first value above the default of the retained memory drivers (40), which Zephyr requires (`subsys/retention/Kconfig`); an image with the RV3028 driver, which starts at 52, keeps 86.
   Practice label: project-specific workaround, because Zephyr has no boot counter; the priority is documented but optional.
@@ -444,7 +446,8 @@ Outputs keep a safe state during and across a reset only through the board's har
 - **Fault resets in safe mode**: safe mode cannot escape a hang or fatal error in its own services; the device resets, the counter stays saturated, and safe mode repeats.
   A test image that is not confirmed is reverted by the boot loader at that reset (section 6.1); for a confirmed image, the final recovery is the boot loader's or the product's recovery path, such as a new image through the programming interface, decided with Crux's secure boot work (D7).
 - **Limit, faults before step 1**: safe mode is decided in step 1, so a fault before it at every start resets the device without end; only the boot loader or the programming interface recovers it.
-  A fault before the retention device is ready also resets, but leaves no record and is not counted.
+  A fault before the retention device is ready also resets, but leaves no record, and the handler cannot count it.
+  The next boot that reaches step 1 counts the software reset as one fault reset, however many such faults came before; if a later early fault leaves a record, only that record counts.
   A hang before the watchdog is armed (step 2) is not detected.
 
 Comparable mechanisms: U-Boot's boot count limit (`CONFIG_BOOTCOUNT_LIMIT`, `bootlimit`, `altbootcmd`) switches to an alternative boot command after a set number of failed boots, and Zephyr's retention subsystem offers a boot mode that survives a warm reset.

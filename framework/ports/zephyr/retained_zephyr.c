@@ -37,7 +37,23 @@ BUILD_ASSERT(!IS_ENABLED(CONFIG_RETENTION_MUTEXES),
 BUILD_ASSERT(!IS_ENABLED(CONFIG_RETAINED_MEM_MUTEXES),
              "the fatal error handler writes the retained region: set "
              "CONFIG_RETAINED_MEM_MUTEX_FORCE_DISABLE=y");
+/* Zephyr's retained RAM driver writes a dirty cache line back only with cache management. Without
+ * it a reset could lose the record that was just written. */
+BUILD_ASSERT(!DT_NODE_HAS_COMPAT(DT_PARENT(RETAINED_NODE), zephyr_retained_ram) ||
+                 !IS_ENABLED(CONFIG_DCACHE) || IS_ENABLED(CONFIG_CACHE_MANAGEMENT),
+             "the retained region lies in cached RAM: set CONFIG_CACHE_MANAGEMENT=y");
 static const struct device *const region = DEVICE_DT_GET(RETAINED_NODE);
+
+/* The device first: the fatal error handler can run before it is ready. */
+static bool has_room(size_t size)
+{
+    if (!device_is_ready(region)) {
+        return false;
+    }
+    const ssize_t available = retention_size(region);
+
+    return available >= 0 && (size_t)available >= size;
+}
 #else
 #define HAS_REGION 0
 #endif
@@ -54,10 +70,7 @@ bool crux_framework_retained_port_present(void)
 bool crux_framework_retained_port_read(uint8_t *buffer, size_t size)
 {
 #if HAS_REGION
-    const ssize_t available = retention_size(region);
-
-    return buffer != NULL && crux_framework_retained_port_present() && available >= 0 &&
-           (size_t)available >= size && retention_is_valid(region) == 1 &&
+    return buffer != NULL && has_room(size) && retention_is_valid(region) == 1 &&
            retention_read(region, 0, buffer, size) == 0;
 #else
     (void)buffer;
@@ -69,10 +82,7 @@ bool crux_framework_retained_port_read(uint8_t *buffer, size_t size)
 bool crux_framework_retained_port_write(const uint8_t *buffer, size_t size)
 {
 #if HAS_REGION
-    const ssize_t available = retention_size(region);
-
-    return buffer != NULL && crux_framework_retained_port_present() && available >= 0 &&
-           (size_t)available >= size && retention_write(region, 0, buffer, size) == 0;
+    return buffer != NULL && has_room(size) && retention_write(region, 0, buffer, size) == 0;
 #else
     (void)buffer;
     (void)size;
