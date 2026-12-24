@@ -15,6 +15,7 @@ struct fs_mount_t {
 };
 struct fs_statvfs {
     unsigned long f_frsize;
+    unsigned long f_blocks;
 };
 enum fs_dir_entry_type { FS_DIR_ENTRY_FILE, FS_DIR_ENTRY_DIR };
 struct fs_dirent {

@@ -1,0 +1,227 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* The file log's part of the storage step (framework/compose/storage_mount.c) against a fake file
+ * system: the root and its byte limit, the question whether the volume holds what the image may
+ * write, and the directory that a factory reset empties. How Crux File counts against the limit is
+ * for its own tests, and what a real file system answers for the native_sim scenarios. */
+
+#include <errno.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "storage_port.h"
+
+#include <crux/file.h>
+#include <crux/file_zephyr.h>
+#include <zephyr/fs/fs.h>
+
+static int failures;
+static int checks;
+
+#define CHECK(condition)                                                                           \
+    do {                                                                                           \
+        checks++;                                                                                  \
+        if (!(condition)) {                                                                        \
+            failures++;                                                                            \
+            printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #condition);                            \
+        }                                                                                          \
+    } while (0)
+
+struct fs_mount_t stand_in_entry_crux_framework_storage = {.mnt_point = "/VOL:"};
+
+static int mkdir_result;
+static int statvfs_result;
+static struct fs_statvfs volume_info;
+static crux_file_result_t bind_result;
+static crux_file_root_t bound_root;
+static char bound_path[64];
+static uint64_t bound_limit;
+static char removed[64];
+
+int fs_mount(struct fs_mount_t *mount)
+{
+    (void)mount;
+    return 0;
+}
+
+int fs_mkdir(const char *path)
+{
+    (void)path;
+    return mkdir_result;
+}
+
+int fs_unlink(const char *path)
+{
+    (void)snprintf(removed, sizeof removed, "%s", path);
+    return 0;
+}
+
+int fs_statvfs(const char *path, struct fs_statvfs *info)
+{
+    CHECK(strcmp(path, "/VOL:") == 0);
+    *info = volume_info;
+    return statvfs_result;
+}
+
+int fs_stat(const char *path, struct fs_dirent *entry)
+{
+    (void)path;
+    (void)entry;
+    return -EIO;
+}
+
+void fs_dir_t_init(struct fs_dir_t *dir)
+{
+    (void)dir;
+}
+
+int fs_opendir(struct fs_dir_t *dir, const char *path)
+{
+    (void)dir;
+    (void)path;
+    return -EIO;
+}
+
+int fs_readdir(struct fs_dir_t *dir, struct fs_dirent *entry)
+{
+    (void)dir;
+    (void)entry;
+    return -EIO;
+}
+
+int fs_closedir(struct fs_dir_t *dir)
+{
+    (void)dir;
+    return 0;
+}
+
+crux_file_result_t crux_file_dir_open(crux_file_root_t root, crux_file_dir_t **out)
+{
+    (void)root;
+    (void)out;
+    return CRUX_FILE_ERR_IO;
+}
+
+crux_file_result_t crux_file_dir_read(crux_file_dir_t *dir, char *name, size_t size,
+                                      crux_file_info_t *info, bool *end)
+{
+    (void)dir;
+    (void)name;
+    (void)size;
+    (void)info;
+    (void)end;
+    return CRUX_FILE_ERR_IO;
+}
+
+crux_file_result_t crux_file_dir_close(crux_file_dir_t **dir)
+{
+    (void)dir;
+    return CRUX_FILE_OK;
+}
+
+crux_file_result_t crux_file_zephyr_bind(const char *root)
+{
+    (void)root;
+    return CRUX_FILE_OK;
+}
+
+crux_file_result_t crux_file_zephyr_bind_root(crux_file_root_t root, const char *path)
+{
+    (void)root;
+    (void)path;
+    return CRUX_FILE_OK;
+}
+
+crux_file_result_t crux_file_zephyr_bind_root_limited(crux_file_root_t root, const char *path,
+                                                      uint64_t max_bytes)
+{
+    bound_root = root;
+    (void)snprintf(bound_path, sizeof bound_path, "%s", path);
+    bound_limit = max_bytes;
+    return bind_result;
+}
+
+static void volume_of(unsigned long unit, unsigned long blocks)
+{
+    mkdir_result = 0;
+    statvfs_result = 0;
+    volume_info = (struct fs_statvfs){.f_frsize = unit, .f_blocks = blocks};
+    bind_result = CRUX_FILE_OK;
+    bound_limit = 0u;
+}
+
+static void the_root_has_a_directory_and_a_limit_of_its_own(void)
+{
+    volume_of(4096u, 1024u);
+    CHECK(crux_framework_storage_port_logs_bind(8u, 65536u) == STORAGE_PORT_OK);
+    CHECK(bound_root == STORAGE_PORT_LOGS_ROOT);
+    CHECK(strcmp(bound_path, "/VOL:/logs") == 0);
+    CHECK(bound_limit == 8u * 65536u);
+}
+
+/* Crux File counts each file in whole units, so a limit of the plain product would refuse the last
+ * bytes of the last file. */
+static void the_limit_counts_each_file_in_whole_units(void)
+{
+    volume_of(4096u, 1024u);
+    CHECK(crux_framework_storage_port_logs_bind(3u, 10000u) == STORAGE_PORT_OK);
+    CHECK(bound_limit == 3u * 12288u);
+}
+
+static void a_root_that_cannot_be_bound_says_why(void)
+{
+    volume_of(4096u, 1024u);
+    mkdir_result = -EIO;
+    CHECK(crux_framework_storage_port_logs_bind(8u, 65536u) == STORAGE_PORT_ERR_LAYOUT);
+    CHECK(bound_limit == 0u);
+    mkdir_result = -EEXIST;
+    CHECK(crux_framework_storage_port_logs_bind(8u, 65536u) == STORAGE_PORT_OK);
+    bind_result = CRUX_FILE_ERR_INVALID_STATE;
+    CHECK(crux_framework_storage_port_logs_bind(8u, 65536u) == STORAGE_PORT_ERR_ALREADY_BOUND);
+    bind_result = CRUX_FILE_ERR_NOT_FOUND;
+    CHECK(crux_framework_storage_port_logs_bind(8u, 65536u) == STORAGE_PORT_ERR_BIND);
+    volume_of(0u, 1024u);
+    CHECK(crux_framework_storage_port_logs_bind(8u, 65536u) == STORAGE_PORT_ERR_BIND);
+    volume_of(4096u, 1024u);
+    statvfs_result = -EIO;
+    CHECK(crux_framework_storage_port_logs_bind(8u, 65536u) == STORAGE_PORT_ERR_BIND);
+}
+
+static void the_volume_holds_up_to_its_own_size(void)
+{
+    bool holds = false;
+
+    volume_of(4096u, 256u);
+    CHECK(crux_framework_storage_port_volume_holds(1048576u, &holds) == STORAGE_PORT_OK && holds);
+    CHECK(crux_framework_storage_port_volume_holds(1048577u, &holds) == STORAGE_PORT_OK && !holds);
+    /* 8 GiB: more than 32 bits hold. */
+    volume_of(4096u, 2097152u);
+    CHECK(crux_framework_storage_port_volume_holds(8589934592u, &holds) == STORAGE_PORT_OK &&
+          holds);
+    CHECK(crux_framework_storage_port_volume_holds(8589934593u, &holds) == STORAGE_PORT_OK &&
+          !holds);
+    statvfs_result = -EIO;
+    CHECK(crux_framework_storage_port_volume_holds(1u, &holds) == STORAGE_PORT_ERR_IO);
+}
+
+static void a_factory_reset_reaches_the_log_files(void)
+{
+    CHECK(crux_framework_storage_port_remove_entry(STORAGE_PORT_LOGS_ROOT, "log-0000000001.log") ==
+          STORAGE_PORT_OK);
+    CHECK(strcmp(removed, "/VOL:/logs/log-0000000001.log") == 0);
+    CHECK(crux_framework_storage_port_remove_entry(STORAGE_PORT_LOGS_ROOT, "") ==
+          STORAGE_PORT_ERR_IO);
+}
+
+int main(void)
+{
+    the_root_has_a_directory_and_a_limit_of_its_own();
+    the_limit_counts_each_file_in_whole_units();
+    a_root_that_cannot_be_bound_says_why();
+    the_volume_holds_up_to_its_own_size();
+    a_factory_reset_reaches_the_log_files();
+    printf("%d checks, %d failures\n", checks, failures);
+    return failures == 0 ? 0 : 1;
+}

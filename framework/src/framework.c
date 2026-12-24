@@ -122,6 +122,10 @@
 #include "ssh_port.h"
 #endif
 
+#ifdef CONFIG_CRUX_FRAMEWORK_LOG_FILE
+#include "log_file_start.h"
+#endif
+
 #ifdef CONFIG_CRUX_FRAMEWORK_TIME_SYNC
 #include "time_sync.h"
 #endif
@@ -1163,6 +1167,10 @@ static management_port_config_t management_config(void)
 #ifdef CONFIG_CRUX_FRAMEWORK_FILE_AREA
     config.file_area = true;
 #endif
+#ifdef CONFIG_CRUX_FRAMEWORK_LOG_FILE
+    config.log_files = CONFIG_CRUX_LOG_FILE_FILES;
+    config.log_file_bytes = CONFIG_CRUX_LOG_FILE_FILE_BYTES;
+#endif
 #ifdef SERVICE_PROGRESS_ON
     config.thread_started = management_thread_started;
 #endif
@@ -1207,6 +1215,31 @@ static void storage_tick(void)
 static bool identity_refused;
 #endif
 
+#ifdef CONFIG_CRUX_FRAMEWORK_LOG_FILE
+/* Start the file log, in safe mode too: the log of a failing device is the one that is needed.
+ * After a failed core part it says that it has no volume, and its lines stay on the console. */
+static void start_log_file(void)
+{
+    log_file_boot_t boot = {
+        .boot_counter = fw.boot.decision.region.counter,
+        .image = CRUX_FRAMEWORK_IMAGE_ID_TEXT,
+        .reset_causes = fw.cause_status == CRUX_OK ? fw.cause.causes : 0u,
+        .other_max_bytes = CONFIG_CRUX_FRAMEWORK_STORAGE_RESERVE_BYTES,
+    };
+
+#ifdef CONFIG_MCUBOOT_IMGTOOL_SIGN_VERSION
+    boot.version = CONFIG_MCUBOOT_IMGTOOL_SIGN_VERSION;
+#endif
+    if (application_present()) {
+        boot.other_max_bytes += CONFIG_CRUX_FRAMEWORK_APP_ROOT_MAX_BYTES;
+    }
+#ifdef CONFIG_CRUX_FRAMEWORK_FILE_AREA
+    boot.other_max_bytes += CONFIG_CRUX_FRAMEWORK_SFTP_AREA_MAX_BYTES;
+#endif
+    crux_framework_log_file_start(&boot, core_started);
+}
+#endif
+
 static int phase_storage_and_access(void)
 {
     const management_port_config_t config = management_config();
@@ -1220,6 +1253,9 @@ static int phase_storage_and_access(void)
     if (core_started) {
         crux_framework_network_boot(&network_defaults);
     }
+#endif
+#ifdef CONFIG_CRUX_FRAMEWORK_LOG_FILE
+    start_log_file();
 #endif
 #ifdef CONFIG_CRUX_FRAMEWORK_SUPERVISION
     const service_health_t health = core_started ? SERVICE_HEALTHY : SERVICE_FAILED;
@@ -1285,6 +1321,16 @@ static int phase_management(void)
         config.parameter_count = table_count;
     }
     config.listen_address = crux_framework_network_listen_address();
+#endif
+#ifdef CONFIG_CRUX_FRAMEWORK_LOG_FILE
+    const crux_config_service_entry_t *whole = NULL;
+    size_t whole_count = 0u;
+
+    if (crux_framework_log_file_table(config.parameters, config.parameter_count, &whole,
+                                      &whole_count)) {
+        config.parameters = whole;
+        config.parameter_count = whole_count;
+    }
 #endif
     const management_port_status_t status = core_started
                                                 ? crux_framework_mgmt_port_services_start(&config)
@@ -1747,6 +1793,12 @@ static management_port_status_t factory_reset(void)
         return MANAGEMENT_PORT_ERR_STEP_FAILED;
     }
 #endif
+#ifdef CONFIG_CRUX_FRAMEWORK_LOG_FILE
+    if (!crux_framework_log_file_close()) {
+        say(CRUX_LOG_ERROR, "factory reset: the file log did not stop, nothing was removed");
+        return MANAGEMENT_PORT_ERR_STEP_FAILED;
+    }
+#endif
     return crux_framework_mgmt_port_factory_reset();
 }
 
@@ -1784,6 +1836,10 @@ void crux_framework_control_planned_reset(void)
     if (crux_framework_factory_reset_take()) {
         say_factory_reset(factory_reset());
     }
+#endif
+#ifdef CONFIG_CRUX_FRAMEWORK_LOG_FILE
+    /* Last, so that the files hold the reason of the reset. */
+    crux_framework_log_file_sync();
 #endif
 }
 
@@ -1895,6 +1951,11 @@ crux_app_result_t crux_app_status_register(crux_app_context_t *context,
 #else
 #define PARAMETERS_APPLICATION_MAX ((size_t)CRUX_CONFIG_SERVICE_MAX)
 #endif
+#ifdef CONFIG_CRUX_FRAMEWORK_LOG_FILE
+#define PARAMETERS_LOG_FILE LOG_FILE_SETTINGS
+#else
+#define PARAMETERS_LOG_FILE 0u
+#endif
 
 crux_app_result_t crux_app_parameters_register(crux_app_context_t *context,
                                                const crux_config_service_entry_t *entries,
@@ -1903,7 +1964,7 @@ crux_app_result_t crux_app_parameters_register(crux_app_context_t *context,
     if (!context_valid(context)) {
         return CRUX_APP_ERR_INVALID;
     }
-    if (count > PARAMETERS_APPLICATION_MAX) {
+    if (count > PARAMETERS_APPLICATION_MAX - PARAMETERS_LOG_FILE) {
         return CRUX_APP_ERR_FULL;
     }
     return result_of(crux_framework_contract_add_parameters(&fw.app, entries, count));

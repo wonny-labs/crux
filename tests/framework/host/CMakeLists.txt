@@ -150,7 +150,7 @@ target_compile_definitions(crux_framework_cli_start_ssh_commands_test PRIVATE CO
 # with the area and no SSH, one whose SSH step starts the area for SFTP, and one with SSH and no SFTP.
 # The headers of the services are the real ones. Each scenario is a run of its own, because the start
 # runs once.
-foreach(image alone ssh_sftp ssh_sftp_update ssh)
+foreach(image alone alone_log ssh_sftp ssh_sftp_update ssh)
     set(target crux_framework_file_area_${image}_test)
     add_executable(${target} test_file_area_start.c)
     target_include_directories(${target} PRIVATE ../../../framework/src
@@ -163,7 +163,7 @@ foreach(image alone ssh_sftp ssh_sftp_update ssh)
         add_test(NAME file_area_${image}_${scenario} COMMAND ${target} ${scenario})
     endforeach()
 endforeach()
-foreach(image alone ssh_sftp ssh_sftp_update)
+foreach(image alone alone_log ssh_sftp ssh_sftp_update)
     target_sources(crux_framework_file_area_${image}_test PRIVATE
         ../../../framework/compose/file_area_start.c)
     target_compile_definitions(crux_framework_file_area_${image}_test PRIVATE
@@ -182,6 +182,8 @@ foreach(image ssh_sftp ssh_sftp_update ssh)
     add_test(NAME file_area_${image}_server_refused
         COMMAND crux_framework_file_area_${image}_test server_refused)
 endforeach()
+target_compile_definitions(crux_framework_file_area_alone_log_test PRIVATE CONFIG_CRUX_FRAMEWORK_LOG_FILE=1
+    CONFIG_CRUX_LOG_FILE_FILES=4 CONFIG_CRUX_LOG_FILE_FILE_BYTES=1024)
 target_compile_definitions(crux_framework_file_area_ssh_sftp_test PRIVATE CONFIG_CRUX_SSH_SFTP=1)
 target_compile_definitions(crux_framework_file_area_ssh_sftp_update_test PRIVATE CONFIG_CRUX_SSH_SFTP=1
     CONFIG_CRUX_FRAMEWORK_UPDATE=1)
@@ -203,6 +205,45 @@ target_compile_definitions(crux_framework_storage_mount_keep_test PRIVATE
 target_compile_definitions(crux_framework_storage_mount_format_fatfs_test PRIVATE STAND_IN_FATFS=1)
 target_compile_definitions(crux_framework_storage_mount_format_reliance_edge_test PRIVATE
     STAND_IN_RELIANCE_EDGE=1)
+
+# The root of the file log on that volume, whether the volume is large enough, and the path that a factory
+# reset empties, in an image with Access.
+add_executable(crux_framework_storage_logs_test test_storage_logs.c
+    ../../../framework/compose/storage_mount.c)
+target_include_directories(crux_framework_storage_logs_test PRIVATE storage_stand_in
+    ../../../framework/src ../../../components/file/include
+    ../../../components/file/ports/zephyr/include)
+target_compile_definitions(crux_framework_storage_logs_test PRIVATE CONFIG_CRUX_FRAMEWORK_ACCESS=1
+    CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP=1)
+target_compile_options(crux_framework_storage_logs_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_test(NAME storage_logs COMMAND crux_framework_storage_logs_test)
+
+# The framework's part of the file log, against fakes of the file log, the configuration and Crux File.
+add_executable(crux_framework_log_file_start_test test_log_file_start.c
+    ../../../framework/src/log_file_start.c)
+target_include_directories(crux_framework_log_file_start_test PRIVATE ../../../framework/src
+    ../../../components/logging/include ../../../components/logging/file/include
+    ../../../components/file/include ../../../components/config_service/include
+    ../../../components/configuration/include ../../../components/access/include
+    ../../../components/system/include ../../../components/base/include)
+target_compile_definitions(crux_framework_log_file_start_test PRIVATE CONFIG_CRUX_LOG_FILE_FILES=8
+    CONFIG_CRUX_LOG_FILE_FILE_BYTES=65536)
+target_compile_options(crux_framework_log_file_start_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_test(NAME log_file_start COMMAND crux_framework_log_file_start_test)
+
+# The commands over it, against fakes of the part above, of the command line and of Access.
+add_executable(crux_framework_log_file_commands_test test_log_file_commands.c
+    ../../../framework/src/log_file_commands.c)
+target_include_directories(crux_framework_log_file_commands_test PRIVATE ../../../framework/src
+    ../../../components/logging/include ../../../components/logging/file/include
+    ../../../components/file/include ../../../components/config_service/include
+    ../../../components/configuration/include ../../../components/access/include
+    ../../../components/cli/include ../../../components/security_event/include
+    ../../../components/base/include)
+target_compile_definitions(crux_framework_log_file_commands_test PRIVATE CONFIG_CRUX_LOG_FILE_FILES=8
+    CONFIG_CRUX_LOG_FILE_FILE_BYTES=65536 CONFIG_CRUX_LOG_FILE_QUEUE_BYTES=8192)
+target_compile_options(crux_framework_log_file_commands_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_test(NAME log_file_commands COMMAND crux_framework_log_file_commands_test)
 
 # The framework's part of the network settings, over Crux's own address rules and against a fake
 # settings service.

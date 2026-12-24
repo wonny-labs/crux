@@ -98,3 +98,10 @@ if(CONFIG_CRUX_FRAMEWORK_SUPERVISION)
         target_link_libraries(crux_framework PRIVATE crux::cli_zephyr)
     endif()
 endif()
+
+# The commands of the log files and their record, in the Zephyr library crux_framework for the same
+# reason as the record above.
+if(CONFIG_CRUX_FRAMEWORK_LOG_FILE AND CONFIG_CRUX_FRAMEWORK_SUPERVISION_CLI)
+    target_sources(crux_framework PRIVATE "${CMAKE_CURRENT_LIST_DIR}/log_file_record.c"
+        "${CMAKE_CURRENT_LIST_DIR}/../../framework/src/log_file_commands.c")
+endif()

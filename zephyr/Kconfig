@@ -327,7 +327,8 @@ config CRUX_LOG_FILE
 	select EXPERIMENTAL
 	help
 	  Experimental tier (ADR-0001 Decision 4): the symbol, and what it builds, may change in any
-	  release. Off by default, and nothing changes in an image that leaves it off.
+	  release. Off by default, except in an image of the Crux framework that keeps its volume and
+	  its settings (framework/Kconfig). Nothing changes in an image that leaves it off.
 
 	  A second output of the image's log, next to the console or UART: crux::log_file. Messages
 	  wait in a queue from the start of the system. Once the image has called crux_log_file_start()

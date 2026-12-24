@@ -100,6 +100,8 @@ static const crux_security_event_project_id_t framework_events[] = {
     {FRAMEWORK_EVENT_FACTORY_RESET, "device.factory_reset", CRUX_SECURITY_EVENT_CHANGE},
     {FRAMEWORK_EVENT_SAFE_MODE, "device.safe_mode", CRUX_SECURITY_EVENT_CHANGE},
     {FRAMEWORK_EVENT_TIME_STEP, "device.time_step", CRUX_SECURITY_EVENT_CHANGE},
+    {FRAMEWORK_EVENT_LOG_CHANGED, "log.setting_changed", CRUX_SECURITY_EVENT_CHANGE},
+    {FRAMEWORK_EVENT_LOG_CLEARED, "log.files_cleared", CRUX_SECURITY_EVENT_CHANGE},
 };
 
 static void note(crux_log_level_t level, const char *text)
@@ -159,7 +161,15 @@ static const management_grant_t file_grants[] = {
 
 #define FILE_GRANTS (sizeof file_grants / sizeof file_grants[0])
 
-/* Give one role every permission that the image adds: those of the file area and those of the
+/* The permission to read the log files. A role that only reads the status does not get it: the
+ * files hold whatever the image logs, over many starts. */
+static const management_grant_t log_grants[] = {
+    {MANAGEMENT_PERMISSION_ACCESS_MANAGE, FILE_AREA_PORT_PERMISSION_LOG_READ},
+};
+
+#define LOG_GRANTS (sizeof log_grants / sizeof log_grants[0])
+
+/* Give one role every permission that the image adds: those of the two file areas and those of the
  * configuration. This is the one place that adds to a role, because a list always starts from the
  * policy's role, so a second place would drop what the first one added. A role whose list does not
  * fit keeps its own list, and the log says so; Access never sees a duplicate (access.c refuses
@@ -167,13 +177,17 @@ static const management_grant_t file_grants[] = {
 static void add_permissions(size_t index, const management_role_t *role,
                             const management_port_config_t *config)
 {
-    const char *added[FILE_GRANTS + MANAGEMENT_PORT_GRANTS_MAX];
+    const char *added[FILE_GRANTS + LOG_GRANTS + MANAGEMENT_PORT_GRANTS_MAX];
     size_t added_count = 0u;
     size_t count = 0u;
     char text[CRUX_LOG_TEXT_MAX];
 
     if (config->file_area) {
         added_count = crux_framework_mgmt_grants_for(role, file_grants, FILE_GRANTS, added);
+    }
+    if (config->log_files > 0u) {
+        added_count +=
+            crux_framework_mgmt_grants_for(role, log_grants, LOG_GRANTS, &added[added_count]);
     }
     added_count += crux_framework_mgmt_grants_for(role, config->grants, config->grant_count,
                                                   &added[added_count]);
@@ -250,15 +264,15 @@ management_port_status_t crux_framework_mgmt_port_factory_reset(void)
     /* In an image with SSH the framework has stopped the server before this call, so no SFTP
      * session holds or writes a file here (framework.c, factory_reset()). A console session stays
      * open: a product command that writes the file area meanwhile can leave a file there or fail
-     * the reset. Both directories are emptied with the file system's own calls in every image with
-     * Access, also when this image did not bind them (no application, no file area): an earlier
-     * image on the same volume can have left entries there, of any type. A directory that is not on
-     * the volume is not created; one that cannot be read or emptied fails the reset before the
-     * accounts are erased. At most ROOT_CLEAR_ENTRIES_MAX entries go from each directory
-     * (root_clear.h). The storage worker may still list the data root meanwhile; it only reads,
-     * each LittleFS or FatFs call takes the file system's lock (Crux File requires
-     * CONFIG_FS_FATFS_REENTRANT), and the directory itself stays, so the worst is one wrong
-     * fullness reading before the device resets. */
+     * the reset. The three directories are emptied with the file system's own calls in every
+     * image with Access, also when this image did not bind them (no application, file area or
+     * file log): an earlier image on the same volume can have left entries there, of any type. A
+     * directory that is not on the volume is not created; one that cannot be read or emptied
+     * fails the reset before the accounts are erased. At most ROOT_CLEAR_ENTRIES_MAX entries go
+     * from each directory (root_clear.h). The storage worker may still list the data root
+     * meanwhile; it only reads, each LittleFS or FatFs call takes the file system's lock (Crux
+     * File requires CONFIG_FS_FATFS_REENTRANT), and the directory itself stays, so the worst is
+     * one wrong fullness reading before the device resets. */
     if (!crux_framework_root_reset(STORAGE_PORT_APP_ROOT)) {
         note(CRUX_LOG_ERROR, "factory reset: the application data could not be removed");
         return MANAGEMENT_PORT_ERR_STORAGE;
@@ -266,6 +280,11 @@ management_port_status_t crux_framework_mgmt_port_factory_reset(void)
     /* The files of the file area, such as those sent over SFTP, go with the application data. */
     if (!crux_framework_root_reset(STORAGE_PORT_FILES_ROOT)) {
         note(CRUX_LOG_ERROR, FILE_AREA_NOT_REMOVED);
+        return MANAGEMENT_PORT_ERR_STORAGE;
+    }
+    /* The framework has stopped the file log before this call (framework.c, factory_reset()). */
+    if (!crux_framework_root_reset(STORAGE_PORT_LOGS_ROOT)) {
+        note(CRUX_LOG_ERROR, "factory reset: the log files could not be removed");
         return MANAGEMENT_PORT_ERR_STORAGE;
     }
 #ifdef CONFIG_SETTINGS_FILE
@@ -396,6 +415,12 @@ management_port_status_t crux_framework_mgmt_port_core_start(const management_po
      * later and marks the area not ready, and SSH still starts. */
     if (config->file_area && crux_framework_storage_port_files_bind() != STORAGE_PORT_OK) {
         note(CRUX_LOG_ERROR, FILE_AREA_NOT_BOUND);
+    }
+    /* The same for the root of the log files: the file log then waits and says so. */
+    if (config->log_files > 0u &&
+        crux_framework_storage_port_logs_bind(config->log_files, config->log_file_bytes) !=
+            STORAGE_PORT_OK) {
+        note(CRUX_LOG_ERROR, "file log root not bound: no log is written to files");
     }
 #ifdef CONFIG_CRUX_CONFIGURATION_SETTINGS_PROVIDER
     /* With a Settings File selection, configuration saving, once the volume is mounted and its

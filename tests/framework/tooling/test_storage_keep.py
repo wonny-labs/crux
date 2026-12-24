@@ -146,7 +146,7 @@ class Scenario(unittest.TestCase):
 
     def test_every_case_is_run(self):
         cases = read(f"{SCENARIO}/testcase.yaml")
-        for case in ("power_cut", "blank", "damaged", "unreadable", "prepare"):
+        for case in ("power_cut", "blank", "damaged", "unreadable", "prepare", "log_power_cut", "log_small", "log_blank"):
             self.assertIn(f"crux.framework.native_sim.persistent_volume.{case}:", cases)
             self.assertIn(f"CRUX_PERSISTENT_VOLUME_SCENARIO={case}\n", cases)
         # Only the image that prepares the volume may format it.

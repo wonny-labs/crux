@@ -30,6 +30,9 @@
 #include "../../src/reboot_port.h"
 #include "../../src/recovery.h"
 #include "../../src/supervisor_port.h"
+#ifdef CONFIG_CRUX_FRAMEWORK_LOG_FILE
+#include "../../src/log_file_start.h"
+#endif
 #ifdef CONFIG_CRUX_FRAMEWORK_UPDATE
 #include "../../src/update_start.h"
 #endif
@@ -96,7 +99,14 @@ BUILD_ASSERT(REBOOT_STACK_BYTES >= REBOOT_STACK_FLOOR_BYTES,
 #define REBOOT_SSH_STOP_MS 0u
 #endif
 #define REBOOT_FACTORY_RESET_MS (REBOOT_SSH_STOP_MS + CONFIGURATION_CLOSE_WAIT_MS)
-#define REBOOT_RELOAD_MS (REBOOT_CALL_MS + REBOOT_PLANNED_STOP_MS + REBOOT_FACTORY_RESET_MS)
+/* The wait for the log files before every planned reset. */
+#ifdef CONFIG_CRUX_FRAMEWORK_LOG_FILE
+#define REBOOT_LOG_SYNC_MS LOG_FILE_SYNC_MS
+#else
+#define REBOOT_LOG_SYNC_MS 0u
+#endif
+#define REBOOT_RELOAD_MS                                                                           \
+    (REBOOT_CALL_MS + REBOOT_PLANNED_STOP_MS + REBOOT_FACTORY_RESET_MS + REBOOT_LOG_SYNC_MS)
 
 static K_THREAD_STACK_DEFINE(reboot_stack, REBOOT_STACK_BYTES);
 static struct k_thread reboot_thread;

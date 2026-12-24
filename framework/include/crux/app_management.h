@@ -60,8 +60,8 @@ crux_app_result_t crux_app_status_register(crux_app_context_t *context,
 /*
  * Register the application's parameter table, once, inside init. The entries follow the rules of
  * <crux/config_service.h>, and the application loads each parameter before init returns. At most
- * CRUX_CONFIG_SERVICE_MAX entries, and five fewer with CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS,
- * whose own entries share the table.
+ * CRUX_CONFIG_SERVICE_MAX entries, five fewer with CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS and two
+ * fewer with CONFIG_CRUX_FRAMEWORK_LOG_FILE, whose own entries share the table.
  */
 crux_app_result_t crux_app_parameters_register(crux_app_context_t *context,
                                                const crux_config_service_entry_t *entries,

@@ -242,8 +242,9 @@ class FactoryReset(unittest.TestCase):
         self.assertGreaterEqual(int(ssh.group(1)), save + drain)
         self.assertIn("#define REBOOT_FACTORY_RESET_MS (REBOOT_SSH_STOP_MS + CONFIGURATION_CLOSE_WAIT_MS)",
                       read(thread))
-        self.assertIn("#define REBOOT_RELOAD_MS (REBOOT_CALL_MS + REBOOT_PLANNED_STOP_MS + "
-                      "REBOOT_FACTORY_RESET_MS)", read(thread))
+        # With the file log, the planned reset also waits for it (REBOOT_LOG_SYNC_MS).
+        self.assertRegex(read(thread), r"#define REBOOT_RELOAD_MS\s*\\\n\s*\(REBOOT_CALL_MS \+ REBOOT_PLANNED_STOP_MS "
+                                       r"\+ REBOOT_FACTORY_RESET_MS \+ REBOOT_LOG_SYNC_MS\)")
 
     def test_the_reboot_thread_has_the_stack_of_the_threads_that_save(self):
         thread = read("framework/ports/zephyr/reboot_zephyr.c")

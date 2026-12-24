@@ -3,9 +3,10 @@
 #define ROOT_CLEAR_H
 
 /*
- * The factory reset of one root's directory: the application data root ("app") and the file area's
- * root ("sftp"). Plain C over the storage port's two native reset calls (storage_port.h), so that a
- * host test can run it against a fake port. The composition zone calls it (access_start.c).
+ * The factory reset of one root's directory: the application data root ("app"), the file area's
+ * root ("sftp") and the file log's root ("logs"). Plain C over the storage port's two native reset
+ * calls (storage_port.h), so that a host test can run it against a fake port. The composition zone
+ * calls it (access_start.c).
  */
 
 #include <stdbool.h>
@@ -21,14 +22,15 @@
 #define ROOT_CLEAR_PATH_MAX 256u
 
 /*
- * Remove every entry below the directory of root, STORAGE_PORT_APP_ROOT or STORAGE_PORT_FILES_ROOT,
- * and leave the directory itself. The walk lists each directory again after every removal and goes
- * into a subdirectory before it removes it, with one path buffer and no recursion; names come only
- * from the listing, and a name that is empty, "." or "..", or holds a "/" stops the walk, so it
- * never leaves the directory. True when the directory lists empty at the end, or is not on the
- * volume. False when a listing or a removal fails, a path does not fit ROOT_CLEAR_PATH_MAX, or the
- * directory still holds an entry after ROOT_CLEAR_ENTRIES_MAX removals: the caller then stops the
- * reset before it erases anything else. Not reentrant (static buffers, as the port's calls).
+ * Remove every entry below the directory of root, STORAGE_PORT_APP_ROOT, STORAGE_PORT_FILES_ROOT or
+ * STORAGE_PORT_LOGS_ROOT, and leave the directory itself. The walk lists each directory again after
+ * every removal and goes into a subdirectory before it removes it, with one path buffer and no
+ * recursion; names come only from the listing, and a name that is empty, "." or "..", or holds a
+ * "/" stops the walk, so it never leaves the directory. True when the directory lists empty at the
+ * end, or is not on the volume. False when a listing or a removal fails, a path does not fit
+ * ROOT_CLEAR_PATH_MAX, or the directory still holds an entry after ROOT_CLEAR_ENTRIES_MAX removals:
+ * the caller then stops the reset before it erases anything else. Not reentrant (static buffers, as
+ * the port's calls).
  */
 bool crux_framework_root_reset(int root);
 

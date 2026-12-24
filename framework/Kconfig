@@ -144,8 +144,8 @@ config CRUX_FRAMEWORK_SSH
 	  listen address, limits) are the CONFIG_CRUX_SSH_* symbols. The host key is the
 	  device's, from the credential store, made at the first start; the log shows its
 	  public fingerprint. With CONFIG_CRUX_SSH_CLI an SSH session has the commands of the
-	  serial console that allow the SSH channel, so that console must be on. The
-	  framework's own commands are for the serial console only. With CONFIG_CRUX_SSH_SFTP the step
+	  serial console that allow the SSH channel, so that console must be on. Of the
+	  framework's own commands, "log status" and "log file" allow it. With CONFIG_CRUX_SSH_SFTP the step
 	  first starts the file area (CRUX_FRAMEWORK_FILE_AREA), and SFTP serves it. A factory
 	  reset stops SSH, which ends every session, before it empties the area. A refused
 	  start leaves the device running without SSH. The SSH threads have no task watchdog
@@ -158,7 +158,8 @@ config CRUX_FRAMEWORK_FILE_AREA
 	depends on CRUX_FRAMEWORK_ACCESS && CRUX_FILE_SERVICE
 	help
 	  Start the Crux File service with one area, "files", on the directory "sftp" of the
-	  framework's volume (framework/compose/file_area_start.c). SFTP needs the area, so an
+	  framework's volume (framework/compose/file_area_start.c), and with
+	  CRUX_FRAMEWORK_LOG_FILE the read-only area "logs". SFTP needs the area, so an
 	  image with SSH and CONFIG_CRUX_SSH_SFTP always has it, and the ssh step starts it. The
 	  update commands (CRUX_FRAMEWORK_UPDATE) need it too, and it then starts before the command
 	  line. Without either a product may turn it on for its own commands; it starts before the
@@ -199,6 +200,33 @@ config CRUX_FRAMEWORK_SFTP_MAX_ENTRIES
 	help
 	  The most files in the area "files", partial uploads included. A factory reset removes
 	  up to 1024 files from the area, the top of this range. A starting value, not measured.
+
+config CRUX_FRAMEWORK_LOG_FILE
+	bool "Log files on the framework's volume [EXPERIMENTAL]"
+	default y
+	depends on CRUX_LOG_FILE && CRUX_FRAMEWORK_SUPERVISION && CRUX_FRAMEWORK_ACCESS
+	help
+	  Keep the image's log in the directory "logs" of the framework's volume
+	  (docs/logging-contract.md), next to the console. The first line of each start names the
+	  boot counter, the image and the reset cause. "log status" shows its state to a role with
+	  status.read. "log file on", "off", "level" and "clear" need access.manage and leave a
+	  security event; the settings are saved. In an image with the file area the files are the
+	  read-only area "logs", for a role with log.read, which the framework gives only to a role
+	  with access.manage. The files are not encrypted, and they hold whatever the image logs. A
+	  factory reset removes them.
+
+	  When the volume is smaller than the limits of everything that the framework keeps on it
+	  and CRUX_FRAMEWORK_STORAGE_RESERVE_BYTES together, the file log stays off and says so.
+	  Off, the image starts the file log itself with its own File root, or not at all.
+
+config CRUX_FRAMEWORK_STORAGE_RESERVE_BYTES
+	int "Bytes of the volume that the file log leaves to settings and accounts"
+	default 262144
+	range 0 2147483647
+	depends on CRUX_FRAMEWORK_LOG_FILE
+	help
+	  What the settings file, the credential store and the file system itself may need, for the
+	  check of CRUX_FRAMEWORK_LOG_FILE. A starting value, not measured.
 
 config CRUX_FRAMEWORK_UPDATE
 	bool "Update commands: install a signed image from the file area [EXPERIMENTAL]"
@@ -586,6 +614,12 @@ config CRUX_FRAMEWORK_FAULT_INJECTION
 	  can select it.
 
 endif # CRUX_FRAMEWORK_SUPERVISION
+
+# The log files: on where they survive a restart and where turning them off does too, which needs a
+# volume that is kept and settings in a file on it. The other conditions are those that the file log's
+# own build refuses. A product that sets the value itself keeps it.
+configdefault CRUX_LOG_FILE
+	default y if CRUX_FRAMEWORK_STORAGE_KEEP && CRUX_CONFIGURATION_SETTINGS_PROVIDER && CRUX_FRAMEWORK_SUPERVISION && LOG_MODE_DEFERRED && LOG_PROCESS_THREAD && !LOG_TIMESTAMP_USE_REALTIME
 
 # The framework's own task watchdog channels, eight at most (three framework threads: time
 # synchronisation, reboot and storage worker; and up to five Crux service threads, gap C8), and the

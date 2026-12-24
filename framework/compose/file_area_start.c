@@ -2,8 +2,9 @@
 
 /*
  * The composition zone of the file area: the one place that starts the Crux File service, with the
- * area "files" that SFTP and the commands of the image read and write through. It implements the
- * port that framework/src declares (file_area_port.h), and needs only public Crux headers.
+ * area "files" that SFTP and the commands of the image read and write through, and with the file
+ * log the area "logs", which they only read. It implements the port that framework/src declares
+ * (file_area_port.h), and needs only public Crux headers.
  *
  * The service does not tell its caller when it could not list an area, so this file lists the
  * directory once itself after the start, and logs a failure.
@@ -34,20 +35,34 @@ _Static_assert(CONFIG_CRUX_FRAMEWORK_SFTP_FILE_MAX_BYTES <=
                    CONFIG_CRUX_FRAMEWORK_SFTP_AREA_MAX_BYTES,
                "one file of the file area fits in the area");
 
-/* One area, on its own root. SFTP writes directly, and a managed-only area refuses every SFTP
- * write (Crux docs/sftp-design.md), so the area allows both modes; the partial suffix lets the
- * service remove an upload that never finished. */
-static const crux_file_area_t areas[] = {{
-    .name = "files",
-    .root = STORAGE_PORT_FILES_ROOT,
-    .read_permission = FILE_AREA_PORT_PERMISSION_READ,
-    .write_permission = FILE_AREA_PORT_PERMISSION_WRITE,
-    .max_file_bytes = (uint64_t)CONFIG_CRUX_FRAMEWORK_SFTP_FILE_MAX_BYTES,
-    .max_area_bytes = (uint64_t)CONFIG_CRUX_FRAMEWORK_SFTP_AREA_MAX_BYTES,
-    .max_entries = (uint16_t)CONFIG_CRUX_FRAMEWORK_SFTP_MAX_ENTRIES,
-    .partial_suffix = ".filepart",
-    .write_modes = CRUX_FILE_SERVICE_MANAGED | CRUX_FILE_SERVICE_DIRECT,
-}};
+/* Each area is on its own root. SFTP writes directly, and a managed-only area refuses every SFTP
+ * write (Crux docs/sftp-design.md), so the area "files" allows both modes; the partial suffix lets
+ * the service remove an upload that never finished. The area "logs" has no write permission, so it
+ * is read-only. The limits of a read-only area bound nothing here; the file log keeps its own. */
+static const crux_file_area_t areas[] = {
+    {
+        .name = "files",
+        .root = STORAGE_PORT_FILES_ROOT,
+        .read_permission = FILE_AREA_PORT_PERMISSION_READ,
+        .write_permission = FILE_AREA_PORT_PERMISSION_WRITE,
+        .max_file_bytes = (uint64_t)CONFIG_CRUX_FRAMEWORK_SFTP_FILE_MAX_BYTES,
+        .max_area_bytes = (uint64_t)CONFIG_CRUX_FRAMEWORK_SFTP_AREA_MAX_BYTES,
+        .max_entries = (uint16_t)CONFIG_CRUX_FRAMEWORK_SFTP_MAX_ENTRIES,
+        .partial_suffix = ".filepart",
+        .write_modes = CRUX_FILE_SERVICE_MANAGED | CRUX_FILE_SERVICE_DIRECT,
+    },
+#ifdef CONFIG_CRUX_FRAMEWORK_LOG_FILE
+    {
+        .name = "logs",
+        .root = STORAGE_PORT_LOGS_ROOT,
+        .read_permission = FILE_AREA_PORT_PERMISSION_LOG_READ,
+        .max_file_bytes = (uint64_t)CONFIG_CRUX_LOG_FILE_FILE_BYTES,
+        .max_area_bytes =
+            (uint64_t)CONFIG_CRUX_LOG_FILE_FILES * (uint64_t)CONFIG_CRUX_LOG_FILE_FILE_BYTES,
+        .max_entries = (uint16_t)CONFIG_CRUX_LOG_FILE_FILES,
+    },
+#endif
+};
 
 /* The two roots of the credential store, which no area may reach. */
 static const crux_file_root_t reserved_roots[] = {STORAGE_PORT_STORE_ROOT_A,
