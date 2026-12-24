@@ -282,8 +282,8 @@ static void drain_events(void)
 /* An SSH public key of a type that Access takes, with known bytes. */
 static size_t known_key(uint8_t key[64])
 {
-    static const uint8_t head[] = {0u,   0u,  0u,  0x0bu, 's', 's', 'h', '-', 'e', 'd',
-                                   '2',  '5', '5', '1',   '9', 0u,  0u,  0u,  0x20u};
+    static const uint8_t head[] = {0u,  0u,  0u,  0x0bu, 's', 's', 'h', '-', 'e',  'd',
+                                   '2', '5', '5', '1',   '9', 0u,  0u,  0u,  0x20u};
 
     memcpy(key, head, sizeof head);
     memset(&key[sizeof head], KEY_BYTE, 32u);

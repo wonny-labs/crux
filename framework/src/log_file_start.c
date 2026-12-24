@@ -13,7 +13,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define LOG_TAG "log"
+#define LOG_TAG "framework"
 /* The most of the log files, and of a commit in the first line of a start: enough to find it. */
 #define FILES_MAX_BYTES                                                                            \
     ((uint64_t)CONFIG_CRUX_LOG_FILE_FILES * (uint64_t)CONFIG_CRUX_LOG_FILE_FILE_BYTES)
@@ -94,16 +94,15 @@ static void append_causes(uint32_t causes)
     }
 }
 
-/* One commit of the image identity: what stands before the next '-', cut to COMMIT_DIGITS. Returns
- * what follows. */
-static const char *append_commit(const char *label, const char *identity)
+/* Append one commit of the image identity: what stands before the next '-', cut to COMMIT_DIGITS.
+ * Returns what follows. */
+static const char *append_commit(const char *identity)
 {
     const size_t whole = strcspn(identity, "-");
     char commit[COMMIT_DIGITS + 1];
 
     (void)snprintf(commit, sizeof commit, "%.*s",
                    whole < COMMIT_DIGITS ? (int)whole : COMMIT_DIGITS, identity);
-    append(label);
     append(commit);
     return identity[whole] == '-' ? &identity[whole + 1u] : &identity[whole];
 }
@@ -115,7 +114,12 @@ static void describe(const log_file_boot_t *boot)
         append(" version ");
         append(boot->version);
     }
-    (void)append_commit(" application ", append_commit(" crux ", boot->image));
+    append(" crux ");
+
+    const char *const application = append_commit(boot->image);
+
+    append(" application ");
+    (void)append_commit(application);
     append_causes(boot->reset_causes);
 }
 
@@ -322,36 +326,35 @@ static bool file_at(unsigned int place, char name[NAME_CAPACITY], bool *end)
 
 /* The root is for the log files alone, so every file in it goes. One that cannot be removed stays
  * in the listing, and the next one is looked for behind it. */
-static log_file_result_t remove_files(unsigned int *removed, unsigned int *left)
+static log_file_result_t remove_files(log_file_cleared_t *cleared)
 {
     for (unsigned int tries = 0u; tries < CLEAR_TRIES_MAX; tries++) {
         char name[NAME_CAPACITY];
         bool end = false;
 
-        if (!file_at(*left, name, &end)) {
+        if (!file_at(cleared->left, name, &end)) {
             return LOG_FILE_FAILED;
         }
         if (end) {
             break;
         }
         if (crux_file_remove_at(STORAGE_PORT_LOGS_ROOT, name) == CRUX_FILE_OK) {
-            (*removed)++;
+            cleared->removed++;
         } else {
-            (*left)++;
+            cleared->left++;
         }
     }
-    return *left == 0u ? LOG_FILE_DONE : LOG_FILE_INCOMPLETE;
+    return cleared->left == 0u ? LOG_FILE_DONE : LOG_FILE_INCOMPLETE;
 }
 
-log_file_result_t crux_framework_log_file_clear(unsigned int *removed, unsigned int *left)
+log_file_result_t crux_framework_log_file_clear(log_file_cleared_t *cleared)
 {
-    *removed = 0u;
-    *left = 0u;
+    *cleared = (log_file_cleared_t){0};
     if (!gate_take(GATE_BUSY)) {
         return LOG_FILE_BUSY;
     }
     log_file_result_t result =
-        crux_log_file_stop() == CRUX_OK ? remove_files(removed, left) : LOG_FILE_FAILED;
+        crux_log_file_stop() == CRUX_OK ? remove_files(cleared) : LOG_FILE_FAILED;
 
     if (run() != CRUX_OK) {
         result = LOG_FILE_FAILED;

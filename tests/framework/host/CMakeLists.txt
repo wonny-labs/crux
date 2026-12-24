@@ -222,7 +222,7 @@ add_test(NAME storage_logs COMMAND crux_framework_storage_logs_test)
 add_executable(crux_framework_log_file_start_test test_log_file_start.c
     ../../../framework/src/log_file_start.c)
 target_include_directories(crux_framework_log_file_start_test PRIVATE ../../../framework/src
-    ../../../components/logging/include ../../../components/logging/file/include
+    ../../../components/logging/include
     ../../../components/file/include ../../../components/config_service/include
     ../../../components/configuration/include ../../../components/access/include
     ../../../components/system/include ../../../components/base/include)
@@ -235,7 +235,7 @@ add_test(NAME log_file_start COMMAND crux_framework_log_file_start_test)
 add_executable(crux_framework_log_file_commands_test test_log_file_commands.c
     ../../../framework/src/log_file_commands.c)
 target_include_directories(crux_framework_log_file_commands_test PRIVATE ../../../framework/src
-    ../../../components/logging/include ../../../components/logging/file/include
+    ../../../components/logging/include
     ../../../components/file/include ../../../components/config_service/include
     ../../../components/configuration/include ../../../components/access/include
     ../../../components/cli/include ../../../components/security_event/include

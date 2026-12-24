@@ -247,10 +247,8 @@ crux_status_t crux_log_write(crux_log_level_t level, const char *tag, const char
 
 static log_file_boot_t boot_of(uint32_t causes)
 {
-    return (log_file_boot_t){.boot_counter = 12u,
-                             .image = IMAGE,
-                             .reset_causes = causes,
-                             .other_max_bytes = OTHERS};
+    return (log_file_boot_t){
+        .boot_counter = 12u, .image = IMAGE, .reset_causes = causes, .other_max_bytes = OTHERS};
 }
 
 /* A program that has not started: a volume of just the size that is needed, and nothing stored. */
@@ -471,50 +469,47 @@ static void put_files(void)
 
 static void a_clear_removes_every_file_and_goes_on(void)
 {
-    unsigned int removed = 99u;
-    unsigned int left = 99u;
+    log_file_cleared_t cleared = {99u, 99u};
     uint64_t bytes = 0u;
 
     blank();
     start();
     put_files();
-    CHECK(crux_framework_log_file_usage(&removed, &bytes) && removed == FILES_MAX);
-    CHECK(bytes == FILES_MAX * 1000u);
-    CHECK(crux_framework_log_file_clear(&removed, &left) == LOG_FILE_DONE);
-    CHECK(removed == FILES_MAX && left == 0u);
+    CHECK(crux_framework_log_file_usage(&cleared.removed, &bytes) && cleared.removed == FILES_MAX);
+    CHECK(bytes == (uint64_t)FILES_MAX * 1000u);
+    CHECK(crux_framework_log_file_clear(&cleared) == LOG_FILE_DONE);
+    CHECK(cleared.removed == FILES_MAX && cleared.left == 0u);
     CHECK(fake.running && fake.stops == 1 && fake.starts == 2 && fake.removals_while_running == 0);
     CHECK(fake.saves == 0);
 }
 
 static void a_clear_leaves_the_file_of_a_reader_and_says_so(void)
 {
-    unsigned int removed = 0u;
-    unsigned int left = 0u;
+    log_file_cleared_t cleared = {0u, 0u};
 
     blank();
     start();
     put_files();
     fake.held[1] = true;
-    CHECK(crux_framework_log_file_clear(&removed, &left) == LOG_FILE_INCOMPLETE);
-    CHECK(removed == FILES_MAX - 1u && left == 1u);
+    CHECK(crux_framework_log_file_clear(&cleared) == LOG_FILE_INCOMPLETE);
+    CHECK(cleared.removed == FILES_MAX - 1u && cleared.left == 1u);
     CHECK(fake.present[1] && !fake.present[2] && !fake.present[3] && fake.running);
 }
 
 /* Also while it is off, which is when an operator wants the old files gone. */
 static void a_clear_works_while_it_is_off_and_does_not_turn_it_on(void)
 {
-    unsigned int removed = 0u;
-    unsigned int left = 0u;
+    log_file_cleared_t cleared = {0u, 0u};
 
     blank();
     fake.load_enabled = CRUX_CONFIG_OK;
     start();
     put_files();
-    CHECK(crux_framework_log_file_clear(&removed, &left) == LOG_FILE_DONE);
-    CHECK(removed == FILES_MAX && !fake.running);
+    CHECK(crux_framework_log_file_clear(&cleared) == LOG_FILE_DONE);
+    CHECK(cleared.removed == FILES_MAX && !fake.running);
     fake.open = CRUX_FILE_ERR_NOT_READY;
-    CHECK(crux_framework_log_file_clear(&removed, &left) == LOG_FILE_FAILED);
-    CHECK(removed == 0u && left == 0u);
+    CHECK(crux_framework_log_file_clear(&cleared) == LOG_FILE_FAILED);
+    CHECK(cleared.removed == 0u && cleared.left == 0u);
 }
 
 static log_file_result_t second_change;
@@ -522,11 +517,11 @@ static bool second_close;
 
 static void change_meanwhile(void)
 {
-    unsigned int count = 0u;
+    log_file_cleared_t cleared = {0};
 
     fake.during_stop = NULL;
     second_change = crux_framework_log_file_level(CRUX_LOG_ERROR);
-    CHECK(crux_framework_log_file_clear(&count, &count) == LOG_FILE_BUSY);
+    CHECK(crux_framework_log_file_clear(&cleared) == LOG_FILE_BUSY);
     second_close = crux_framework_log_file_close();
 }
 
@@ -554,14 +549,14 @@ static void a_planned_reset_waits_half_a_second_at_most(void)
 /* Last: the close is for good in this program. */
 static void after_a_close_nothing_starts_it_again(void)
 {
-    unsigned int count = 0u;
+    log_file_cleared_t cleared = {0};
 
     blank();
     start();
     CHECK(crux_framework_log_file_close());
     CHECK(!fake.running);
     CHECK(crux_framework_log_file_enable(true) == LOG_FILE_BUSY);
-    CHECK(crux_framework_log_file_clear(&count, &count) == LOG_FILE_BUSY);
+    CHECK(crux_framework_log_file_clear(&cleared) == LOG_FILE_BUSY);
     CHECK(!fake.running && fake.saves == 0);
     CHECK(crux_framework_log_file_close()); /* the operator repeats the factory reset */
 }

@@ -61,9 +61,15 @@ typedef enum {
 log_file_result_t crux_framework_log_file_enable(bool enabled);
 log_file_result_t crux_framework_log_file_level(crux_log_level_t level);
 
+/* What a clear did with the files. */
+typedef struct {
+    unsigned int removed;
+    unsigned int left;
+} log_file_cleared_t;
+
 /* Remove the log files, and go on with a new one when the file log runs. A file that a reader has
- * open stays. The two counts are always set. */
-log_file_result_t crux_framework_log_file_clear(unsigned int *removed, unsigned int *left);
+ * open stays. The counts are always set. */
+log_file_result_t crux_framework_log_file_clear(log_file_cleared_t *cleared);
 
 typedef struct {
     bool enabled;           /* the setting */

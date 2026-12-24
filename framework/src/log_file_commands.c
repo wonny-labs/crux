@@ -178,7 +178,9 @@ static void record(crux_cli_call_t *call, uint16_t id, bool succeeded, const cha
     crux_security_event_emit(&event);
 }
 
-/* Record a change of a setting, and say what came of it. */
+/* Record a change of a setting, and say what came of it. The callers name the setting by its key
+ * and the value by its word. */
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters) */
 static crux_cli_result_t changed(crux_cli_call_t *call, log_file_result_t result, const char *key,
                                  const char *value, const char *done)
 {
@@ -232,20 +234,20 @@ static crux_cli_result_t set_level(crux_cli_call_t *call, const char *name)
 
 static crux_cli_result_t clear(crux_cli_call_t *call)
 {
-    unsigned int removed = 0u;
-    unsigned int left = 0u;
+    log_file_cleared_t cleared;
     char line[LINE_SIZE];
-    const log_file_result_t result = crux_framework_log_file_clear(&removed, &left);
+    const log_file_result_t result = crux_framework_log_file_clear(&cleared);
 
     if (result == LOG_FILE_BUSY) {
         return refuse(call, "busy, try again\n");
     }
     record(call, FRAMEWORK_EVENT_LOG_CLEARED, result == LOG_FILE_DONE, NULL);
-    if (left > 0u) {
+    if (cleared.left > 0u) {
         (void)snprintf(line, sizeof line,
-                       "log files removed: %u\nleft: %u, in use or not removable\n", removed, left);
+                       "log files removed: %u\nleft: %u, in use or not removable\n",
+                       cleared.removed, cleared.left);
     } else {
-        (void)snprintf(line, sizeof line, "log files removed: %u\n", removed);
+        (void)snprintf(line, sizeof line, "log files removed: %u\n", cleared.removed);
     }
     return result == LOG_FILE_DONE ? say(call, line) : refuse(call, line);
 }

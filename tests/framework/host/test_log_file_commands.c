@@ -63,11 +63,11 @@ log_file_result_t crux_framework_log_file_level(crux_log_level_t level)
     return fake.result;
 }
 
-log_file_result_t crux_framework_log_file_clear(unsigned int *removed, unsigned int *left)
+log_file_result_t crux_framework_log_file_clear(log_file_cleared_t *cleared)
 {
     fake.clears++;
-    *removed = fake.removed;
-    *left = fake.left;
+    cleared->removed = fake.removed;
+    cleared->left = fake.left;
     return fake.result;
 }
 
@@ -101,6 +101,7 @@ crux_cli_result_t crux_cli_write(crux_cli_call_t *call, const void *data, size_t
     return CRUX_CLI_OK;
 }
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the contract fixes this signature.
 crux_access_result_t crux_access_session_origin(crux_access_session_t session, uint8_t *channel,
                                                 uint8_t source[16], uint8_t *source_length)
 {
@@ -211,18 +212,17 @@ static void a_level_is_one_of_four_words(void)
     for (size_t index = 0; index < sizeof levels / sizeof levels[0]; index++) {
         CHECK(log_file("level", levels[index].word) == CRUX_CLI_OK);
         CHECK(fake.levels == (int)index + 1 && fake.level == levels[index].level);
-        CHECK(event_was(FRAMEWORK_EVENT_LOG_CHANGED, CRUX_SECURITY_EVENT_OK,
-                        levels[index].subject));
+        CHECK(
+            event_was(FRAMEWORK_EVENT_LOG_CHANGED, CRUX_SECURITY_EVENT_OK, levels[index].subject));
     }
     CHECK(strcmp(fake.output, "file log level debug\n") == 0);
 }
 
 static void anything_else_is_a_usage_error_and_changes_nothing(void)
 {
-    static const char *const wrong[][2] = {{"level", NULL},   {"level", "off"}, {"level", "INFO"},
-                                           {"level", ""},     {"on", "now"},    {"off", "now"},
-                                           {"clear", "all"},  {"status", NULL}, {"", NULL},
-                                           {"info", "level"}};
+    static const char *const wrong[][2] = {
+        {"level", NULL}, {"level", "off"}, {"level", "INFO"}, {"level", ""}, {"on", "now"},
+        {"off", "now"},  {"clear", "all"}, {"status", NULL},  {"", NULL},    {"info", "level"}};
 
     memset(&fake, 0, sizeof fake);
     for (size_t index = 0; index < sizeof wrong / sizeof wrong[0]; index++) {

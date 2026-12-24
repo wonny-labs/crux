@@ -21,7 +21,7 @@ add_executable(crux_log_file_queue_test file/queue_test.c
 add_executable(crux_log_file_core_test file/core_test.c
     ../../components/logging/file/src/log_file_core.c
     ../../components/logging/src/logging_console_queue.c ../../components/file/src/line_files.c)
-target_include_directories(crux_log_file_core_test PRIVATE ../../components/logging/file/include
+target_include_directories(crux_log_file_core_test PRIVATE
     ../../components/logging/file/src ../../components/file/src)
 target_link_libraries(crux_log_file_core_test PRIVATE crux_file_fake crux_logging_api)
 foreach(test IN ITEMS queue core)

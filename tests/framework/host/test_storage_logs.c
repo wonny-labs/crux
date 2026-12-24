@@ -158,7 +158,7 @@ static void the_root_has_a_directory_and_a_limit_of_its_own(void)
     CHECK(crux_framework_storage_port_logs_bind(8u, 65536u) == STORAGE_PORT_OK);
     CHECK(bound_root == STORAGE_PORT_LOGS_ROOT);
     CHECK(strcmp(bound_path, "/VOL:/logs") == 0);
-    CHECK(bound_limit == 8u * 65536u);
+    CHECK(bound_limit == (uint64_t)8u * 65536u);
 }
 
 /* Crux File counts each file in whole units, so a limit of the plain product would refuse the last
@@ -167,7 +167,7 @@ static void the_limit_counts_each_file_in_whole_units(void)
 {
     volume_of(4096u, 1024u);
     CHECK(crux_framework_storage_port_logs_bind(3u, 10000u) == STORAGE_PORT_OK);
-    CHECK(bound_limit == 3u * 12288u);
+    CHECK(bound_limit == (uint64_t)3u * 12288u);
 }
 
 static void a_root_that_cannot_be_bound_says_why(void)
