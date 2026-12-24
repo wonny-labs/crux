@@ -274,17 +274,30 @@ if(CONFIG_CRUX_ACCESS)
         "${CMAKE_CURRENT_BINARY_DIR}/security_event")
 endif()
 
+# Lines in a bounded set of files, a private part of File: a library of its own, so that an image
+# holds it once whatever the number of its users. It is built only for a user.
+if(CONFIG_CRUX_SECURITY_EVENT_STORE OR CONFIG_CRUX_LOG_FILE)
+    if(NOT TARGET crux::file)
+        message(FATAL_ERROR "CONFIG_CRUX_LOG_FILE and CONFIG_CRUX_SECURITY_EVENT_STORE need a Crux File "
+                            "provider: set one of the CONFIG_CRUX_FILE_* selections")
+    endif()
+    zephyr_library_named(crux_file_lines)
+    zephyr_library_sources(../components/file/src/line_files.c)
+    zephyr_library_link_libraries(crux::file)
+endif()
+
+# The file log (Experimental), after Logging, Time and File.
+if(CONFIG_CRUX_LOG_FILE)
+    add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/../components/logging/file/ports/zephyr"
+        "${CMAKE_CURRENT_BINARY_DIR}/log_file")
+    cmake_language(DEFER CALL crux_assert_portable_usage crux::log_file)
+endif()
+
 # The security event store (experimental): the drain's sink over Crux File, under its own symbol,
 # which needs CONFIG_CRUX_ACCESS and so a File provider. The image calls
 # crux_security_event_store_attach() with its File root before crux_security_event_start(). It is a
 # Zephyr library with its header on the Zephyr include path, and no crux:: target of its own.
 if(CONFIG_CRUX_SECURITY_EVENT_STORE)
-    # A private part of File, as a library of its own so that an image holds it once whatever the
-    # number of its users. It is built only for a user, and the store is the only one.
-    zephyr_library_named(crux_file_lines)
-    zephyr_library_sources(../components/file/src/line_files.c)
-    zephyr_library_link_libraries(crux::file)
-
     zephyr_library_named(crux_security_event_store)
     zephyr_library_sources(../components/security_event/store/src/security_event_store.c)
     zephyr_library_include_directories(../components/file/src)

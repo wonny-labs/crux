@@ -2,7 +2,8 @@
 
 Status: **approved for implementation** by the user on 24 October 2026, at
 proposal commit `ed6f3bd`. Approval includes the completed-text contract and
-TDD outline; hardware, merge and issue closure remain excluded.
+TDD outline; hardware, merge and issue closure remain excluded. The
+[file log amendment](#file-log-amendment) is approved too.
 
 ## Intent, baseline and scope
 
@@ -24,6 +25,8 @@ physical qualification or production sizing.
 Do not add a second logging framework, Crux queue/worker, backend registry,
 instances, dynamic backend switching, file/network persistence, panic/fatal
 logging, hexdump, public flush/drain, per-module filter registry or timestamps.
+The [file log amendment](#file-log-amendment) lifts this for one output: persistence
+in files, with its own queue, thread, times and sync.
 The native logging worker and buffer remain owned by Zephyr. No dependency on
 `crux::serial`, `crux::thread`, `crux::sync` or `crux::queue` is needed.
 
@@ -166,7 +169,7 @@ new registry or runtime API. Initial Zephyr profile:
 - Native maximum level DEBUG and an explicit DEBUG-capable Crux source; native
   runtime filtering disabled so it cannot silently override the Crux threshold.
 - All other pinned native logging backends, including native_posix/RTT/file/network,
-  disabled. Reject additional/unsupported selections at build/configuration time.
+  disabled. The backend of the [file log](#file-log-amendment) is Crux's own and allowed. Reject additional/unsupported selections at build/configuration time.
 - Explicit `zephyr,log-uart` chosen list containing exactly one enabled UART;
   no implicit Console fallback in the initial Crux profile. Reject missing,
   disabled or unsupported bindings.
@@ -244,3 +247,24 @@ The user approved the two-function completed-text contract, global filter,
 best-effort success/loss semantics, task-only/context/blocking limits and the
 initial dedicated native-UART profile plus TDD outline. Implementation and software
 qualification may proceed within that scope. Hardware operation, PR merge and Issue #29 closure remain unauthorised.
+
+## File log amendment
+
+A device in the field has no reader on its UART, so the log from before a reset is lost. The file log
+(`crux::log_file`) keeps it in files. The [contract](../logging-contract.md#file-log) says what it does; this section
+gives the reasons. The rest of this design still holds for `<crux/logging.h>`, which does not change.
+
+| Choice | Reason | Main alternative rejected | Label and source |
+| --- | --- | --- | --- |
+| A log backend, registered with `LOG_BACKEND_DEFINE` | It gets every message of the image, with level, source and time, and needs no change in the callers | A copy of each `crux_log_write()` text: it misses Zephyr's own messages | Standard: Zephyr v4.5.0 `doc/services/logging/index.rst`, "Logging backends" |
+| Its own backend, not Zephyr's file system backend | Zephyr's (`subsys/logging/backends/log_backend_fs.c`) makes file system calls on the log thread, so slow storage stops the UART too, and one error ends it until a restart | `CONFIG_LOG_BACKEND_FS` | Project-specific workaround, on the standard mechanism above |
+| A queue and a thread of its own | Only this thread waits for storage. The queue also keeps messages from before the mount | Writes on the log thread | Project-specific workaround |
+| A native Zephyr thread | A log backend is Zephyr code anyway, and Crux Thread is frozen for new code | A Crux Thread | Standard: Zephyr `K_THREAD_DEFINE` |
+| Drop what is new when the queue is full, and count it | It is the rule of Logging above, and the messages before a fault often explain it | Overwrite the oldest | Documented but optional: the same choice as Zephyr's `CONFIG_LOG_MODE_OVERFLOW=n` |
+| One sync for each write, 30 seconds after the first message, at least 10 seconds apart | It limits flash wear in a flood. The cost is up to 30 seconds of messages at a power cut | A sync for each line, as the event store does | Project-specific workaround |
+| Numbered files, whose names never change | No rename that a power cut can interrupt, and a reader keeps a stable name. The event store uses the same code | `log.0`, renamed at each rotation | Project-specific workaround |
+| Nothing is written after a panic | A File call needs threads and locks that a fatal error may have stopped, and a damaged volume is worse than missing lines | A last write from the panic hook | Documented: the same Zephyr page has a backend stop using the scheduler and interrupts at a panic. Writing nothing at all is project-specific |
+| `up=` always, `wall=` when the clock is set | The clock can be unset or change, and the time since the start always sorts the lines of one start | Wall time only | Project-specific workaround |
+
+The target lives in `components/logging/file/`. The decisions are portable code in `src/`, tested on the Host with a
+clock that the test sets. The backend, the locks and the thread are in `ports/zephyr/`.

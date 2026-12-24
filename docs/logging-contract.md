@@ -25,7 +25,7 @@ excess length returns OUT_OF_RANGE. There is no silent prefix truncation.
 OK means a valid filtered call or a native submission attempt. It does not
 acknowledge queue admission, completed output or delivery. The native Zephyr
 queue may drop a new record after OK; its aggregate loss report remains enabled.
-There is no public per-record loss counter, flush, drain or retry operation.
+Crux Logging has no public per-record loss counter, flush, drain or retry operation.
 
 Calls are task-context only after startup. ISR/pre-kernel calls return
 NOT_SUPPORTED. Known unavailable devices return NOT_READY; known Host output
@@ -43,8 +43,8 @@ the qualified composition.
 
 The initial Zephyr provider maps to native LOG_ERR/WRN/INF/DBG with an explicit
 DEBUG source ceiling, visible severity, a native line boundary and the common Crux filter. It requires deferred native
-processing, UART TEXT output, autostart, drop-new, no capacity wait, no runtime
-native filter or extra backend. Each tag that Crux's own code writes prints as its
+processing, UART TEXT output, autostart, drop-new, no capacity wait and no runtime
+native filter. The [file log](#file-log) is the only extra backend. Each tag that Crux's own code writes prints as its
 own native source, `crux.<tag>`, or the tag itself when it starts with `crux.`:
 for example `<inf> crux.framework: text`. Crux's tags are `framework`, `time`, `cli`,
 `mgmt`, `network`, `recovery`, `supervisor`, `ssh`, `update` and `crux.security`; each has its
@@ -71,3 +71,91 @@ Build checks reject other Console-sharing configurations. A second shape: with
 console's line redraw; see [the command line contract](cli-contract.md#console-and-logging-on-one-uart).
 See validation evidence
 before adopting a board composition. No physical verification is implied.
+
+## File log
+
+`crux::log_file` (`<crux/log_file.h>`, `CONFIG_CRUX_LOG_FILE`, Experimental, off by default) keeps the image's
+log in files, so that messages from before a reset can be read after it. It is a second output next to the UART or
+the console. It is Zephyr only: a Host build has no `crux::log_file`. The reasons for its design are in
+[File log amendment](design/logging-design.md#file-log-amendment).
+
+It is not an audit log. Messages can be dropped, and the files are neither signed nor encrypted. Use the
+[security event store](security-event-contract.md#file-store) for the record of management activity.
+
+### Start and stop
+
+The composition binds a File root for the log files alone and calls `crux_log_file_start(root, start_text)`. Messages
+wait in RAM from the start of the system, so those from before the call are written too. The call makes no File
+call: if the root is not bound yet, the messages wait until it is. `start_text` goes into the first line of this
+start. Give it what tells one start from the next, such as the boot count, the image version and the reset cause.
+
+`crux_log_file_sync()` writes what was logged before the call, for example before a planned restart.
+`crux_log_file_stop()` leaves no file open, for example before the root's files are erased. Remove the files with
+Crux File; the file log has no call for it.
+
+`crux_log_file_get_status()` gives the state, the last File error and the counts. `progress_age_ms` above about a
+minute means that a File call hangs.
+
+### What the files hold
+
+The files are `log-NNNNNNNNNN.log` in the root, numbered upwards. The newest is the current one. At most
+`CONFIG_CRUX_LOG_FILE_FILES` are kept, each of at most `CONFIG_CRUX_LOG_FILE_FILE_BYTES`: 512 KiB with the defaults.
+The oldest is removed first, and earlier when the volume is full.
+
+One message is one line that ends with a line feed:
+
+```text
+up=30120 inf crux_log_file: start: boot 12 version 1.4.0 reset power-on
+up=812 inf crux.framework: device state=operational
+up=81234 wall=1798068081 wrn crux.network: link down
+up=81240 wall=1798068081 --- 12 log messages dropped ---
+```
+
+| Part | Meaning |
+| --- | --- |
+| `up=` | Milliseconds from the start of the system to the message |
+| `wall=` | Seconds since 1970 in UTC at the message, only when the clock is set at the write. A line `clock set` follows the first lines without it. Needs `CONFIG_CRUX_TIME` |
+| `err`, `wrn`, `inf`, `dbg` | The level |
+| Source | The Zephyr log source, at most 64 characters. `printk` for `printk` text, when the image has `CONFIG_LOG_PRINTK=y` |
+| Text | At most 512 bytes; a longer text ends with `...`. A line feed or tab becomes a space and any other control byte `?`, so a message cannot forge a line |
+
+A line that starts with `#` is what a power cut or a failed write left of a line. It holds no complete message.
+
+The level for the files is `CRUX_LOG_INFO` until `crux_log_file_set_level()` changes it. It cannot bring back what
+`crux_log_set_level()` or a module's own level leaves out.
+
+### When messages are written, and what can be lost
+
+Messages are written 30 seconds after the first waiting one. An error or a half-full queue starts the write at once,
+but not within 10 seconds of the last one. Each write opens the newest file, appends, syncs once and closes it.
+
+| Event | Effect |
+| --- | --- |
+| Power cut | What was not written is lost: up to 30 seconds of messages, or more while writes fail. Lines from before the last sync stay |
+| Fatal error or `log_panic()` | What was queued is lost, and nothing is written until the restart. The UART or console still shows it |
+| Full queue | New messages are dropped. Their number is written as a line and counted in the status |
+| File error | The state is `FAILED`, with a new attempt every minute. The line that failed is kept |
+| Root not bound, or a reader holds the file | The state is `WAITING`, with a new attempt every 10 seconds |
+| Failed sync | The messages of that write are counted as dropped, although some of them can be in the file |
+
+Logging never waits for a file. The file log's own thread makes every File call, so a slow or hanging storage
+delays neither the callers nor the other outputs.
+
+### What the image must provide
+
+- One of the `CONFIG_CRUX_FILE_*` selections, and deferred logging.
+- One File handle and one listing while a write runs. With `CONFIG_CRUX_FILE_SERVICE` the pool defaults rise to 5
+  handles and 3 listings, and the build refuses less.
+- No `CONFIG_LOG_TIMESTAMP_USE_REALTIME`, which the build refuses, and no `log_set_timestamp_func()` of its own,
+  which it cannot detect. Either makes `up=` wrong.
+- A stack that fits the file system (`CONFIG_CRUX_LOG_FILE_STACK_BYTES`). The default has not been measured on a
+  board.
+- Its state messages follow `CONFIG_CRUX_LOG_FILE_LOG_LEVEL`, which starts at `CONFIG_LOG_DEFAULT_LEVEL`. With
+  that at 0 they are off, and only the status shows a failure.
+
+### What must not be logged
+
+The files outlive a restart, and whoever may read the root reads all of the log. So the rules of
+[what never goes into a line](terms-names-and-messages.md#what-never-goes-into-a-line) count more here. Crux's own lines hold no
+password, key or token. They do hold account names, network addresses and the public fingerprints of the host key and
+the certificate. A product must check its own lines and those of the libraries it adds, above all at `DEBUG` level.

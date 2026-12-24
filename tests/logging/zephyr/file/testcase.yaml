@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+common:
+  platform_allow:
+    - native_sim/native/64
+  tags:
+    - logging
+    - filesystem
+  timeout: 120
+tests:
+  crux.logging.file.littlefs:
+    extra_args: EXTRA_CONF_FILE=littlefs.conf
+  crux.logging.file.fatfs:
+    extra_args: EXTRA_CONF_FILE=fatfs.conf

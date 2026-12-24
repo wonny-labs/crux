@@ -50,6 +50,9 @@ config CRUX_FS_RELIANCE_EDGE_HANDLE_COUNT
 
 config CRUX_FS_RELIANCE_EDGE_TASK_COUNT
     int "Threads that may use the file system"
+    # One more for the thread of the file log.
+    default 17 if CRUX_FRAMEWORK && CRUX_LOG_FILE
+    default 9 if CRUX_LOG_FILE
     default 16 if CRUX_FRAMEWORK
     default 8
     range 2 255
