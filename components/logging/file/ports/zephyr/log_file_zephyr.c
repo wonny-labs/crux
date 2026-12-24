@@ -443,7 +443,7 @@ crux_status_t crux_log_file_stop(void)
 }
 
 /* Waits until process() has seen every message that was logged before this call. False when the
- * time is over first. */
+ * time is over first, or after a panic. */
 static bool wait_for_log_thread(k_timepoint_t end)
 {
     /* The messages leave the buffer in their order, so after a full buffer of them the earlier ones
@@ -460,7 +460,7 @@ static bool wait_for_log_thread(k_timepoint_t end)
             (int32_t)((uint32_t)atomic_get(&handled) - last) >= 0) {
             return true;
         }
-        if (sys_timepoint_expired(end)) {
+        if (halted() || sys_timepoint_expired(end)) {
             return false;
         }
         (void)k_msleep(1);

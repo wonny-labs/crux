@@ -10,7 +10,8 @@
 _Static_assert(CRUX_LOG_FILE_PREFIX_MAX >=
                    sizeof("up= wall= inf : ") + (size_t)2 * DIGITS_MAX + CRUX_LOG_FILE_SOURCE_MAX,
                "the longest start of a line must fit");
-_Static_assert(CRUX_LOG_QUEUE_ENTRY_MAX >= sizeof("start: ") + (size_t)CRUX_LOG_FILE_START_TEXT_MAX,
+_Static_assert(CRUX_LOG_QUEUE_ENTRY_MAX >=
+                   sizeof(CRUX_LOG_FILE_START) + (size_t)CRUX_LOG_FILE_START_TEXT_MAX,
                "the start line must fit");
 
 static uint32_t add_saturating(uint32_t left, uint32_t right)
@@ -154,8 +155,8 @@ static const char *level_name(uint8_t level)
 }
 
 /* Puts the start of the line in front of the text, which is at CRUX_LOG_FILE_PREFIX_MAX in the
- * line's buffer. A line without a source is a count of dropped messages. */
-static void hold_line(crux_log_file_core_t *core, const crux_log_record_t *record, size_t length)
+ * line's buffer, and returns its length. A line without a source is a count of dropped messages. */
+static size_t put_prefix(crux_log_file_core_t *core, const crux_log_record_t *record, char *line)
 {
     char prefix[CRUX_LOG_FILE_PREFIX_MAX];
     uint64_t now = core->ports->up_ms();
@@ -177,9 +178,15 @@ static void hold_line(crux_log_file_core_t *core, const crux_log_record_t *recor
         used = append_text(prefix, used, record->source, CRUX_LOG_FILE_SOURCE_MAX);
         used = append_text(prefix, used, ": ", SIZE_MAX);
     }
+    memcpy(&line[CRUX_LOG_FILE_PREFIX_MAX - used], prefix, used);
+    return used;
+}
+
+static void hold_line(crux_log_file_core_t *core, const crux_log_record_t *record, size_t length)
+{
+    size_t used = put_prefix(core, record, core->line);
     core->line_start = CRUX_LOG_FILE_PREFIX_MAX - used;
     core->line_length = used + length;
-    memcpy(&core->line[core->line_start], prefix, used);
     core->line_held = true;
 }
 
@@ -193,30 +200,27 @@ static void hold_drop_line(crux_log_file_core_t *core, uint32_t count)
     hold_line(core, &(crux_log_record_t){.up_ms = core->ports->up_ms()}, length);
 }
 
-static void hold_own_line(crux_log_file_core_t *core, const char *first, const char *second)
+static crux_log_record_t own_record(const crux_log_file_core_t *core)
 {
-    char *text = &core->line[CRUX_LOG_FILE_PREFIX_MAX];
-    size_t length = append_text(text, 0, first, SIZE_MAX);
-    length = append_text(text, length, second, SIZE_MAX);
-    const crux_log_record_t record = {
+    return (crux_log_record_t){
         .up_ms = core->ports->up_ms(), .source = OWN_SOURCE, .level = (uint8_t)CRUX_LOG_INFO};
+}
+
+static void hold_clock_line(crux_log_file_core_t *core)
+{
+    size_t length = append_text(&core->line[CRUX_LOG_FILE_PREFIX_MAX], 0, "clock set", SIZE_MAX);
+    const crux_log_record_t record = own_record(core);
     hold_line(core, &record, length);
 }
 
-/* The next line to write, made only when the one before it is written. False when none is left. */
+/* Makes the next line to write, once the one before it is written. False when none is left. */
 static bool next_line(crux_log_file_core_t *core)
 {
     int64_t wall = 0;
-    if (core->line_held) {
+    if (core->start_due || core->line_held) {
         return true;
     }
     core->line_content = (crux_log_file_content_t){0};
-    if (core->start_due) {
-        core->start_due = false;
-        core->line_content.start = true;
-        hold_own_line(core, "start: ", core->start_text);
-        return true;
-    }
     if (core->lost_unreported > 0u) {
         uint32_t count = core->lost_unreported;
         core->lost_unreported = 0u;
@@ -226,7 +230,7 @@ static bool next_line(crux_log_file_core_t *core)
     if (core->clock_due && core->ports->wall_ms(&wall)) {
         core->clock_due = false;
         core->line_content.clock = true;
-        hold_own_line(core, "clock set", "");
+        hold_clock_line(core);
         return true;
     }
     crux_log_record_t record;
@@ -262,10 +266,23 @@ static void settle_losses(crux_log_file_core_t *core)
     core->unsynced = (crux_log_file_content_t){0};
 }
 
+/* Writes the start line if it is due, else the held line. */
 static crux_file_result_t write_line(crux_log_file_core_t *core)
 {
-    crux_file_result_t result =
-        crux_file_lines_write(&core->files, &core->line[core->line_start], core->line_length);
+    static const crux_log_file_content_t start_content = {.start = true};
+    bool start = core->start_due;
+    const crux_log_file_content_t *content = start ? &start_content : &core->line_content;
+    const char *line = &core->line[core->line_start];
+    size_t length = core->line_length;
+    if (start) {
+        if (core->start_prefix == 0u) {
+            const crux_log_record_t record = own_record(core);
+            core->start_prefix = put_prefix(core, &record, core->start_line);
+        }
+        line = &core->start_line[CRUX_LOG_FILE_PREFIX_MAX - core->start_prefix];
+        length = core->start_prefix + core->start_length;
+    }
+    crux_file_result_t result = crux_file_lines_write(&core->files, line, length);
     settle_losses(core);
     if (result != CRUX_FILE_OK) {
         return result;
@@ -274,13 +291,17 @@ static crux_file_result_t write_line(crux_log_file_core_t *core)
         /* The first line since the file was opened: what came before it is synced. */
         core->unsynced = (crux_log_file_content_t){0};
     }
-    const crux_log_file_content_t *line = &core->line_content;
-    core->unsynced.messages += line->messages;
-    core->unsynced.dropped = add_saturating(core->unsynced.dropped, line->dropped);
-    core->unsynced.start = core->unsynced.start || line->start;
-    core->unsynced.clock = core->unsynced.clock || line->clock;
-    core->written += line->messages;
-    core->line_held = false;
+    core->unsynced.messages += content->messages;
+    core->unsynced.dropped = add_saturating(core->unsynced.dropped, content->dropped);
+    core->unsynced.start = core->unsynced.start || content->start;
+    core->unsynced.clock = core->unsynced.clock || content->clock;
+    core->written += content->messages;
+    if (start) {
+        core->start_due = false;
+        core->start_prefix = 0u;
+    } else {
+        core->line_held = false;
+    }
     return CRUX_FILE_OK;
 }
 
@@ -299,16 +320,15 @@ void crux_log_file_core_start(crux_log_file_core_t *core, const crux_log_file_po
     core->error = CRUX_FILE_OK;
     core->start_ms = ports->up_ms();
     core->wait_ms = 0u;
-    if (core->line_held && core->line_content.start) {
-        core->line_held = false; /* The start line of an earlier start, which no file has. */
-    }
     core->start_due = true;
-    size_t length = append_text(core->start_text, 0, start_text, CRUX_LOG_FILE_START_TEXT_MAX);
-    core->start_text[length] = '\0';
-    for (size_t index = 0; index < length; ++index) {
-        unsigned char byte = (unsigned char)core->start_text[index];
+    core->start_prefix = 0u;
+    char *text = &core->start_line[CRUX_LOG_FILE_PREFIX_MAX];
+    size_t before = append_text(text, 0, CRUX_LOG_FILE_START, SIZE_MAX);
+    core->start_length = append_text(text, before, start_text, CRUX_LOG_FILE_START_TEXT_MAX);
+    for (size_t index = before; index < core->start_length; ++index) {
+        unsigned char byte = (unsigned char)text[index];
         if (byte < 0x20u || byte == 0x7Fu) {
-            core->start_text[index] = '?';
+            text[index] = '?';
         }
     }
 }
@@ -359,8 +379,9 @@ static bool only_not_now(crux_file_result_t result)
            result == CRUX_FILE_ERR_INVALID_STATE;
 }
 
-/* Writes the held line. The log gives way when the volume is full, by its oldest file, and the line
- * is tried once more. */
+/* Writes the next line. The log gives way when the volume is full, by its oldest file, and the line
+ * is tried once more. If that lost the start line, the start line is written instead, and the held
+ * line comes after it. */
 static crux_file_result_t write_or_make_room(crux_log_file_core_t *core)
 {
     crux_file_result_t result = write_line(core);

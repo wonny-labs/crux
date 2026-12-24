@@ -365,7 +365,6 @@ static unsigned changing_calls(void)
            crux_file_fake_calls(CRUX_FILE_FAKE_REMOVE);
 }
 
-/* A panic while a line is written, with and without a full volume, and one between two passes. */
 /* The change to a new file syncs the old one. If that finds the volume full, its messages are lost,
  * and the pass goes on and succeeds. Who waits for the pass learns of the loss by core.lost. */
 static void a_pass_that_succeeds_after_a_loss_shows_it(void)
@@ -415,6 +414,7 @@ static void a_panic_in_a_rotation_ends_with_that_line(void)
     (void)crux_file_lines_close(&core.files); /* For the next test only. */
 }
 
+/* A panic while a line is written, with and without a full volume, and one between two passes. */
 static void after_a_panic_no_file_call_begins(void)
 {
     for (unsigned full = 0; full < 2u; ++full) {
@@ -705,6 +705,51 @@ static void a_stop_leaves_the_messages_for_the_next_start(void)
     run_until(31000u);
     CHECK(content_is("up=30000 inf crux_log_file: start: " START "\n"
                      "up=0 err crux.network: one\n"));
+
+    /* The same when it is a message that failed, after the first start line was written. */
+    fresh();
+    begin();
+    run_until(30000u);
+    (void)log_at(50000u, CRUX_LOG_ERROR, net, "one");
+    crux_file_fake_fail(CRUX_FILE_FAKE_WRITE, 0u, CRUX_FILE_ERR_IO);
+    run_until(50000u);
+    CHECK(core.state == CRUX_LOG_FILE_FAILED);
+    crux_log_file_core_stop(&core);
+    begin();
+    run_until(90000u);
+    CHECK(content_is("up=30000 inf crux_log_file: start: " START "\n"
+                     "up=80000 inf crux_log_file: start: " START "\n"
+                     "up=50000 err crux.network: one\n"));
+}
+
+/* The change to a new file loses the start line, and the pass goes on. The start line is written
+ * again, before the message that needed the new file. */
+static void a_lost_start_line_comes_back_first(void)
+{
+    fresh();
+    begin();
+    for (unsigned index = 0; index < 60u; ++index) {
+        (void)log_at(now_ms, CRUX_LOG_ERROR, net, "of the first start");
+    }
+    run_until(now_ms); /* An older file, which the full volume takes. */
+    crux_log_file_core_stop(&core);
+    begin();
+    for (unsigned index = 0; index < 20u; ++index) {
+        (void)log_at(now_ms, CRUX_LOG_ERROR, net, "of the second start");
+    }
+    crux_file_fake_fail(CRUX_FILE_FAKE_SYNC, 0u, CRUX_FILE_ERR_NO_SPACE);
+    run_until(now_ms + CRUX_LOG_FILE_GAP_MS);
+    CHECK(core.lost > 0u && core.state == CRUX_LOG_FILE_RUNNING);
+    CHECK(count_of("start: ") == 2u);
+    /* The fake keeps the lines that count as lost. No other message is before the second one. */
+    const char *start = strstr(content, "start: ");
+    start = start != NULL ? strstr(start + 1, "start: ") : NULL;
+    unsigned before = 0;
+    for (const char *at = strstr(content, "of the second start"); at != NULL && at < start;
+         at = strstr(at + 1, "of the second start")) {
+        ++before;
+    }
+    CHECK(before == core.lost);
 }
 
 static void a_torn_line_is_closed_at_the_next_start(void)
@@ -784,6 +829,7 @@ int main(void)
     a_write_error_is_tried_again_every_minute();
     lines_lost_by_a_failed_sync_are_counted();
     a_stop_leaves_the_messages_for_the_next_start();
+    a_lost_start_line_comes_back_first();
     a_torn_line_is_closed_at_the_next_start();
     the_longest_line_fits();
     the_time_of_a_message_survives_the_wrap_of_its_counter();

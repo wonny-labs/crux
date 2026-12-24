@@ -668,8 +668,9 @@ ZTEST(log_file, test_z_after_a_panic_nothing_is_written)
     LOG_ERR("after the panic");
     k_sem_give(&disk_release);
     (void)k_msleep(300);
-    k_sem_give(&log_release);
+    /* Also while the log thread never ends its message. */
     zassert_ok(k_thread_join(&helper, K_MSEC(1000)), "the sync waits on after the panic");
+    k_sem_give(&log_release);
     zassert_equal(helper_result, CRUX_ERR_NOT_READY, "%d", (int)helper_result);
     zassert_ok(k_thread_join(&second, K_MSEC(1000)));
     zassert_equal(second_result, CRUX_ERR_NOT_READY, "%d", (int)second_result);

@@ -36,6 +36,8 @@
 /* "up=<20 digits> wall=<20 digits> inf <source>: " with a source of at most 64 characters. */
 #define CRUX_LOG_FILE_SOURCE_MAX 64u
 #define CRUX_LOG_FILE_PREFIX_MAX 128u
+/* The start of the start line's text. */
+#define CRUX_LOG_FILE_START "start: "
 #define CRUX_LOG_FILE_LINE_MAX (CRUX_LOG_FILE_PREFIX_MAX + CRUX_LOG_QUEUE_ENTRY_MAX)
 
 typedef struct {
@@ -96,13 +98,17 @@ typedef struct {
     uint64_t start_ms;
     uint64_t last_ms; /* When the last pass ended. */
     uint32_t wait_ms; /* The least time from there to the next pass. */
-    bool start_due;   /* The first line of this start is not written. */
+    bool start_due;   /* The first line of this start is not written. It goes before any other. */
     bool clock_due;   /* A line was written without the wall time. */
     bool line_held;   /* The line below is not written. */
     crux_log_file_content_t line_content;
     size_t line_start;
     size_t line_length;
-    char start_text[CRUX_LOG_FILE_START_TEXT_MAX + 1];
+    size_t start_length; /* Of the start line's text, which is at CRUX_LOG_FILE_PREFIX_MAX. */
+    size_t start_prefix; /* Of what is in front of it, 0 until the first attempt to write it. */
+    /* A buffer of its own, because the line below can hold a message of an earlier start. */
+    char start_line[CRUX_LOG_FILE_PREFIX_MAX + sizeof(CRUX_LOG_FILE_START) +
+                    CRUX_LOG_FILE_START_TEXT_MAX];
     char line[CRUX_LOG_FILE_LINE_MAX];
 } crux_log_file_core_t;
 
