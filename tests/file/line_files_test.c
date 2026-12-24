@@ -50,8 +50,8 @@ static void start(void)
     (void)crux_file_lines_close(&pass);
     crux_file_fake_reset();
     CHECK(crux_file_fake_bind_root(ROOT, "/volume/lines") == CRUX_FILE_OK);
-    crux_file_lines_init(&each, &each_config, ROOT);
-    crux_file_lines_init(&pass, &pass_config, ROOT);
+    CHECK(crux_file_lines_init(&each, &each_config, ROOT) == CRUX_FILE_OK);
+    CHECK(crux_file_lines_init(&pass, &pass_config, ROOT) == CRUX_FILE_OK);
 }
 
 static crux_file_result_t put(crux_file_lines_t *files, const char *line)
@@ -143,6 +143,27 @@ static void a_failed_sync_or_close_of_a_pass_is_reported(void)
     CHECK(crux_file_lines_close(&pass) == CRUX_FILE_ERR_IO);
 }
 
+/* Starting over gives up a held file, so it must not hide that lines may be lost. */
+static void starting_over_reports_a_failed_sync_or_close(void)
+{
+    static const crux_file_fake_op_t operations[] = {CRUX_FILE_FAKE_SYNC, CRUX_FILE_FAKE_CLOSE};
+    for (size_t index = 0; index < sizeof(operations) / sizeof(operations[0]); ++index) {
+        start();
+        CHECK(put(&pass, "one") == CRUX_FILE_OK);
+        crux_file_fake_fail(operations[index], 0, CRUX_FILE_ERR_IO);
+        CHECK(crux_file_lines_init(&pass, &pass_config, ROOT) == CRUX_FILE_ERR_IO);
+        /* It started over all the same, and nothing is left to report. */
+        CHECK(crux_file_lines_close(&pass) == CRUX_FILE_OK);
+        CHECK(put(&pass, "two") == CRUX_FILE_OK);
+        CHECK(crux_file_lines_close(&pass) == CRUX_FILE_OK);
+    }
+    /* Lines that were synced are kept, so there is nothing to report. */
+    start();
+    CHECK(put(&each, "one") == CRUX_FILE_OK);
+    crux_file_fake_fail(CRUX_FILE_FAKE_CLOSE, 0, CRUX_FILE_ERR_IO);
+    CHECK(crux_file_lines_init(&each, &each_config, ROOT) == CRUX_FILE_OK);
+}
+
 static void a_line_it_cannot_frame_is_refused(void)
 {
     char line[LINE_MAX_BYTES + 1u];
@@ -163,6 +184,7 @@ int main(void)
     a_pass_is_synced_once_when_it_closes();
     a_rotation_inside_a_pass_syncs_the_full_file();
     a_failed_sync_or_close_of_a_pass_is_reported();
+    starting_over_reports_a_failed_sync_or_close();
     a_line_it_cannot_frame_is_refused();
     printf("file_line_files: %u checks, %u failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

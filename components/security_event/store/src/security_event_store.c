@@ -55,8 +55,9 @@ crux_status_t crux_security_event_store_attach(crux_file_root_t root)
 {
     crux_status_t status = crux_security_event_set_sink(&store_sink);
     if (status == CRUX_OK) {
-        /* The drain has not started, so nothing else uses the store. */
-        crux_file_lines_init(&store, &config, root);
+        /* The drain has not started, so nothing else uses the store. Each line was synced, so there
+         * is nothing to report. */
+        (void)crux_file_lines_init(&store, &config, root);
     }
     return status;
 }

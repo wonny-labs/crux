@@ -318,12 +318,14 @@ crux_file_result_t crux_file_lines_close(crux_file_lines_t *files)
     return release(files);
 }
 
-void crux_file_lines_init(crux_file_lines_t *files, const crux_file_lines_config_t *config,
-                          crux_file_root_t root)
+crux_file_result_t crux_file_lines_init(crux_file_lines_t *files,
+                                        const crux_file_lines_config_t *config,
+                                        crux_file_root_t root)
 {
-    (void)release(files);
+    crux_file_result_t result = release(files);
     files->config = config;
     files->root = root;
     files->newest = 0u;
     files->size = 0u;
+    return result;
 }

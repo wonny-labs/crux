@@ -58,10 +58,14 @@ typedef struct {
     char chunk[64];
 } crux_file_lines_t;
 
-/* Gives up a held file and starts over in this root. Makes no other File call, so the root may
- * still be unbound. The config must outlive the files. */
-void crux_file_lines_init(crux_file_lines_t *files, const crux_file_lines_config_t *config,
-                          crux_file_root_t root);
+/* Gives up a held file, as crux_file_lines_close() does, and starts over in this root. Makes no
+ * other File call, so the root may still be unbound. The config must outlive the files. The result
+ * is that of giving up the held file: a failure means that lines that were not synced may be lost.
+ * The set starts over in either case. With sync_each_line, or with no held file, it is always
+ * CRUX_FILE_OK. */
+crux_file_result_t crux_file_lines_init(crux_file_lines_t *files,
+                                        const crux_file_lines_config_t *config,
+                                        crux_file_root_t root);
 
 /* Appends the line and a line feed to the newest file, which the first call after a close opens.
  * INVALID_ARGUMENT, with no File call, for a line that is empty, longer than line_max or holds a
