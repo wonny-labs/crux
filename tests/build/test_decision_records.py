@@ -115,7 +115,7 @@ class Adr0032AmendmentTest(unittest.TestCase):
         self.assertNotIn("framework_test.h", public.rsplit("Public headers", 1)[1])
         self.assertIn("test-only include root", m3)
 
-    def test_adr_0032_n7_registers_guards_and_test_id_with_the_owner_words(self):
+    def test_adr_0032_n7_registers_guards_and_test_id(self):
         text = (DECISIONS / ADR_0032).read_text(encoding="utf-8")
         (n7,) = [r for r in text.splitlines() if r.startswith("| N7 |")]
         for name in (
