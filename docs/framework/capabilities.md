@@ -85,7 +85,8 @@ and cleared.
   with or without a watchdog. The next boot logs `last fault fatal` with the thread, and the status service shows the
   record. The first fault of a boot is the one that is kept. Log lines that were still queued are lost.
   To examine the halted device with a debugger, build with `CONFIG_CRUX_FRAMEWORK_FATAL_RESET=n`; an armed watchdog
-  still resets it.
+  still resets it. No board has run this. The record and the count need a retained region that keeps its content over a
+  software reset, which no board has shown.
 - A fault in a driver or in an init function of the application, before the framework starts, is counted too. If it
   comes at every start, the device resets without end, because safe mode begins only in the framework's first startup
   step. A fault before the retained region is ready leaves no record: the next start that reaches the first step counts
@@ -193,7 +194,7 @@ The serial command line (`CRUX_FRAMEWORK_CLI_SERIAL`) runs on the UART of the al
 for an Access login first. With no account, `!setup` creates the first account, and it is refused once an account
 exists. A session has the built-in commands of Crux: `help`, `logout` and `passwd`, and for a session with
 `access.manage` `account list`, `account create`, `account remove`, `account role` and `account key`
-([account commands](../cli-contract.md#account-commands)). After login, the framework adds these commands (`framework/compose/supervision_start.c`), which
+([account commands](../cli-contract.md#account-commands)). After login, the framework adds these commands (`framework/compose/supervision_start.c`, and `framework/src/log_file_commands.c` for `log`), which
 `CRUX_FRAMEWORK_SUPERVISION_CLI` leaves out when it is off:
 
 | Command | What it does | Permission |
@@ -310,7 +311,8 @@ says what a file holds, when lines are written and what can be lost. This sectio
 - **When it is on.** By default, when the image keeps its volume (`CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP`), saves settings
   to storage and uses deferred logging with Zephyr's log thread. There the files, and the setting that turns them
   off, survive a restart. Any other image with health supervision and Access can set `CONFIG_CRUX_LOG_FILE=y`; a product
-  that wants no log files sets `CONFIG_CRUX_LOG_FILE=n`.
+  that wants no log files sets `CONFIG_CRUX_LOG_FILE=n`. On a RAM disk, such as the base image's, every reset removes the
+  files, and the default limits below do not fit its 512 KiB.
 - **Size.** At most `CONFIG_CRUX_LOG_FILE_FILES` times `CONFIG_CRUX_LOG_FILE_FILE_BYTES` (512 KiB by default), in the
   directory `logs`, with each file rounded up to the volume's allocation unit. At each start the framework adds this
   to the limits of the application data root and of the file area and to
@@ -336,7 +338,8 @@ otherwise the file log starts with its defaults. The two settings, `log.file.ena
 places for the parameters that an application registers (`<crux/app_management.h>`).
 
 **Who may read the files.** In an image with the [file area](#file-area), the area `logs` serves them, over SFTP and to
-the product's commands, to a role with `log.read`. The framework gives that permission only to a role with
+the product's commands, to a role with `log.read`. Without the file area the framework has no command that shows or
+sends their content. The framework gives that permission only to a role with
 `access.manage`. The read-only role does not get it, because the log can hold more than the status shows. A product can
 grant it to a role in its policy. Nobody can write the area.
 
