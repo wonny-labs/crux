@@ -71,6 +71,17 @@ void crux_framework_control_restart_ended(void);
  */
 void crux_framework_control_refused_late(const char *reason);
 
+/* The application's safe_state when init has succeeded, on the calling thread, before the reset of
+ * crux_app_restart(). */
+void crux_framework_control_safe_state(void);
+
+/* The name of the stop call in the log and in the record of a fault. */
+#define CALL_STOP "app stop"
+
+/* Whether a stop of the application has failed in this boot. It is so before the supervisor learns
+ * of it. */
+bool crux_framework_control_stop_failed(void);
+
 /*
  * What the health verdict of a new image reads, now, for the reboot thread (update_trial.h). It
  * reads atomics and the state of the application and never waits. The configuration counts as

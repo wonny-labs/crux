@@ -152,6 +152,7 @@ which states they run ([specification section 3.2](design/framework-spec.md#32-c
 The thread is in `framework/ports/zephyr/app_zephyr.c`. The framework creates no
 thread for the application's own work. The fixture application of `tests/framework/fixture` and the scenarios
 `tests/framework/application` and `application_held` exercise the interface on `native_sim`.
+`crux_app_restart()` (`framework/src/app_restart.c`) restarts the device on the calling thread, without `stop`.
 
 Health supervision follows specification sections 4 and 5 of the framework. The supervisor feeds the
 watchdog only while the current step is within its deadline and no task watchdog channel of a framework thread (time

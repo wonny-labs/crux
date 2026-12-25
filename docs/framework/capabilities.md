@@ -89,8 +89,15 @@ and cleared.
 - A fault in a driver or in an init function of the application, before the framework starts, is counted too. If it
   comes at every start, the device resets without end, because safe mode begins only in the framework's first startup
   step. A fault before the retained region is ready leaves no record: the next start that reaches the first step counts
-  one fault reset, however many such faults came before
-  ([specification section 5.2](design/framework-spec.md#52-boot-counter-and-safe-mode-d4)).
+  one fault reset, however many such faults came before, or none when an application restart within its limit came just
+  before them ([specification section 5.2](design/framework-spec.md#52-boot-counter-and-safe-mode-d4)).
+- An application restarts the device on purpose with `crux_app_restart()` (rules in `<crux/app.h>`), for example when the supply fails. The first
+  `CONFIG_CRUX_FRAMEWORK_APP_RESTART_LIMIT` (default 10) restarts in a row do not count towards safe mode; each further
+  one does ([specification section 5.1](design/framework-spec.md#51-retained-region-and-reset-classification-d4)). The
+  next boot logs `boot class=restart` and `last restart <name> <uptime in ms> in a row=<number> limit=<limit>`; above the
+  limit the class is `fault`. The call saves nothing and waits for no update, and like any reset it makes the bootloader
+  return from an image that is still on trial. The last lines before the reset can be missing from the
+  [log files](#log-files); an application that has the time calls `crux_log_file_sync()` first. No board has run it.
 - Crux System needs `WATCHDOG`, `HWINFO` and `REBOOT` and no other owner of the native watchdog (`WDT_SHELL`,
   `HWINFO_SHELL`, `TASK_WDT_HW_FALLBACK`); the `base-config` check of CI checks the resolved configuration. The timeout
   is 500 ms to 64000 ms in steps of 500 ms (Crux behaviour, from `system_zephyr.c`).

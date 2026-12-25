@@ -164,6 +164,60 @@ static void test_an_outside_latch_is_reported_once(void)
     CHECK(!crux_framework_supervision_take_report(NULL, &reason, name));
 }
 
+/* What a restart asks before its reset. */
+static bool fault_at(uint32_t expired, supervision_t *state, uint64_t now, const char *expected,
+                     boot_fault_reason_t expected_reason)
+{
+    boot_fault_reason_t reason = BOOT_FAULT_NONE;
+    char name[BOOT_NAME_SIZE] = "";
+    const supervision_channels_t channels = {names, COUNT, expired};
+
+    return crux_framework_supervision_fault(state, now, &channels, &reason, name) &&
+           reason == expected_reason && strcmp(name, expected) == 0;
+}
+
+static void test_a_fault_that_is_due_is_latched_when_it_is_asked_for(void)
+{
+    supervision_t state;
+    boot_fault_reason_t reason = BOOT_FAULT_NONE;
+    char name[BOOT_NAME_SIZE] = "";
+
+    crux_framework_supervision_init(&state);
+    CHECK(!crux_framework_supervision_fault(
+        &state, 100u, &(supervision_channels_t){names, COUNT, 0u}, &reason, name));
+    CHECK(crux_framework_supervision_poll(
+              &state, 100u, &(supervision_channels_t){names, COUNT, 0u}) == SUPERVISION_FEED);
+    crux_framework_supervision_begin_step(&state, 100u, "app stop", 10u);
+    CHECK(!fault_at(0u, &state, 110u, "app stop", BOOT_FAULT_DEADLINE));
+    CHECK(fault_at(0u, &state, 111u, "app stop", BOOT_FAULT_DEADLINE));
+    /* The step ends late: the fault stays, and the supervisor carries it out once. */
+    crux_framework_supervision_end_step(&state);
+    CHECK(fault_at(2u, &state, 112u, "app stop", BOOT_FAULT_DEADLINE));
+    CHECK(crux_framework_supervision_poll(
+              &state, 113u, &(supervision_channels_t){names, COUNT, 0u}) == SUPERVISION_STOPPED);
+    CHECK(crux_framework_supervision_take_report(&state, &reason, name));
+    CHECK(reason == BOOT_FAULT_DEADLINE);
+    CHECK(!crux_framework_supervision_take_report(&state, &reason, name));
+}
+
+static void test_a_latched_fault_and_an_expired_channel_are_told_when_asked_for(void)
+{
+    supervision_t state;
+
+    crux_framework_supervision_init(&state);
+    CHECK(fault_at(2u, &state, 1u, "reboot", BOOT_FAULT_CHANNEL));
+    crux_framework_supervision_init(&state);
+    (void)crux_framework_supervision_latch(&state, BOOT_FAULT_STOP, "app stop");
+    CHECK(fault_at(2u, &state, 1u, "app stop", BOOT_FAULT_STOP));
+    /* One that the supervisor's own poll found is not reported to it again. */
+    crux_framework_supervision_init(&state);
+    CHECK(crux_framework_supervision_poll(
+              &state, 1u, &(supervision_channels_t){names, COUNT, 1u}) == SUPERVISION_LATCH);
+    CHECK(fault_at(1u, &state, 2u, "time", BOOT_FAULT_CHANNEL));
+    CHECK(!crux_framework_supervision_take_report(&state, NULL, NULL));
+    CHECK(!crux_framework_supervision_fault(NULL, 1u, NULL, NULL, NULL));
+}
+
 static void test_a_long_name_is_cut(void)
 {
     supervision_t state;
@@ -211,6 +265,8 @@ int main(void)
     test_a_step_deadline_wins_over_a_channel();
     test_an_expired_bit_without_a_name_still_latches();
     test_an_outside_latch_stops_feeding_once();
+    test_a_fault_that_is_due_is_latched_when_it_is_asked_for();
+    test_a_latched_fault_and_an_expired_channel_are_told_when_asked_for();
     test_a_long_name_is_cut();
     test_an_outside_latch_is_reported_once();
     test_the_timing_rule();

@@ -408,6 +408,18 @@ config CRUX_FRAMEWORK_SAFE_MODE_THRESHOLD
 	default 3
 	range 1 10
 
+config CRUX_FRAMEWORK_APP_RESTART_LIMIT
+	int "Restarts of the application in a row that do not count"
+	default 10
+	range 0 200
+	help
+	  An application restarts the device on purpose with crux_app_restart(). The first
+	  restarts in a row, up to this number, do not count towards safe mode; each further
+	  one counts as a fault reset, so that a device that restarts without end reaches
+	  safe mode. In a row means that in between nothing cleared the boot counter, as a
+	  successful boot does (CRUX_FRAMEWORK_STABLE_PERIOD_S), and no other fault reset
+	  came. With 0 every such restart counts. There is no value for unlimited.
+
 config CRUX_FRAMEWORK_FATAL_RESET
 	bool "Reset at once after a fatal error"
 	default y

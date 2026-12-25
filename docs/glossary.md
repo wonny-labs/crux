@@ -81,7 +81,7 @@ Its public headers form the framework interface category ([ADR-0032](decisions/0
 **Area words `framework` and `app`.** The framework's names inside the Crux namespace. A public function whose
 first parameter is the application context (`crux_app_context_t *`) and a type that exists only for the hosted
 application start with `crux_app_` (macros and enumerators `CRUX_APP_`), in `<crux/app.h>` and
-`<crux/app_management.h>`. Every other name, internal names included, starts with `crux_framework_` or
+`<crux/app_management.h>`; the [naming registry](naming-registry.md#registered-exceptions) lists the one exception, `crux_app_restart()`. Every other name, internal names included, starts with `crux_framework_` or
 `CRUX_FRAMEWORK_`: the start function `crux_framework_start()` of `<crux/framework.h>`, the Kconfig symbols
 (`CRUX_FRAMEWORK`), the CMake alias target `crux::framework` (a CMake target name, not a C++ namespace) and the
 Twister ids `crux.framework.*`. Static functions need no prefix. The names that the former separate framework repository used, with the

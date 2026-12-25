@@ -120,6 +120,7 @@ if(CONFIG_CRUX_FRAMEWORK)
             "${crux_framework_root}/framework/src/app_commands.c"
             "${crux_framework_root}/framework/src/app_contract.c"
             "${crux_framework_root}/framework/src/app_requests.c"
+            "${crux_framework_root}/framework/src/app_restart.c"
             "${crux_framework_root}/framework/src/boot_record.c"
             "${crux_framework_root}/framework/src/device_state.c"
             "${crux_framework_root}/framework/src/recovery.c"
