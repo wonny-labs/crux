@@ -378,10 +378,11 @@ config CRUX_FRAMEWORK_SUPERVISION_CLI
 	depends on CRUX_FRAMEWORK_SUPERVISION && CRUX_FRAMEWORK_CLI_SERIAL
 	help
 	  The commands status, application stop and application start and, with
-	  CRUX_FRAMEWORK_REBOOT, reboot, recovery clear, recovery exit and factory reset. Off,
-	  the image has none of them, and the services behind them still run: such an image has
-	  no factory reset and no operator stop of the application, and its command line gives
-	  no restart and no way out of safe mode.
+	  CRUX_FRAMEWORK_REBOOT, reboot, recovery clear, recovery exit and factory reset. With
+	  CRUX_FRAMEWORK_LOG_FILE also log status and log file. Off, the image has none of
+	  them, and the services behind them still run: such an image has no factory reset and
+	  no operator stop of the application, and its command line gives no restart, no way out
+	  of safe mode and no way to turn the file log off.
 
 if CRUX_FRAMEWORK_SUPERVISION
 

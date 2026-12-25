@@ -99,7 +99,7 @@ The framework is part of the Zephyr module `crux`: `zephyr/module.yml`, `framewo
 `framework/CMakeLists.txt`. The Kconfig symbol `CRUX_FRAMEWORK` turns it on, and each service under it
 (`CRUX_FRAMEWORK_ACCESS`, `CRUX_FRAMEWORK_MANAGEMENT`, `CRUX_FRAMEWORK_CLI_SERIAL`, `CRUX_FRAMEWORK_TIME_SYNC`,
 `CRUX_FRAMEWORK_SUPERVISION`, `CRUX_FRAMEWORK_REBOOT`, `CRUX_FRAMEWORK_SUPERVISION_CLI`, `CRUX_FRAMEWORK_SSH`,
-`CRUX_FRAMEWORK_NETWORK_SETTINGS`) is on by default when the Crux and Zephyr
+`CRUX_FRAMEWORK_NETWORK_SETTINGS`, `CRUX_FRAMEWORK_LOG_FILE`) is on by default when the Crux and Zephyr
 symbols it needs are on. A product's `main()` calls `crux_framework_start()` of `<crux/framework.h>` once;
 the start function runs a table of steps with the portable startup sequence of `framework/src/startup.c` and logs the
 name and result of each:
@@ -110,7 +110,8 @@ name and result of each:
 3. storage access: the storage mount, the roots of the credential store and of the application's data,
    configuration saving, the credential store and Access, then, with web management, the TLS certificate (the
    core part of `framework/src/management_port.h`). With `CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS`, the step then
-   applies the saved or the default IPv4 address.
+   applies the saved or the default IPv4 address. With `CONFIG_CRUX_FRAMEWORK_LOG_FILE`, the file log starts last, in
+   safe mode too.
 4. app init: the application's `init`, which registers its channel requirements, status items and parameter table;
    left out with no application, and the application is held in safe mode.
 5. web management, named "device services" when web management is off: Crux Reboot, with
