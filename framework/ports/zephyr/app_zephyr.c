@@ -27,12 +27,17 @@
 #define APP_THREAD_PRIORITY 8
 /* The bit of a request that wants a completion; the work function never sees it. */
 #define CALL_BIT 0x80000000u
+/* How long a fault during a restart of the application can stay unseen before the reset. */
+#define RESET_WATCH_PERIOD K_MSEC(10)
 
 static K_THREAD_STACK_DEFINE(app_stack, CONFIG_CRUX_FRAMEWORK_APP_THREAD_STACK);
 static struct k_thread app_thread;
 static K_SEM_DEFINE(wake, 0, 1);
 static K_SEM_DEFINE(done, 0, 1);
 static K_MUTEX_DEFINE(restart_mutex);
+static void reset_watch_expired(struct k_timer *timer);
+static K_TIMER_DEFINE(reset_timer, reset_watch_expired, NULL);
+static void (*reset_check)(void);
 static atomic_t pending;
 static app_port_work_t work_function;
 static atomic_t started;
@@ -89,6 +94,24 @@ void crux_framework_app_port_lock_restart(void)
 void crux_framework_app_port_unlock_restart(void)
 {
     (void)k_mutex_unlock(&restart_mutex);
+}
+
+/* In the interrupt of the system clock. */
+static void reset_watch_expired(struct k_timer *timer)
+{
+    ARG_UNUSED(timer);
+    reset_check();
+}
+
+void crux_framework_app_port_reset_watch(void (*check)(void))
+{
+    if (check == NULL) {
+        k_timer_stop(&reset_timer);
+        return;
+    }
+    check();
+    reset_check = check;
+    k_timer_start(&reset_timer, RESET_WATCH_PERIOD, RESET_WATCH_PERIOD);
 }
 
 void crux_framework_app_port_call(uint32_t requests)

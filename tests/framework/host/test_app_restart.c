@@ -48,6 +48,8 @@ static bool reset_refused;
 static bool stop_failed;
 static boot_fault_reason_t due;    /* what the supervisor finds, BOOT_FAULT_NONE for nothing */
 static boot_fault_reason_t due_at; /* what becomes due while safe_state runs */
+static boot_fault_reason_t due_in_reset; /* and while the reset writes out the log */
+static void (*watch)(void);
 static pthread_mutex_t restart_mutex = PTHREAD_MUTEX_INITIALIZER;
 /* Two threads at once: the calls are then not noted by name. */
 static bool concurrent;
@@ -111,6 +113,14 @@ void crux_framework_app_port_unlock_restart(void)
     (void)pthread_mutex_unlock(&restart_mutex);
 }
 
+void crux_framework_app_port_reset_watch(void (*check)(void))
+{
+    watch = check;
+    if (check != NULL) {
+        check();
+    }
+}
+
 bool crux_framework_supv_port_fault(boot_fault_reason_t *reason, char name[BOOT_NAME_SIZE])
 {
     if (due == BOOT_FAULT_NONE) {
@@ -155,6 +165,13 @@ crux_status_t crux_log_write(crux_log_level_t level, const char *tag, const char
 crux_status_t crux_system_reset(void)
 {
     called("reset ");
+    /* The real reset first writes out the log on the caller's stack, while the timer runs. */
+    if (due_in_reset != BOOT_FAULT_NONE) {
+        due = due_in_reset;
+    }
+    if (watch != NULL) {
+        watch();
+    }
     if (reset_refused) {
         return CRUX_ERR_IO;
     }
@@ -261,6 +278,7 @@ static void nothing_due(void)
 {
     due = BOOT_FAULT_NONE;
     due_at = BOOT_FAULT_NONE;
+    due_in_reset = BOOT_FAULT_NONE;
     stop_failed = false;
 }
 
@@ -301,6 +319,31 @@ static void test_a_fault_that_comes_up_in_safe_state_replaces_the_restart(void)
     CHECK(stored().fault.reason == BOOT_FAULT_CHANNEL);
 }
 
+/* The last check of the caller has passed when the reset writes out the log. */
+static void test_a_fault_that_comes_up_in_the_reset_replaces_the_restart(void)
+{
+    step_1(BOOT_CAUSE_POR);
+    due_in_reset = BOOT_FAULT_CHANNEL;
+    CHECK(restarts("supply"));
+    nothing_due();
+    CHECK(stored().fault.reason == BOOT_FAULT_CHANNEL);
+    CHECK(strcmp(stored().fault.name, "worker") == 0);
+    CHECK(strcmp(calls, "write safe_state log reset write ") == 0);
+}
+
+/* A refused reset ends the watch, and a fault that it found stays. */
+static void test_a_refused_reset_ends_the_watch_and_keeps_its_fault(void)
+{
+    step_1(BOOT_CAUSE_POR);
+    due_in_reset = BOOT_FAULT_DEADLINE;
+    reset_refused = true;
+    CHECK(!restarts("supply"));
+    reset_refused = false;
+    nothing_due();
+    CHECK(watch == NULL);
+    CHECK(stored().fault.reason == BOOT_FAULT_DEADLINE);
+}
+
 static void *restart_thread(void *argument)
 {
     return crux_app_restart(argument) == CRUX_APP_ERR_REFUSED ? argument : NULL;
@@ -338,6 +381,8 @@ int main(void)
     test_a_fault_that_waits_for_the_supervisor_is_recorded_first();
     test_a_failed_stop_is_recorded_first();
     test_a_fault_that_comes_up_in_safe_state_replaces_the_restart();
+    test_a_fault_that_comes_up_in_the_reset_replaces_the_restart();
+    test_a_refused_reset_ends_the_watch_and_keeps_its_fault();
     test_two_restarts_do_not_run_at_the_same_time();
     printf("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

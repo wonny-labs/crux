@@ -53,7 +53,7 @@ tests:
         - "recovery scenario boot 7"
         - "boot class=fault counter=1 threshold=3 safe mode=no retained region"
         - "last fault channel web session"
-        # Boots 7 to 12: restarts that the program asks for, with a limit of one (criterion 18).
+        # Boots 7 to 13: restarts that the program asks for, with a limit of one (criterion 18).
         - "recovery scenario: restart refused in an interrupt"
         - "recovery scenario boot 8"
         - "boot class=restart counter=1 threshold=3 safe mode=no retained region"
@@ -71,4 +71,7 @@ tests:
         - "recovery scenario boot 12"
         - "boot class=fault counter=3 threshold=3 safe mode=yes retained region"
         - "last fault stop app stop"
+        - "recovery scenario boot 13"
+        - "boot class=fault counter=3 threshold=3 safe mode=yes retained region"
+        - "last fault stop in the reset"
         - "recovery scenario done"

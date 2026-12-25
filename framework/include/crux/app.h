@@ -41,10 +41,11 @@ typedef enum {
  *               missed deadline is a hang: the device resets. A thread's last feed must come less
  *               than its reload period before stop returns, because the channel is deleted only
  *               then.
- *   safe_state  puts the outputs into the product's safe state and never blocks. It can run at
- *               the same time as the application's threads (from the supervisor before a reset, or
- *               from the caller of crux_app_restart(), or from both at once), so it is idempotent,
- *               takes no lock, allocates nothing, logs nothing and does not call that function.
+ *   safe_state  puts the outputs into the product's safe state and never blocks. The framework
+ *               thread, the supervisor before a reset and the caller of crux_app_restart() can run
+ *               it at the same time as each other, and the last two also at the same time as the
+ *               application's threads. So it is idempotent, takes no lock, allocates nothing, logs
+ *               nothing and does not call crux_app_restart().
  * An entry returns 0 for success. The descriptor is borrowed for the program's life.
  */
 typedef struct crux_app {
@@ -119,9 +120,10 @@ void crux_app_report_fault(crux_app_context_t *context);
  * reason is a short name in printable ASCII for the log and the status service, copied and cut to
  * 15 bytes; NULL or an empty text gives "application".
  *
- * From any thread, also in safe mode and before init, but not from an interrupt. A second caller
- * waits for the first one, which returns only when its reset is refused. The reset writes
- * the log lines that wait out on the caller's stack, as crux_system_reset() does.
+ * From any thread, also in safe mode and before init, but not from an interrupt and not with
+ * interrupts locked. A second caller waits for the first one, which returns only when its reset is
+ * refused. Do not abort a thread that is in this call: every later caller would wait for ever. The
+ * reset writes the log lines that wait out on the caller's stack, as crux_system_reset() does.
  *
  * Returns only when no reset happened, always with CRUX_APP_ERR_REFUSED, and then no restart is
  * recorded. In an interrupt, and before the first startup step has read the boot record, nothing

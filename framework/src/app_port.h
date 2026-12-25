@@ -30,6 +30,11 @@ bool crux_framework_app_port_in_interrupt(void);
 void crux_framework_app_port_lock_restart(void);
 void crux_framework_app_port_unlock_restart(void);
 
+/* Run check at once, and after that every 10 ms in the interrupt of a kernel timer, while the
+ * calling thread is in a reset that first writes out the waiting log lines; NULL ends it. Under the
+ * restart lock. */
+void crux_framework_app_port_reset_watch(void (*check)(void));
+
 /* Ask for the requests and wait until the work function has run them. One caller at a time: the
  * start function during startup, and after startup the reboot thread before a planned reset. */
 void crux_framework_app_port_call(uint32_t requests);

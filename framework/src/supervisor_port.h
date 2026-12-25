@@ -74,7 +74,7 @@ void crux_framework_supv_port_latch(boot_fault_reason_t reason, const char *name
 /*
  * Whether a fault has been latched, or is due now and only waits for the supervisor's next pass: it
  * is then latched, so that the reset follows also when the caller's own is refused. True with its
- * reason and its name; false leaves both as they are. Any thread; it never waits.
+ * reason and its name; false leaves both as they are. Any thread or interrupt; it never waits.
  */
 bool crux_framework_supv_port_fault(boot_fault_reason_t *reason, char name[BOOT_NAME_SIZE]);
 
