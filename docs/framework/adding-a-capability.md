@@ -174,7 +174,7 @@ if a framework workflow (`framework-*.yml`) uploads an artefact.
 - **`docs/framework/roadmap.md`**: the status of the service, with `not run` on a board until a board record
   shows a board run.
 - **The specification** (`docs/framework/design/framework-spec.md`): the requirement or criterion the service meets.
-- **What using Crux taught**, when it taught something: in the pull request, label each statement Measured (you ran it
+- **What using Crux taught**, when it taught something: in a pull request comment, label each statement Measured (you ran it
   and name the command), Inferred (read from Crux source, not run) or Open. Results that only CI can produce are written
   as Open with the CI job named, and recorded once CI has run, with the revision and the label Recorded.
 - **The pull request**: a breaking change to a public interface carries a `BREAKING CHANGE:` footer; release notes per tag replace a change log ([CONTRIBUTING.md](../../CONTRIBUTING.md#versions-and-releases)).
@@ -185,8 +185,9 @@ if a framework workflow (`framework-*.yml`) uploads an artefact.
 ## 3. Checks before the pull request, and what to write in it
 
 Run the tooling tests and the boundary check locally, and the host tests if you have CMake and a C
-compiler. List each check in the pull request with the revision it ran on and who ran it (you, CI or a
-reviewer), and name what was not run. That list ends with: Zephyr builds, Twister scenarios and
+compiler. List under `Testing` in the pull request each check that you or a reviewer ran, with who ran it and its
+result, and name what was not run; record the revision that each check ran on in a pull request comment
+([CONTRIBUTING.md](../../CONTRIBUTING.md#pull-requests-and-review)). The `Not run:` list ends with: Zephyr builds, Twister scenarios and
 the Budget numbers come from CI (a local Twister run is optional); nothing ran on a board. Two cautions:
 
 - A local compile with the host compiler is necessary and not sufficient. Once, GCC in CI rejected a
@@ -224,8 +225,8 @@ Use this at the end. `<NAME>` is the name of the service, short and in capitals.
       passes. It needs a prepared Zephyr checkout in `ZEPHYR_BASE`, so CI is the practical place to run it.
 - [ ] The documents of section 2.6 are updated.
 - [ ] `python -m unittest discover -s tests/framework/tooling` and `python scripts/framework/check_boundary.py` pass.
-- [ ] The pull request lists each check with its revision and who ran it, and says that CI builds are
-      not board runs.
+- [ ] The pull request lists under `Testing` each check that you or a reviewer ran, with who ran it, a pull request
+  comment records the revision, and the description says that CI builds are not board runs.
 
 ### 4.1 The licence line
 

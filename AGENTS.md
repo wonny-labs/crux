@@ -103,12 +103,11 @@ that covers that change. A new check script or evidence record may be added
 within the task. An approved work package also covers edits to the test runner
 of a component that it changes, such as `scripts/test-spi.sh`, as long as no
 suite, board, build option or warning flag is removed. Keep accepted evidence
-unchanged. In the PR description, name each path of the list above that the
-change touches, with its number of changed files (for example `scripts/`,
-2 files), and the human approval that covers it: a link or, when it was given
-in a session, a quote with its time and place. The per-file list is the diff:
-`git diff --name-only --no-renames origin/main...HEAD`. Get a material
-independent review.
+unchanged. In the PR description, name each changed file on these paths, and
+beside it the human approval that covers it: a link or, when given in a
+session, a quote with its time and place.
+Find them with `git diff --name-only --no-renames origin/main...HEAD`. Get a
+material independent review.
 
 Tests change with behaviour under test-driven development and are not protected.
 Change an existing assertion only when the approved behaviour changes, and never

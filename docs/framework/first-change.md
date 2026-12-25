@@ -136,16 +136,27 @@ git push -u origin test/time-sync-range-start
 
 Then open a pull request from the branch. Ask the owner for permission to push a branch to this repository.
 
-A pull request says what changed, why, what was checked at which revision and by whom, and what was left out
-([CONTRIBUTING.md](contributing.md#commits-and-pull-requests)). For the example:
+A pull request description says what changed and why in its opening paragraph. Under `Testing` it says
+what was checked and by whom, and what did not run. The revision that each check ran on goes in a pull request comment
+([CONTRIBUTING.md](contributing.md#commits-and-pull-requests)). For the example, the title and description are:
 
 ```text
 test: cover the start of the second before the time range
 
-What changed: one case in tests/framework/host/test_time_sync_policy.c; 1999-12-31T23:59:59.000000000Z is out of range.
-Why: the host tests checked that second only at its last nanosecond.
-Checked: host tests, sanitizers off and on, at <short SHA>: me. CI at <short SHA>: this pull request.
-What was not run: clang-tidy and checkpatch on my machine (CI runs them), anything on a board.
+Adds one case to tests/framework/host/test_time_sync_policy.c: 1999-12-31T23:59:59.000000000Z is out of range.
+The host tests checked that second only at its last nanosecond. Issue: <link>
+
+### Testing
+
+Host tests, sanitizers off and on (me): passed.
+
+Not run: clang-tidy and checkpatch on my machine (CI runs them); the change was not run on a board.
+```
+
+And the comment:
+
+```text
+Host tests, sanitizers off and on, ran at <short SHA>.
 ```
 
 ## 8. What CI runs for the change
