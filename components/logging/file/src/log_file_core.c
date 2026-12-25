@@ -7,8 +7,8 @@
 #define OWN_SOURCE "crux_log_file"
 #define DIGITS_MAX 20u
 
-_Static_assert(CRUX_LOG_FILE_PREFIX_MAX >=
-                   sizeof("up= wall= inf : ") + (size_t)2 * DIGITS_MAX + CRUX_LOG_FILE_SOURCE_MAX,
+_Static_assert(CRUX_LOG_FILE_PREFIX_MAX >= sizeof("up= wall=YYYY-MM-DDThh:mm:ss.sssZ inf : ") +
+                                               (size_t)DIGITS_MAX + CRUX_LOG_FILE_SOURCE_MAX,
                "the longest start of a line must fit");
 _Static_assert(CRUX_LOG_QUEUE_ENTRY_MAX >=
                    sizeof(CRUX_LOG_FILE_START) + (size_t)CRUX_LOG_FILE_START_TEXT_MAX,
@@ -140,6 +140,46 @@ static size_t append_number(char *line, size_t used, uint64_t value)
     return used;
 }
 
+/* The separator, then the value with zeros in front: digits + 1 bytes for any value. */
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): in the order of the line */
+static size_t append_field(char *line, size_t used, char separator, uint32_t value, size_t digits)
+{
+    line[used] = separator;
+    for (size_t index = digits; index > 0u; --index) {
+        line[used + index] = (char)('0' + (char)(value % 10u));
+        value /= 10u;
+    }
+    return used + digits + 1u;
+}
+
+/* The wall time of the message in the format of RFC 3339, in UTC. Nothing when the message is from
+ * outside the years of Crux Time, which can be when it is older than the first of them. */
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): named by their units */
+static size_t append_wall(const crux_log_file_core_t *core, char *line, size_t used,
+                          int64_t wall_ms, uint64_t age_ms)
+{
+    if (wall_ms < 0 || age_ms > (uint64_t)wall_ms) {
+        return used;
+    }
+    uint64_t then_ms = (uint64_t)wall_ms - age_ms;
+    uint32_t milliseconds = (uint32_t)(then_ms % 1000u);
+    crux_datetime_t utc;
+    if (core->ports->to_utc((crux_realtime_t){.seconds = (int64_t)(then_ms / 1000u),
+                                              .nanoseconds = milliseconds * 1000000u},
+                            &utc) != CRUX_OK) {
+        return used;
+    }
+    used = append_text(line, used, " wall", SIZE_MAX);
+    used = append_field(line, used, '=', (uint32_t)utc.year, 4u);
+    used = append_field(line, used, '-', (uint32_t)utc.month, 2u);
+    used = append_field(line, used, '-', (uint32_t)utc.day, 2u);
+    used = append_field(line, used, 'T', (uint32_t)utc.hour, 2u);
+    used = append_field(line, used, ':', (uint32_t)utc.minute, 2u);
+    used = append_field(line, used, ':', (uint32_t)utc.second, 2u);
+    used = append_field(line, used, '.', milliseconds, 3u);
+    return append_text(line, used, "Z", SIZE_MAX);
+}
+
 static const char *level_name(uint8_t level)
 {
     switch (level) {
@@ -164,10 +204,7 @@ static size_t put_prefix(crux_log_file_core_t *core, const crux_log_record_t *re
     size_t used = append_text(prefix, 0, "up=", SIZE_MAX);
     used = append_number(prefix, used, record->up_ms);
     if (core->ports->wall_ms(&wall)) {
-        /* The wall time of the message, not of the write. */
-        int64_t then = wall - (int64_t)(now - record->up_ms);
-        used = append_text(prefix, used, " wall=", SIZE_MAX);
-        used = append_number(prefix, used, then > 0 ? (uint64_t)then / 1000u : 0u);
+        used = append_wall(core, prefix, used, wall, now - record->up_ms);
     } else {
         core->clock_due = true;
     }

@@ -23,7 +23,7 @@ add_executable(crux_log_file_core_test file/core_test.c
     ../../components/logging/src/logging_console_queue.c ../../components/file/src/line_files.c)
 target_include_directories(crux_log_file_core_test PRIVATE
     ../../components/logging/file/src ../../components/file/src)
-target_link_libraries(crux_log_file_core_test PRIVATE crux_file_fake crux_logging_api)
+target_link_libraries(crux_log_file_core_test PRIVATE crux_file_fake crux_logging_api crux_time_common)
 foreach(test IN ITEMS queue core)
     target_include_directories(crux_log_file_${test}_test PRIVATE file ../../components/logging/src)
     target_compile_options(crux_log_file_${test}_test PRIVATE -Wall -Wextra -Wpedantic -Werror -UNDEBUG)
