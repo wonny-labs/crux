@@ -463,6 +463,13 @@ class Template(unittest.TestCase):
     STORAGE = {"CONFIG_CRUX_LOG_FILE", "CONFIG_CRUX_LOG_FILE_FILES", "CONFIG_CRUX_LOG_FILE_FILE_BYTES",
                "CONFIG_CRUX_FRAMEWORK_APP_ROOT_MAX_BYTES", "CONFIG_CRUX_FRAMEWORK_SFTP_AREA_MAX_BYTES",
                "CONFIG_CRUX_FRAMEWORK_SFTP_FILE_MAX_BYTES", "CONFIG_CRUX_FRAMEWORK_STORAGE_RESERVE_BYTES"}
+    REFERENCE_OVERLAY = "templates/product/app/boards/mimxrt1060_evk_mimxrt1062_qspi.overlay"
+    WOLF_REFERENCE_OVERLAY = "templates/product/app/boards/mimxrt1060_evk_mimxrt1062_qspi_wolf_ssh.overlay"
+    # The console and Logging on one UART (docs/cli-contract.md): the UART backend must be off, and
+    # Zephyr's own console must not own that UART.
+    ONE_UART = {"CONFIG_CRUX_CLI_CONSOLE_UART_SHARED": "y", "CONFIG_LOG_BACKEND_UART": "n",
+                "CONFIG_UART_CONSOLE": "n"}
+    QUEUE = "CONFIG_CRUX_LOGGING_CONSOLE_QUEUE_BYTES"
 
     def test_the_mbed_template_is_unchanged_and_has_no_ssh(self):
         values = conf_values("templates/product/app/prj.conf")
@@ -499,10 +506,36 @@ class Template(unittest.TestCase):
         wolf_board = conf_values(self.WOLF_REFERENCE)
         del board["CONFIG_CRUX_WEB_BIND_ADDRESS"]
         # The SSH start and the first host key run on the main thread. The other values are the
-        # storage limits.
+        # storage limits and the one UART.
+        board.update(self.ONE_UART)
+        board[self.QUEUE] = wolf_board[self.QUEUE]
         board["CONFIG_MAIN_STACK_SIZE"] = conf_values(self.WOLF_BOARD)["CONFIG_MAIN_STACK_SIZE"]
         self.assertEqual(board, {key: value for key, value in wolf_board.items() if key not in self.STORAGE})
         self.assertEqual("y", wolf_board["CONFIG_CRUX_LOG_FILE"])
+
+    def test_the_ssh_build_of_the_reference_board_has_the_console_and_the_log_on_the_debug_uart(self):
+        overlay = c_code(read(self.WOLF_REFERENCE_OVERLAY))
+        # Zephyr takes the suffixed overlay in place of the board overlay, so it includes that one.
+        self.assertIn('#include "mimxrt1060_evk_mimxrt1062_qspi.overlay"', overlay)
+        self.assertRegex(overlay, r"crux-serial0\s*=\s*&lpuart1\s*;")
+        self.assertRegex(overlay, r"&lpuart3\s*\{\s*status\s*=\s*\"disabled\"\s*;\s*\}")
+        base = c_code(read(self.REFERENCE_OVERLAY))
+        self.assertRegex(base, r"uarts\s*=\s*<&lpuart1>\s*;")
+        # The default build keeps its two UARTs.
+        self.assertRegex(base, r"crux-serial0\s*=\s*&lpuart3\s*;")
+        self.assertEqual(set(), set(self.ONE_UART) & set(conf_values(self.REFERENCE)))
+
+    def test_the_queue_of_the_shared_uart_is_as_large_as_the_log_buffer(self):
+        # The start fills the log buffer before the console prints, and a line that does not fit the
+        # queue is dropped. One of these lines is the host key fingerprint, which a person must see.
+        values = conf_values(self.WOLF_REFERENCE)
+        self.assertGreaterEqual(int(values[self.QUEUE]), int(values["CONFIG_LOG_BUFFER_SIZE"]))
+
+    def test_the_steps_for_the_reference_board_need_one_debug_cable_and_no_adapter(self):
+        readme = read("templates/product/README.md")
+        steps = readme[readme.index("### Try it on the RT1060-EVKB"):readme.index("\n## Add a command")]
+        self.assertNotRegex(steps, r"(?i)adapter|LPUART3|\bD0\b|\bD1\b")
+        self.assertIn("Log lines can appear between", steps)
 
     def test_the_storage_limits_of_the_ssh_build_fit_the_ram_disk_of_the_reference_board(self):
         # The framework leaves the file log off when the volume is smaller than this sum. An eighth of
@@ -528,10 +561,12 @@ class Template(unittest.TestCase):
                 self.assertEqual(board[key], scenario.get(key))
 
     def test_no_symbol_is_set_in_the_ssh_configuration_and_again_in_its_board_files(self):
+        # The reference board turns off the UART backend and Zephyr's console, which native_sim keeps.
         common = set(conf_values(self.WOLF))
-        for path in (self.WOLF_BOARD, self.WOLF_REFERENCE):
+        for path, replaced in ((self.WOLF_BOARD, set()),
+                               (self.WOLF_REFERENCE, {"CONFIG_LOG_BACKEND_UART", "CONFIG_UART_CONSOLE"})):
             with self.subTest(board=path):
-                self.assertEqual(set(), common & set(conf_values(path)))
+                self.assertEqual(replaced, common & set(conf_values(path)))
 
 
 if __name__ == "__main__":

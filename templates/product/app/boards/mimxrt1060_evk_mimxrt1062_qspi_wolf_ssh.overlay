@@ -1,0 +1,16 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* The devicetree of the product with SSH on the reference board, the RT1060-EVKB. Zephyr takes this
+ * file in place of the board overlay in a build with -DFILE_SUFFIX=wolf_ssh, so it includes that
+ * one. The console and Crux Logging share LPUART1, the serial port of the board's debug USB
+ * connector, and LPUART3 is off. The .conf file of the same name turns the shared mode on. */
+#include "mimxrt1060_evk_mimxrt1062_qspi.overlay"
+
+/ {
+    aliases {
+        crux-serial0 = &lpuart1;
+    };
+};
+
+&lpuart3 {
+    status = "disabled";
+};

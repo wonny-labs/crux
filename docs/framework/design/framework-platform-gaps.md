@@ -198,10 +198,10 @@ Crux refuses every form of it:
 | `zephyr/Kconfig:197`, `:274-282` | A Zephyr shell in an image with the Crux command line, unless the image is marked as a development image |
 
 - At the pin: `CONFIG_CRUX_CLI_CONSOLE_UART_SHARED` puts the console and Crux Logging on one UART through a Crux Logging backend that queues log text and lets the console print it while it waits for input (`zephyr/Kconfig:255-271`); the separate UART stays the default.
-- Effect: the framework offers no shared UART option yet, so the console needs a second UART; on the RT1060-EVKB that is LPUART3 on header pins, connected with a USB-serial adapter and named by the alias.
+- Effect: the framework starts the console in either mode. On the RT1060-EVKB the base image and the default build of the application template use a second UART, LPUART3 on header pins, connected with a USB-serial adapter and named by the alias; the template's SSH build shares LPUART1, the debug USB serial port.
 - Crux change: a build option that selects a separate console UART or one UART shared by the console and Crux Logging. State: Resolved. Priority 2.
 - At the pin: Crux Logging accepts the `native_sim` PTY UART as the log UART (`components/logging/ports/zephyr/logging_binding.c`).
-- Interim state: the serial console uses a second UART (LPUART3 on header pins, with a USB-serial adapter). Replacement criterion: none.
+- Interim state: the separate UART stays the default of the base image and the template. Replacement criterion: none.
 
 ### C23. Module commands on the command line
 

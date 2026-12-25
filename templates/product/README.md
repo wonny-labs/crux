@@ -27,7 +27,7 @@ Crux has two starting points for a product: this application template, and the [
 | `app/src/main.c` | `main()`, which passes the product's descriptor to the start function of `<crux/framework.h>` |
 | `app/src/app.c`, `app/src/app.h` | The product's descriptor with its four entries (`init`, `start`, `stop`, `safe_state`): the place for the product's own work |
 | `app/prj.conf` | The configuration on every board: the framework's Kconfig symbol and the services |
-| `app/prj_wolf_ssh.conf`, `app/boards/native_sim_native_64_wolf_ssh.conf`, `app/boards/mimxrt1060_evk_mimxrt1062_qspi_wolf_ssh.conf` | The configuration on the Wolf profile, in place of `prj.conf` and the board files of `native_sim` and the RT1060-EVKB: SSH with the command line and SFTP, and no web management. See [Serve SSH and SFTP](#serve-ssh-and-sftp) |
+| `app/prj_wolf_ssh.conf`, `app/boards/native_sim_native_64_wolf_ssh.conf`, `app/boards/mimxrt1060_evk_mimxrt1062_qspi_wolf_ssh.conf`, `.overlay` | The configuration on the Wolf profile, in place of `prj.conf` and the board files of `native_sim` and the RT1060-EVKB: SSH with the command line and SFTP, and no web management. See [Serve SSH and SFTP](#serve-ssh-and-sftp) |
 | `app/boards/native_sim_native_64.conf`, `.overlay` | The values of `native_sim`, for development and CI only |
 | `app/boards/mimxrt1060_evk_mimxrt1062_qspi.conf`, `.overlay` | The values of the reference board, the RT1060-EVKB (`mimxrt1060_evk@B/mimxrt1062/qspi`) |
 | `app/sysbuild.conf`, `app/sysbuild/mcuboot.conf`, `.overlay` | The [signed build](#build-a-signed-image) with MCUboot on the reference board, read only by `west build --sysbuild` |
@@ -145,7 +145,7 @@ Crux's scenario covers the password login, `help`, SFTP upload, listing and down
 
 ### Try it on the RT1060-EVKB
 
-You need the owner's approval for this board task, a J-Link, an Ethernet cable and a 3.3 V USB-serial adapter. Set the switches and jumpers, connect the probe and know the recovery as [the board page](https://github.com/wonny-labs/crux/blob/main/docs/boards/mimxrt1060_evkb.md) says. The expected results come from the source and the `native_sim` scenario.
+You need the owner's approval for this board task, a J-Link, an Ethernet cable and a USB cable for the board's debug USB connector. Set the switches and jumpers, connect the probe and know the recovery as [the board page](https://github.com/wonny-labs/crux/blob/main/docs/boards/mimxrt1060_evkb.md) says. The expected results come from the source and the `native_sim` scenario.
 
 A reset or power cycle removes the account, the host key and all files. After each one, start again at step 5.
 
@@ -155,11 +155,11 @@ A reset or power cycle removes the account, the host key and all files. After ea
    west build -p always -b 'mimxrt1060_evk@B//qspi' -d build/evkb-ssh product-x/app -- -DFILE_SUFFIX=wolf_ssh -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON
    ```
 
-2. Connect the adapter to the Arduino header: adapter RX to D1, adapter TX to D0, GND to GND. This wiring comes from Zephyr's board devicetree and was not checked on a board. This is the console. The serial port of the board's debug USB connector is the log. Open both at 115200 baud, 8-N-1.
+2. Connect the USB cable and open the serial port of the debug USB connector at 115200 baud, 8-N-1. It is the console and the log ([one UART](https://github.com/wonny-labs/crux/blob/main/docs/cli-contract.md#console-and-logging-on-one-uart), Experimental). Log lines can appear between the prompt and what you type; the console then prints the prompt and your text again, so go on typing.
 3. Connect the Ethernet cable. Give your computer's port the address `192.168.77.1`, mask `255.255.255.0`.
 4. Flash: `west flash -d build/evkb-ssh -r jlink`.
-5. Read the log. Expected: `file log on level=info`, `ssh started on port 22 host key SHA256:...` and `startup done phases=<n> failed=0`. Write down the fingerprint.
-6. On the console press Enter. At `login:` type `!setup`, then the user name `operator` and a password of your own of at least 12 characters, twice. Expected: `account created`.
+5. Read the log on the serial port. Expected: `file log on level=info`, `ssh started on port 22 host key SHA256:...` and `startup done phases=<n> failed=0`. Write down the fingerprint.
+6. On the same port press Enter. At `login:` type `!setup`, then the user name `operator` and a password of your own of at least 12 characters, twice. Expected: `account created`.
 7. On your computer run the next command. Accept the host key only if its fingerprint equals the one of step 5. Expected: the list of commands. After a reset the board has a new key: first run `ssh-keygen -R 192.168.77.2`.
 
    ```sh
