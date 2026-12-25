@@ -126,15 +126,27 @@ def run(binary):
         while True:
             done = sftp(client, [f"get /{LOG_AREA}/*.log {logs}/"], directory)
             text = "".join(path.read_text(errors="replace") for path in sorted(logs.iterdir()))
-            if "start: boot " in text or time.monotonic() > deadline:
+            if (done.returncode == 0 and "start: boot " in text) or time.monotonic() > deadline:
                 break
             time.sleep(5)
-        check("start: boot " in text and "ssh started on port" in text,
+        check(done.returncode == 0 and "start: boot " in text and "ssh started on port" in text,
               f"sftp downloads the log file of this start (exit {done.returncode}, {len(text)} bytes: "
               f"{done.stderr.strip()[-200:]})")
+        # The server answers every refused open with SSH_FX_FAILURE and has no permission status for
+        # it (docs/sftp-design.md), so a missing area gives the same text. The listing afterwards
+        # shows that the area exists and that the refused file was not created.
         done = sftp(client, [f"put {work}/up.bin /{LOG_AREA}/up.bin"], directory)
-        check(done.returncode != 0, f"sftp cannot write to the log area (exit {done.returncode}: "
-                                    f"{done.stderr.strip()[-200:]})")
+        refusal = f'dest open "/{LOG_AREA}/up.bin": Failure'
+        check(done.returncode == 1 and refusal in done.stderr,
+              f"the server refuses a write to the log area (exit {done.returncode}: "
+              f"{done.stderr.strip()[-200:]})")
+        done = sftp(client, [f"ls -1 /{LOG_AREA}"], directory)
+        names = [line.rsplit("/", 1)[-1].strip() for line in done.stdout.splitlines()
+                 if not line.startswith("sftp>")]
+        check(done.returncode == 0 and any(name.endswith(".log") for name in names)
+              and "up.bin" not in names,
+              f"the log area holds its log file and not the refused file (exit {done.returncode}, "
+              f"{names})")
         if failures:
             print("\n".join(image.snapshot()[-40:]), flush=True)
 

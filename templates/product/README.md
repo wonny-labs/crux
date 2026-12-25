@@ -149,13 +149,13 @@ You need the owner's approval for this board task, a J-Link, an Ethernet cable a
 
 A reset or power cycle removes the account, the host key and all files. After each one, start again at step 5.
 
-1. Build. In Crux's own workspace, first run `west config manifest.group-filter -- +crux-secure-management` and `west update`, and use `crux/templates/product/app` in place of `product-x/app`.
+1. Build. In Crux's own workspace, first run `west config manifest.group-filter -- +crux-secure-management`, which replaces an existing filter, and `west update`, and use `crux/templates/product/app` in place of `product-x/app`.
 
    ```sh
    west build -p always -b 'mimxrt1060_evk@B//qspi' -d build/evkb-ssh product-x/app -- -DFILE_SUFFIX=wolf_ssh -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON
    ```
 
-2. Connect the adapter to the Arduino header: adapter RX to D1, adapter TX to D0, GND to GND. This is the console. The serial port of the board's debug USB connector is the log. Open both at 115200 baud, 8-N-1.
+2. Connect the adapter to the Arduino header: adapter RX to D1, adapter TX to D0, GND to GND. This wiring comes from Zephyr's board devicetree and was not checked on a board. This is the console. The serial port of the board's debug USB connector is the log. Open both at 115200 baud, 8-N-1.
 3. Connect the Ethernet cable. Give your computer's port the address `192.168.77.1`, mask `255.255.255.0`.
 4. Flash: `west flash -d build/evkb-ssh -r jlink`.
 5. Read the log. Expected: `file log on level=info`, `ssh started on port 22 host key SHA256:...` and `startup done phases=<n> failed=0`. Write down the fingerprint.
