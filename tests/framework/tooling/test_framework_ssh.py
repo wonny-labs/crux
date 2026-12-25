@@ -458,6 +458,11 @@ class Template(unittest.TestCase):
     WOLF = "templates/product/app/prj_wolf_ssh.conf"
     BOARD = "templates/product/app/boards/native_sim_native_64.conf"
     WOLF_BOARD = "templates/product/app/boards/native_sim_native_64_wolf_ssh.conf"
+    REFERENCE = "templates/product/app/boards/mimxrt1060_evk_mimxrt1062_qspi.conf"
+    WOLF_REFERENCE = "templates/product/app/boards/mimxrt1060_evk_mimxrt1062_qspi_wolf_ssh.conf"
+    STORAGE = {"CONFIG_CRUX_LOG_FILE", "CONFIG_CRUX_LOG_FILE_FILES", "CONFIG_CRUX_LOG_FILE_FILE_BYTES",
+               "CONFIG_CRUX_FRAMEWORK_APP_ROOT_MAX_BYTES", "CONFIG_CRUX_FRAMEWORK_SFTP_AREA_MAX_BYTES",
+               "CONFIG_CRUX_FRAMEWORK_SFTP_FILE_MAX_BYTES", "CONFIG_CRUX_FRAMEWORK_STORAGE_RESERVE_BYTES"}
 
     def test_the_mbed_template_is_unchanged_and_has_no_ssh(self):
         values = conf_values("templates/product/app/prj.conf")
@@ -488,6 +493,45 @@ class Template(unittest.TestCase):
         # The board file of the Wolf build is the native_sim board file without web management.
         del board["CONFIG_CRUX_WEB_BIND_ADDRESS"]
         self.assertEqual(board, wolf_board)
+
+    def test_the_reference_board_file_of_the_ssh_build_is_its_board_file_with_ssh_values(self):
+        board = conf_values(self.REFERENCE)
+        wolf_board = conf_values(self.WOLF_REFERENCE)
+        del board["CONFIG_CRUX_WEB_BIND_ADDRESS"]
+        # The SSH start and the first host key run on the main thread. The other values are the
+        # storage limits.
+        board["CONFIG_MAIN_STACK_SIZE"] = conf_values(self.WOLF_BOARD)["CONFIG_MAIN_STACK_SIZE"]
+        self.assertEqual(board, {key: value for key, value in wolf_board.items() if key not in self.STORAGE})
+        self.assertEqual("y", wolf_board["CONFIG_CRUX_LOG_FILE"])
+
+    def test_the_storage_limits_of_the_ssh_build_fit_the_ram_disk_of_the_reference_board(self):
+        # The framework leaves the file log off when the volume is smaller than this sum. An eighth of
+        # the disk is left for the FAT structures and for files rounded up to clusters.
+        values = {key: int(value) for key, value in conf_values(self.WOLF_REFERENCE).items()
+                  if key in self.STORAGE and value.isdigit()}
+        overlay = read("templates/product/app/boards/mimxrt1060_evk_mimxrt1062_qspi.overlay")
+        disk = (int(re.search(r"sector-size = <(\d+)>", overlay).group(1)) *
+                int(re.search(r"sector-count = <(\d+)>", overlay).group(1)))
+        limits = (values["CONFIG_CRUX_LOG_FILE_FILES"] * values["CONFIG_CRUX_LOG_FILE_FILE_BYTES"] +
+                  values["CONFIG_CRUX_FRAMEWORK_APP_ROOT_MAX_BYTES"] +
+                  values["CONFIG_CRUX_FRAMEWORK_SFTP_AREA_MAX_BYTES"] +
+                  values["CONFIG_CRUX_FRAMEWORK_STORAGE_RESERVE_BYTES"])
+        self.assertLessEqual(limits, disk * 7 // 8)
+        self.assertLessEqual(values["CONFIG_CRUX_FRAMEWORK_SFTP_FILE_MAX_BYTES"],
+                             values["CONFIG_CRUX_FRAMEWORK_SFTP_AREA_MAX_BYTES"])
+
+    def test_the_ssh_scenario_runs_with_the_storage_limits_of_the_board_file(self):
+        scenario = conf_values(f"{SCENARIO}/prj.conf")
+        board = conf_values(self.WOLF_REFERENCE)
+        for key in sorted(self.STORAGE):
+            with self.subTest(symbol=key):
+                self.assertEqual(board[key], scenario.get(key))
+
+    def test_no_symbol_is_set_in_the_ssh_configuration_and_again_in_its_board_files(self):
+        common = set(conf_values(self.WOLF))
+        for path in (self.WOLF_BOARD, self.WOLF_REFERENCE):
+            with self.subTest(board=path):
+                self.assertEqual(set(), common & set(conf_values(path)))
 
 
 if __name__ == "__main__":

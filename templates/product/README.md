@@ -27,7 +27,7 @@ Crux has two starting points for a product: this application template, and the [
 | `app/src/main.c` | `main()`, which passes the product's descriptor to the start function of `<crux/framework.h>` |
 | `app/src/app.c`, `app/src/app.h` | The product's descriptor with its four entries (`init`, `start`, `stop`, `safe_state`): the place for the product's own work |
 | `app/prj.conf` | The configuration on every board: the framework's Kconfig symbol and the services |
-| `app/prj_wolf_ssh.conf`, `app/boards/native_sim_native_64_wolf_ssh.conf` | The configuration on the Wolf profile, in place of `prj.conf` and the `native_sim` board file: SSH with the command line and SFTP, and no web management. See [Serve SSH and SFTP](#serve-ssh-and-sftp) |
+| `app/prj_wolf_ssh.conf`, `app/boards/native_sim_native_64_wolf_ssh.conf`, `app/boards/mimxrt1060_evk_mimxrt1062_qspi_wolf_ssh.conf` | The configuration on the Wolf profile, in place of `prj.conf` and the board files of `native_sim` and the RT1060-EVKB: SSH with the command line and SFTP, and no web management. See [Serve SSH and SFTP](#serve-ssh-and-sftp) |
 | `app/boards/native_sim_native_64.conf`, `.overlay` | The values of `native_sim`, for development and CI only |
 | `app/boards/mimxrt1060_evk_mimxrt1062_qspi.conf`, `.overlay` | The values of the reference board, the RT1060-EVKB (`mimxrt1060_evk@B/mimxrt1062/qspi`) |
 | `app/sysbuild.conf`, `app/sysbuild/mcuboot.conf`, `.overlay` | The [signed build](#build-a-signed-image) with MCUboot on the reference board, read only by `west build --sysbuild` |
@@ -119,20 +119,20 @@ With it the framework starts the Crux SSH server after the serial command line, 
 
 ### Where the template stops
 
-**The template's build cannot be logged in to.** On `native_sim` the console is an emulated UART that no terminal reaches, so nobody can make the first account, and the network is Zephyr's loopback, which no SSH client of the host reaches.
+**The `native_sim` build cannot be logged in to.** There the console is an emulated UART that no terminal reaches, so nobody can make the first account, and the network is Zephyr's loopback, which no SSH client of the host reaches.
 Crux's scenario `tests/framework/ssh` runs SSH on `native_sim` with its own configuration and types the setup from its own source ([its page](https://github.com/wonny-labs/crux/blob/main/tests/framework/ssh/README.md)).
 
-For a login you need a board, and the template has no board file for SSH: only `native_sim` has a `_wolf_ssh` board file. A build for RT1060-EVKB compiles and links, which is build evidence only.
-A board needs:
+For a login you need a board. The template has a board file for one, the RT1060-EVKB: [Try it on the RT1060-EVKB](#try-it-on-the-rt1060-evkb). It is a development configuration; the [readiness table](https://github.com/wonny-labs/crux/blob/main/docs/component-readiness.md#readiness-table) gives its status.
+Another board needs:
 
 - its own `app/boards/<board>_wolf_ssh.conf`: the values of its `boards/<board>.conf` without the web listen address, which exists only with web management;
 - the devicetree roles of [Boards](#boards), with a console UART that a person reaches, and a network interface with an IPv4 address;
 - a real entropy source and a watchdog, as [a product build](#make-a-product-build) requires;
-- persistent storage. On a RAM disk, a reset loses the accounts and the SSH host key;
+- persistent storage. On a RAM disk, such as that of the RT1060-EVKB file, a reset loses the accounts, the SSH host key and every file;
 - RAM for wolfSSH: `prj_wolf_ssh.conf` sets `CONFIG_COMMON_LIBC_MALLOC_ARENA_SIZE=262144`. No size, stack or timeout in it was measured on a board;
-- a main thread stack large enough for the SSH start and the host key: `prj_wolf_ssh.conf` does not set `CONFIG_MAIN_STACK_SIZE`. The `native_sim` file for SSH sets 32768 and the RT1060-EVKB file sets 16384; neither was measured with SSH on a board.
+- a main thread stack large enough for the SSH start and the host key: `prj_wolf_ssh.conf` does not set `CONFIG_MAIN_STACK_SIZE`. The two board files for SSH set 32768, which was not measured on a board.
 
-### The first login on such a board
+### The first login on a board
 
 1. Open the serial console (`crux-serial0`). At `login:` type `!setup`, then a user name (here `operator`) and a password, twice. This first account is the administrator.
 2. Note the log line `ssh started on port 22 host key SHA256:...` on the log UART.
@@ -141,7 +141,58 @@ A board needs:
 5. For a key login, run `ssh-keygen -t ed25519 -f operator-key` on your computer. On the console, or in an SSH shell, type `account key add operator ssh-ed25519 <base64>`, where `<base64>` is the second field of `operator-key.pub`. Then `ssh -i operator-key operator@<device-address>`.
 6. To move files, run `sftp operator@<device-address>`, then `put update.bin /files/update.bin`, `ls -l /files` or `get /files/update.bin copy.bin`.
 
-Crux's scenario covers the password login, `help` and SFTP upload, listing and download on `native_sim`, not the key login.
+Crux's scenario covers the password login, `help`, SFTP upload, listing and download, and the download of a log file on `native_sim`, not the key login.
+
+### Try it on the RT1060-EVKB
+
+You need the owner's approval for this board task, a J-Link, an Ethernet cable and a 3.3 V USB-serial adapter. Set the switches and jumpers, connect the probe and know the recovery as [the board page](https://github.com/wonny-labs/crux/blob/main/docs/boards/mimxrt1060_evkb.md) says. The expected results come from the source and the `native_sim` scenario.
+
+A reset or power cycle removes the account, the host key and all files. After each one, start again at step 5.
+
+1. Build. In Crux's own workspace, first run `west config manifest.group-filter -- +crux-secure-management` and `west update`, and use `crux/templates/product/app` in place of `product-x/app`.
+
+   ```sh
+   west build -p always -b 'mimxrt1060_evk@B//qspi' -d build/evkb-ssh product-x/app -- -DFILE_SUFFIX=wolf_ssh -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON
+   ```
+
+2. Connect the adapter to the Arduino header: adapter RX to D1, adapter TX to D0, GND to GND. This is the console. The serial port of the board's debug USB connector is the log. Open both at 115200 baud, 8-N-1.
+3. Connect the Ethernet cable. Give your computer's port the address `192.168.77.1`, mask `255.255.255.0`.
+4. Flash: `west flash -d build/evkb-ssh -r jlink`.
+5. Read the log. Expected: `file log on level=info`, `ssh started on port 22 host key SHA256:...` and `startup done phases=<n> failed=0`. Write down the fingerprint.
+6. On the console press Enter. At `login:` type `!setup`, then the user name `operator` and a password of your own of at least 12 characters, twice. Expected: `account created`.
+7. On your computer run the next command. Accept the host key only if its fingerprint equals the one of step 5. Expected: the list of commands. After a reset the board has a new key: first run `ssh-keygen -R 192.168.77.2`.
+
+   ```sh
+   ssh operator@192.168.77.2 help
+   ```
+
+8. Make a test file of at most 65,536 bytes, the limit of this configuration, and open SFTP.
+
+   ```sh
+   head -c 30000 /dev/urandom > up.bin
+   sftp operator@192.168.77.2
+   ```
+
+9. At `sftp>` type these commands. Expected: `up.bin` with 30000 bytes in the list.
+
+   ```text
+   put up.bin /files/up.bin
+   ls -l /files
+   get /files/up.bin down.bin
+   ```
+
+10. Wait one minute after the start, then download the log files. Expected: at least one file `log-<10 digits>.log`.
+
+    ```text
+    ls -l /logs
+    get /logs/*.log
+    put up.bin /logs/up.bin
+    bye
+    ```
+
+    Expected for the last `put`: refused, because the log area is read-only.
+11. Compare: `cmp up.bin down.bin` prints nothing, and `grep 'start: boot' log-*.log` prints the first line of this start.
+12. Try a wrong password. Expected: `ssh` refuses the login.
 
 ## Add a command
 
