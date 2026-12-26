@@ -381,6 +381,8 @@ The runners below need the optional `crux-secure-management` west group, and no 
 
 `tests/native/tcp_isn` shows what Zephyr's TCP stack does when the key read or the PSA hash of the initial sequence number fails, with the Crux module (refused) and without it (the negative control on upstream `tcp.c`). `scripts/test-tcp-isn.sh` runs both and a drift check, and the `psa-crypto` workflow runs it. See [patches/zephyr](../patches/zephyr/README.md#default-images-at-the-pin).
 
+`tests/zephyr/net_rx_stack` measures how much stack Zephyr's network receive thread uses for an incoming TCP connection, on an emulated Cortex-M3 (`mps2/an385`, the QEMU of the Zephyr SDK) with TF-PSA-Crypto and with wolfPSA. It fails when less than a quarter of the default stack is left. `native_sim` cannot show this, because its threads run on stacks of the host. Its wolfPSA case needs the optional `crux-secure-management` group. No workflow runs it. See [`CONFIG_NET_RX_STACK_SIZE`](../docs/networking-contract.md#tuning-and-limits-for-products).
+
 ## Management composition on `native_sim`
 
 | Directory | What it runs |
