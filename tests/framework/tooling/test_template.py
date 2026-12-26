@@ -191,8 +191,12 @@ class Configuration(unittest.TestCase):
     def test_no_symbol_is_set_in_prj_conf_and_again_in_a_board_file(self):
         common = set(assignments(APP / "prj.conf"))
         for path in sorted(BOARDS.glob("*.conf")):
+            # The SSH build of the reference board shares one UART (test_framework_ssh.py), so it turns
+            # off two symbols of every other build. Zephyr never merges that file with prj.conf.
+            replaced = ({"CONFIG_LOG_BACKEND_UART", "CONFIG_UART_CONSOLE"}
+                        if path.name == f"{REFERENCE}_wolf_ssh.conf" else set())
             with self.subTest(board=path.name):
-                self.assertEqual(set(), common & set(assignments(path)))
+                self.assertEqual(replaced, common & set(assignments(path)))
 
     def test_the_reference_board_has_the_values_of_the_base_image(self):
         # The base image builds for this board in CI (tests/framework/fixture/image/prj.conf with tests/framework/fixture/image/conf/base.conf).

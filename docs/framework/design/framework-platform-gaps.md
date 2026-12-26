@@ -38,7 +38,7 @@ When the pin moves, each gap is checked again. A gap whose Crux change is at the
 
 The pin is the Crux revision of [specification section 1](framework-spec.md#1-scope-and-conventions), and these gaps were checked again at it.
 The framework uses the LittleFS File provider of C4 for files, the credential store and configuration saving in the `native_sim` storage scenario, but the board images keep the FatFs provider, so the C4 interim state holds for them.
-The framework does not use the shared UART of C6, so its interim state holds.
+Only the application template's SSH build for the RT1060-EVKB uses the shared UART of C6; the interim state holds for every other image.
 The framework sets the `require_existing_identity` setting of C9 only with the option `CONFIG_CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY`, which is off by default, so the C9 interim state holds for every image without it.
 The framework uses the Crux change of C10 only with the option `CONFIG_CRUX_FRAMEWORK_UPDATE`, which is off by default. In an image with it the C10 interim state has ended; it holds for every other image. The framework has adopted the Crux changes of C20, C22 and C23, so their interim states have ended.
 The pin has Zephyr v4.5.0 and therefore no HTTPS on the Wolf profile until a patch for Zephyr 4.5 exists; SSH uses plain sockets and does not need that patch ([C7](#c7-ssh-and-tls-profiles)).
@@ -48,7 +48,7 @@ The pin has Zephyr v4.5.0 and therefore no HTTPS on the Wolf profile until a pat
 | Service | Crux interface | Use in the framework | At the pin | Target |
 |---|---|---|---|---|
 | Web management | Crux Access, web server on the selected TLS profile (`<crux/web_zephyr.h>`), configuration and status services, a packaged page, the reboot routes (`CONFIG_CRUX_REBOOT`) | HTTPS web UI: status, parameters; the reboot routes are not composed | Mbed TLS profile only; no further account ([C21](#c21-creating-a-further-account)) | Also the Wolf profile ([C7](#c7-ssh-and-tls-profiles)) |
-| Serial command line | Crux console, `crux_cli_serial_start()` in `<crux/cli_zephyr.h>` | Command line with first-account setup (`!setup`); Access closes provisioning after the first save | On a second UART ([C6](#c6-console-and-logging-uart)) | Separate or shared UART as a build option |
+| Serial command line | Crux console, `crux_cli_serial_start()` in `<crux/cli_zephyr.h>` | Command line with first-account setup (`!setup`); Access closes provisioning after the first save | On a second UART, or on the log UART in the template's SSH build for the RT1060-EVKB ([C6](#c6-console-and-logging-uart)) | Separate or shared UART as a build option |
 | SSH command line and SFTP | Crux SSH and Crux File service | Command line and file transfer over SSH | `CONFIG_CRUX_FRAMEWORK_SSH` on the Wolf profile, without web management (C7) | Web management in the same image |
 | Health supervision | Crux System (reset cause, one hardware watchdog activation, `crux_system_reset()`), Zephyr task watchdog | [Specification section 4](framework-spec.md#4-operating-model) | Each started Crux service thread supervised by progress; Zephyr's threads indirectly ([C8](#c8-crux-service-threads-and-supervision)) | Unchanged |
 | Time | Crux Time (monotonic clock, time authority), Zephyr SNTP | Wall time for logs, records and status; every timing decision uses the monotonic clock | Available | Unchanged |
@@ -198,10 +198,10 @@ Crux refuses every form of it:
 | `zephyr/Kconfig:197`, `:274-282` | A Zephyr shell in an image with the Crux command line, unless the image is marked as a development image |
 
 - At the pin: `CONFIG_CRUX_CLI_CONSOLE_UART_SHARED` puts the console and Crux Logging on one UART through a Crux Logging backend that queues log text and lets the console print it while it waits for input (`zephyr/Kconfig:255-271`); the separate UART stays the default.
-- Effect: the framework offers no shared UART option yet, so the console needs a second UART; on the RT1060-EVKB that is LPUART3 on header pins, connected with a USB-serial adapter and named by the alias.
+- Effect: the framework starts the console in either mode. On the RT1060-EVKB the base image and the default build of the application template use a second UART, LPUART3 on header pins, connected with a USB-serial adapter and named by the alias; the template's SSH build shares LPUART1, the debug USB serial port.
 - Crux change: a build option that selects a separate console UART or one UART shared by the console and Crux Logging. State: Resolved. Priority 2.
 - At the pin: Crux Logging accepts the `native_sim` PTY UART as the log UART (`components/logging/ports/zephyr/logging_binding.c`).
-- Interim state: the serial console uses a second UART (LPUART3 on header pins, with a USB-serial adapter). Replacement criterion: none.
+- Interim state: the separate UART stays the default of the base image and the template. Replacement criterion: none.
 
 ### C23. Module commands on the command line
 

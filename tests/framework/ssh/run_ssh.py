@@ -8,7 +8,8 @@ line and prints READY. This driver then checks, on native_sim only:
 - the start ran the ssh step after the command line, and the server printed its host key fingerprint;
 - ssh-keyscan and ssh-keygen show the same fingerprint;
 - an OpenSSH password login of the first account runs "help" over the command line;
-- OpenSSH sftp uploads a file to the area, lists the area and downloads the file unchanged.
+- OpenSSH sftp uploads a file to the area, lists the area and downloads the file unchanged;
+- OpenSSH sftp downloads the log file of this start from the read-only area "logs", and cannot write there.
 
 Usage: run_ssh.py BUILD_DIRECTORY (the directory of a west build of this scenario). It uses only the
 standard library and the OpenSSH tools, through the client of tests/zephyr/ssh_provider/openssh_test.py.
@@ -25,6 +26,7 @@ import secrets
 import subprocess
 import sys
 import tempfile
+import time
 
 HERE = pathlib.Path(__file__).resolve().parent
 REPOSITORY = HERE.parents[2]
@@ -32,7 +34,10 @@ PORT = 2222
 USER = "operator"
 PASSWORD = "ssh scenario test password"
 AREA = "files"
+LOG_AREA = "logs"
 BOOT_TIMEOUT_S = 120
+# The file log writes 30 seconds after the first waiting message (docs/logging-contract.md).
+LOG_TIMEOUT_S = 90
 
 
 def load(name, path):
@@ -114,6 +119,34 @@ def run(binary):
                   if line.startswith("-") and line.rstrip().endswith("up.bin")]
         check(done.returncode == 0 and len(listed) == 1,
               f"sftp lists the area with the file's long name ({listed[:1]})")
+
+        logs = pathlib.Path(directory) / "logs"
+        logs.mkdir()
+        deadline = time.monotonic() + LOG_TIMEOUT_S
+        while True:
+            done = sftp(client, [f"get /{LOG_AREA}/*.log {logs}/"], directory)
+            text = "".join(path.read_text(errors="replace") for path in sorted(logs.iterdir()))
+            if (done.returncode == 0 and "start: boot " in text) or time.monotonic() > deadline:
+                break
+            time.sleep(5)
+        check(done.returncode == 0 and "start: boot " in text and "ssh started on port" in text,
+              f"sftp downloads the log file of this start (exit {done.returncode}, {len(text)} bytes: "
+              f"{done.stderr.strip()[-200:]})")
+        # The server answers every refused open with SSH_FX_FAILURE and has no permission status for
+        # it (docs/sftp-design.md), so a missing area gives the same text. The listing afterwards
+        # shows that the area exists and that the refused file was not created.
+        done = sftp(client, [f"put {work}/up.bin /{LOG_AREA}/up.bin"], directory)
+        refusal = f'dest open "/{LOG_AREA}/up.bin": Failure'
+        check(done.returncode == 1 and refusal in done.stderr,
+              f"the server refuses a write to the log area (exit {done.returncode}: "
+              f"{done.stderr.strip()[-200:]})")
+        done = sftp(client, [f"ls -1 /{LOG_AREA}"], directory)
+        names = [line.rsplit("/", 1)[-1].strip() for line in done.stdout.splitlines()
+                 if not line.startswith("sftp>")]
+        check(done.returncode == 0 and any(name.endswith(".log") for name in names)
+              and "up.bin" not in names,
+              f"the log area holds its log file and not the refused file (exit {done.returncode}, "
+              f"{names})")
         if failures:
             print("\n".join(image.snapshot()[-40:]), flush=True)
 

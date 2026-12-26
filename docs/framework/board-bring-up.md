@@ -146,7 +146,7 @@ is normal.
 | Item | Value |
 |---|---|
 | UART log | LPUART1 at 115200 baud (`tests/framework/fixture/image/boards/mimxrt1060_evk_mimxrt1062_qspi.overlay`) |
-| Serial command line | LPUART3 at 115200 baud, the alias `crux-serial0` (same file); with no account, `!setup` at the login prompt creates the first account. No source in this repository says how LPUART3 of this board reaches a terminal (same file, lines 20-21) |
+| Serial command line | LPUART3 at 115200 baud, the alias `crux-serial0` (same file); with no account, `!setup` at the login prompt creates the first account. Connect a 3.3 V USB-serial adapter to the Arduino header: adapter RX to D1, TX to D0, GND to GND (from Zephyr's board devicetree, not checked on a board) |
 | Board address | `192.168.77.2/24`, static, no DHCP client (`tests/framework/fixture/image/conf/base.conf`) |
 | MAC address | `02:43:52:55:58:20` (`tests/framework/fixture/image/boards/net.overlay`) |
 | Web management | HTTPS on `192.168.77.2` port 443, with a certificate that the board makes at its first start (`tests/framework/fixture/image/conf/base.conf`) |
