@@ -38,9 +38,9 @@ that does not say what it covered is hard to use later.
 
 ## 3. Every change
 
-- [ ] **The pull request text is complete.** It says what changed, why and how it was checked. Each check carries the
-  revision it ran on and who ran it (CI, a reviewer or the author), and the text names what was not run
-  (CONTRIBUTING.md, "Pull requests and review").
+- [ ] **The pull request text is complete.** It says what changed and why, lists under `Testing` each check that the
+  author or a reviewer ran, with who ran it and its result, and names what was not run. The revision that each check
+  ran on is in a pull request comment (CONTRIBUTING.md, "Pull requests and review").
 - [ ] **No check is reported as passing that did not run.** A CI build is not described as a run on a board
   (CONTRIBUTING.md, "Pull requests and review").
 - [ ] **The commit subjects follow the format.** `<type>: <summary>` in English, a lowercase imperative verb, no
@@ -129,16 +129,17 @@ a reviewer verifies.
 
 ## 6. Evidence in the pull request
 
-- [ ] Each check names the **revision** and **who ran it**, and the pull request names what was not run
-  (CONTRIBUTING.md, "Pull requests and review"). Practice: it also gives the command or configuration, so that a
-  reviewer can repeat the check. A check that only the author says passed, with no revision, is not evidence yet.
+- [ ] Each check names **who ran it**, a pull request comment records the **revision** it ran on, and the description
+  names what was not run (CONTRIBUTING.md, "Pull requests and review"). Practice: it also gives the command or
+  configuration, so that a reviewer can repeat the check. A check that only the author says passed, with no revision,
+  is not evidence yet.
 - [ ] Practice: the kinds of result are kept apart: tooling tests, host tests, `native_sim` scenarios (CI), the
   cross-build for the board (CI) and a run on a board. None of them implies another. CONTRIBUTING.md says only that
   a CI build is not described as a run on a board.
 - [ ] A check that did not run is described as not run (CONTRIBUTING.md, "Pull requests and review"). Practice:
   failures and skipped checks are listed too.
-- [ ] For a change that moves the base image: the hashes are in the pull request (CONTRIBUTING.md, "The
-  framework"), and nothing in the pull request publishes an image (CONTRIBUTING.md, "Content rules").
+- [ ] For a change that moves the base image: the hashes are under `Testing` and the budget tables in a pull request
+  comment (CONTRIBUTING.md, "The framework"), and nothing in the pull request publishes an image (CONTRIBUTING.md, "Content rules").
 
 ## 7. Files that need a reviewed change
 
