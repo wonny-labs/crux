@@ -99,11 +99,11 @@ class FaultCommand(unittest.TestCase):
                 self.assertTrue(any(name in block for block in guarded))
                 self.assertNotIn(name, rest)
 
-    def test_only_the_ssh_build_of_the_reference_board_and_scenarios_turn_it_on(self):
+    def test_only_the_development_file_of_the_template_and_scenarios_turn_it_on(self):
         on = {path.relative_to(ROOT).as_posix()
               for folder in ("framework", "samples", "templates", "tests")
               for path in (ROOT / folder).rglob("*.conf") if f"{self.OPTION}=y" in path.read_text()}
-        self.assertEqual({"templates/product/app/boards/mimxrt1060_evk_mimxrt1062_qspi_wolf_ssh.conf",
+        self.assertEqual({"templates/product/app/development.conf",
                           "tests/framework/recovery/prj.conf", "tests/framework/ssh/prj.conf"}, on)
 
 

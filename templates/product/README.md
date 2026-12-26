@@ -30,6 +30,7 @@ Crux has two starting points for a product: this application template, and the [
 | `app/prj_wolf_ssh.conf`, `app/boards/native_sim_native_64_wolf_ssh.conf`, `app/boards/mimxrt1060_evk_mimxrt1062_qspi_wolf_ssh.conf`, `.overlay` | The configuration on the Wolf profile, in place of `prj.conf` and the board files of `native_sim` and the RT1060-EVKB: SSH with the command line and SFTP, and no web management. See [Serve SSH and SFTP](#serve-ssh-and-sftp) |
 | `app/boards/native_sim_native_64.conf`, `.overlay` | The values of `native_sim`, for development and CI only |
 | `app/boards/mimxrt1060_evk_mimxrt1062_qspi.conf`, `.overlay` | The values of the reference board, the RT1060-EVKB (`mimxrt1060_evk@B/mimxrt1062/qspi`) |
+| `app/development.conf` | Options for development images only, added with `-DEXTRA_CONF_FILE=development.conf`: the serial command `test fault`. Never for a release |
 | `app/sysbuild.conf`, `app/sysbuild/mcuboot.conf`, `.overlay` | The [signed build](#build-a-signed-image) with MCUboot on the reference board, read only by `west build --sysbuild` |
 | `app/testcase.yaml` | The first test, a starting point for the product's own: Twister runs the application on `native_sim` and checks that `init` and `start` ran |
 | `check_domain_includes.py` | The include check of the whole product repository (`--product`), described in [Check the whole product repository](#check-the-whole-product-repository) |
@@ -149,10 +150,10 @@ You need the owner's approval for this board task, a J-Link, an Ethernet cable a
 
 A reset or power cycle removes the account, the host key and all files. After each one, start again at step 5.
 
-1. Build. In Crux's own workspace, first run `west config manifest.group-filter -- +crux-secure-management`, which replaces an existing filter, and `west update`, and use `crux/templates/product/app` in place of `product-x/app`.
+1. Build. In Crux's own workspace, first run `west config manifest.group-filter -- +crux-secure-management`, which replaces an existing filter, and `west update`, and use `crux/templates/product/app` in place of `product-x/app`. These steps build a development image: `development.conf`, a path relative to the application folder, adds the command of step 16.
 
    ```sh
-   west build -p always -b 'mimxrt1060_evk@B//qspi' -d build/evkb-ssh product-x/app -- -DFILE_SUFFIX=wolf_ssh -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON
+   west build -p always -b 'mimxrt1060_evk@B//qspi' -d build/evkb-ssh product-x/app -- -DFILE_SUFFIX=wolf_ssh -DEXTRA_CONF_FILE=development.conf -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON
    ```
 
 2. Connect the USB cable and open the serial port of the debug USB connector at 115200 baud, 8-N-1. It is the console and the log ([one UART](https://github.com/wonny-labs/crux/blob/main/docs/cli-contract.md#console-and-logging-on-one-uart), Experimental). Log lines can appear between the prompt and what you type; the console then prints the prompt and your text again, so go on typing. At a password prompt only the prompt returns after a log line; what you typed is kept.
@@ -202,7 +203,7 @@ A reset or power cycle removes the account, the host key and all files. After ea
 
 #### Test the reset after a fatal error
 
-Only this development build has the command `test fault` (`CONFIG_CRUX_FRAMEWORK_FAULT_COMMAND`), and only on the serial port. It causes a real fatal error. The application is not stopped first, so connect nothing to the board's outputs.
+Only a build with `development.conf` has the command `test fault` (`CONFIG_CRUX_FRAMEWORK_FAULT_COMMAND`), and only on the serial port. It causes a real fatal error. The application is not stopped first, so connect nothing to the board's outputs.
 
 16. Log in on the serial port as in step 14 and type `test fault`. Expected: the board resets at once. The answer `fatal error follows` can be cut or missing, because the reset does not wait for the serial port.
 17. Read the log of the new start. Expected: one line that contains `boot class=fault counter=1` and one that contains `last fault fatal reason-3`. The counter is higher when other fault resets came shortly before; the reset after flashing can count as one.
@@ -367,7 +368,7 @@ A product build, on the product's board, follows criteria 19 and 38 of the frame
 - It keeps `CONFIG_TASK_WDT_HW_FALLBACK=n`, `CONFIG_STACK_CANARIES=y` and, where the SoC supports it, `CONFIG_HW_STACK_PROTECTION=y`, with a watchdog timeout inside the range of its watchdog.
 - It stores its data on a persistent medium in place of the RAM disk, and sets its own MAC address, IP address and SNTP server. To let an operator change the IP address, the medium must also save configuration ([network address](https://github.com/wonny-labs/crux/blob/main/docs/framework/capabilities.md#network-address)).
 
-The reference board files without the suffix `wolf_ssh` already meet the first two rules. `mimxrt1060_evk_mimxrt1062_qspi_wolf_ssh.conf` is a development build: for a product, remove `CONFIG_CRUX_DEVELOPMENT_IMAGE` and `CONFIG_CRUX_FRAMEWORK_FAULT_COMMAND` from it. The `native_sim` files never do.
+The reference board files already meet the first two rules; the `native_sim` files never do. Never add `app/development.conf` to a product build.
 
 ## Build a signed image
 
