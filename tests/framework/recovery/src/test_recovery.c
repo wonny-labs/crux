@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
-/* The recovery scenario of the framework on native_sim. One run, thirteen boots: the
+/* The recovery scenario of the framework on native_sim. One run, fourteen boots: the
  * simulated watchdog of Crux System restarts the simulated process after a missed feed, which
  * then reads the reset cause SOFTWARE (gap C11), and the retained region over the test-only
  * retained memory of ../common survives the restart. Each boot arms one fault, starts the framework
@@ -32,7 +32,9 @@
  *      before the supervisor's next pass.
  *  12. The record names the failed stop and not the restart. The program asks for a restart, and a
  *      fault comes up while the reset writes out the log.
- *  13. The record names that fault and not the restart.
+ *  13. The record names that fault and not the restart. An operator types test fault, the command
+ *      of a development image, which raises a fatal error on the thread of the console.
+ *  14. The status command shows the record of that fatal error.
  *
  * The base image has no application, so "the application is not initialised" of criterion 11 shows
  * as "no application: safe mode"; the fixture application of delivery stage 3 shows the rest. */
@@ -68,34 +70,41 @@ static bool expect(const char *text)
     return true;
 }
 
-/* Boot 5: set up the first account, log in, check the status and leave safe mode. */
-static void leave_safe_mode(void)
+/* Set up the first account, which each boot needs again because the disk is a RAM disk, and log in.
+ */
+static bool log_in(void)
 {
     if (!expect("login: ")) {
-        return;
+        return false;
     }
     scenario_console_type("!setup");
     if (!expect("new user: ")) {
-        return;
+        return false;
     }
     scenario_console_type(USER);
     if (!expect("password: ")) {
-        return;
+        return false;
     }
     scenario_console_type(PASSWORD);
     if (!expect("repeat: ")) {
-        return;
+        return false;
     }
     scenario_console_type(PASSWORD);
     if (!expect("account created") || !expect("login: ")) {
-        return;
+        return false;
     }
     scenario_console_type(USER);
     if (!expect("password: ")) {
-        return;
+        return false;
     }
     scenario_console_type(PASSWORD);
-    if (!expect("> ")) {
+    return expect("> ");
+}
+
+/* Boot 5: log in, check the status and leave safe mode. */
+static void leave_safe_mode(void)
+{
+    if (!log_in()) {
         return;
     }
     scenario_console_type("status");
@@ -114,6 +123,51 @@ static void leave_safe_mode(void)
         return;
     }
     scenario_say("recovery scenario: restart requested");
+}
+
+/* Boot 13: the command of a development image that raises a fatal error. At the login prompt it is
+ * only a wrong user name, and the device runs on. */
+static void type_the_fault_command(void)
+{
+    if (!expect("login: ")) {
+        return;
+    }
+    scenario_console_type("test fault");
+    if (!expect("password: ")) {
+        return;
+    }
+    scenario_console_type("not a password");
+    if (!expect("login failed")) {
+        return;
+    }
+    scenario_say("recovery scenario: test fault refused without a login");
+    if (!log_in()) {
+        return;
+    }
+    scenario_say("recovery scenario: an operator types test fault");
+    scenario_console_type("test fault");
+    /* The reset follows the answer at once, so this thread may not get to read it. */
+    if (scenario_console_expect("fatal error follows")) {
+        k_sleep(K_SECONDS(5));
+    }
+    fail("the fault command did not reset the device");
+}
+
+/* Boot 14: the status command shows the record. The thread of the console has no name, so the
+ * record shows Zephyr's reason instead: 3 is K_ERR_KERNEL_OOPS (zephyr/fatal_types.h). */
+static void show_the_fatal_error(void)
+{
+    if (!log_in()) {
+        return;
+    }
+    scenario_console_type("status");
+    if (!expect("{\"name\":\"device.boot\",\"status\":\"ok\",\"type\":\"text\","
+                "\"value\":\"fault\"}") ||
+        !expect("{\"name\":\"device.last_fault\",\"status\":\"ok\",\"type\":\"text\","
+                "\"value\":\"fatal reason-3 ")) {
+        return;
+    }
+    scenario_say("recovery scenario: status shows the fatal error");
 }
 
 static crux_app_result_t in_interrupt;
@@ -222,8 +276,11 @@ int main(void)
         fault_in_panic = true;
         restart("supply");
     } else if (boot == 13) {
+        type_the_fault_command();
+    } else if (boot == 14) {
+        show_the_fatal_error();
         scenario_say("recovery scenario done");
-    } else if (boot > 13) {
+    } else if (boot > 14) {
         fail("more boots than planned");
     }
     for (;;) {

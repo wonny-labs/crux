@@ -30,6 +30,7 @@ Crux has two starting points for a product: this application template, and the [
 | `app/prj_wolf_ssh.conf`, `app/boards/native_sim_native_64_wolf_ssh.conf`, `app/boards/mimxrt1060_evk_mimxrt1062_qspi_wolf_ssh.conf`, `.overlay` | The configuration on the Wolf profile, in place of `prj.conf` and the board files of `native_sim` and the RT1060-EVKB: SSH with the command line and SFTP, and no web management. See [Serve SSH and SFTP](#serve-ssh-and-sftp) |
 | `app/boards/native_sim_native_64.conf`, `.overlay` | The values of `native_sim`, for development and CI only |
 | `app/boards/mimxrt1060_evk_mimxrt1062_qspi.conf`, `.overlay` | The values of the reference board, the RT1060-EVKB (`mimxrt1060_evk@B/mimxrt1062/qspi`) |
+| `app/development.conf` | Options for development images only, added with `-DEXTRA_CONF_FILE=development.conf`: the serial command `test fault`. Never for a release |
 | `app/sysbuild.conf`, `app/sysbuild/mcuboot.conf`, `.overlay` | The [signed build](#build-a-signed-image) with MCUboot on the reference board, read only by `west build --sysbuild` |
 | `app/testcase.yaml` | The first test, a starting point for the product's own: Twister runs the application on `native_sim` and checks that `init` and `start` ran |
 | `check_domain_includes.py` | The include check of the whole product repository (`--product`), described in [Check the whole product repository](#check-the-whole-product-repository) |
@@ -145,17 +146,17 @@ Crux's scenario covers the password login, `help`, SFTP upload, listing and down
 
 ### Try it on the RT1060-EVKB
 
-You need the owner's approval for this board task, a J-Link, an Ethernet cable and a USB cable for the board's debug USB connector. Set the switches and jumpers, connect the probe and know the recovery as [the board page](https://github.com/wonny-labs/crux/blob/main/docs/boards/mimxrt1060_evkb.md) says. The expected results come from the source and the `native_sim` scenario.
+You need the owner's approval for this board task, a J-Link, an Ethernet cable and a USB cable for the board's debug USB connector. Set the switches and jumpers, connect the probe and know the recovery as [the board page](https://github.com/wonny-labs/crux/blob/main/docs/boards/mimxrt1060_evkb.md) says. The expected results come from the source and the `native_sim` scenarios, not from a board.
 
 A reset or power cycle removes the account, the host key and all files. After each one, start again at step 5.
 
-1. Build. In Crux's own workspace, first run `west config manifest.group-filter -- +crux-secure-management`, which replaces an existing filter, and `west update`, and use `crux/templates/product/app` in place of `product-x/app`.
+1. Build. In Crux's own workspace, first run `west config manifest.group-filter -- +crux-secure-management`, which replaces an existing filter, and `west update`, and use `crux/templates/product/app` in place of `product-x/app`. These steps build a development image: `development.conf`, a path relative to the application folder, adds the command of step 16.
 
    ```sh
-   west build -p always -b 'mimxrt1060_evk@B//qspi' -d build/evkb-ssh product-x/app -- -DFILE_SUFFIX=wolf_ssh -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON
+   west build -p always -b 'mimxrt1060_evk@B//qspi' -d build/evkb-ssh product-x/app -- -DFILE_SUFFIX=wolf_ssh -DEXTRA_CONF_FILE=development.conf -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON
    ```
 
-2. Connect the USB cable and open the serial port of the debug USB connector at 115200 baud, 8-N-1. It is the console and the log ([one UART](https://github.com/wonny-labs/crux/blob/main/docs/cli-contract.md#console-and-logging-on-one-uart), Experimental). Log lines can appear between the prompt and what you type; the console then prints the prompt and your text again, so go on typing.
+2. Connect the USB cable and open the serial port of the debug USB connector at 115200 baud, 8-N-1. It is the console and the log ([one UART](https://github.com/wonny-labs/crux/blob/main/docs/cli-contract.md#console-and-logging-on-one-uart), Experimental). Log lines can appear between the prompt and what you type; the console then prints the prompt and your text again, so go on typing. At a password prompt only the prompt returns after a log line; what you typed is kept.
 3. Connect the Ethernet cable. Give your computer's port the address `192.168.77.1`, mask `255.255.255.0`.
 4. Flash: `west flash -d build/evkb-ssh -r jlink`.
 5. Read the log on the serial port. Expected: `file log on level=info`, `ssh started on port 22 host key SHA256:...` and `startup done phases=<n> failed=0`. Write down the fingerprint.
@@ -193,6 +194,60 @@ A reset or power cycle removes the account, the host key and all files. After ea
     Expected for the last `put`: refused, because the log area is read-only.
 11. Compare: `cmp up.bin down.bin` prints nothing, and `grep 'start: boot' log-*.log` prints the first line of this start.
 12. Try a wrong password. Expected: `ssh` refuses the login.
+
+#### Test a planned restart
+
+13. Download the log files that you want to keep (step 10), and keep them in a folder of their own: a later start can use the same file names. The restart removes the account, the host key and all files.
+14. On the serial port press Enter. At `login:` type `operator`, then the password. At the prompt `> ` type `reboot`. Expected: `restart requested`, then the log of a new start with a line that contains `boot class=normal`.
+15. Do steps 5 to 7 again: `!setup`, and `ssh-keygen -R 192.168.77.2` for the new host key.
+
+#### Test the reset after a fatal error
+
+Only a build with `development.conf` has the command `test fault` (`CONFIG_CRUX_FRAMEWORK_FAULT_COMMAND`), and only on the serial port. It causes a real fatal error. The application is not stopped first, so connect nothing to the board's outputs.
+
+16. Log in on the serial port as in step 14 and type `test fault`. Expected: the board resets at once. The answer `fatal error follows` can be cut or missing, because the reset does not wait for the serial port.
+17. Read the log of the new start. Expected: one line that contains `boot class=fault counter=1` and one that contains `last fault fatal reason-3`. The counter is higher when other fault resets came shortly before; the reset after flashing can count as one.
+18. Do step 6 again, log in on the serial port and type `status`. Expected, among the other lines, where `<ms>` is the uptime at the fault in milliseconds:
+
+    ```text
+    {"name":"device.boot","status":"ok","type":"text","value":"fault"}
+    {"name":"device.last_fault","status":"ok","type":"text","value":"fatal reason-3 <ms>"}
+    ```
+
+    Reason 3 is Zephyr's kernel oops, which the command raises. If the value is `none`, the record did not survive the reset: write that down as a result.
+
+Before you repeat step 16, wait for the log line `successful boot: boot counter cleared`, about five minutes after the start. The third fault reset without that pause starts safe mode, which has no application and no time synchronisation; `recovery exit` on the serial port leaves it.
+
+#### Test the time in the log files
+
+A log line has `wall=`, the time in UTC, only after a time server has answered. The board asks `192.168.77.1`, your computer, a few seconds after the start and then every 10 minutes. The steps use the time server of Windows (W32Time), because the default network of WSL2 does not pass the board's requests on to Linux. They were not run on Windows. They need administrator rights, and they change a service, the registry and the firewall: on a company computer, get permission first. A company policy can overwrite the settings.
+
+19. Open PowerShell with **Run as administrator** and turn the time server on. The [settings](https://learn.microsoft.com/en-us/troubleshoot/windows-server/active-directory/configure-authoritative-time-server) are those that Microsoft documents for Windows Server. The firewall rule lets only the board in.
+
+    ```powershell
+    $w32time = 'HKLM:\SYSTEM\CurrentControlSet\Services\W32Time'
+    (Get-Service w32time).Status
+    Get-ItemProperty "$w32time\Config" AnnounceFlags
+    Get-ItemProperty "$w32time\TimeProviders\NtpServer" Enabled
+    Set-ItemProperty "$w32time\Config" AnnounceFlags 5
+    Set-ItemProperty "$w32time\TimeProviders\NtpServer" Enabled 1
+    New-NetFirewallRule -DisplayName 'Crux board SNTP' -Direction Inbound -Protocol UDP -LocalPort 123 -RemoteAddress 192.168.77.2 -Action Allow
+    Restart-Service w32time
+    ```
+
+    Write down the service status and the two values that the first four lines print. The [defaults](https://learn.microsoft.com/en-us/windows-server/networking/windows-time-service/windows-time-service-tools-and-settings) are 10 and 0.
+20. With the board connected, check the server in the same window: `w32tm /stripchart /computer:192.168.77.1 /samples:3 /dataonly`. Expected: three lines with a time offset. An error means that Windows does not answer; go no further. This does not test the firewall rule.
+21. Restart the board (step 14). Expected in the log of the new start: `sync action=apply-set reason=first-sync`. With `reason=timeout` or `reason=error` the board got no answer, for example because the network was not up yet. It asks again after 10 minutes; if that fails too, check the firewall rule and the cable.
+22. Do steps 6 and 7 again, wait one minute, and download the log files (step 10). On your computer run `grep wall= log-*.log`. Expected: lines such as `up=81234 wall=2026-12-23T23:21:21.234Z wrn ...`, with the present time in UTC. Lines that were written to the file before the time server answered have no `wall=`.
+23. Put Windows back in PowerShell run as administrator, with your own values from step 19 if they differ. If the service was not running in step 19, also run `Stop-Service w32time` at the end.
+
+    ```powershell
+    $w32time = 'HKLM:\SYSTEM\CurrentControlSet\Services\W32Time'
+    Set-ItemProperty "$w32time\Config" AnnounceFlags 10
+    Set-ItemProperty "$w32time\TimeProviders\NtpServer" Enabled 0
+    Remove-NetFirewallRule -DisplayName 'Crux board SNTP'
+    Restart-Service w32time
+    ```
 
 ## Add a command
 
@@ -309,11 +364,11 @@ This example follows the module of Crux's commands scenario (`tests/framework/ap
 `app/prj.conf` is a development configuration: with `boards/native_sim_native_64.conf` it runs with the simulator's test entropy (`CONFIG_FAKE_ENTROPY_NATIVE_SIM`) and starts without a watchdog (`CONFIG_CRUX_FRAMEWORK_START_WITHOUT_WATCHDOG`).
 A product build, on the product's board, follows criteria 19 and 38 of the framework specification:
 
-- It has none of `CONFIG_CRUX_FRAMEWORK_START_WITHOUT_WATCHDOG`, `CONFIG_FAKE_ENTROPY_NATIVE_SIM`, `CONFIG_TEST_RANDOM_GENERATOR`, `CONFIG_CRUX_DEVELOPMENT_IMAGE`, `CONFIG_SHELL`, `CONFIG_CRUX_WEB_PLAIN_HTTP_FOR_TESTS` and the debug snippet.
+- It has none of `CONFIG_CRUX_FRAMEWORK_START_WITHOUT_WATCHDOG`, `CONFIG_FAKE_ENTROPY_NATIVE_SIM`, `CONFIG_TEST_RANDOM_GENERATOR`, `CONFIG_CRUX_DEVELOPMENT_IMAGE`, `CONFIG_CRUX_FRAMEWORK_FAULT_COMMAND`, `CONFIG_SHELL`, `CONFIG_CRUX_WEB_PLAIN_HTTP_FOR_TESTS` and the debug snippet.
 - It keeps `CONFIG_TASK_WDT_HW_FALLBACK=n`, `CONFIG_STACK_CANARIES=y` and, where the SoC supports it, `CONFIG_HW_STACK_PROTECTION=y`, with a watchdog timeout inside the range of its watchdog.
 - It stores its data on a persistent medium in place of the RAM disk, and sets its own MAC address, IP address and SNTP server. To let an operator change the IP address, the medium must also save configuration ([network address](https://github.com/wonny-labs/crux/blob/main/docs/framework/capabilities.md#network-address)).
 
-The reference board files already meet the first two rules; the `native_sim` files never do.
+The reference board files already meet the first two rules; the `native_sim` files never do. Never add `app/development.conf` to a product build.
 
 ## Build a signed image
 

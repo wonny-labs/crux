@@ -82,8 +82,9 @@ and cleared.
 - Without a watchdog behind `crux-watchdog0`, the watchdog is not armed and the device reports degraded; a product
   build does not start an application then.
 - After a fatal error (a CPU fault, a kernel panic or a stack overflow that Zephyr detects) the device resets at once,
-  with or without a watchdog. The next boot logs `last fault fatal` with the thread, and the status service shows the
-  record. The first fault of a boot is the one that is kept. Log lines that were still queued are lost.
+  with or without a watchdog. The next boot logs `last fault fatal` with the thread, or with Zephyr's reason number
+  when the thread has no name, and the status service shows the record. The first fault of a boot is the one that is
+  kept. Log lines that were still queued are lost.
   To examine the halted device with a debugger, build with `CONFIG_CRUX_FRAMEWORK_FATAL_RESET=n`; an armed watchdog
   still resets it. No board has run the reset after a fatal error. The record and the count need a retained region that keeps its content over a
   software reset, which no board has shown.
@@ -204,6 +205,7 @@ exists. A session has the built-in commands of Crux: `help`, `logout` and `passw
 | `reboot` | Restarts the device | the permission of Crux Reboot |
 | `recovery clear`, `recovery exit` | Set the boot counter to zero; leave safe mode and restart | the permission of Crux Reboot |
 | `factory reset` | [Factory reset](#factory-reset) | `access.manage` |
+| `test fault` | Causes a fatal error to test the [reset](#health-supervision), in a development image with `CONFIG_CRUX_FRAMEWORK_FAULT_COMMAND` only | `system.reboot` |
 | `log status`, `log file ...` | Show and set the [log files](#log-files), in an image that has them | the status read permission; `access.manage` |
 
 A module of a product adds its own commands with one record at build time

@@ -23,7 +23,9 @@
  * The interface is components/reboot/include/crux/reboot.h.
  *   - the operator stop and start of the application (framework_control.h): application stop and
  *     application start, which need system.reboot (an open question of delivery stage 3: a
- *     permission of their own) and are carried out on the framework's application thread.
+ *     permission of their own) and are carried out on the framework's application thread;
+ *   - in a development image with CONFIG_CRUX_FRAMEWORK_FAULT_COMMAND, test fault, which needs
+ *     system.reboot and raises a real fatal error on the thread of the console.
  *
  * Status: built in CI for the board and run on native_sim; never run on a board.
  */
@@ -60,6 +62,9 @@
 #include "../src/framework_control.h"
 #include "../src/management_policy.h"
 #include "supervision_start.h"
+#ifdef CONFIG_CRUX_FRAMEWORK_FAULT_COMMAND
+#include "../src/supervisor_port.h"
+#endif
 
 #include <crux/cli.h>
 #endif
@@ -462,6 +467,30 @@ static crux_cli_result_t application_start_command(crux_cli_call_t *call, size_t
     return control_reply(call, crux_framework_control_app_start(), "application start requested\n");
 }
 
+#ifdef CONFIG_CRUX_FRAMEWORK_FAULT_COMMAND
+/* test fault: raise the fatal error of the supervisor's fault injection (supervisor_port.h) on the
+ * thread of the console. The framework's fatal error handler then writes the last-fault record and
+ * resets the device, so this returns only when the console did not take the answer. The answer is
+ * only queued, so the reset can cut it. Nothing stops the application first, as with any fatal
+ * error. */
+static crux_cli_result_t test_fault_command(crux_cli_call_t *call, size_t argc,
+                                            const char *const *argv, void *context)
+{
+    static const char text[] = "fatal error follows\n";
+
+    (void)argc;
+    (void)argv;
+    (void)context;
+    const crux_cli_result_t written = crux_cli_write(call, text, sizeof text - 1u);
+
+    if (written != CRUX_CLI_OK) {
+        return written;
+    }
+    crux_framework_supv_port_fatal();
+    return CRUX_CLI_ERR_FAILED;
+}
+#endif
+
 /* The files of the file area, in the help of the factory reset. */
 #ifdef FILE_AREA_PORT_SFTP
 #define UPLOADED_FILES "SFTP files"
@@ -493,6 +522,11 @@ const crux_cli_command_t crux_framework_supervision_commands[SUPERVISION_COMMAND
                      " and settings, erase accounts, restart",
                      CRUX_CLI_PERMISSION(MANAGEMENT_PERMISSION_ACCESS_MANAGE), 0u, 0u,
                      CRUX_CLI_CHANNEL_SERIAL, factory_reset_command, NULL),
+#endif
+#ifdef CONFIG_CRUX_FRAMEWORK_FAULT_COMMAND
+    CRUX_CLI_COMMAND("test fault", "Development only: cause a fatal error, which resets the device",
+                     CRUX_CLI_PERMISSION(MANAGEMENT_PERMISSION_SYSTEM_REBOOT), 0u, 0u,
+                     CRUX_CLI_CHANNEL_SERIAL, test_fault_command, NULL),
 #endif
 };
 #endif

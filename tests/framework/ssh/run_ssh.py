@@ -8,6 +8,7 @@ line and prints READY. This driver then checks, on native_sim only:
 - the start ran the ssh step after the command line, and the server printed its host key fingerprint;
 - ssh-keyscan and ssh-keygen show the same fingerprint;
 - an OpenSSH password login of the first account runs "help" over the command line;
+- the command "test fault", which this image has on its serial console, does not exist over SSH;
 - OpenSSH sftp uploads a file to the area, lists the area and downloads the file unchanged;
 - OpenSSH sftp downloads the log file of this start from the read-only area "logs", and cannot write there.
 
@@ -101,6 +102,14 @@ def run(binary):
                           timeout=180)
         check(done.returncode == 0 and len(done.stdout) > 0,
               f"ssh password login of the first account runs help (exit {done.returncode})")
+
+        # The image has "test fault" (prj.conf), which would end this process. The CLI gives 127 for a
+        # command that the channel does not have (components/cli/src/cli_internal.h), and the SFTP
+        # steps below need the image to be running still.
+        refused = client.run("test fault", client.password_options(), answers=(PASSWORD,), user=USER,
+                             timeout=180)
+        check(refused.returncode == 127 and b"test fault" not in done.stdout,
+              f"SSH has no fault command (exit {refused.returncode})")
 
         work = pathlib.Path(directory) / "sftp"
         work.mkdir()

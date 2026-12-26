@@ -470,6 +470,9 @@ class Template(unittest.TestCase):
     ONE_UART = {"CONFIG_CRUX_CLI_CONSOLE_UART_SHARED": "y", "CONFIG_LOG_BACKEND_UART": "n",
                 "CONFIG_UART_CONSOLE": "n"}
     QUEUE = "CONFIG_CRUX_LOGGING_CONSOLE_QUEUE_BYTES"
+    # The command that causes a fatal error, which only a development image may have.
+    DEVELOPMENT = "templates/product/app/development.conf"
+    FAULT = {"CONFIG_CRUX_DEVELOPMENT_IMAGE": "y", "CONFIG_CRUX_FRAMEWORK_FAULT_COMMAND": "y"}
 
     def test_the_mbed_template_is_unchanged_and_has_no_ssh(self):
         values = conf_values("templates/product/app/prj.conf")
@@ -506,7 +509,10 @@ class Template(unittest.TestCase):
         wolf_board = conf_values(self.WOLF_REFERENCE)
         del board["CONFIG_CRUX_WEB_BIND_ADDRESS"]
         # The SSH start and the first host key run on the main thread. The other values are the
-        # storage limits and the one UART.
+        # storage limits and the one UART. The fault command is in the development file only.
+        self.assertEqual(set(), set(self.FAULT) & (set(board) | set(wolf_board)))
+        self.assertEqual(self.FAULT, conf_values(self.DEVELOPMENT))
+        self.assertIn("-DEXTRA_CONF_FILE=development.conf", read("templates/product/README.md"))
         board.update(self.ONE_UART)
         board[self.QUEUE] = wolf_board[self.QUEUE]
         board["CONFIG_MAIN_STACK_SIZE"] = conf_values(self.WOLF_BOARD)["CONFIG_MAIN_STACK_SIZE"]
