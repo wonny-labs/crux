@@ -20,6 +20,7 @@
 #include "logging_console_queue.h"
 
 #include <crux/log_file.h>
+#include <crux/time_calendar.h>
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -33,7 +34,8 @@
 /* After a failure that is not only "not now", the next pass waits this long. */
 #define CRUX_LOG_FILE_RETRY_MS 60000u
 
-/* "up=<20 digits> wall=<20 digits> inf <source>: " with a source of at most 64 characters. */
+/* "up=<20 digits> wall=YYYY-MM-DDThh:mm:ss.sssZ inf <source>: " with a source of at most 64
+ * characters. */
 #define CRUX_LOG_FILE_SOURCE_MAX 64u
 #define CRUX_LOG_FILE_PREFIX_MAX 128u
 /* The start of the start line's text. */
@@ -69,6 +71,9 @@ typedef struct {
     uint64_t (*up_ms)(void);
     /* Milliseconds since 1970 in UTC. False while the clock is not set. */
     bool (*wall_ms)(int64_t *wall_ms);
+    /* crux_realtime_to_utc(), or NULL where wall_ms() is always false: an image can leave out Crux
+     * Time. */
+    crux_status_t (*to_utc)(crux_realtime_t time, crux_datetime_t *utc);
     /* crux_log_file_inbox_take() under the caller's lock. */
     bool (*take)(crux_log_record_t *record, char *text, size_t capacity, size_t *length);
     /* True for good after a panic. The File operation that is running, such as a line with the

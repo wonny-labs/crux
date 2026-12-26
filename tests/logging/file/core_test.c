@@ -40,8 +40,15 @@ static uint64_t up_ms(void)
 
 static bool wall_ms(int64_t *wall)
 {
-    *wall = wall_offset_ms + (int64_t)now_ms;
+    *wall = (int64_t)((uint64_t)wall_offset_ms + now_ms); /* Any 64-bit value, without overflow. */
     return wall_set;
+}
+
+/* Sets the clock to this wall time, now. */
+static void set_wall(int64_t wall)
+{
+    wall_set = true;
+    wall_offset_ms = (int64_t)((uint64_t)wall - now_ms);
 }
 
 /* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): in the order of the line */
@@ -74,7 +81,7 @@ static void begin_panic(void)
     panicked = true;
 }
 
-static const crux_log_file_ports_t ports = {up_ms, wall_ms, take, halted};
+static const crux_log_file_ports_t ports = {up_ms, wall_ms, crux_realtime_to_utc, take, halted};
 
 /* Does what the thread does until this time. */
 static void run_until(uint64_t end_ms)
@@ -228,9 +235,9 @@ static void the_wall_time_is_that_of_the_message(void)
     run_until(200000u);
     CHECK(content_is("up=30000 inf crux_log_file: start: " START "\n"
                      "up=1000 inf crux.network: one\n"
-                     "up=111234 wall=1798068111 inf crux_log_file: clock set\n"
-                     "up=81234 wall=1798068081 inf crux.network: two\n"
-                     "up=130000 wall=1798068130 inf crux.network: three\n"));
+                     "up=111234 wall=2026-12-23T23:21:51.234Z inf crux_log_file: clock set\n"
+                     "up=81234 wall=2026-12-23T23:21:21.234Z inf crux.network: two\n"
+                     "up=130000 wall=2026-12-23T23:22:10.000Z inf crux.network: three\n"));
 
     /* A clock that was right from the start needs no line about it. */
     fresh();
@@ -238,7 +245,83 @@ static void the_wall_time_is_that_of_the_message(void)
     wall_offset_ms = INT64_C(1798068000000);
     begin();
     run_until(30000u);
-    CHECK(content_is("up=30000 wall=1798068030 inf crux_log_file: start: " START "\n"));
+    CHECK(
+        content_is("up=30000 wall=2026-12-23T23:20:30.000Z inf crux_log_file: start: " START "\n"));
+}
+
+/* The only line is the start line, with this field, when the clock shows this at the write. */
+static bool start_line_has(int64_t wall, const char *field)
+{
+    char expected[160];
+    fresh();
+    begin();
+    now_ms = 30000u;
+    set_wall(wall);
+    run_until(30000u);
+    (void)snprintf(expected, sizeof(expected), "up=30000%s inf crux_log_file: start: " START "\n",
+                   field);
+    bool found = content_is(expected);
+    /* A time that cannot be shown is no reason to come back. */
+    return found && pass_count == 1u && crux_log_file_core_due(&core, &inbox) == UINT64_MAX;
+}
+
+static void the_wall_time_is_a_utc_date_with_milliseconds(void)
+{
+    static const struct {
+        int64_t wall;
+        const char *field;
+    } cases[] = {
+        /* Every field is padded. */
+        {INT64_C(1767323045006), " wall=2026-01-02T03:04:05.006Z"},
+        {INT64_C(1767323045060), " wall=2026-01-02T03:04:05.060Z"},
+        {INT64_C(1767323045600), " wall=2026-01-02T03:04:05.600Z"},
+        /* The ends of a month and of a year. */
+        {INT64_C(1777593599999), " wall=2026-04-30T23:59:59.999Z"},
+        {INT64_C(1777593600000), " wall=2026-05-01T00:00:00.000Z"},
+        {INT64_C(1798761599999), " wall=2026-12-31T23:59:59.999Z"},
+        {INT64_C(1798761600000), " wall=2027-01-01T00:00:00.000Z"},
+        /* February with and without a leap day. 2000 is a leap year by the rule of 400. */
+        {INT64_C(1772323199999), " wall=2026-02-28T23:59:59.999Z"},
+        {INT64_C(1772323200000), " wall=2026-03-01T00:00:00.000Z"},
+        {INT64_C(1835481599999), " wall=2028-02-29T23:59:59.999Z"},
+        {INT64_C(1835481600000), " wall=2028-03-01T00:00:00.000Z"},
+        {INT64_C(951868799999), " wall=2000-02-29T23:59:59.999Z"},
+        {INT64_C(951868800000), " wall=2000-03-01T00:00:00.000Z"},
+        /* The first and the last time of Crux Time. */
+        {INT64_C(946684800000), " wall=2000-01-01T00:00:00.000Z"},
+        {INT64_C(4102444799999), " wall=2099-12-31T23:59:59.999Z"},
+    };
+    for (size_t index = 0; index < sizeof(cases) / sizeof(cases[0]); ++index) {
+        CHECK(start_line_has(cases[index].wall, cases[index].field));
+    }
+}
+
+static void a_wall_time_outside_the_calendar_is_left_out(void)
+{
+    static const int64_t walls[] = {
+        INT64_C(946684799999),    /* The last millisecond of 1999. */
+        INT64_C(4102444800000),   /* 2100. */
+        INT64_C(253402300799999), /* The last millisecond of 9999, */
+        INT64_C(253402300800000), /* and the year 10000. */
+        0,
+        -1,
+        INT64_C(-62167219200001), /* Before the year 0. */
+        INT64_MIN,
+        INT64_MAX,
+    };
+    for (size_t index = 0; index < sizeof(walls) / sizeof(walls[0]); ++index) {
+        CHECK(start_line_has(walls[index], ""));
+    }
+
+    /* A message from before the first time that can be shown, written after it. */
+    fresh();
+    begin();
+    (void)log_at(1000u, CRUX_LOG_INFO, net, "early");
+    now_ms = 30000u;
+    set_wall(INT64_C(946684810500));
+    run_until(30000u);
+    CHECK(content_is("up=30000 wall=2000-01-01T00:00:10.500Z inf crux_log_file: start: " START "\n"
+                     "up=1000 inf crux.network: early\n"));
 }
 
 static void a_pass_starts_when_it_must(void)
@@ -777,13 +860,13 @@ static void the_longest_line_fits(void)
     memset(text, 't', sizeof(text) - 1u);
     text[sizeof(text) - 1u] = '\0';
     fresh();
-    wall_set = true; /* The clock starts in 1970, so that the up time fills both numbers. */
     begin();
-    (void)log_at(UINT64_C(9000000000000000000), CRUX_LOG_ERROR, source, text);
+    (void)log_at(UINT64_MAX - 1u, CRUX_LOG_ERROR, source, text);
+    set_wall(INT64_C(4102444799999));
     run_until(now_ms);
     CHECK(core.state == CRUX_LOG_FILE_RUNNING);
     source[CRUX_LOG_FILE_SOURCE_MAX] = '\0';
-    CHECK(content_has("up=9000000000000000000 wall=9000000000000000 err s"));
+    CHECK(content_has("up=18446744073709551614 wall=2099-12-31T23:59:59.999Z err s"));
     CHECK(content_has(text));
     CHECK(content_has(source));
     CHECK(count_of("s: t") == 1u);
@@ -812,6 +895,8 @@ int main(void)
     the_start_line_needs_no_message();
     a_start_text_cannot_make_a_line();
     the_wall_time_is_that_of_the_message();
+    the_wall_time_is_a_utc_date_with_milliseconds();
+    a_wall_time_outside_the_calendar_is_left_out();
     a_pass_starts_when_it_must();
     a_flood_gives_one_pass_every_ten_seconds();
     a_pass_ends_while_messages_keep_coming();
