@@ -427,18 +427,103 @@ ZTEST(log_file, test_h_storage_that_fails_inside_a_pass_leaves_a_usable_volume)
     zassert_true(failures > 1u, "%u", failures);
 }
 
+static void set_clock(int64_t seconds, uint32_t nanoseconds)
+{
+    const crux_realtime_t time = {.seconds = seconds, .nanoseconds = nanoseconds};
+    zassert_equal(crux_realtime_set(&time, CRUX_REALTIME_SOURCE_MANUAL, false), CRUX_OK);
+}
+
+/* The start of the line with this text. */
+static const char *line_with(const char *text)
+{
+    (void)read_files();
+    const char *line = strstr(content, text);
+    zassert_not_null(line, "%s: %s", text, content);
+    while (line > content && line[-1] != '\n') {
+        --line;
+    }
+    return line;
+}
+
+static bool has_wall_time(const char *text)
+{
+    const char *line = line_with(text);
+    zassert_equal(strncmp(line, "up=", 3), 0, "%s", line);
+    char *end = NULL;
+    (void)strtoll(&line[3], &end, 10);
+    return strncmp(end, " wall=", 6) == 0;
+}
+
+/* The up time of the line with this text and its wall time, both in milliseconds, the second since
+ * midnight. The date must be this one. */
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the text and date, then the two results */
+static void times_of(const char *text, const char *date, int64_t *up, int64_t *wall)
+{
+    static const char form[] = "Tdd:dd:dd.dddZ inf ";
+    zassert_true(has_wall_time(text), "%s", content);
+    const char *line = line_with(text);
+    char *end = NULL;
+    *up = strtoll(&line[3], &end, 10);
+    const char *time = &end[6];
+    zassert_equal(strncmp(time, date, strlen(date)), 0, "%s", line);
+    time += strlen(date);
+    for (size_t index = 0; index < sizeof(form) - 1u; ++index) {
+        bool digit = time[index] >= '0' && time[index] <= '9';
+        zassert_true(form[index] == 'd' ? digit : time[index] == form[index], "%s", line);
+    }
+    *wall = ((strtoll(&time[1], NULL, 10) * 60 + strtoll(&time[4], NULL, 10)) * 60 +
+             strtoll(&time[7], NULL, 10)) *
+                1000 +
+            strtoll(&time[10], NULL, 10);
+}
+
 ZTEST(log_file, test_i_the_wall_time_is_added_when_the_clock_is_set)
 {
+    int64_t up[2];
+    int64_t wall[2];
     LOG_INF("without a clock");
     zassert_equal(crux_log_file_sync(PATIENCE_MS), CRUX_OK);
     zassert_false(wrote(" wall="), "%s", content);
     zassert_equal(crux_realtime_init(), CRUX_OK);
-    const crux_realtime_t time = {.seconds = INT64_C(1798068665), .nanoseconds = 0};
-    zassert_equal(crux_realtime_set(&time, CRUX_REALTIME_SOURCE_MANUAL, false), CRUX_OK);
+
+    /* 2028-02-29T12:34:56.250Z. The milliseconds are those of the clock, so they move with the up
+     * time. The two are rounded down apart from each other, so they can differ by one. */
+    set_clock(INT64_C(1835440496), 250000000u);
     LOG_INF("with a clock");
+    (void)k_msleep(100);
+    LOG_INF("a little later");
     zassert_equal(crux_log_file_sync(PATIENCE_MS), CRUX_OK);
     zassert_true(wrote(" inf crux_log_file: clock set\n"), "%s", content);
-    zassert_true(wrote(" wall=17980686"), "%s", content);
+    times_of("with a clock", "2028-02-29", &up[0], &wall[0]);
+    times_of("a little later", "2028-02-29", &up[1], &wall[1]);
+    zassert_within(wall[0], ((12 * 60 + 34) * 60 + 56) * 1000 + 250, 50, "%s", content);
+    zassert_true(up[1] - up[0] >= 50, "%s", content);
+    zassert_within(wall[1] - wall[0], up[1] - up[0], 1, "%s", content);
+
+    /* A clock that is no longer valid. */
+    zassert_equal(crux_realtime_invalidate(), CRUX_OK);
+    LOG_INF("no clock again");
+    zassert_equal(crux_log_file_sync(PATIENCE_MS), CRUX_OK);
+    zassert_false(has_wall_time("no clock again"), "%s", content);
+
+    /* The last hour of Crux Time. */
+    set_clock(CRUX_TIME_MAX_UNIX_SECONDS_EXCLUSIVE - 3600, 0u);
+    (void)k_msleep(100);
+    LOG_INF("at the end");
+    zassert_equal(crux_log_file_sync(PATIENCE_MS), CRUX_OK);
+    times_of("at the end", "2099-12-31", &up[0], &wall[0]);
+
+    /* A message from before the first moment of Crux Time, written after it. */
+    LOG_INF("too early");
+    (void)k_msleep(100);
+    set_clock(CRUX_TIME_MIN_UNIX_SECONDS, 0u);
+    (void)k_msleep(100);
+    LOG_INF("at the start");
+    zassert_equal(crux_log_file_sync(PATIENCE_MS), CRUX_OK);
+    times_of("at the start", "2000-01-01", &up[0], &wall[0]);
+    zassert_false(has_wall_time("too early"), "%s", content);
+
+    set_clock(INT64_C(1798068665), 0u); /* For the cases after this one. */
 }
 
 static crux_status_t from_interrupt[3];

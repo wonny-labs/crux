@@ -266,7 +266,14 @@ static bool take(crux_log_record_t *record, char *text, size_t capacity, size_t 
 }
 
 static const crux_log_file_ports_t ports = {
-    .up_ms = up_ms, .wall_ms = wall_ms, .take = take, .halted = halted};
+    .up_ms = up_ms,
+    .wall_ms = wall_ms,
+#if defined(CONFIG_CRUX_TIME)
+    .to_utc = crux_realtime_to_utc,
+#endif
+    .take = take,
+    .halted = halted,
+};
 
 /* Under core_lock. */
 static void publish(void)

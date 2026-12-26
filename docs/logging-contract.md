@@ -119,17 +119,22 @@ One message is one line that ends with a line feed:
 ```text
 up=30120 inf crux_log_file: start: boot 12 version 1.4.0 reset power-on
 up=812 inf crux.framework: device state=operational
-up=81234 wall=1798068081 wrn crux.network: link down
-up=81240 wall=1798068081 --- 12 log messages dropped ---
+up=81234 wall=2026-12-23T23:21:21.234Z wrn crux.network: link down
+up=81240 wall=2026-12-23T23:21:21.240Z --- 12 log messages dropped ---
 ```
 
 | Part | Meaning |
 | --- | --- |
 | `up=` | Milliseconds from the start of the system to the message |
-| `wall=` | Seconds since 1970 in UTC at the message, only when the clock is set at the write. A line `clock set` follows the first lines without it. Needs `CONFIG_CRUX_TIME` |
+| `wall=` | The UTC time of the message, `YYYY-MM-DDThh:mm:ss.sssZ` ([RFC 3339](https://www.rfc-editor.org/rfc/rfc3339#section-5.6)), only when the clock is set at the write. A line `clock set` follows the first lines without it. It is also left out of a message from before 2000, the first year of [Crux Time](time-contract.md). Needs `CONFIG_CRUX_TIME` |
 | `err`, `wrn`, `inf`, `dbg` | The level |
 | Source | The Zephyr log source, at most 64 characters. `printk` for `printk` text, when the image has `CONFIG_LOG_PRINTK=y` |
 | Text | At most 512 bytes; a longer text ends with `...`. A line feed or tab becomes a space and any other control byte `?`, so a message cannot forge a line |
+
+`wall=` is the clock's time at the write, less the age of the message. A clock that is set between the message and the
+write therefore changes the time of the message too. The milliseconds are real, but no finer than the system tick, and
+a thread that interrupts the calculation makes the time later by its run time. Use `up=` for the order of the lines of
+one start. The `wall=` of a [security event line](security-event-contract.md#log-line) is a number of seconds instead.
 
 A line that starts with `#` is what a power cut or a failed write left of a line. It holds no complete message.
 
