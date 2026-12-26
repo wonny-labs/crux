@@ -3,8 +3,9 @@
 /* The framework's commands that ask Crux Reboot for a restart (framework/compose/
  * supervision_start.c): what a factory reset asks for and answers, and what the restart waits for.
  * Crux Reboot, the command line and the framework behind them are fakes. CMakeLists.txt builds the
- * test for an image without SFTP, for one that serves it, whose help texts differ, and for one with
- * the update commands, which also gets the reports of the update agent. */
+ * test for an image without SFTP, for one that serves it, whose help texts differ, for one with
+ * the update commands, which also gets the reports of the update agent, and for a development image
+ * with the command that causes a fatal error. */
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -19,6 +20,9 @@
 #include "reboot_port.h"
 #include "supervision_compose.h"
 #include "supervision_start.h"
+#ifdef CONFIG_CRUX_FRAMEWORK_FAULT_COMMAND
+#include "supervisor_port.h"
+#endif
 #ifdef CONFIG_CRUX_FRAMEWORK_UPDATE
 #include "service_progress.h"
 #include "update_start.h"
@@ -61,6 +65,10 @@ static struct {
     int update_reports;
     int reboot_reports;
     int thread_reports;
+#endif
+#ifdef CONFIG_CRUX_FRAMEWORK_FAULT_COMMAND
+    int fatal_errors;
+    char output_before_fatal[256];
 #endif
 } fake;
 
@@ -155,6 +163,15 @@ void crux_framework_update_progress(void)
 void crux_framework_reboot_port_progress(void)
 {
     fake.reboot_reports++;
+}
+#endif
+
+#ifdef CONFIG_CRUX_FRAMEWORK_FAULT_COMMAND
+/* The real one never returns. */
+void crux_framework_supv_port_fatal(void)
+{
+    fake.fatal_errors++;
+    memcpy(fake.output_before_fatal, fake.output, sizeof fake.output);
 }
 #endif
 
@@ -308,8 +325,53 @@ static void test_the_reports_of_the_update_agent_reach_the_interlock(void)
 }
 #endif
 
+#ifdef CONFIG_CRUX_FRAMEWORK_FAULT_COMMAND
+static void test_the_fault_command_has_the_permission_of_reboot_and_the_serial_channel_only(void)
+{
+    const crux_cli_command_t *fault = command_named("test fault");
+    const crux_cli_command_t *reboot = command_named("reboot");
+
+    CHECK(fault != NULL && reboot != NULL);
+    if (fault != NULL && reboot != NULL) {
+        CHECK(fault->flags == CRUX_CLI_CHANNEL_SERIAL);
+        CHECK(fault->access_class == CRUX_CLI_ACCESS_PERMISSION &&
+              strcmp(fault->permission, reboot->permission) == 0);
+        CHECK(fault->min_args == 0u && fault->max_args == 0u);
+    }
+}
+
+static void test_the_fault_command_answers_and_then_raises_one_fatal_error(void)
+{
+    reset(CRUX_REBOOT_OK, CRUX_CLI_OK);
+    (void)run("test fault");
+    CHECK(fake.fatal_errors == 1);
+    CHECK(strcmp(fake.output_before_fatal, "fatal error follows\n") == 0);
+    /* A fault is no planned restart, so nothing asks Crux Reboot for one. */
+    CHECK(fake.requests == 0 && fake.factory_resets == 0);
+}
+
+static void test_an_answer_that_is_lost_causes_no_fatal_error(void)
+{
+    reset(CRUX_REBOOT_OK, CRUX_CLI_ERR_OUTPUT);
+    CHECK(run("test fault") == CRUX_CLI_ERR_OUTPUT);
+    CHECK(fake.fatal_errors == 0);
+}
+#else
+static void test_an_image_without_the_option_has_no_fault_command(void)
+{
+    CHECK(command_named("test fault") == NULL);
+}
+#endif
+
 int main(void)
 {
+#ifdef CONFIG_CRUX_FRAMEWORK_FAULT_COMMAND
+    test_the_fault_command_has_the_permission_of_reboot_and_the_serial_channel_only();
+    test_the_fault_command_answers_and_then_raises_one_fatal_error();
+    test_an_answer_that_is_lost_causes_no_fatal_error();
+#else
+    test_an_image_without_the_option_has_no_fault_command();
+#endif
 #ifdef CONFIG_CRUX_FRAMEWORK_UPDATE
     test_the_reports_of_the_update_agent_reach_the_interlock();
 #endif

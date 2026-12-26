@@ -75,6 +75,38 @@ class Kconfig(unittest.TestCase):
         self.assertEqual(1, compose.count("supervision_record.c"))
 
 
+class FaultCommand(unittest.TestCase):
+    """The command that causes a fatal error on purpose is for development images only."""
+
+    OPTION = "CONFIG_CRUX_FRAMEWORK_FAULT_COMMAND"
+
+    def test_the_option_is_off_by_default_and_needs_a_development_image(self):
+        entry = kconfig_entry("CRUX_FRAMEWORK_FAULT_COMMAND")
+        self.assertIn("\tbool ", entry)
+        self.assertNotIn("default", entry.split("\thelp\n")[0])
+        self.assertIn("\tdepends on CRUX_FRAMEWORK_SUPERVISION_CLI && CRUX_DEVELOPMENT_IMAGE\n", entry)
+        self.assertIn("development image", entry.split("\thelp\n")[1])
+        for folder in ("framework", "zephyr", "components"):
+            for path in (ROOT / folder).rglob("Kconfig*"):
+                self.assertNotRegex(path.read_text(), r"(select|imply) CRUX_FRAMEWORK_FAULT_COMMAND")
+
+    def test_the_code_is_compiled_with_the_option_only(self):
+        zone = c_code(read("framework/compose/supervision_start.c"))
+        guarded = re.findall(rf"#ifdef {self.OPTION}\n(.*?)#endif", zone, flags=re.DOTALL)
+        rest = re.sub(rf"#ifdef {self.OPTION}\n.*?#endif", "", zone, flags=re.DOTALL)
+        for name in ("test_fault_command", "crux_framework_supv_port_fatal", '"test fault"'):
+            with self.subTest(name=name):
+                self.assertTrue(any(name in block for block in guarded))
+                self.assertNotIn(name, rest)
+
+    def test_only_the_ssh_build_of_the_reference_board_and_scenarios_turn_it_on(self):
+        on = {path.relative_to(ROOT).as_posix()
+              for folder in ("framework", "samples", "templates", "tests")
+              for path in (ROOT / folder).rglob("*.conf") if f"{self.OPTION}=y" in path.read_text()}
+        self.assertEqual({"templates/product/app/boards/mimxrt1060_evk_mimxrt1062_qspi_wolf_ssh.conf",
+                          "tests/framework/recovery/prj.conf", "tests/framework/ssh/prj.conf"}, on)
+
+
 class Record(unittest.TestCase):
     def test_the_framework_states_its_table_with_one_record(self):
         record = c_code(read("framework/compose/supervision_record.c"))

@@ -149,10 +149,12 @@ class LinkedImages(unittest.TestCase):
         flags += [f"-DCONFIG_CRUX_FRAMEWORK_{name}=1" for name in
                   ("ACCESS", "CLI_SERIAL", "SUPERVISION", "SUPERVISION_CLI", "REBOOT")]
         flags.append("-DCONFIG_CRUX_FRAMEWORK_APP_STATUS_ITEMS=8")
-        for source in ("supervision_start.c", "supervision_record.c"):
-            self.project.compile("framework", ROOT / "framework/compose" / source, flags)
+        self.flags = flags
 
-    def run_check(self, *products):
+    def run_check(self, *products, options=()):
+        for source in ("supervision_start.c", "supervision_record.c"):
+            self.project.compile("framework", ROOT / "framework/compose" / source,
+                                 [*self.flags, *(f"-D{option}=1" for option in options)])
         for index, (name, permission, channels) in enumerate(products):
             self.project.module(f"product{index}", self.project.product, name, support.command(
                 f"{name} show", f'CRUX_CLI_PERMISSION("{permission}")', flags=channels))
@@ -172,6 +174,14 @@ class LinkedImages(unittest.TestCase):
         self.assertEqual(["access.manage", "serial"], own["factory reset"])
         self.assertEqual(["status.read", "serial"], own["status"])
         self.assertIn(["pump", "pump show"], [row[:2] for row in rows])
+
+    def test_the_fault_command_is_in_an_image_with_its_option_and_serial_only(self):
+        status, out, err = self.run_check(options=("CONFIG_CRUX_FRAMEWORK_FAULT_COMMAND",))
+        self.assertEqual((0, ""), (status, err))
+        rows = [line.split("\t") for line in out.splitlines()]
+        own = {row[1]: row[3:5] for row in rows if row[0] == "crux_framework"}
+        self.assertEqual(["system.reboot", "serial"], own["test fault"])
+        self.assertEqual(own["reboot"], own["test fault"])
 
     def test_a_product_command_with_a_framework_permission_is_refused(self):
         status, _, err = self.run_check(("pump", "access.manage", "CRUX_CLI_CHANNEL_SERIAL"))

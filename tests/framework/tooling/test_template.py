@@ -218,7 +218,8 @@ class Configuration(unittest.TestCase):
         self.assertEqual("y", native["CONFIG_CRUX_FRAMEWORK_START_WITHOUT_WATCHDOG"])
         self.assertNotIn("CONFIG_CRUX_FRAMEWORK_START_WITHOUT_WATCHDOG", reference)
         for symbol in ("CONFIG_FAKE_ENTROPY_NATIVE_SIM", "CONFIG_TEST_RANDOM_GENERATOR", "CONFIG_SHELL",
-                       "CONFIG_CRUX_DEVELOPMENT_IMAGE", "CONFIG_CRUX_WEB_PLAIN_HTTP_FOR_TESTS"):
+                       "CONFIG_CRUX_DEVELOPMENT_IMAGE", "CONFIG_CRUX_WEB_PLAIN_HTTP_FOR_TESTS",
+                       "CONFIG_CRUX_FRAMEWORK_FAULT_COMMAND"):
             with self.subTest(symbol=symbol):
                 self.assertNotEqual("y", reference.get(symbol, assignments(APP / "prj.conf").get(symbol)))
         self.assertEqual("y", reference["CONFIG_STACK_CANARIES"])

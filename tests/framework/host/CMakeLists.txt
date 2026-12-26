@@ -392,6 +392,8 @@ add_executable(crux_framework_supervision_commands_sftp_test test_supervision_co
     supervision_fakes.c ../../../framework/compose/supervision_start.c)
 add_executable(crux_framework_supervision_commands_update_test test_supervision_commands.c
     supervision_fakes.c ../../../framework/compose/supervision_start.c)
+add_executable(crux_framework_supervision_commands_fault_test test_supervision_commands.c
+    supervision_fakes.c ../../../framework/compose/supervision_start.c)
 add_executable(crux_framework_factory_reset_test test_factory_reset.c supervision_fakes.c
     ../../config_service/fake_lock.c
     ../../../framework/compose/supervision_start.c ../../../framework/src/factory_reset.c
@@ -399,7 +401,8 @@ add_executable(crux_framework_factory_reset_test test_factory_reset.c supervisio
     ../../../components/reboot/src/reboot.c)
 foreach(target crux_framework_supervision_commands_test
         crux_framework_supervision_commands_sftp_test
-        crux_framework_supervision_commands_update_test crux_framework_factory_reset_test)
+        crux_framework_supervision_commands_update_test
+        crux_framework_supervision_commands_fault_test crux_framework_factory_reset_test)
     target_include_directories(${target} PRIVATE ../../../framework/src
         ../../../framework/compose ../../../components/access/include ../../../components/base/include
         ../../../components/cli/include ../../../components/config_service/include
@@ -423,9 +426,12 @@ target_include_directories(crux_framework_supervision_commands_update_test PRIVA
     ../../../components/service_priority/ports/zephyr/include)
 target_compile_definitions(crux_framework_supervision_commands_update_test PRIVATE
     CONFIG_CRUX_FRAMEWORK_ACCESS=1 CONFIG_CRUX_THREAD=1 CONFIG_CRUX_FRAMEWORK_UPDATE=1)
+target_compile_definitions(crux_framework_supervision_commands_fault_test PRIVATE
+    CONFIG_CRUX_FRAMEWORK_FAULT_COMMAND=1)
 add_test(NAME supervision_commands COMMAND crux_framework_supervision_commands_test)
 add_test(NAME supervision_commands_update COMMAND crux_framework_supervision_commands_update_test)
 add_test(NAME supervision_commands_sftp COMMAND crux_framework_supervision_commands_sftp_test)
+add_test(NAME supervision_commands_fault COMMAND crux_framework_supervision_commands_fault_test)
 add_test(NAME factory_reset COMMAND crux_framework_factory_reset_test)
 
 # The end of saving before a factory reset, over Crux's own configuration service with a fake lock and

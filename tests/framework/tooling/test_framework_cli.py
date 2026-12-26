@@ -265,9 +265,21 @@ class NativeSimScenario(unittest.TestCase):
 
     # Commands that the base image does not have: it keeps no log files. The scenario log_file types them.
     NOT_IN_THE_BASE_IMAGE = {"framework/src/log_file_commands.c"}
+    # The command of a development image. The scenario recovery types it, first without a login.
+    FAULT_COMMAND = "test fault"
 
     def base_command_entries(self):
-        return [entry for entry in self.framework_command_entries() if entry[2] not in self.NOT_IN_THE_BASE_IMAGE]
+        return [entry for entry in self.framework_command_entries()
+                if entry[2] not in self.NOT_IN_THE_BASE_IMAGE and entry[0] != self.FAULT_COMMAND]
+
+    def test_the_fault_command_is_not_in_the_base_image_and_is_typed_in_its_scenario(self):
+        self.assertIn(self.FAULT_COMMAND, [name for name, _, _ in self.framework_command_entries()])
+        self.assertNotIn("CONFIG_CRUX_FRAMEWORK_FAULT_COMMAND", read(f"{self.SCENARIO}/prj.conf"))
+        code = code_of(read("tests/framework/recovery/src/test_recovery.c"))
+        typed = code.index(f'scenario_console_type("{self.FAULT_COMMAND}")')
+        refused = code.index('expect("login failed")')
+        self.assertLess(typed, refused, "the scenario first types the command without a login")
+        self.assertEqual(2, code.count(f'scenario_console_type("{self.FAULT_COMMAND}")'))
 
     def test_the_commands_outside_the_base_image_are_typed_in_their_scenario(self):
         names = {name for name, _, path in self.framework_command_entries() if path in self.NOT_IN_THE_BASE_IMAGE}
