@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /**
  * @file
  * @brief The serial console: login, first-account setup and a session over crux_serial.
@@ -22,9 +23,10 @@ extern "C" {
 typedef struct {
     /**
      * Copy the oldest entry, which ends with a LF, into text and return its length, or 0 when there
-     * is none. Called on the console's thread. It must not wait.
+     * is none. in_session says whether a session is open on the console; without one, the source
+     * leaves out what only a session may see. Called on the console's thread. It must not wait.
      */
-    size_t (*next)(void *source, char *text, size_t capacity);
+    size_t (*next)(void *source, char *text, size_t capacity, bool in_session);
     /**
      * NULL, or called on the console's thread before each open of the port, so that the source
      * stops writing to the UART by itself before the console takes it over.
@@ -57,11 +59,11 @@ typedef struct {
 /**
  * Serve the serial console: open the port, log in, run a session, and go back to the login prompt.
  *
- * Nothing about the device appears before login, except log text from a log source (above). A
- * serial error ends any session, closes and
- * reopens the port, and starts again at the prompt. A port that will not open is retried at a slow
- * rate, so a quarantined Serial binding keeps the console down until a reset, with an event for
- * each attempt. Does not return unless an argument is wrong.
+ * Nothing about the device appears before login, except log text that a log source (above) hands
+ * out without a session. A serial error ends any session, closes and reopens the port, and starts
+ * again at the prompt. A port that will not open is retried at a slow rate, so a quarantined Serial
+ * binding keeps the console down until a reset, with an event for each attempt. Does not return
+ * unless an argument is wrong.
  *
  * @param context The console's memory, used for the program's life.
  * @param config Borrowed for the program's life.

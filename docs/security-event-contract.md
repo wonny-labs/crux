@@ -205,6 +205,7 @@ built without `printf`, so there is no format string, and the drain's stack hold
 | Store write failed | `sink_errors` | Missing from the files, still in the log. The next line tries again. |
 | Reset or power loss | Not counted | The sequence restarts. With the store, lines already in the files stay. |
 | UART or later transport | Not by Crux | A gap in `seq` |
+| No session on a console that [shares its UART with Logging](cli-contract.md#console-and-logging-on-one-uart) | Not counted | A gap in `seq` on that UART. Every other output has the line. |
 
 A gap does not always mean a lost event. Each `event.lost` line takes a number and is not a ring record, so a reader of the ring
 sees a gap at that number too, and a reader of the log sees that line instead.

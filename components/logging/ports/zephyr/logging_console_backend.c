@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* The Logging backend of a console that shares its UART with Logging
  * (CONFIG_CRUX_LOGGING_CONSOLE_BACKEND, which CONFIG_CRUX_CLI_CONSOLE_UART_SHARED selects). It
  * replaces Zephyr's UART backend, which must be off, and writes on the UART of crux-serial0, which
@@ -20,6 +21,10 @@
  * PANIC, from log_panic(), and final: what is still queued is written once with uart_poll_out, in
  * order, then every later message is written the same way, from whatever context logs it.
  *
+ * The lines of security events (source crux.security) reach this UART only from the queue, while a
+ * session is open on the console, so that every failed login has the same answer there. Without a
+ * session, in a detach, and in the DIRECT and PANIC modes, they are discarded for this UART only.
+ *
  * Locks, and their order. direct_lock, a mutex, is taken first; queue_lock, a spinlock, is
  * innermost, and nothing is taken under it. The log thread holds direct_lock for each message
  * while the mode is DIRECT or QUEUED, and the console's attach and detach take it to change the
@@ -27,7 +32,8 @@
  * of a direct line, and no message is queued after a detach has flushed. The log thread can
  * therefore wait for an attach, which only changes the mode, or for a detach, which writes at most
  * the queue's size. queue_lock is held around each queue call, only to copy one entry of at most
- * CRUX_LOG_QUEUE_ENTRY_MAX bytes in or out; on a single core it masks interrupts for that copy.
+ * CRUX_LOG_QUEUE_ENTRY_MAX bytes in or out, and to step over the entries that a read leaves out,
+ * at most the whole queue, without copying them; on a single core it masks interrupts for that.
  * The console thread takes queue_lock alone to read an entry, and holds neither lock while it
  * writes to Crux Serial.
  *
@@ -57,9 +63,12 @@
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log_backend.h>
 #include <zephyr/logging/log_backend_std.h>
+#include <zephyr/logging/log_ctrl.h>
 #include <zephyr/logging/log_output.h>
 #include <zephyr/spinlock.h>
 #include <zephyr/sys/atomic.h>
+
+#include <string.h>
 
 BUILD_ASSERT(CONFIG_CRUX_LOGGING_CONSOLE_QUEUE_BYTES >= CRUX_LOG_QUEUE_MIN,
              "CONFIG_CRUX_LOGGING_CONSOLE_QUEUE_BYTES is below the smallest queue");
@@ -67,6 +76,9 @@ BUILD_ASSERT(!IS_ENABLED(CONFIG_LOG_MODE_IMMEDIATE),
              "the console's backend needs deferred logging");
 BUILD_ASSERT(CRUX_LOG_QUEUE_ENTRY_MAX == CRUX_LOGGING_CONSOLE_TEXT_MAX,
              "an entry must fit the console's buffer");
+
+/* As in CRUX_LOG_SOURCES (logging_zephyr.c); tests/build/test_logging_sources.py compares them. */
+#define SESSION_ONLY_SOURCE "crux.security"
 
 enum { MODE_DIRECT, MODE_QUEUED, MODE_PANIC };
 
@@ -139,6 +151,19 @@ LOG_OUTPUT_DEFINE(direct_output, write_direct, direct_buffer, sizeof(direct_buff
 LOG_OUTPUT_DEFINE(stage_output, write_stage, stage_buffer, sizeof(stage_buffer));
 LOG_OUTPUT_DEFINE(panic_output, write_direct, panic_buffer, sizeof(panic_buffer));
 
+/* Whether the message may be shown only while a session is open. */
+static bool is_session_only(struct log_msg *message)
+{
+    /* printk text and LOG_RAW text have no source of their own. */
+    if (log_msg_get_level(message) == LOG_LEVEL_INTERNAL_RAW_STRING) {
+        return false;
+    }
+    int16_t source = log_msg_get_source_id(message);
+    const char *name =
+        source >= 0 ? log_source_name_get(log_msg_get_domain(message), (uint32_t)source) : NULL;
+    return name != NULL && strcmp(name, SESSION_ONLY_SOURCE) == 0;
+}
+
 static void queue_message(struct log_msg *message, uint32_t flags)
 {
     crux_log_stage_begin(&stage);
@@ -149,7 +174,7 @@ static void queue_message(struct log_msg *message, uint32_t flags)
         return;
     }
     k_spinlock_key_t key = queue_enter();
-    (void)crux_log_queue_put(&queue, stage.bytes, length);
+    (void)crux_log_queue_put(&queue, stage.bytes, length, is_session_only(message));
     queue_leave(key);
 }
 
@@ -180,7 +205,7 @@ static void process(const struct log_backend *const backend, union log_msg_gener
     atomic_val_t now = lock_direct(&locked);
     if (now == MODE_QUEUED) {
         queue_message(&message->log, flags);
-    } else {
+    } else if (!is_session_only(&message->log)) {
         log_output_msg_process(now == MODE_PANIC ? &panic_output : &direct_output, &message->log,
                                flags);
     }
@@ -215,7 +240,7 @@ static void panic(const struct log_backend *const backend)
         if (k_spin_trylock(&queue_lock, &key) != 0) {
             break;
         }
-        size_t length = crux_log_queue_get(&queue, panic_entry, sizeof(panic_entry));
+        size_t length = crux_log_queue_get(&queue, panic_entry, sizeof(panic_entry), false);
         k_spin_unlock(&queue_lock, key);
         if (length == 0) {
             break;
@@ -231,11 +256,11 @@ static void init(const struct log_backend *const backend)
     __ASSERT_NO_MSG(device_is_ready(console_uart));
 }
 
-static size_t next_entry(void *source, char *text, size_t capacity)
+static size_t next_entry(void *source, char *text, size_t capacity, bool in_session)
 {
     ARG_UNUSED(source);
     k_spinlock_key_t key = queue_enter();
-    size_t length = crux_log_queue_get(&queue, text, capacity);
+    size_t length = crux_log_queue_get(&queue, text, capacity, in_session);
     queue_leave(key);
     return length;
 }
@@ -255,7 +280,7 @@ static void detach(void *source)
     if (atomic_cas(&mode, MODE_QUEUED, MODE_DIRECT)) {
         for (;;) {
             k_spinlock_key_t key = queue_enter();
-            size_t length = crux_log_queue_get(&queue, detach_entry, sizeof(detach_entry));
+            size_t length = crux_log_queue_get(&queue, detach_entry, sizeof(detach_entry), false);
             queue_leave(key);
             if (length == 0) {
                 break;

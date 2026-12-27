@@ -1,7 +1,9 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* The console on a UART that it shares with Logging (CONFIG_CRUX_CLI_CONSOLE_UART_SHARED), over a
  * scripted crux_serial and the real log queue: log text shows only while the console waits for
  * input, the input line is cleared and redrawn around it, a secret is never redrawn, command output
- * is never interleaved, a full queue says how much it dropped, and every pass reports progress. */
+ * is never interleaved, text for a session only shows in a session only, a full queue says how much
+ * it dropped, and every pass reports progress. */
 #include "cli_console.h"
 #include "logging_console_queue.h"
 
@@ -17,9 +19,9 @@ static crux_log_queue_t queue;
 static crux_cli_console_state_t state;
 static unsigned progress_calls;
 
-static size_t next_entry(void *source, char *text, size_t capacity)
+static size_t next_entry(void *source, char *text, size_t capacity, bool in_session)
 {
-    return crux_log_queue_get(source, text, capacity);
+    return crux_log_queue_get(source, text, capacity, in_session);
 }
 
 static void count_progress(void)
@@ -60,7 +62,7 @@ static cli_fake_t *wire(void)
 
 static void queue_text(const char *text)
 {
-    CHECK(crux_log_queue_put(&queue, text, strlen(text)));
+    CHECK(crux_log_queue_put(&queue, text, strlen(text), false));
 }
 
 /* A command whose service logs while it runs: the line must wait for the next prompt. */
@@ -75,7 +77,26 @@ static crux_cli_result_t emit(crux_cli_call_t *call, size_t argc, const char *co
     return result == CRUX_CLI_OK ? crux_cli_write(call, "second\n", 7u) : result;
 }
 
+static void queue_session_text(const char *text)
+{
+    CHECK(crux_log_queue_put(&queue, text, strlen(text), true));
+}
+
+/* A command that leaves a line for a session only, such as a security event. */
+static crux_cli_result_t note(crux_cli_call_t *call, size_t argc, const char *const *argv,
+                              void *context)
+{
+    (void)call;
+    (void)argc;
+    (void)argv;
+    (void)context;
+    queue_session_text("a note\n");
+    return CRUX_CLI_OK;
+}
+
 static const crux_cli_command_t table[] = {
+    CRUX_CLI_COMMAND("note", "log for the session", CRUX_CLI_SESSION_ONLY, 0, 0,
+                     CRUX_CLI_CHANNEL_SERIAL, note, NULL),
     CRUX_CLI_COMMAND("emit", "log while printing", CRUX_CLI_SESSION_ONLY, 0, 0,
                      CRUX_CLI_CHANNEL_SERIAL, emit, NULL),
 };
@@ -176,6 +197,47 @@ static void command_output_is_never_interleaved(void)
                                "> " CLEAR "during the command\r\n> logout\r\nlogin: ");
 }
 
+static void session_only_text_shows_only_in_a_session(void)
+{
+    /* The first note shows at the session's prompt. The one that is still queued at the logout, and
+     * those at the login and password prompts, are left out without a trace. */
+    begin();
+    queue_session_text("a note before the login\n");
+    queue_text("boot line\n");
+    cli_fake_input_timeouts(wire(), 1);
+    cli_fake_input(wire(), "alice\r" PASSWORD "\rnote\r");
+    cli_fake_input_timeouts(wire(), 1);
+    cli_fake_input(wire(), "note\rlogout\r");
+    cli_fake_input_timeouts(wire(), 1);
+    CHECK(cycle() == CRUX_CLI_ERR_OUTPUT);
+    CHECK_TEXT(wire()->output, "login: " CLEAR "boot line\r\nlogin: alice\r\npassword: \r\n"
+                               "> note\r\n> " CLEAR "a note\r\n> note\r\n> logout\r\nlogin: ");
+}
+
+static void a_refused_login_is_not_a_session(void)
+{
+    begin();
+    cli_fake_access.login_result = CRUX_ACCESS_ERR_DENIED;
+    cli_fake_input(wire(), "alice\r" PASSWORD "\r");
+    cli_fake_input_timeouts(wire(), 1);
+    queue_session_text("a note\n");
+    CHECK(cycle() == CRUX_CLI_ERR_OUTPUT);
+    CHECK_TEXT(wire()->output, "login: alice\r\npassword: \r\nlogin failed\r\nlogin: ");
+}
+
+static void a_session_that_ends_with_its_port_is_over(void)
+{
+    /* The transport fails inside a session, and the next cycle starts at the login prompt. */
+    begin();
+    cli_fake_input(wire(), "alice\r" PASSWORD "\r");
+    CHECK(cycle() == CRUX_CLI_ERR_OUTPUT);
+    cli_fake_output_clear(wire());
+    queue_session_text("a note\n");
+    cli_fake_input_timeouts(wire(), 1);
+    CHECK(cycle() == CRUX_CLI_ERR_OUTPUT);
+    CHECK_TEXT(wire()->output, "login: ");
+}
+
 static void a_full_queue_says_how_much_it_dropped(void)
 {
     begin();
@@ -184,7 +246,7 @@ static void a_full_queue_says_how_much_it_dropped(void)
     line[sizeof(line) - 2u] = '\n';
     line[sizeof(line) - 1u] = '\0';
     unsigned admitted = 0;
-    while (crux_log_queue_put(&queue, line, strlen(line))) {
+    while (crux_log_queue_put(&queue, line, strlen(line), false)) {
         admitted += 1;
     }
     crux_log_queue_add_dropped(&queue, 2u);
@@ -286,6 +348,9 @@ int main(void)
     logs_while_typing_redraw_the_line();
     a_secret_is_never_redrawn();
     command_output_is_never_interleaved();
+    session_only_text_shows_only_in_a_session();
+    a_refused_login_is_not_a_session();
+    a_session_that_ends_with_its_port_is_over();
     a_full_queue_says_how_much_it_dropped();
     a_failed_write_of_log_text_ends_the_cycle();
     a_failed_open_gives_the_uart_back_to_the_source();

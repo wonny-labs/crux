@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* The login loop. It is outside the registry, and it runs over any transport, so its logic can be
  * tested on Host without a port. Nothing about the device appears before login. */
 #include "cli_console.h"
@@ -175,8 +176,10 @@ static crux_cli_result_t login_once(crux_cli_context_t *context, const crux_cli_
     if (answer != CRUX_ACCESS_OK) {
         return report_login(io, answer);
     }
+    context->reserved.console_session = true;
     crux_cli_result_t ended =
         crux_cli_session_loop(context, io, CRUX_ACCESS_CHANNEL_SERIAL, session);
+    context->reserved.console_session = false;
     crux_access_logout(&session);
     return ended == CRUX_CLI_ERR_OUTPUT ? CRUX_CLI_ERR_OUTPUT : CRUX_CLI_OK;
 }
@@ -189,6 +192,7 @@ crux_cli_result_t crux_cli_console_serve(crux_cli_context_t *context, const crux
         return CRUX_CLI_ERR_INVALID_ARGUMENT;
     }
     crux_cli_input_reset(context);
+    context->reserved.console_session = false;
     crux_cli_result_t result = CRUX_CLI_OK;
     while (result == CRUX_CLI_OK) {
         result = login_once(context, io, setup_role);
