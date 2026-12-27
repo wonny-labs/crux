@@ -20,7 +20,7 @@ Owner: `components/access`. Public header `<crux/access.h>`, usage target `crux:
 | Clock on the Time contract | `crux_access_time_clock`. A clock that fails, or reads negative, returns `CRUX_ACCESS_CLOCK_FAILED`. |
 | Credential store | Merged in #235 for Issue #178, with `crux_credential_access_store` as this contract's store port. Its [own suite](credential-store.md#tests) runs this core on it for A6, and these suites still use a fake store. |
 | Event identifiers and Logging output | In the [Security event contract](security-event-contract.md), Issue #182, whose provider implements the event port. Access's own Host tests keep their recording fake. |
-| Zephyr composition | [On `native_sim`](native-management-composition.md), for tests. The framework's Access start, on `native_sim` and in RT1060-EVKB builds. The web management sample, cross-built only. No board result for Access is recorded. |
+| Zephyr composition | [On `native_sim`](native-management-composition.md), for tests. The framework's Access start, on `native_sim` and in RT1060-EVKB builds. The web management sample, cross-built only. Access ran on RT1060-EVKB for the local account, SSH login and wrong-password refusal, in a board run of an equivalent build. |
 | Target measurements | Not implemented. Target work needs separate hardware approval. |
 
 Host tests show contract behaviour. They do not establish entropy quality, storage confidentiality or timing on

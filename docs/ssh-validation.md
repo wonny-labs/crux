@@ -12,7 +12,7 @@ It is not the home of current rules: those are on the linked pages.
 
 Status: It implements [the SSH provider contract](ssh-provider-contract.md) and the
 [CLI and file transfer design](plans/secure-management-cli-sftp-design.md), and does not repeat them. It authorises no
-hardware operation. Every run recorded here is on `native_sim` or is a compile for RT1060-EVKB. No board was operated.
+hardware operation. Every run recorded here is on `native_sim` or is a compile for RT1060-EVKB. SSH login and SFTP also ran on RT1060-EVKB, in a board run of an equivalent build that this page does not record.
 The real command line and SFTP entry points run on this provider in [the integrated image](ssh-integrated-image.md), which is the image to read for a product's composition.
 
 A second change under #192 closes what the first left open: the checks on what a client sends moved into a module that the
@@ -385,7 +385,7 @@ Status: implemented. The owner approved it in advance under gate #183. It runs w
 | Commands in the `native_sim` image | **Test commands**. No product has `probe-read` or `flood`. | `tests/ssh/cli/openssh/src/main.c` |
 | Security event provider | **Connected in the [services image](native-management-services.md) and the [integrated image](ssh-integrated-image.md)**, where `crux_cli_security_events` records. In the image of #267 it only printed, and on the Host it records on a fake. | [The contract](cli-contract.md#connecting-the-real-security-events) |
 | A composition that selects SSH | **Built, on `native_sim` only.** `CONFIG_CRUX_SSH` and `CONFIG_CRUX_SSH_CLI` select the entry points with the wolfSSH provider, and [one image](ssh-integrated-image.md) runs this command line over SSH beside the HTTPS web, on the real Access core and the real PSA providers. A product composition and its host key handling are not built. | `zephyr/Kconfig`, `tests/native/management_ssh/`, [the integrated image](ssh-integrated-image.md) |
-| Anything on a board, and stack use on a Cortex-M7 | **Untested.** RT1060 is compile only. | |
+| Stack use on a Cortex-M7, and anything on a board beyond login, `help` and logout | **Untested.** Those three ran on RT1060-EVKB in a board run of an equivalent build. | |
 
 ### Why the Zephyr shell is not reachable
 
@@ -508,7 +508,7 @@ container is emulated and shared, so they only compare one run with another, and
 | Control | `scripts/test-ssh-integrated.sh build`: `CONFIG_MBEDTLS=y`, and `CONFIG_CRUX_SSH=n` | Each stops at configuration, for its reason |
 | Kconfig | `tests/native/web_http`, no wolfSSH in the workspace | Configures with no warning and no `CRUX_SSH` in `.config` |
 | Try it yourself | Every command block of the section, run as written by a script that reads them from this file, except the build block, which `scripts/test-ssh-integrated.sh build` had run, and the browser step | Pass: the shell, a command, the viewer's 127, SFTP put and get with `diff`, and the `curl` login and calls |
-| Not run | A board, RT1060-EVKB, a browser, WinSCP, PuTTY | |
+| Not run | This image on a board or RT1060-EVKB, a browser, WinSCP, PuTTY. SSH login and SFTP ran on RT1060-EVKB in a separate board build of an equivalent copy. | |
 
 #### Flash, RAM, stacks, sockets and heap
 

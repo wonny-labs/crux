@@ -8,7 +8,7 @@ In short:
 - `CONFIG_CRUX_SSH` and a call to `crux_ssh_wolf_settings()` select SSH. Wolf profile only.
 - Web and SSH share one session table: with SSH at four connections, three network slots are left for the web.
 - It is a test composition: test entropy, a test certificate and a host key in test form. This image is not a product composition. For a product, the framework starts SSH and SFTP, only in the Wolf profile variant of the [application template](../templates/product/README.md#serve-ssh-and-sftp).
-- Every result is from `native_sim`. **Physical verification: no board evidence exists**, and this page authorises no hardware operation.
+- Every result on this page is from `native_sim`. The SSH and SFTP code also ran on RT1060-EVKB, in a separate board build of an equivalent copy, which this page does not cover. This page authorises no hardware operation.
 - Control jitter, the sizing of the web defaults and physical evidence are open ([Issue #197](https://github.com/wonny-labs/crux/issues/197)): see [What was not verified](#what-was-not-verified).
 
 [Real here means](psa-crypto-design.md#what-real-means-on-native_sim) that the protocols and algorithms run for real, not that any secret is safe.
@@ -30,7 +30,7 @@ Run results are in the [SSH validation record](ssh-validation.md). To run it, se
 | Network path | The host's TCP through the socket offload. **No TAP interface**, so no host privilege is needed. | `native_sim` |
 | Commands over SSH | The built-in commands (`help`, `logout`, `passwd`, the `account` commands) and what the services register. No test command. | `native_sim` |
 | A product composition or a product host key store in this image, a board | **Not built** | |
-| Anything on RT1060-EVKB | **Not run, not compiled here** | |
+| This image on RT1060-EVKB | **Not built.** The SSH and SFTP code ran on RT1060-EVKB in a separate board build of an equivalent copy (login, SFTP). | |
 
 ## Structure
 
@@ -350,7 +350,7 @@ Their reasons are in the [record](ssh-validation.md).
 
 | Item | Why |
 | --- | --- |
-| Anything on a board: Flash, RAM and stack use on a Cortex-M7, handshake time, throughput | No hardware, and the image is `native_sim` only. Physical evidence needs its own approval. |
+| This image on a board: Flash, RAM and stack use on a Cortex-M7, handshake time, throughput | Not measured, as the image is `native_sim` only. A separate board build of an equivalent copy, not this image, had static sizes of FLASH 484408 B and RAM 1469352 B. Physical evidence needs its own approval. |
 | **Control jitter with and without management load** | There is no control workload in this image. `native_sim` also gives CPU work no simulated time, so a jitter figure here would measure nothing. |
 | The sizing of the web defaults against this image | Not done. The figures above show where SSH and the web meet, and do not size the web's client limit, inactivity timer, header capture, deadlines, stack or send timeout. |
 | A port scan from outside | The listeners are read from `/proc`, for the process. A scan of a device's address needs a device. |

@@ -8,7 +8,7 @@ In short:
 - `components/ssh/cli` runs `crux_cli_run` (shell) and `crux_cli_exec` (exec) on the worker of one connection. It has no lock and no thread.
 - A composition calls `crux_ssh_cli_set_provider()` before `start()`. Until it succeeds, every session gets exit status 255.
 - The Zephyr shell is not reachable.
-- It runs on `native_sim`, also in [the integrated image](ssh-integrated-image.md). RT1060 is compile only. Physical verification: no board evidence exists.
+- It runs on `native_sim`, also in [the integrated image](ssh-integrated-image.md). On RT1060-EVKB, login, `help`, logout and use beside the serial console ran, in a board run of an equivalent build. Timing and stack use on a Cortex-M7 are not measured.
 
 Run results are in the [SSH validation record](ssh-validation.md).
 
@@ -150,7 +150,7 @@ Their reasons and alternatives are in the [record](ssh-validation.md).
 
 ## Not verified
 
-- Anything on a board, timing, or the worker's stack on a Cortex-M7.
+- Anything on a board beyond login, `help`, logout and use beside the serial console; timing, or the worker's stack on a Cortex-M7.
 - WinSCP, or any SSH client other than OpenSSH 9.6.
 - A rekey started by the server, or with any client but OpenSSH.
 - `window-change` over the wire: the Host covers it through the fake, and it has no effect by contract.

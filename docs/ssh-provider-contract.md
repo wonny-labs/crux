@@ -9,7 +9,7 @@ In short:
 - The provider owns every thread and all wolfSSH state. A connection carries one session.
 - [The wolfSSH provider](ssh-wolf-provider.md), [the command line over SSH](cli-over-ssh.md) and [SFTP](sftp-design.md) implement it.
 - wolfSSL keeps its module settings, and wolfSSH gets its own through `CONFIG_WOLFSSH_SETTINGS_FILE`.
-- Physical verification: no board evidence exists, and this page authorises no hardware operation.
+- Physical verification: the provider ran on RT1060-EVKB in a board run of an equivalent build (login, `help`, SFTP). Stack, handshake time and timing were not measured. This page authorises no hardware operation.
 
 The Host tests run a fake provider and the conformance cases. Statements about wolfSSH behaviour are read from its source at v1.6.0 (`8221e4e`).
 Build results are in the [SSH validation record](ssh-validation.md).

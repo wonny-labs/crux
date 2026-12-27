@@ -220,7 +220,7 @@ Before you repeat step 16, wait for the log line `successful boot: boot counter 
 
 #### Test the time in the log files
 
-A log line has `wall=`, the time in UTC, only after a time server has answered. The board asks `192.168.77.1`, your computer, a few seconds after the start and then every 10 minutes. The steps use the time server of Windows (W32Time), because the default network of WSL2 does not pass the board's requests on to Linux. They were not run on Windows. They need administrator rights, and they change a service, the registry and the firewall: on a company computer, get permission first. A company policy can overwrite the settings.
+A log line has `wall=`, the time in UTC, only after a time server has answered. The board asks `192.168.77.1`, your computer, a few seconds after the start and then every 10 minutes. The steps use the time server of Windows (W32Time), because the default network of WSL2 does not pass the board's requests on to Linux. They were run on Windows, and the settings were restored afterwards. They need administrator rights, and they change a service, the registry and the firewall: on a company computer, get permission first. A company policy can overwrite the settings.
 
 19. Open PowerShell with **Run as administrator** and turn the time server on. The [settings](https://learn.microsoft.com/en-us/troubleshoot/windows-server/active-directory/configure-authoritative-time-server) are those that Microsoft documents for Windows Server. The firewall rule lets only the board in.
 
@@ -238,7 +238,7 @@ A log line has `wall=`, the time in UTC, only after a time server has answered. 
     Write down the service status and the two values that the first four lines print. The [defaults](https://learn.microsoft.com/en-us/windows-server/networking/windows-time-service/windows-time-service-tools-and-settings) are 10 and 0.
 20. With the board connected, check the server in the same window: `w32tm /stripchart /computer:192.168.77.1 /samples:3 /dataonly`. Expected: three lines with a time offset. An error means that Windows does not answer; go no further. This does not test the firewall rule.
 21. Restart the board (step 14). Expected in the log of the new start: `sync action=apply-set reason=first-sync`. With `reason=timeout` or `reason=error` the board got no answer, for example because the network was not up yet. It asks again after 10 minutes; if that fails too, check the firewall rule and the cable.
-22. Do steps 6 and 7 again, wait one minute, and download the log files (step 10). On your computer run `grep wall= log-*.log`. Expected: lines such as `up=81234 wall=2026-12-23T23:21:21.234Z wrn ...`, with the present time in UTC. Lines that were written to the file before the time server answered have no `wall=`.
+22. Do steps 6 and 7 again, wait one minute, and download the log files (step 10). On your computer run `grep wall= log-*.log`. Expected: lines such as `up=81234 wall=2026-12-23T23:21:21.234Z wrn ...`, with the present time in UTC. A line has `wall=` when the clock was set as it was written to the file, so a message from before the time server answered can have it too.
 23. Put Windows back in PowerShell run as administrator, with your own values from step 19 if they differ. If the service was not running in step 19, also run `Stop-Service w32time` at the end.
 
     ```powershell
