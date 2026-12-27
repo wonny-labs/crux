@@ -848,6 +848,15 @@ run = "scripts/test-tcp-isn.sh"
 scope = "psa-crypto"
 fast = ["networking"]
 
+# The stack of the network receive thread for an incoming TCP connection, on the emulated Cortex-M3 of
+# the Zephyr SDK's QEMU, with TF-PSA-Crypto only: this job must not select the GPL stacks.
+[[check]]
+id = "net-rx-stack-qemu"
+job = "psa-crypto"
+run = "scripts/test-net-rx-stack.sh tf-psa-crypto"
+scope = "psa-crypto"
+fast = ["networking"]
+
 [[check]]
 id = "tf-psa-crypto-evkb"
 job = "psa-crypto"

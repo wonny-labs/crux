@@ -581,7 +581,7 @@ configured stack is plainly too small, and where it is tight. Interrupt frames (
 | SSH listener | 4,096 B | Not read | Not computed | Unknown |
 | Crux worker threads, 4 of them | 8,192 B | 8,192 B configured | `web_session_work_once` through `crux_access_login_password`: 10,364 B along a path that ends in an RSA key decode the stored keys never take. **After C9: 3,864 B, along the PBKDF2 derivation.** | **Unknown**: the PBKDF2 login and the store save run here |
 | Main | 16,384 B | 32,768 B configured, not read | `main` through `crux_native_management_start`: 21,192 B, along a key generation path that ends in RSA. **After C9: 3,320 B, along the P-256 public key.** | Unknown. The deployed key types are ECDSA and Ed25519. |
-| Logging process thread, ENET receive thread, network receive thread, TCP work queue, system work queue, ISR | 2,048 B, 1,600 B, 1,500 B, 1,024 B, 1,560 B, 2,048 B | | | Zephyr's defaults and the M5 image's. There is no network transmit thread (`NET_TC_TX_COUNT=0`). |
+| Logging process thread, ENET receive thread, network receive thread, TCP work queue, system work queue, ISR | 2,048 B, 1,600 B, 1,500 B, 1,024 B, 1,560 B, 2,048 B | | | Zephyr's defaults and the M5 image's. There is no network transmit thread (`NET_TC_TX_COUNT=0`). **Since then**, Crux's module sets the default of the network receive thread to 4,096 B in an image with `CONFIG_NET_TCP_ISN_RFC6528` ([reason](networking-contract.md#tuning-and-limits-for-products)). |
 
 The static chains agree in size class with the host figures for SSH (13.3 KB and 13.8 KB). They are not a substitute for a target read, which
 `CONFIG_INIT_STACKS` and `CONFIG_THREAD_STACK_INFO` (both set) allow.

@@ -18,6 +18,7 @@
 #include <zephyr/ztest.h>
 
 #include "ipv4.h"
+#include "test_entropy.h"
 
 #define LISTEN_PORT 4242
 #define PEER_PORT 50001
@@ -122,6 +123,7 @@ ZTEST(net_rx_stack, test_the_first_connection_leaves_a_quarter_of_the_stack)
     struct net_context *listener;
     size_t size;
     size_t unused = 0;
+    unsigned int reads_before;
 
     zassert_equal(psa_crypto_init(), PSA_SUCCESS, "psa_crypto_init");
     iface = net_if_get_default();
@@ -141,6 +143,7 @@ ZTEST(net_rx_stack, test_the_first_connection_leaves_a_quarter_of_the_stack)
         }
     }
 
+    reads_before = crux_test_entropy_reads();
     inject_syn();
     zassert_ok(k_sem_take(&sent_sem, K_SECONDS(10)), "the stack must answer the SYN");
     zassert_equal(sent_flags, TCP_SYN | TCP_ACK, "the answer must be a SYN|ACK, not 0x%x",
@@ -148,6 +151,12 @@ ZTEST(net_rx_stack, test_the_first_connection_leaves_a_quarter_of_the_stack)
 
     k_thread_foreach(find_rx_thread, &rx_thread);
     zassert_not_null(rx_thread, "the receive thread");
+    if (IS_ENABLED(CONFIG_PSA_CRYPTO_PROVIDER_MBEDTLS)) {
+        zassert_true(crux_test_entropy_reads() > reads_before,
+                     "the generator must be seeded again on the SYN");
+        zassert_equal_ptr(crux_test_entropy_last_reader(), rx_thread,
+                          "the receive thread must be the one that seeds it");
+    }
     zassert_ok(k_thread_stack_space_get(rx_thread, &unused), "high-water mark");
     size = rx_thread->stack_info.size;
     TC_PRINT("rx_q[0] stack: %zu of %zu bytes used\n", size - unused, size);
