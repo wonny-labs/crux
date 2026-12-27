@@ -86,8 +86,8 @@ and cleared.
   when the thread has no name, and the status service shows the record. The first fault of a boot is the one that is
   kept. Log lines that were still queued are lost.
   To examine the halted device with a debugger, build with `CONFIG_CRUX_FRAMEWORK_FATAL_RESET=n`; an armed watchdog
-  still resets it. No board has run the reset after a fatal error. The record and the count need a retained region that keeps its content over a
-  software reset, which no board has shown.
+  still resets it. The record and the count need a retained region that keeps its content over this
+  reset. This repository holds no board record of this reset.
 - A fault in a driver or in an init function of the application, before the framework starts, is counted too. If it
   comes at every start, the device resets without end, because safe mode begins only in the framework's first startup
   step. A fault before the retained region is ready leaves no record: the next start that reaches the first step counts
