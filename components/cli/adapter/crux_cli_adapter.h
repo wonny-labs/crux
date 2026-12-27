@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /**
  * @file
  * @brief Session entry points for channel adapters. Projects must not include this header.
@@ -61,6 +62,7 @@ typedef struct {
         uint8_t escape_state;
         uint8_t escape_length;
         bool last_was_cr;
+        bool console_session; /* The serial console has a session open. */
     } reserved;
 } crux_cli_context_t;
 

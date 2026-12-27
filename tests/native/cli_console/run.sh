@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 # ADR-0004 phase 1b (Experimental): the serial console with the first-account setup, started through the
 # public composition interface <crux/cli_zephyr.h>, on native_sim. No hardware: it builds and runs a
 # native_sim image and never flashes or resets anything.
@@ -98,7 +99,7 @@ timeout -k 10 "${CRUX_CONSOLE_RUN_TIMEOUT:-300}" "$build/zephyr/zephyr.exe" --fl
     > "$out/shared-run.log" 2>&1 ||
     { tail -40 "$out/shared-run.log" >&2; fail 'the shared fixture failed to run, or ran past its time limit'; }
 grep -q 'PROJECT EXECUTION SUCCESSFUL' "$out/shared-run.log" || fail 'the shared fixture did not report success'
-grep -q 'pass = 5, fail = 0' "$out/shared-run.log" || fail 'the shared fixture did not pass its five cases'
+grep -q 'pass = 7, fail = 0' "$out/shared-run.log" || fail 'the shared fixture did not pass its seven cases'
 config="$build/zephyr/.config"
 grep -qx 'CONFIG_CRUX_CLI_CONSOLE_UART_SHARED=y' "$config" || fail 'the shared fixture is not in the shared mode'
 ! grep -qx 'CONFIG_LOG_BACKEND_UART=y' "$config" || fail "the shared fixture kept Zephyr's UART backend"

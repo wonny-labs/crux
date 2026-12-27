@@ -13,6 +13,8 @@ import unittest
 
 REPO = Path(__file__).resolve().parents[2]
 PORT = REPO / "components/logging/ports/zephyr/logging_zephyr.c"
+CONSOLE = REPO / "components/logging/ports/zephyr/logging_console_backend.c"
+EVENTS = REPO / "components/security_event/src/security_event_internal.h"
 CALLERS = (REPO / "framework", REPO / "components", REPO / "zephyr")
 # The logging component declares and defines crux_log_write; it writes no tag of its own.
 SKIPPED = REPO / "components/logging"
@@ -115,6 +117,14 @@ class LoggingSourcesTest(unittest.TestCase):
             with self.subTest(tag=tag):
                 expected = tag if tag.startswith("crux.") else f"crux.{tag}"
                 self.assertEqual(expected, f"crux.{area}")
+
+    def test_the_console_backend_names_the_source_of_the_events(self):
+        """It keeps their lines for a session, and finds them by the source that their tag prints as."""
+        source = dict(DEFINE.findall(CONSOLE.read_text())).get("SESSION_ONLY_SOURCE")
+        tag = dict(DEFINE.findall(EVENTS.read_text())).get("SECURITY_EVENT_LOG_TAG")
+        self.assertIsNotNone(source)
+        self.assertEqual({tag: f"crux.{area}" for listed, area in sources() if listed == tag},
+                         {tag: source})
 
 
 class QueueBuild(unittest.TestCase):
