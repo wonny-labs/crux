@@ -1485,6 +1485,12 @@ configdefault HTTP_SERVER_STACK_SIZE
 configdefault NET_SOCKETS_TLS_CONNECT_TIMEOUT
 	default 2000 if CRUX_WEB
 
+# With RFC 6528, Zephyr's network receive thread makes the initial sequence number of an incoming TCP
+# connection through PSA Crypto, which needs more of its stack than Zephyr's default of 1500 bytes.
+# tests/zephyr/net_rx_stack measures it.
+configdefault NET_RX_STACK_SIZE
+	default 4096 if NET_TCP_ISN_RFC6528
+
 
 rsource "fs/reliance_edge/Kconfig"
 rsource "drivers/flash/Kconfig"
