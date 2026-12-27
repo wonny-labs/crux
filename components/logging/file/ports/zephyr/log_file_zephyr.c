@@ -15,11 +15,12 @@
  *
  * Panic. After log_panic() the backend ignores every message and touches no lock, because the panic
  * can have stopped a holder. What was still queued is lost. The console or UART still shows those
- * messages. No other line is written then: a File call needs threads and interrupts that a fatal
- * error may have taken away, and a half-written file system is worse than missing lines. A File
- * operation that is running, such as the write of a line with the change to a new file that it
- * needs, is not interrupted: if the system goes on after the panic, it is finished and the thread
- * ends. The file stays open, because closing it can write too. */
+ * messages, except security events on a UART that the console and Logging share. No other line is
+ * written then: a File call needs threads and interrupts that a fatal error may have taken away,
+ * and a half-written file system is worse than missing lines. A File operation that is running,
+ * such as the write of a line with the change to a new file that it needs, is not interrupted: if
+ * the system goes on after the panic, it is finished and the thread ends. The file stays open,
+ * because closing it can write too. */
 #include "log_file_core.h"
 
 #include <crux/log_file.h>

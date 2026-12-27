@@ -1,6 +1,7 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* The queue and the stage between Logging and a console on a shared UART: entries whole or not at
- * all, drop new with a count, the drop line in the queue's order, a cut message and the text rules.
- */
+ * all, drop new with a count, the drop line in the queue's order, entries for a session only, a cut
+ * message and the text rules. */
 #include "cli_test.h"
 #include "logging_console_queue.h"
 
@@ -18,13 +19,13 @@ static void begin(void)
 
 static bool put(const char *line)
 {
-    return crux_log_queue_put(&queue, line, strlen(line));
+    return crux_log_queue_put(&queue, line, strlen(line), false);
 }
 
 /* The next entry as text, or "" when there is none. */
 static const char *get(void)
 {
-    size_t length = crux_log_queue_get(&queue, text, CRUX_LOG_QUEUE_ENTRY_MAX);
+    size_t length = crux_log_queue_get(&queue, text, CRUX_LOG_QUEUE_ENTRY_MAX, false);
     CHECK(length <= CRUX_LOG_QUEUE_ENTRY_MAX);
     text[length <= CRUX_LOG_QUEUE_ENTRY_MAX ? length : CRUX_LOG_QUEUE_ENTRY_MAX] = '\0';
     return text;
@@ -59,7 +60,7 @@ static void entries_wrap_around_the_storage(void)
     char line[40];
     for (unsigned index = 0; index < 400u; ++index) {
         int length = snprintf(line, sizeof(line), "entry %u of the wrap test\n", index);
-        CHECK(crux_log_queue_put(&queue, line, (size_t)length));
+        CHECK(crux_log_queue_put(&queue, line, (size_t)length, false));
         CHECK_TEXT(get(), line);
     }
     CHECK(queue.used == 0u);
@@ -134,17 +135,82 @@ static void entries_out_of_range_are_dropped(void)
     begin();
     char line[CRUX_LOG_QUEUE_ENTRY_MAX + 1u];
     memset(line, 'z', sizeof(line));
-    CHECK(!crux_log_queue_put(&queue, line, 0u));
-    CHECK(!crux_log_queue_put(&queue, line, sizeof(line)));
+    CHECK(!crux_log_queue_put(&queue, line, 0u, false));
+    CHECK(!crux_log_queue_put(&queue, line, sizeof(line), false));
     CHECK(queue.dropped == 2u);
-    CHECK(crux_log_queue_put(&queue, line, CRUX_LOG_QUEUE_ENTRY_MAX));
+    CHECK(crux_log_queue_put(&queue, line, CRUX_LOG_QUEUE_ENTRY_MAX, false));
     CHECK(queue.dropped == 0u);
     /* A reader whose buffer cannot hold a longest entry takes nothing. */
     char small[CRUX_LOG_QUEUE_ENTRY_MAX - 1u];
-    CHECK(crux_log_queue_get(&queue, small, sizeof(small)) == 0u);
+    CHECK(crux_log_queue_get(&queue, small, sizeof(small), false) == 0u);
     CHECK_TEXT(get(), "--- 2 log messages dropped ---\n");
-    CHECK(crux_log_queue_get(&queue, text, CRUX_LOG_QUEUE_ENTRY_MAX) == CRUX_LOG_QUEUE_ENTRY_MAX);
+    CHECK(crux_log_queue_get(&queue, text, CRUX_LOG_QUEUE_ENTRY_MAX, false) ==
+          CRUX_LOG_QUEUE_ENTRY_MAX);
     CHECK(queue.used == 0u);
+}
+
+static bool put_session_only(const char *line)
+{
+    return crux_log_queue_put(&queue, line, strlen(line), true);
+}
+
+static const char *get_in_session(void)
+{
+    size_t length = crux_log_queue_get(&queue, text, CRUX_LOG_QUEUE_ENTRY_MAX, true);
+    CHECK(length <= CRUX_LOG_QUEUE_ENTRY_MAX);
+    text[length <= CRUX_LOG_QUEUE_ENTRY_MAX ? length : CRUX_LOG_QUEUE_ENTRY_MAX] = '\0';
+    return text;
+}
+
+static void a_session_reads_every_entry_in_order(void)
+{
+    begin();
+    CHECK(put_session_only("one\n"));
+    CHECK(put("two\n"));
+    CHECK(put_session_only("three\n"));
+    CHECK_TEXT(get_in_session(), "one\n");
+    CHECK_TEXT(get_in_session(), "two\n");
+    CHECK_TEXT(get_in_session(), "three\n");
+    CHECK_TEXT(get_in_session(), "");
+}
+
+static void session_only_entries_are_discarded_without_a_session(void)
+{
+    begin();
+    CHECK(put_session_only("one\n"));
+    CHECK(put_session_only("two\n"));
+    CHECK(put("three\n"));
+    CHECK(put_session_only("four\n"));
+    CHECK_TEXT(get(), "three\n");
+    CHECK_TEXT(get(), "");
+    CHECK(queue.used == 0u);
+    /* They are gone, not held for a later session, and they were not lost from the log. */
+    CHECK_TEXT(get_in_session(), "");
+    CHECK(queue.dropped == 0u);
+    /* A longest entry keeps its length beside the mark, over every offset of the wrap. */
+    char line[CRUX_LOG_QUEUE_ENTRY_MAX + 1u];
+    memset(line, 's', sizeof(line) - 1u);
+    line[sizeof(line) - 1u] = '\0';
+    for (unsigned index = 0; index < 50u; ++index) {
+        CHECK(put_session_only(line));
+        CHECK(put("after\n"));
+        CHECK_TEXT(get(), "after\n");
+        CHECK(put_session_only(line));
+        CHECK_TEXT(get_in_session(), line);
+    }
+    CHECK(queue.used == 0u);
+}
+
+static void the_drop_line_needs_no_session(void)
+{
+    begin();
+    CHECK(put_session_only("one\n"));
+    crux_log_queue_add_dropped(&queue, 2u);
+    CHECK(put_session_only("two\n"));
+    crux_log_queue_add_dropped(&queue, 3u);
+    CHECK_TEXT(get(), "--- 2 log messages dropped ---\n");
+    CHECK_TEXT(get(), "--- 3 log messages dropped ---\n");
+    CHECK_TEXT(get(), "");
 }
 
 static void the_stage_keeps_text_and_ends_each_message(void)
@@ -191,8 +257,8 @@ static void a_long_message_is_cut_and_marked(void)
     CHECK(stage.bytes[length - 5u] == 'm');
     /* The cut message fits the queue whole. */
     begin();
-    CHECK(crux_log_queue_put(&queue, stage.bytes, length));
-    CHECK(crux_log_queue_get(&queue, text, CRUX_LOG_QUEUE_ENTRY_MAX) == length);
+    CHECK(crux_log_queue_put(&queue, stage.bytes, length, false));
+    CHECK(crux_log_queue_get(&queue, text, CRUX_LOG_QUEUE_ENTRY_MAX, false) == length);
 }
 
 int main(void)
@@ -204,6 +270,9 @@ int main(void)
     the_drop_line_stands_where_the_gap_is();
     losses_before_the_queue_are_counted_too();
     entries_out_of_range_are_dropped();
+    a_session_reads_every_entry_in_order();
+    session_only_entries_are_discarded_without_a_session();
+    the_drop_line_needs_no_session();
     the_stage_keeps_text_and_ends_each_message();
     a_long_message_is_cut_and_marked();
     return cli_test_finish("cli console log");

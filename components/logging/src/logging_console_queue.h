@@ -65,14 +65,16 @@ size_t crux_log_stage_finish_line(crux_log_stage_t *stage);
 /* False when the storage is missing or smaller than CRUX_LOG_QUEUE_MIN. */
 bool crux_log_queue_init(crux_log_queue_t *queue, void *storage, size_t capacity);
 /* Puts one entry of 1 to CRUX_LOG_QUEUE_ENTRY_MAX bytes, whole or not at all. False means dropped
- * and counted. */
-bool crux_log_queue_put(crux_log_queue_t *queue, const char *text, size_t length);
+ * and counted. A session_only entry is only for a reader with a session. */
+bool crux_log_queue_put(crux_log_queue_t *queue, const char *text, size_t length,
+                        bool session_only);
 /* Counts entries that were lost before they reached the queue. */
 void crux_log_queue_add_dropped(crux_log_queue_t *queue, uint32_t count);
 /* Copies the oldest entry into text, or the drop line when only a count is left, and returns its
  * length; 0 when there is nothing. With a capacity below CRUX_LOG_QUEUE_ENTRY_MAX it takes nothing.
+ * Without in_session, it discards the session_only entries that it meets, and does not count them.
  */
-size_t crux_log_queue_get(crux_log_queue_t *queue, char *text, size_t capacity);
+size_t crux_log_queue_get(crux_log_queue_t *queue, char *text, size_t capacity, bool in_session);
 
 /* What the file log keeps with a text. */
 typedef struct {

@@ -262,7 +262,8 @@ config CRUX_CLI_CONSOLE_UART_SHARED
 	  each message directly. In between it queues finished messages
 	  (CONFIG_CRUX_LOGGING_CONSOLE_QUEUE_BYTES, drop new, with a count), and the console prints them
 	  only while it waits for input: it clears the input line, writes the log text and redraws the
-	  prompt and the typed text, never a password. Log text can therefore appear before login.
+	  prompt and the typed text, never a password. Log text can therefore appear before login, but
+	  the lines of security events appear only while a session is open on the console.
 
 	  The devicetree current-speed of the crux-serial0 UART must equal
 	  CONFIG_CRUX_CLI_CONSOLE_BAUD_RATE (default 115200), and the build refuses another rate,
