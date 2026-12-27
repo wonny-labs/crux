@@ -350,7 +350,7 @@ Their reasons are in the [record](ssh-validation.md).
 
 | Item | Why |
 | --- | --- |
-| This image on a board: Flash, RAM and stack use on a Cortex-M7, handshake time, throughput | Not measured, as the image is `native_sim` only. A separate board build of an equivalent copy, not this image, had static sizes of FLASH 484408 B and RAM 1469352 B. Physical evidence needs its own approval. |
+| This image on a board: Flash, RAM and stack use on a Cortex-M7, handshake time, throughput | Not measured, as the image is `native_sim` only. Physical evidence needs its own approval. |
 | **Control jitter with and without management load** | There is no control workload in this image. `native_sim` also gives CPU work no simulated time, so a jitter figure here would measure nothing. |
 | The sizing of the web defaults against this image | Not done. The figures above show where SSH and the web meet, and do not size the web's client limit, inactivity timer, header capture, deadlines, stack or send timeout. |
 | A port scan from outside | The listeners are read from `/proc`, for the process. A scan of a device's address needs a device. |

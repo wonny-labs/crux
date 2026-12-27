@@ -29,7 +29,8 @@ are the reference when this page and a commit disagree. Terms such as
   names the tier); no framework header carries a `Status:` line yet. A fixture
   application exercises it in `native_sim` scenarios only, and no product uses it yet.
 - The application template (`templates/product/`) is a folder that a product team copies once. A copy builds and runs on
-  `native_sim` and builds for the board in the nightly checks; it has not run on a board.
+  `native_sim` and builds for the board in the nightly checks. Its `wolf_ssh` configuration with `development.conf` ran on
+  RT1060-EVKB, in a board run of an equivalent build; that result covers this configuration only.
 - No readiness level of the [specification](design/framework-spec.md#83-readiness-levels) is declared.
 - There is no release and no tag.
 
