@@ -16,15 +16,22 @@
 
 volatile int crux_test_entropy_result;
 static atomic_uint reads;
+static const struct k_thread *volatile last_reader;
 
 unsigned int crux_test_entropy_reads(void)
 {
     return atomic_load(&reads);
 }
 
+const struct k_thread *crux_test_entropy_last_reader(void)
+{
+    return last_reader;
+}
+
 static int test_entropy_get(const struct device *dev, uint8_t *buffer, uint16_t length)
 {
     ARG_UNUSED(dev);
+    last_reader = k_current_get();
     atomic_fetch_add(&reads, 1U);
     if (crux_test_entropy_result != 0) {
         return crux_test_entropy_result;

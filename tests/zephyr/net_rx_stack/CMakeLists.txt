@@ -10,5 +10,5 @@ find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 project(crux_net_rx_stack C)
 target_sources(app PRIVATE src/main.c "${tcp_isn_test}/src/test_entropy.c")
 # The test builds a TCP packet with the stack's own helpers, internal headers of subsys/net/ip.
-target_include_directories(app PRIVATE ${ZEPHYR_BASE}/subsys/net/ip)
+target_include_directories(app PRIVATE ${ZEPHYR_BASE}/subsys/net/ip "${tcp_isn_test}/src")
 target_compile_options(app PRIVATE -Wall -Wextra -Werror)
