@@ -432,7 +432,7 @@ class SntpFindings(unittest.TestCase):
 
     # Approved behaviour change: the board column is on the status page, the roadmap, and the row per capability
     # is in the capabilities reference, which the README links.
-    def test_the_roadmap_lists_time_synchronisation_in_base_and_never_run_on_a_board(self):
+    def test_the_roadmap_lists_time_synchronisation_in_base_and_no_published_board_record(self):
         self.assertIn("(capabilities.md)", (ROOT / "docs" / "framework" / "repository-readme.md").read_text())
         reference = (ROOT / "docs" / "framework" / "capabilities.md").read_text()
         # Time synchronisation over SNTP is a service of the base image.
@@ -440,7 +440,7 @@ class SntpFindings(unittest.TestCase):
         roadmap = (ROOT / "docs" / "framework" / "roadmap.md").read_text()
         row = re.search(r"^\|\s*`base`\s*\|.*$", roadmap, re.M)
         self.assertIsNotNone(row)
-        self.assertIn("not run", row.group(0))
+        self.assertIn("no published board record of the services", row.group(0))
         # Behaviour change (issue 138): `base` has a narrow board record that shows no time synchronisation.
         self.assertIn("No `minimal` image has run on a board.", " ".join(roadmap.split()))
         self.assertIn("one of boot log lines of the `base` image across resets", " ".join(roadmap.split()))
