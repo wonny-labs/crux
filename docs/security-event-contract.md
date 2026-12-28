@@ -8,7 +8,7 @@ In short:
 - Events go into a RAM ring and drain to Logging on a low-priority thread. Emitting never waits on storage or the log.
 - An optional [file store](#file-store) also appends each line to a few files of bounded total size, so lines that reached
   it survive a reset. Without it a reset loses the ring. Nothing is tamper-evident.
-- The API is Experimental. It runs on the Host and on `native_sim`. Physical verification: no board evidence exists.
+- The API is Experimental. It runs on the Host and on `native_sim`. Physical verification: no published board record; see the [template board run](component-readiness.md#template-board-run).
 
 Why it is shaped so is in [the accepted proposal](plans/security-events-contract-proposal.md), with decisions E1 to E6 accepted in the [gate record](https://github.com/wonny-labs/crux/pull/209).
 Delivery evidence is in the [validation record](security-event-validation.md).
@@ -29,10 +29,10 @@ Provider of the Access event port: object target `crux_security_event_access_por
 | Services that emit | Credential store, configuration service, network settings service, reboot service, file service, command line, TLS certificate, web session, the SSH access adapter, the update agent and its commands, and in a framework image the framework: its own `device.factory_reset` (a factory reset was requested), `device.safe_mode` (a boot entered safe mode), `device.time_step` (time synchronisation set the wall time), and with [log files](framework/capabilities.md#log-files) `log.setting_changed` and `log.files_cleared`, and update records at a start and in the [health check of a new image](#from-the-update-agent-port). When the storage and Access start of the framework does not finish, no `device.safe_mode` event is emitted and only the serial log reports the safe mode ([framework specification](framework/design/framework-spec.md#55-device-preparation-d11)) |
 | No emitter | `web.tls_failed`. An SSH refusal before a first callback is **reserved**: no identifier and no event. |
 | Update agent and web session emitters | Tested on the Host. In a framework image with `CONFIG_CRUX_FRAMEWORK_UPDATE` the update agent provider is linked, and the scenario `tests/framework/update` sees `update.outcome`, `update.acknowledged` and `update.confirmed` on `native_sim`. |
-| SSH records | Compiled into images that set `CONFIG_CRUX_SSH`. No running image has shown a record. |
+| SSH records | Compiled into images that set `CONFIG_CRUX_SSH`. `ssh.auth_limit` was seen in the [template board run](component-readiness.md#template-board-run); no running image has shown `ssh.host_key_missing`. |
 | `GET /api/v1/events` | `components/web/management/web_management_events.c`, listed in `CRUX_WEB_MANAGEMENT_EVENTS_ROUTES` and composed into the Mbed management image. Host tests only (`tests/web/events`). The `native_sim` services image does not serve it. [Rules below](#read-over-https). |
 | Status items from the counts | `crux_mgmt_status_security_events`, in [the status service](status-configuration-services.md) |
-| Zephyr composition | `native_sim` [for tests](native-management-composition.md) and the [services image](native-management-services.md), which show the drain's counts and nothing on a wire. The Mbed management image and the RT1060 bench image compile and link it; the bench image refuses to start. Nothing has run on a target. |
+| Zephyr composition | `native_sim` [for tests](native-management-composition.md) and the [services image](native-management-services.md), which show the drain's counts and nothing on a wire. The Mbed management image and the RT1060 bench image compile and link it; the bench image refuses to start. Neither has run. The SSH image of the [template board run](component-readiness.md#template-board-run) ran with security events. |
 
 The reboot service also reads `crux_security_event_get_stats` to see whether recorded events still wait for Logging.
 
@@ -564,7 +564,7 @@ They were taken without the owner, and apply until the owner changes them. Their
 
 ## What is not known
 
-- **Not shown:** the wolfSSH provider's report of the attempt limit and the SSH records in a running image ([details](ssh-wolf-provider.md#the-attempt-limit-report-is-unverified-on-wolfssh)); anything on a target; the native log queue dropping after `OK`; emit time on a real thread and loss under real management load; the drain's stack on Zephyr; and whether a pause of 100 ms after every 4 lines suits a real log buffer.
+- **Not shown:** `ssh.host_key_missing` in a running image; the open cases of the attempt limit report on wolfSSH ([details](ssh-wolf-provider.md#open-cases-of-the-attempt-limit-report-on-wolfssh)); anything on a target beyond the [template board run](component-readiness.md#template-board-run); the native log queue dropping after `OK`; emit time on a real thread and loss under real management load; the drain's stack on Zephyr; and whether a pause of 100 ms after every 4 lines suits a real log buffer.
 - **Emit time.** The ring lock wait is bounded and the rest is a memory copy, but Sync's unlock and give have no time bound.
   Nothing here measures it, so the HTTP thread's wait is unproven until target tests.
 - **Log buffer.** A full ring can come to about 8 KB of text, and configurations here use a log buffer of 1 or 4 KB. The default
