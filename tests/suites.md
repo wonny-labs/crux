@@ -200,6 +200,8 @@ The Host debug and sanitizer CTests include `Configuration.Conformance` (with th
 
 `scripts/test-network-settings-native.sh` runs the Zephyr apply port of the network settings service (`tests/network_settings/zephyr`) on `native_sim`, on the loopback interface, so no address reaches another host. The Zephyr CI job runs it. The scenario `tests/framework/network_settings` runs the commands, a saved address across restarts and the listener on it in a framework image; the framework CI job runs it with the other scenarios.
 
+The flood log ([contract](../docs/networking-contract.md#flood-log)) has the Host suite `ReceiveFlood.*`, for the rule that starts and ends a flood, and the framework scenario `tests/framework/network_flood`, which receives floods on a test Ethernet driver. The scenario shows nothing about a board.
+
 See the [web contract](../docs/web-contract.md), the [HTTPS composition](../docs/https-composition.md) and [web login and sessions](../docs/web-session.md). Session entropy in these tests is test-only.
 
 Each route group has Host suites on the real Access core and services, with fake ports. An `*_openapi` suite holds the real answers to the schemas of `web/api/openapi.yaml`.

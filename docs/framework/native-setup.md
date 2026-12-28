@@ -139,6 +139,7 @@ which needs the run-test requirements installed above.
 | `link_down` | `crux.framework.native_sim.link_down` |
 | `log_file` | `crux.framework.native_sim.log_file` |
 | `management_listener` | `crux.framework.native_sim.management_listener` |
+| `network_flood` | `crux.framework.native_sim.network_flood` |
 | `network_settings` | `crux.framework.native_sim.network_settings` |
 | `no_watchdog` | `crux.framework.native_sim.no_watchdog` |
 | `persistent_volume` | `crux.framework.native_sim.persistent_volume.power_cut`, `.blank`, `.damaged`, `.unreadable`, `.prepare`, `.log_power_cut`, `.log_small`, `.log_blank` |

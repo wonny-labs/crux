@@ -179,6 +179,30 @@ config CRUX_NETIF
 	bool "Primary interface status"
 	depends on CRUX_MODULE && NETWORKING && NET_IPV4
 
+config CRUX_NETIF_FLOOD_LOG
+	bool "Log line at the start and at the end of a flood of received frames [EXPERIMENTAL]"
+	depends on CRUX_NETIF && CRUX_LOGGING
+	depends on NET_STATISTICS_ETHERNET && NET_STATISTICS_USER_API
+	help
+	  Experimental tier (ADR-0001 Decision 4). Once a second, Zephyr's system work queue reads the
+	  receive counters of each Ethernet interface, and the log gets one line when a flood starts and
+	  one when it ends, with the time, the frames and the number of floods. It only observes: it
+	  limits no frame and protects nothing.
+
+	  The counters come from the interface's driver through Zephyr's Ethernet statistics. Zephyr's
+	  driver for the RT1060 (ETH_NXP_ENET, v4.5.0) has none, and then one line says that the
+	  interface is not watched. docs/networking-contract.md has the rules and the limits.
+
+config CRUX_NETIF_FLOOD_FRAMES_PER_S
+	int "Received frames per second at which a flood starts"
+	default 0
+	range 0 2000000
+	depends on CRUX_NETIF_FLOOD_LOG
+	help
+	  For each interface. The product sets it well above its highest normal traffic, which no
+	  default can know, so the build stops at 0. A flood ends when the rate has stayed below half of
+	  this value for 10 seconds. 100 Mbit/s carry at most 148810 frames per second.
+
 config CRUX_SERIAL
 	bool "Bounded UART Serial"
 	depends on CRUX_MODULE && MULTITHREADING && SERIAL

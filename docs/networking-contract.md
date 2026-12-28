@@ -137,6 +137,34 @@ including native administrative/carrier flags and preferred IPv4 unicast entries
 That default-interface selection is composition policy. No public init/deinit,
 up/down, address setter, DHCP control, gateway/mask query or subscriptions exist.
 
+## Flood log
+
+For a product that needs to see in its log that its network was flooded. `CONFIG_CRUX_NETIF_FLOOD_LOG`
+(Zephyr only, off by default, experimental) writes one line when a flood of received frames starts and one
+when it ends. **It only observes. It limits no frame, and it does not protect the device.**
+
+Once a second the system work queue reads the receive counters of each Ethernet interface through Zephyr's
+[Ethernet statistics](https://docs.zephyrproject.org/latest/connectivity/networking/api/net_stats.html).
+
+| Question | Answer |
+| --- | --- |
+| When does a flood start? | When an interface receives at least `CONFIG_CRUX_NETIF_FLOOD_FRAMES_PER_S` between two readings. The product must set this value, well above its highest normal traffic; the build stops without it |
+| When does it end? | When the rate has stayed below half of that value for 10 seconds. Floods with shorter pauses count as one |
+| What do the lines say? | At the start: the interface, the rate and the limit. At the end: `seconds`, `frames` and `dropped` of this flood, and `floods` and `total_seconds` since the start of the device. No address and no frame content |
+| Which frames count? | Every frame that the driver or Zephyr's Ethernet layer counts as received, as an error or as an unknown protocol. `dropped` is the errors. A frame that the controller drops because its ring is full is in no counter, so the real rate can be higher |
+| Which drivers have the counters? | Not every one. At v4.5.0, `eth_nxp_imx_netc.c` (RT1180) has them. `eth_nxp_enet.c`, the RT1060's driver, has none: the log then says once that the interface is not watched |
+| What if the flood takes all the processor time? | The lines come late, or not at all if the watchdog resets the device first |
+| Does a flood change the device state? | Not by itself. The network health follows the link and the address only |
+
+The options `CONFIG_NET_STATISTICS_ETHERNET` and `CONFIG_NET_STATISTICS_USER_API` are needed.
+
+**Not known: the rate that a board withstands.** The scenario `tests/framework/network_flood` receives floods of
+148,810 frames per second, the most that 100 Mbit/s carries, on `native_sim`. The processor time of a frame is an
+input of that test, not a measurement. It checks that with 2 µs per frame in the driver the control thread keeps its
+period and the network answers within a second after the flood, and that the control thread stops when the frames
+need more time than the rate leaves. Which of the two a board shows, and which protection fits, needs a measurement
+on that board.
+
 ## Configurations, assumptions and unsupported scope
 
 Host/native real-stack tests bind peers explicitly to 127.0.0.1; primary status
