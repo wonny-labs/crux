@@ -8,9 +8,9 @@
  *   a new image, before the image is confirmed, and the previous image could then not start again.
  *   The agent raises the stored minimum after the confirm, so the raise here does nothing.
  *   Temporary: MCUboot commit 1e2f3408, after 2.5.2, moves its raise behind the confirm.
- * - A store without a valid copy does not stop the start; it is logged. Whoever can damage the
- *   store can also write a valid one, so a stop would add no protection and one more way to a unit
- *   that does not start.
+ * - A damaged or unreadable copy is logged, and so is a store without a valid copy. None of these
+ *   stops the start. Whoever can damage the store can also write a valid one, so a stop would add
+ *   no protection and one more way to a unit that does not start.
  */
 #include "update_agent_port.h"
 
@@ -26,6 +26,8 @@ LOG_MODULE_REGISTER(crux_boot_counter, LOG_LEVEL_WRN);
 static const char *state_name(crux_update_port_counter_result_t state)
 {
     switch (state) {
+    case CRUX_UPDATE_PORT_COUNTER_OK:
+        return "valid";
     case CRUX_UPDATE_PORT_COUNTER_EMPTY:
         return "empty";
     case CRUX_UPDATE_PORT_COUNTER_CORRUPT:
@@ -48,16 +50,22 @@ fih_ret boot_nv_security_counter_get(uint32_t image_id, fih_int *security_cnt)
     crux_update_port_counter_result_t state[CRUX_UPDATE_PORT_COUNTER_COPIES];
     uint32_t minimum = 0;
     bool valid = false;
+    bool unusable = false;
     for (uint32_t copy = 0; copy < CRUX_UPDATE_PORT_COUNTER_COPIES; copy++) {
         uint32_t value = 0;
         state[copy] = crux_update_port_counter_load(copy, &value);
         if (state[copy] == CRUX_UPDATE_PORT_COUNTER_OK) {
             valid = true;
             minimum = value > minimum ? value : minimum;
+        } else if (state[copy] != CRUX_UPDATE_PORT_COUNTER_EMPTY) {
+            unusable = true;
         }
     }
     if (!valid) {
         LOG_WRN("no stored minimum (copy 0 %s, copy 1 %s): no image is refused for its counter",
+                state_name(state[0]), state_name(state[1]));
+    } else if (unusable) {
+        LOG_WRN("only one copy of the stored minimum counts (copy 0 %s, copy 1 %s)",
                 state_name(state[0]), state_name(state[1]));
     }
     *security_cnt = fih_int_encode((int)minimum);

@@ -10,14 +10,23 @@ config CRUX_BOOT_COUNTER_FROM_AGENT_STORE
 	  partition as the application's does. MCUboot only reads the store; the update agent
 	  raises the stored minimum after a confirmed trial boot.
 
+	  The erase page of the flash device must also equal the application's: erase-block-size of
+	  the crux,flash-disk node that holds the partition, or SPI_NOR_FLASH_LAYOUT_PAGE_SIZE on SPI
+	  NOR flash. The places of the records depend on it, so with another page MCUboot can use a
+	  lower minimum or none. The build cannot compare the two images.
+
 	  Every image then needs a security counter (imgtool --security-counter). After an update that
-	  raises the stored minimum, the previous image no longer starts.
+	  raises the stored minimum, the previous image no longer starts, and MCUboot may erase it.
 
-	  Security limit: without a valid copy of the stored minimum MCUboot logs a warning and
-	  refuses no image for its counter. Anyone who can write the partition can lower the stored
-	  minimum or erase it.
+	  Security limit: without a valid copy of the stored minimum, also after a read failure,
+	  MCUboot refuses no image for its counter. It logs a warning for this and for each damaged or
+	  unreadable copy, which needs logging in the MCUboot image. Anyone who can write the
+	  partition can lower the stored minimum or erase it. With BOOT_SIGNATURE_TYPE_NONE the
+	  counter in an image is not signed, and the check catches mistakes only.
 
-	  The build refuses the option without MCUBOOT_HW_DOWNGRADE_PREVENTION, with
+	  The build refuses the option without MCUBOOT_HW_DOWNGRADE_PREVENTION, without
+	  BOOT_VALIDATE_SLOT0 (MCUboot could start slot 0 unchecked), without
+	  MCUBOOT_USE_TLV_ALLOW_LIST (MCUboot would accept an unsigned counter entry), with
 	  MCUBOOT_HW_DOWNGRADE_PREVENTION_LOCK and with more than one updateable image. Off by default.
 
 # The same symbol as in the application (zephyr/Kconfig), for the store code in the MCUboot image.

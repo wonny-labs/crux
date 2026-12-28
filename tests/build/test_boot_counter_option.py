@@ -18,6 +18,8 @@ COUNTER = ROOT / "zephyr/boot/counter"
 CMAKE = shutil.which("cmake")
 OPTION = "CRUX_BOOT_COUNTER_FROM_AGENT_STORE"
 CHECK = "MCUBOOT_HW_DOWNGRADE_PREVENTION"
+SUITABLE = {CHECK: "y", "UPDATEABLE_IMAGE_NUMBER": 1, "BOOT_VALIDATE_SLOT0": "y",
+            "MCUBOOT_USE_TLV_ALLOW_LIST": "y"}
 
 PROJECT = f"""cmake_minimum_required(VERSION 3.28)
 project(boot_counter LANGUAGES NONE)
@@ -43,13 +45,15 @@ class Configuration(unittest.TestCase):
             return subprocess.run([CMAKE, "-S", folder, "-B", f"{folder}/build"],
                                   capture_output=True, text=True)
 
-    def assertRefused(self, reason, **symbols):
+    def assertRefused(self, reason, **changes):
+        """SUITABLE with these changes stops the configuration; None leaves a symbol unset."""
+        symbols = {name: value for name, value in {**SUITABLE, **changes}.items() if value is not None}
         result = self.configure(**symbols)
         self.assertNotEqual(result.returncode, 0, result.stdout)
         self.assertIn(reason, re.sub(r"\s+", " ", result.stderr))
 
     def test_it_builds_the_functions_over_the_agents_own_store_code(self):
-        result = self.configure(**{CHECK: "y", "UPDATEABLE_IMAGE_NUMBER": 1})
+        result = self.configure(**SUITABLE)
         self.assertEqual(result.returncode, 0, result.stderr)
         sources = re.search(r"sources: (.*)", result.stdout).group(1).split(";")
         for source in sources:
@@ -59,15 +63,21 @@ class Configuration(unittest.TestCase):
                           "update_agent_counter_store.c", "update_agent_record_codec.c"})
 
     def test_it_is_refused_without_mcuboots_check(self):
-        self.assertRefused(f"needs CONFIG_{CHECK}=y", UPDATEABLE_IMAGE_NUMBER=1)
+        self.assertRefused(f"needs CONFIG_{CHECK}=y", **{CHECK: None})
 
     def test_it_is_refused_with_mcuboots_counter_lock(self):
-        self.assertRefused(f"excludes CONFIG_{CHECK}_LOCK",
-                           **{CHECK: "y", f"{CHECK}_LOCK": "y", "UPDATEABLE_IMAGE_NUMBER": 1})
+        self.assertRefused(f"excludes CONFIG_{CHECK}_LOCK", **{f"{CHECK}_LOCK": "y"})
 
     def test_it_is_refused_with_more_than_one_image(self):
-        self.assertRefused("CONFIG_UPDATEABLE_IMAGE_NUMBER=1",
-                           **{CHECK: "y", "UPDATEABLE_IMAGE_NUMBER": 2})
+        self.assertRefused("CONFIG_UPDATEABLE_IMAGE_NUMBER=1", UPDATEABLE_IMAGE_NUMBER=2)
+
+    def test_it_is_refused_when_mcuboot_does_not_check_slot_0_at_every_start(self):
+        self.assertRefused("needs CONFIG_BOOT_VALIDATE_SLOT0=y", BOOT_VALIDATE_SLOT0=None)
+        self.assertRefused("needs CONFIG_BOOT_VALIDATE_SLOT0=y", BOOT_VALIDATE_SLOT0=None,
+                           BOOT_VALIDATE_SLOT0_ONCE="y")
+
+    def test_it_is_refused_when_mcuboot_accepts_an_unsigned_counter_entry(self):
+        self.assertRefused("needs CONFIG_MCUBOOT_USE_TLV_ALLOW_LIST=y", MCUBOOT_USE_TLV_ALLOW_LIST=None)
 
 
 class Option(unittest.TestCase):

@@ -118,41 +118,54 @@ static void update_writes_nothing(void)
     CHECK(accepted(5));
 }
 
+/* One warning per call, and it names the state of each copy. */
+static void check_warned(const char *copy0, const char *copy1)
+{
+    char expected[64];
+    (void)snprintf(expected, sizeof(expected), "copy 0 %s, copy 1 %s", copy0, copy1);
+    CHECK_INT(1, warnings);
+    CHECK(strstr(warning, expected) != NULL);
+}
+
+/* The stored minimum 5 still counts, and every call warns about the other copy. */
+static void check_one_copy_counts(uint32_t good, const char *other)
+{
+    CHECK(!accepted(4));
+    check_warned(good == 0 ? "valid" : other, good == 0 ? other : "valid");
+    CHECK(accepted(5));
+    CHECK_INT(2, warnings);
+}
+
 static void one_good_copy(void)
 {
     for (uint32_t good = 0; good < CRUX_UPDATE_PORT_COUNTER_COPIES; good++) {
-        CASE("get: one valid copy is enough when the other is empty");
+        CASE("get: one valid copy is enough when the other is empty, without a warning");
         setup();
         put(good, 5);
         CHECK(!accepted(4));
         CHECK(accepted(5));
+        CHECK_INT(0, warnings);
 
-        CASE("get: one valid copy is enough when the other is damaged");
+        CASE("get: one valid copy is enough when the other is damaged, with a warning");
         setup();
         put(good, 5);
         put(1u - good, 5);
         damage(1u - good);
-        CHECK(!accepted(4));
-        CHECK(accepted(5));
+        check_one_copy_counts(good, "damaged");
 
-        CASE("get: one valid copy is enough when the other cannot be read");
+        CASE("get: one valid copy is enough when the other cannot be read, with a warning");
         setup();
         put(good, 5);
         put(1u - good, 5);
         fake.read_fail_page = (int)first_page(1u - good);
-        CHECK(!accepted(4));
-        CHECK(accepted(5));
-        CHECK_INT(0, warnings);
+        check_one_copy_counts(good, "unreadable");
     }
 }
 
 static void check_open_with_warning(const char *copy0, const char *copy1)
 {
-    char expected[64];
-    (void)snprintf(expected, sizeof(expected), "copy 0 %s, copy 1 %s", copy0, copy1);
     CHECK(accepted(0));
-    CHECK_INT(1, warnings);
-    CHECK(strstr(warning, expected) != NULL);
+    check_warned(copy0, copy1);
 }
 
 static void no_valid_copy(void)

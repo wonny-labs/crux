@@ -18,6 +18,16 @@ if(NOT CONFIG_UPDATEABLE_IMAGE_NUMBER EQUAL 1)
     message(FATAL_ERROR "CONFIG_CRUX_BOOT_COUNTER_FROM_AGENT_STORE needs "
         "CONFIG_UPDATEABLE_IMAGE_NUMBER=1: the update agent keeps one stored minimum.")
 endif()
+if(NOT CONFIG_BOOT_VALIDATE_SLOT0)
+    message(FATAL_ERROR "CONFIG_CRUX_BOOT_COUNTER_FROM_AGENT_STORE needs "
+        "CONFIG_BOOT_VALIDATE_SLOT0=y: without it MCUboot can start the image in slot 0 without "
+        "checking its counter.")
+endif()
+if(NOT CONFIG_MCUBOOT_USE_TLV_ALLOW_LIST)
+    message(FATAL_ERROR "CONFIG_CRUX_BOOT_COUNTER_FROM_AGENT_STORE needs "
+        "CONFIG_MCUBOOT_USE_TLV_ALLOW_LIST=y: without it MCUboot accepts a security counter entry "
+        "outside the signed part of the image.")
+endif()
 
 set(agent ../../../components/update_agent)
 zephyr_library_named(crux_boot_counter)
