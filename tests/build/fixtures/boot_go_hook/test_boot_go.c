@@ -3,7 +3,8 @@
  * MCUboot's real main.c, loader and serial recovery with the hook of Crux, from one start to the
  * next. Each start is a new process, so MCUboot's static state is as after a reset. The slots, the
  * boot mode, the reset cause and the time are in memory that all starts share. The time is
- * simulated.
+ * simulated. The power can fail in any write or erase of a slot. The images have a signature in a
+ * build with CONFIG_BOOT_SIGNATURE_TYPE_ECDSA_P256, else only a SHA-256.
  */
 #include "stand_in.h"
 
@@ -17,6 +18,7 @@
 #include "do_boot.h"
 #include "flash_map_backend/flash_map_backend.h"
 #include "serial_adapter/serial_adapter.h"
+#include "sign.h"
 #include "watchdog.h"
 
 #include <zcbor_encode.h>
@@ -35,7 +37,7 @@
 #define HASH_SIZE 32u
 #define SIGNED_SIZE (HEADER_SIZE + PAYLOAD_SIZE)
 #define TLV_SIZE (sizeof(struct image_tlv_info) + sizeof(struct image_tlv) + HASH_SIZE)
-#define IMAGE_SIZE (SIGNED_SIZE + TLV_SIZE)
+#define IMAGE_SIZE_MAX (SIGNED_SIZE + TLV_SIZE + SIGNATURE_SIZE_MAX)
 #define CHUNK 512u
 #define MESSAGES 16u
 #define SESSION_LIMIT_MS 600000u
@@ -53,7 +55,14 @@
 #define ID_UPLOAD 1u
 #define RC_NO_ENTRY 5
 
-enum outcome { NOTHING, IMAGE_STARTED, RESTARTED, WATCHDOG_BARKED, WAITS_FOR_EVER };
+enum outcome {
+    NOTHING,
+    IMAGE_STARTED,
+    RESTARTED,
+    WATCHDOG_BARKED,
+    WAITS_FOR_EVER,
+    POWER_LOST,
+};
 
 struct message {
     uint8_t data[CHUNK + 100];
@@ -69,6 +78,9 @@ struct unit {
     bool boot_mode_is_read_only;
     uint32_t time_ms;
     uint32_t watchdog_fed_ms;
+    /* The power fails in this write or erase of the next start. 0: it does not fail. */
+    unsigned int power_fails_at;
+    unsigned int changes;
 
     /* The last start */
     enum outcome outcome;
@@ -292,13 +304,29 @@ int flash_area_read(const struct flash_area *area, uint32_t offset, void *data, 
     return 0;
 }
 
+/* How much of a write or an erase is done: half of it when the power fails in it. */
+static uint32_t done_before_the_power_fails(uint32_t size)
+{
+    unit->changes++;
+    return (unit->changes == unit->power_fails_at) ? size / 2u : size;
+}
+
+static void end_if_the_power_failed(void)
+{
+    if (unit->changes == unit->power_fails_at) {
+        unit->reset_cause = RESET_POR;
+        end_of_start(POWER_LOST);
+    }
+}
+
 int flash_area_write(const struct flash_area *area, uint32_t offset, const void *data,
                      uint32_t size)
 {
     if (!inside(area, offset, size)) {
         return -1;
     }
-    memcpy(area->memory + offset, data, size);
+    memcpy(area->memory + offset, data, done_before_the_power_fails(size));
+    end_if_the_power_failed();
     return 0;
 }
 
@@ -307,7 +335,8 @@ int flash_area_erase(const struct flash_area *area, uint32_t offset, uint32_t si
     if (!inside(area, offset, size)) {
         return -1;
     }
-    memset(area->memory + offset, 0xFF, size);
+    memset(area->memory + offset, 0xFF, done_before_the_power_fails(size));
+    end_if_the_power_failed();
     return 0;
 }
 
@@ -346,9 +375,14 @@ int flash_area_id_from_image_slot(int slot)
 
 /* ---- Images ---- */
 
+/* Who signs the next images, in a build with signatures. */
+static enum signer signer = THE_PRODUCT;
+
+static size_t image_size; /* of the last image_of() */
+
 static const uint8_t *image_of(uint8_t version, bool damaged)
 {
-    static uint8_t image[IMAGE_SIZE];
+    static uint8_t image[IMAGE_SIZE_MAX];
     struct image_header header = {
         .ih_magic = IMAGE_MAGIC,
         .ih_load_addr = LOAD_ADDRESS,
@@ -357,19 +391,27 @@ static const uint8_t *image_of(uint8_t version, bool damaged)
         .ih_flags = IMAGE_F_RAM_LOAD,
         .ih_ver = {.iv_major = version},
     };
-    struct image_tlv_info info = {.it_magic = IMAGE_TLV_INFO_MAGIC, .it_tlv_tot = TLV_SIZE};
+    struct image_tlv_info info = {.it_magic = IMAGE_TLV_INFO_MAGIC};
+    uint8_t *sha = &image[SIGNED_SIZE + TLV_SIZE - HASH_SIZE];
     struct image_tlv entry = {.it_type = IMAGE_TLV_SHA256, .it_len = HASH_SIZE};
     bootutil_sha_context hash;
 
     memset(image, 0, HEADER_SIZE);
     memcpy(image, &header, sizeof(header));
     memset(image + HEADER_SIZE, version, PAYLOAD_SIZE);
-    memcpy(image + SIGNED_SIZE, &info, sizeof(info));
     memcpy(image + SIGNED_SIZE + sizeof(info), &entry, sizeof(entry));
     bootutil_sha_init(&hash);
     bootutil_sha_update(&hash, image, SIGNED_SIZE);
-    bootutil_sha_finish(&hash, image + SIGNED_SIZE + sizeof(info) + sizeof(entry));
+    bootutil_sha_finish(&hash, sha);
     bootutil_sha_drop(&hash);
+    image_size = SIGNED_SIZE + TLV_SIZE;
+#ifdef CONFIG_BOOT_SIGNATURE_TYPE_ECDSA_P256
+    image_size += add_signature(&image[image_size], sha, signer);
+#else
+    (void)signer;
+#endif
+    info.it_tlv_tot = (uint16_t)(image_size - SIGNED_SIZE);
+    memcpy(image + SIGNED_SIZE, &info, sizeof(info));
     if (damaged) {
         image[HEADER_SIZE + 1u] ^= 1u;
     }
@@ -380,8 +422,10 @@ enum slot_mark { CONFIRMED, WAITS_FOR_ITS_TRIAL };
 
 static void install(int slot, uint8_t version, bool damaged, enum slot_mark mark)
 {
+    const uint8_t *image = image_of(version, damaged);
+
     memset(unit->slots[slot], 0xFF, SLOT_SIZE);
-    memcpy(unit->slots[slot], image_of(version, damaged), IMAGE_SIZE);
+    memcpy(unit->slots[slot], image, image_size);
     CHECK(boot_set_next(&areas[slot], false, mark == CONFIRMED) == 0);
 }
 
@@ -427,22 +471,38 @@ static size_t confirm_without_a_hash(void)
                    (size_t)(state->payload_mut - payload));
 }
 
+/* The hash that the image carries. MCUboot looks for it in the images that it accepts. */
+static size_t confirm_by_the_hash(uint8_t version)
+{
+    const struct zcbor_string hash = {
+        .value = image_of(version, false) + SIGNED_SIZE + TLV_SIZE - HASH_SIZE, .len = HASH_SIZE};
+    zcbor_state_t state[2];
+    uint8_t payload[64];
+
+    zcbor_new_encode_state(state, 2, payload, sizeof(payload), 0);
+    CHECK(zcbor_map_start_encode(state, 2) && zcbor_tstr_put_lit(state, "confirm") &&
+          zcbor_bool_put(state, true) && zcbor_tstr_put_lit(state, "hash") &&
+          zcbor_bstr_encode(state, &hash) && zcbor_map_end_encode(state, 2));
+    return request(OP_WRITE, GROUP_IMAGE, ID_STATE, payload,
+                   (size_t)(state->payload_mut - payload));
+}
+
 /* Returns the number of the last request of the upload. */
 static size_t upload(uint32_t image_number, uint8_t version, bool damaged)
 {
     const uint8_t *image = image_of(version, damaged);
     size_t last = 0;
 
-    for (uint32_t offset = 0; offset < IMAGE_SIZE; offset += CHUNK) {
+    for (uint32_t offset = 0; offset < image_size; offset += CHUNK) {
         zcbor_state_t state[2];
         uint8_t payload[CHUNK + 64u];
         struct zcbor_string data = {.value = image + offset,
-                                    .len = MIN(CHUNK, IMAGE_SIZE - offset)};
+                                    .len = MIN(CHUNK, image_size - offset)};
 
         zcbor_new_encode_state(state, 2, payload, sizeof(payload), 0);
         CHECK(zcbor_map_start_encode(state, 4) && zcbor_tstr_put_lit(state, "image") &&
               zcbor_uint32_put(state, image_number) && zcbor_tstr_put_lit(state, "len") &&
-              zcbor_uint32_put(state, IMAGE_SIZE) && zcbor_tstr_put_lit(state, "off") &&
+              zcbor_uint32_put(state, (uint32_t)image_size) && zcbor_tstr_put_lit(state, "off") &&
               zcbor_uint32_put(state, offset) && zcbor_tstr_put_lit(state, "data") &&
               zcbor_bstr_encode(state, &data) && zcbor_map_end_encode(state, 4));
         last = request(OP_WRITE, GROUP_IMAGE, ID_UPLOAD, payload,
@@ -489,6 +549,7 @@ static enum outcome start(void)
     unit->version = 0;
     unit->sessions = 0;
     unit->next_request = 0;
+    unit->changes = 0;
     memset(unit->answers, 0, sizeof(unit->answers));
     fflush(stdout);
     child = fork();
@@ -504,6 +565,7 @@ static enum outcome start(void)
         failures++;
     }
     unit->request_count = 0;
+    unit->power_fails_at = 0;
     return unit->outcome;
 }
 
@@ -690,6 +752,173 @@ static void an_image_number_that_is_too_high_is_refused(void)
     }
 }
 
+/* With a request MCUboot changes nothing in the slots before the first command. */
+static void request_a_session(void)
+{
+    unit->boot_mode = BOOT_MODE_TYPE_BOOTLOADER;
+    unit->reset_cause = RESET_SOFTWARE;
+}
+
+static void a_damaged_image_cannot_be_confirmed_by_its_hash(void)
+{
+    size_t uploaded;
+    size_t confirmed;
+
+    install(0, 1, false, CONFIRMED);
+    request_a_session();
+    uploaded = upload(0, 2, true);
+    confirmed = confirm_by_the_hash(2);
+    reset();
+    CHECK(start() == RESTARTED);
+    CHECK(rc_of(uploaded) == 0);
+    CHECK(rc_of(confirmed) == RC_NO_ENTRY);
+    power_on();
+    CHECK(start() == RESTARTED);
+
+    /* The same commands with the image as it should be */
+    request_a_session();
+    upload(0, 2, false);
+    confirmed = confirm_by_the_hash(2);
+    reset();
+    CHECK(start() == RESTARTED);
+    CHECK(lists(confirmed, 2));
+    CHECK(start() == IMAGE_STARTED);
+    CHECK(unit->version == 2);
+}
+
+/* The hash of these images is right. Only the signature shows that they are not the product's. */
+static void an_image_that_the_product_did_not_sign_is_refused(void)
+{
+    static const enum signer strangers[] = {A_STRANGER, A_STRANGER_AS_THE_PRODUCT};
+
+    for (size_t i = 0; i < sizeof(strangers) / sizeof(strangers[0]); i++) {
+        size_t uploaded;
+        size_t listed;
+        size_t by_hash;
+
+        install(0, 1, false, CONFIRMED);
+        request_a_session();
+        signer = strangers[i];
+        uploaded = upload(0, 2, false);
+        listed = list();
+        by_hash = confirm_by_the_hash(2);
+        confirm_without_a_hash();
+        reset();
+        signer = THE_PRODUCT;
+        CHECK(start() == RESTARTED);
+        CHECK(rc_of(uploaded) == 0);
+        CHECK(!lists(listed, 2));
+        CHECK(rc_of(by_hash) == RC_NO_ENTRY);
+        power_on();
+        CHECK(start() == RESTARTED);
+    }
+}
+
+/* Without MCUboot's own counter check nothing in a session refuses an older image. */
+static void an_older_image_is_accepted(void)
+{
+    install(0, 3, false, CONFIRMED);
+    request_a_session();
+    upload(0, 2, false);
+    confirm_by_the_hash(2);
+    reset();
+    CHECK(start() == RESTARTED);
+    CHECK(start() == IMAGE_STARTED);
+    CHECK(unit->version == 2);
+}
+
+/*
+ * Uploads version 3 over the confirmed version 1. The power fails in the write or erase with the
+ * number power_fails_at, or the client falls silent after some requests. 0 means that it does not
+ * happen. Returns whether the power failed.
+ */
+static bool cut_upload(bool second_slot_is_empty, unsigned int power_fails_at, size_t requests)
+{
+    static uint8_t before[SLOT_SIZE];
+    enum outcome outcome;
+
+    install(0, 1, false, CONFIRMED);
+    if (second_slot_is_empty) {
+        memset(unit->slots[1], 0xFF, SLOT_SIZE);
+    } else {
+        install(1, 2, false, CONFIRMED);
+    }
+    memcpy(before, unit->slots[1], sizeof(before));
+    request_a_session();
+    upload(0, 3, false);
+    if (requests != 0u) {
+        unit->request_count = requests;
+    }
+    unit->power_fails_at = power_fails_at;
+    outcome = start();
+    CHECK((outcome == POWER_LOST) || (outcome == RESTARTED));
+    CHECK(unit->sessions == 1);
+    CHECK(memcmp(before, unit->slots[1], sizeof(before)) == 0);
+    return outcome == POWER_LOST;
+}
+
+static size_t requests_of_an_upload(void)
+{
+    image_of(3, false);
+    return (image_size + CHUNK - 1u) / CHUNK;
+}
+
+static void check_the_other_slot_starts(void)
+{
+    CHECK(start() == IMAGE_STARTED);
+    CHECK(unit->version == 2);
+}
+
+static void a_cut_upload_leaves_the_other_slot_to_start(void)
+{
+    unsigned int cut = 1;
+
+    /* The last round has no cut. Its image is complete, but nobody confirmed it. */
+    while (cut_upload(false, cut, 0)) {
+        check_the_other_slot_starts();
+        cut++;
+    }
+    check_the_other_slot_starts();
+    CHECK(cut > requests_of_an_upload());
+    for (size_t requests = 1; requests < requests_of_an_upload(); requests++) {
+        CHECK(!cut_upload(false, 0, requests));
+        check_the_other_slot_starts();
+    }
+}
+
+static void check_the_upload_can_be_repeated(void)
+{
+    if (start() == IMAGE_STARTED) {
+        /* The cut came before the upload changed a byte of the old image. */
+        CHECK(unit->version == 1);
+        request_a_session();
+    } else {
+        CHECK(unit->outcome == RESTARTED);
+    }
+    upload(0, 3, false);
+    confirm_by_the_hash(3);
+    reset();
+    CHECK(start() == RESTARTED);
+    CHECK(unit->sessions == 1);
+    CHECK(start() == IMAGE_STARTED);
+    CHECK(unit->version == 3);
+}
+
+static void a_cut_upload_without_another_image_can_be_repeated(void)
+{
+    unsigned int cut = 1;
+
+    while (cut_upload(true, cut, 0)) {
+        check_the_upload_can_be_repeated();
+        cut++;
+    }
+    CHECK(cut > requests_of_an_upload());
+    for (size_t requests = 1; requests < requests_of_an_upload(); requests++) {
+        CHECK(!cut_upload(true, 0, requests));
+        check_the_upload_can_be_repeated();
+    }
+}
+
 /* CONFIG_BOOT_SERIAL_WAIT_FOR_DFU: a session can follow a successful boot_go(). */
 static void a_window_after_a_good_start_judges_the_slot(void)
 {
@@ -747,6 +976,11 @@ int main(int argc, char **argv)
         SCENARIO(a_boot_mode_that_cannot_be_set_opens_a_session_without_a_limit),
         SCENARIO(an_unknown_reset_cause_opens_a_session_at_once),
         SCENARIO(an_image_number_that_is_too_high_is_refused),
+        SCENARIO(a_damaged_image_cannot_be_confirmed_by_its_hash),
+        SCENARIO(an_image_that_the_product_did_not_sign_is_refused),
+        SCENARIO(an_older_image_is_accepted),
+        SCENARIO(a_cut_upload_leaves_the_other_slot_to_start),
+        SCENARIO(a_cut_upload_without_another_image_can_be_repeated),
         SCENARIO(a_window_after_a_good_start_judges_the_slot),
         SCENARIO(without_recovery_the_unit_restarts_every_10_seconds),
     };
@@ -759,6 +993,9 @@ int main(int argc, char **argv)
     unit->supported_causes = RESET_POR | RESET_SOFTWARE | RESET_WATCHDOG;
     areas[0].memory = unit->slots[0];
     areas[1].memory = unit->slots[1];
+#ifdef CONFIG_BOOT_SIGNATURE_TYPE_ECDSA_P256
+    make_keys();
+#endif
     for (size_t i = 0; i < sizeof(scenarios) / sizeof(scenarios[0]); i++) {
         if ((argc == 2) && (strcmp(argv[1], scenarios[i].name) == 0)) {
             scenarios[i].run();

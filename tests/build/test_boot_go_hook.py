@@ -2,9 +2,10 @@
 """A unit whose MCUboot finds no image keeps trying (CONFIG_CRUX_BOOT_RESTART_WITHOUT_IMAGE).
 
 The runs build MCUboot's real main.c, io.c, loader and serial recovery with the hook zephyr/boot/hooks/boot_go.c on the
-host (fixtures/boot_go_hook), and follow a unit from one start to the next. They need the MCUboot of the west group
-crux-boot, or the path of an MCUboot checkout in CRUX_MCUBOOT, and are skipped without one. The other checks run the
-CMake file of the hooks as a script and evaluate its Kconfig.
+host (fixtures/boot_go_hook), and follow a unit from one start to the next, also through uploads that are cut, damaged
+or signed by a stranger. They need the MCUboot of the west group crux-boot, or the path of an MCUboot checkout in
+CRUX_MCUBOOT, and are skipped without one. The other checks run the CMake file of the hooks as a script and evaluate
+its Kconfig.
 """
 from pathlib import Path
 import re
@@ -41,6 +42,8 @@ SERIAL = ("CONFIG_MCUBOOT_SERIAL", "CONFIG_BOOT_SERIAL_RAW_PROTOCOL", "CONFIG_BO
           "CONFIG_BOOT_SERIAL_UNALIGNED_BUFFER_SIZE=512",
           "CONFIG_BOOT_SERIAL_BOOT_MODE", "CONFIG_BOOT_SERIAL_NO_APPLICATION")
 LIMIT = ("CONFIG_BOOT_SERIAL_INACTIVITY_TIMEOUT=600000",)
+PROGRESSIVE = ("CONFIG_BOOT_ERASE_PROGRESSIVELY",)
+SIGNED = ("CONFIG_BOOT_SIGNATURE_TYPE_ECDSA_P256",)
 WINDOW = ("CONFIG_BOOT_SERIAL_WAIT_FOR_DFU", "CONFIG_BOOT_SERIAL_WAIT_FOR_DFU_TIMEOUT=500")
 
 RECOVERY_SCENARIOS = (
@@ -54,6 +57,12 @@ RECOVERY_SCENARIOS = (
     "a_boot_mode_that_cannot_be_set_opens_a_session_without_a_limit",
     "an_unknown_reset_cause_opens_a_session_at_once",
     "an_image_number_that_is_too_high_is_refused",
+)
+UPLOAD_SCENARIOS = (
+    "a_session_installs_a_good_image",
+    "a_damaged_image_cannot_be_confirmed_by_its_hash",
+    "a_cut_upload_leaves_the_other_slot_to_start",
+    "a_cut_upload_without_another_image_can_be_repeated",
 )
 
 
@@ -91,6 +100,12 @@ class BootGoHookTest(unittest.TestCase):
                    patch.FIXTURE / "fault_injection.c", FIXTURE / "mcuboot_main.c", FIXTURE / "test_boot_go.c", hook]
         if "CONFIG_MCUBOOT_SERIAL" in options:
             sources += [boot / "zephyr/io.c", serial / "src/boot_serial.c", serial / "src/zcbor_bulk.c"]
+        if set(SIGNED) <= set(options):
+            asn1 = MCUBOOT / "ext/mbedtls-asn1"
+            includes += (asn1 / "include",)
+            sources += [bootutil / "src/image_ecdsa.c", FIXTURE / "sign.c",
+                        *(tinycrypt / f"source/{name}.c" for name in ("ecc", "ecc_dsa")),
+                        *(asn1 / f"src/{name}.c" for name in ("asn1parse", "platform_util"))]
         program = self.folder / "test"
         built = subprocess.run(
             [patch.CC, "-std=gnu11", "-O1", "-Wall", "-Werror", "-Wno-pointer-sign", "-Wno-unused-variable",
@@ -119,6 +134,16 @@ class BootGoHookTest(unittest.TestCase):
 
     def test_with_serial_recovery(self):
         self.check(BASE + SERIAL + LIMIT, *RECOVERY_SCENARIOS)
+
+    def test_an_upload_that_is_cut_or_damaged(self):
+        """With one erase of the whole slot at the first command, and with an erase before each piece."""
+        for erase in ((), PROGRESSIVE):
+            with self.subTest(erase=erase):
+                self.check(BASE + SERIAL + LIMIT + erase, *UPLOAD_SCENARIOS)
+
+    def test_with_signatures_only_an_image_of_the_product_is_accepted(self):
+        self.check(BASE + SERIAL + LIMIT + SIGNED, "an_image_that_the_product_did_not_sign_is_refused",
+                   "a_damaged_image_cannot_be_confirmed_by_its_hash", "an_older_image_is_accepted")
 
     def test_with_threads_the_wait_is_the_same(self):
         self.check(BASE + SERIAL + LIMIT + ("CONFIG_MULTITHREADING",), "the_first_failure_restarts_after_a_second")
