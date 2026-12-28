@@ -1,0 +1,10 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* A second network interface beside the loopback interface, for the scenario that has one. Its test
+ * driver is in src/test_network_settings.c. */
+/ {
+    chosen { crux,network-port2 = &port2; };
+    port2: port2 {
+        compatible = "vnd,dummy-interface";
+        status = "okay";
+    };
+};

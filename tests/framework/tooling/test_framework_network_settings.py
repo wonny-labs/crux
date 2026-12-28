@@ -133,6 +133,43 @@ class Refusals(unittest.TestCase):
         self.assertEqual((0, ""), self.run_check(CONFIG_CRUX_NETWORK_SETTINGS_DHCP="y"))
         self.assertEqual((0, ""), self.run_check(CONFIG_CRUX_FRAMEWORK_PREREQUISITE_NETWORK="y"))
 
+    SECOND = {
+        "CONFIG_CRUX_NETWORK_SETTINGS_SECOND": "y",
+        "CONFIG_NET_CONFIG_MY_IPV4_NETMASK": "255.255.255.0",
+        "CONFIG_CRUX_FRAMEWORK_NETWORK_SECOND_ADDRESS": "198.18.0.1",
+        "CONFIG_CRUX_FRAMEWORK_NETWORK_SECOND_NETMASK": "255.255.0.0",
+    }
+
+    def test_a_second_interface_in_a_network_of_its_own_builds(self):
+        self.assertEqual((0, ""), self.run_check(**self.SECOND))
+        # Without the option nobody reads the two addresses.
+        self.assertEqual((0, ""), self.run_check(CONFIG_CRUX_FRAMEWORK_NETWORK_SECOND_ADDRESS="192.0.2.1"))
+
+    def test_a_second_interface_without_an_address_is_refused(self):
+        for address in ("", None, "198.18.0", "198.18.0.256", "198.18.0.010"):
+            with self.subTest(address):
+                code, text = self.run_check(**{**self.SECOND,
+                                               "CONFIG_CRUX_FRAMEWORK_NETWORK_SECOND_ADDRESS": address})
+                self.assertNotEqual(0, code)
+                self.assertIn("CONFIG_CRUX_FRAMEWORK_NETWORK_SECOND_ADDRESS", text)
+
+    def test_two_default_addresses_in_one_network_are_refused(self):
+        # The wider of the two networks decides.
+        for address, first, second in (("192.0.2.7", "255.255.255.0", "255.255.255.0"),
+                                       ("192.0.9.7", "255.255.255.0", "255.255.0.0"),
+                                       ("192.0.9.7", "255.255.0.0", "255.255.255.0"),
+                                       ("192.0.2.130", "255.255.255.0", "255.255.255.128")):
+            with self.subTest(address=address, first=first, second=second):
+                code, text = self.run_check(**{**self.SECOND, "CONFIG_NET_CONFIG_MY_IPV4_NETMASK": first,
+                                               "CONFIG_CRUX_FRAMEWORK_NETWORK_SECOND_ADDRESS": address,
+                                               "CONFIG_CRUX_FRAMEWORK_NETWORK_SECOND_NETMASK": second})
+                self.assertNotEqual(0, code)
+                self.assertIn("CONFIG_CRUX_FRAMEWORK_NETWORK_SECOND_ADDRESS", text)
+        self.assertEqual((0, ""), self.run_check(**{**self.SECOND,
+                                                    "CONFIG_CRUX_FRAMEWORK_NETWORK_SECOND_ADDRESS": "192.0.3.7",
+                                                    "CONFIG_CRUX_FRAMEWORK_NETWORK_SECOND_NETMASK":
+                                                    "255.255.255.0"}))
+
     def test_the_framework_runs_the_check_and_builds_the_source(self):
         text = read("framework/CMakeLists.txt")
         block = text[text.index("if(CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS)"):]
@@ -208,6 +245,41 @@ class Start(unittest.TestCase):
         update = body(self.code, "static void update_network_health(void)")
         self.assertLess(update.index("crux_framework_network_follow_lease()"),
                         update.index("crux_framework_network_health(health)"))
+
+
+class SecondInterface(unittest.TestCase):
+    """Its decisions are host tested (tests/framework/host/test_network_second_start.c), and the filter runs
+    in tests/framework/network_second."""
+
+    def setUp(self):
+        self.code = c_code(read("framework/src/framework.c"))
+
+    def test_each_boot_call_follows_the_one_of_the_first_interface(self):
+        phase = body(self.code, "static int phase_storage_and_access(void)")
+        second = phase.index("crux_framework_network_second_boot(&network_second_defaults)")
+        self.assertLess(phase.index("crux_framework_network_boot_default(&network_defaults)"), second)
+        self.assertRegex(phase[:second], r"#ifdef CONFIG_CRUX_NETWORK_SETTINGS_SECOND\s*if \(core_started\) \{\s*$")
+        self.assertRegex(phase, r"\} else \{\s*crux_framework_network_second_boot_default\(&network_second_defaults\);")
+
+    def test_the_supervisor_checks_the_leases_before_it_reads_them(self):
+        tick = body(self.code, "static void supervisor_tick(uint64_t now_ms)")
+        self.assertLess(tick.index("crux_framework_network_second_follow(now_ms)"),
+                        tick.index("update_network_health()"))
+
+    def test_management_on_it_is_off_by_default_and_the_filter_is_its_opposite(self):
+        entry = kconfig_entry("CRUX_FRAMEWORK_NETWORK_SECOND_MANAGEMENT")
+        self.assertNotRegex(entry, r"(?m)^\tdefault y")
+        self.assertIn("\tdepends on CRUX_FRAMEWORK_NETWORK_SETTINGS && CRUX_NETWORK_SETTINGS_SECOND\n", entry)
+        entry = kconfig_entry("CRUX_FRAMEWORK_NETWORK_SECOND_FILTER")
+        self.assertRegex(entry, r"^\tbool\n\tdefault y if !CRUX_FRAMEWORK_NETWORK_SECOND_MANAGEMENT\n")
+        self.assertIn("\tselect CRUX_NETWORK_SETTINGS_SECOND_FILTER\n", entry)
+
+    def test_the_framework_builds_the_source_under_its_symbol(self):
+        text = read("framework/CMakeLists.txt")
+        source = "framework/src/network_second_start.c"
+        block = text[text.index("if(CONFIG_CRUX_NETWORK_SETTINGS_SECOND)"):]
+        self.assertIn(source, block[:block.index("endif()")])
+        self.assertEqual(1, text.count(source))
 
 
 class Restart(unittest.TestCase):

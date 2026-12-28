@@ -82,6 +82,36 @@ tests:
         - "default address 192\\.0\\.2\\.1/24 applied: asked for by network recover"
         - "network scenario: the interface and the listener use 192\\.0\\.2\\.1"
         - "network scenario done"
+  # The same image with a second interface, which has an address, a choice and a way back of its own.
+  crux.framework.native_sim.network_settings.second:
+    timeout: 300
+    extra_args:
+      - EXTRA_DTC_OVERLAY_FILE=second.overlay
+    extra_configs:
+      - CONFIG_CRUX_NETWORK_SETTINGS_SECOND=y
+      - CONFIG_CRUX_FRAMEWORK_NETWORK_SECOND_ADDRESS="198.18.0.1"
+    harness: console
+    harness_config:
+      type: multi_line
+      ordered: true
+      regex:
+        # Boot 1: both have their default.
+        - "network scenario boot 1"
+        - "default address 192\\.0\\.2\\.1/24 applied: nothing saved"
+        - "port 2: default address 198\\.18\\.0\\.1/24 applied"
+        - "https management started on 192\\.0\\.2\\.1 port 443"
+        - "network scenario: the interface and the listener use 192\\.0\\.2\\.1"
+        - "network scenario: port 2 is set, restart requested"
+        # Boot 2: the saved address of the second one, and the first one as before.
+        - "network scenario boot 2"
+        - "default address 192\\.0\\.2\\.1/24 applied: nothing saved"
+        - "port 2: saved address 198\\.18\\.7\\.7/24 applied"
+        - "network scenario: the interface and the listener use 192\\.0\\.2\\.1"
+        - "network scenario: port 2 is recovered, restart requested"
+        # Boot 3: its default again.
+        - "network scenario boot 3"
+        - "port 2: default address 198\\.18\\.0\\.1/24 applied"
+        - "network scenario done"
   # An image with DHCP whose storage and access cannot start, on an interface with a DHCP server.
   # Zephyr starts its client before main(), and the static default address must still stay.
   crux.framework.native_sim.network_settings.no_storage:

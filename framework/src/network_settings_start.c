@@ -62,8 +62,7 @@ bool crux_framework_network_defaults(const network_defaults_t *texts,
     return true;
 }
 
-/* Why saved settings did not run, or NULL when the boot did what it was asked for. */
-static const char *fallback(crux_network_boot_reason_t reason)
+const char *crux_framework_network_fallback(crux_network_boot_reason_t reason)
 {
     switch (reason) {
     case CRUX_NETWORK_BOOT_SAVED:
@@ -85,6 +84,8 @@ static const char *fallback(crux_network_boot_reason_t reason)
         return "mixed from two saves";
     case CRUX_NETWORK_BOOT_APPLY_FAILED:
         return "refused by the interface";
+    case CRUX_NETWORK_BOOT_OVERLAP:
+        return "in the network of the other port";
     default:
         return "not used";
     }
@@ -138,7 +139,7 @@ void crux_framework_network_boot(const network_defaults_t *texts)
     crux_network_settings_format_ipv4(report.values.address, address);
     (void)memcpy(listen_address, address, sizeof listen_address);
 
-    const char *const why = fallback(report.reason);
+    const char *const why = crux_framework_network_fallback(report.reason);
     const unsigned int prefix_length = (unsigned int)report.values.prefix_length;
 
     if (why != NULL) {
@@ -229,7 +230,11 @@ service_health_t crux_framework_network_health(service_health_t interface)
 
 const char *crux_framework_network_listen_address(void)
 {
+#ifdef CONFIG_CRUX_FRAMEWORK_NETWORK_SECOND_MANAGEMENT
+    return "0.0.0.0"; /* the addresses of both interfaces */
+#else
     return listen_address[0] != '\0' ? listen_address : NULL;
+#endif
 }
 
 bool crux_framework_network_table(const crux_config_service_entry_t *application, size_t count,
@@ -246,8 +251,17 @@ bool crux_framework_network_table(const crux_config_service_entry_t *application
         (void)memcpy(entries, application, count * sizeof entries[0]);
     }
     (void)memcpy(&entries[count], service, own * sizeof entries[0]);
+    count += own;
+#ifdef CONFIG_CRUX_NETWORK_SETTINGS_SECOND
+    service = crux_network_second_entries(&own);
+    if (own != CRUX_NETWORK_SECOND_ENTRY_COUNT) {
+        return false;
+    }
+    (void)memcpy(&entries[count], service, own * sizeof entries[0]);
+    count += own;
+#endif
     *table = entries;
-    *table_count = count + own;
+    *table_count = count;
     return true;
 }
 

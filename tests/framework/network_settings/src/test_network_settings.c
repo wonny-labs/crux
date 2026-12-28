@@ -24,9 +24,14 @@
  * With CONFIG_CRUX_NETWORK_SETTINGS_DHCP three other boots run: DHCP is chosen, it starts without a
  * server, and network recover brings the static default back.
  *
+ * With CONFIG_CRUX_NETWORK_SETTINGS_SECOND three other boots run: a second interface, whose other
+ * end takes every packet and answers none, is set, starts with its saved address, and is recovered,
+ * and the first one keeps its address throughout.
+ *
  * What this scenario cannot show: a link, a remote client, a gateway, conflict detection, or a
  * lease (tests/framework/network_dhcp). */
 
+#include <errno.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -43,7 +48,11 @@
 #include <crux/network_settings.h>
 
 #include <crux_access_adapter.h>
+#include <zephyr/device.h>
+#include <zephyr/devicetree.h>
+#include <zephyr/init.h>
 #include <zephyr/kernel.h>
+#include <zephyr/net/dummy.h>
 #include <zephyr/net/net_if.h>
 #include <zephyr/net/net_ip.h>
 #include <zephyr/net/socket.h>
@@ -581,15 +590,132 @@ static void dhcp_boot_3(void)
     scenario_say("network scenario done");
 }
 
+/* --- the boots of an image with a second interface --- */
+
+#if DT_HAS_CHOSEN(crux_network_port2)
+
+#define PORT2 DT_CHOSEN(crux_network_port2)
+#define PORT2_DEFAULT "198.18.0.1"
+#define PORT2_ADDRESS "198.18.7.7"
+
+static uint8_t port2_mac[6] = {0x00, 0x00, 0x5E, 0x00, 0x53, 0x02}; /* RFC 7042, documentation */
+
+static void port2_init(struct net_if *iface)
+{
+    (void)net_if_set_link_addr(iface, port2_mac, sizeof port2_mac, NET_LINK_ETHERNET);
+}
+
+static int port2_send(const struct device *dev, struct net_pkt *pkt)
+{
+    ARG_UNUSED(dev);
+    ARG_UNUSED(pkt);
+    return 0;
+}
+
+static const struct dummy_api port2_api = {.iface_api.init = port2_init, .send = port2_send};
+
+NET_DEVICE_DT_DEFINE(PORT2, NULL, NULL, NULL, NULL, CONFIG_KERNEL_INIT_PRIORITY_DEFAULT, &port2_api,
+                     DUMMY_L2, NET_L2_GET_CTX_TYPE(DUMMY_L2), 576);
+
+/* Zephyr's default is the first interface of its list, which the link sorts by name. The settings
+ * of the first interface need the loopback interface, so the image says so, as a product does. */
+static int choose_default_interface(void)
+{
+    STRUCT_SECTION_FOREACH(net_if, iface)
+    {
+        if (net_if_get_device(iface) != DEVICE_DT_GET(PORT2)) {
+            net_if_set_default(iface);
+            return 0;
+        }
+    }
+    return -ENODEV;
+}
+SYS_INIT(choose_default_interface, APPLICATION, 0);
+
+static bool port2_has(const char *text)
+{
+    struct net_in_addr address;
+    struct net_if *found = NULL;
+
+    return parsed(text, &address) && net_if_ipv4_addr_lookup(&address, &found) != NULL &&
+           net_if_get_device(found) == DEVICE_DT_GET(PORT2);
+}
+
+static void second_boot_1(void)
+{
+    if (!setup_first_account() || !address_in_use(DEFAULT_ADDRESS) ||
+        !command("network show", "port2 running: " PORT2_DEFAULT "/24") ||
+        !command("network set port2 " SECOND_ADDRESS "/24", "rejected: address subnet_in_use") ||
+        !command("network set port2 " PORT2_ADDRESS "/24",
+                 "accepted: port2 " PORT2_ADDRESS "/24 applies at the next restart")) {
+        return;
+    }
+    if (!port2_has(PORT2_DEFAULT)) {
+        fail("the default address of port 2");
+        return;
+    }
+    /* No wait for the save here: the restart waits for it. */
+    restart("network scenario: port 2 is set, restart requested");
+}
+
+static void second_boot_2(void)
+{
+    if (!login(USER, PASSWORD) || !address_in_use(DEFAULT_ADDRESS) ||
+        !network_shows(DEFAULT_ADDRESS "/24", "none", "default") ||
+        !command("network show", "port2 source: saved")) {
+        return;
+    }
+    if (!port2_has(PORT2_ADDRESS) || port2_has(PORT2_DEFAULT)) {
+        fail("the saved address of port 2");
+        return;
+    }
+    if (!command("network recover port2", "saved address of port2 ignored at the next boot")) {
+        return;
+    }
+    restart("network scenario: port 2 is recovered, restart requested");
+}
+
+static void second_boot_3(void)
+{
+    if (!login(USER, PASSWORD) || !address_in_use(DEFAULT_ADDRESS)) {
+        return;
+    }
+    if (!port2_has(PORT2_DEFAULT)) {
+        fail("the default address of port 2");
+        return;
+    }
+    scenario_say("network scenario done");
+}
+
+#else
+
+static void no_second_boot(void)
+{
+    fail("no second interface in the devicetree");
+}
+
+#define second_boot_1 no_second_boot
+#define second_boot_2 no_second_boot
+#define second_boot_3 no_second_boot
+
+#endif
+
 int main(void)
 {
     static void (*const static_boots[])(void) = {boot_1, boot_2, boot_3, boot_4, boot_5, boot_6};
     static void (*const dhcp_boots[])(void) = {dhcp_boot_1, dhcp_boot_2, dhcp_boot_3};
-    const bool dhcp = IS_ENABLED(CONFIG_CRUX_NETWORK_SETTINGS_DHCP);
-    void (*const *const boots)(void) = dhcp ? dhcp_boots : static_boots;
-    const int count = (int)(dhcp ? ARRAY_SIZE(dhcp_boots) : ARRAY_SIZE(static_boots));
+    static void (*const second_boots[])(void) = {second_boot_1, second_boot_2, second_boot_3};
+    void (*const *boots)(void) = static_boots;
+    int count = ARRAY_SIZE(static_boots);
     char text[64];
 
+    if (IS_ENABLED(CONFIG_CRUX_NETWORK_SETTINGS_SECOND)) {
+        boots = second_boots;
+        count = ARRAY_SIZE(second_boots);
+    } else if (IS_ENABLED(CONFIG_CRUX_NETWORK_SETTINGS_DHCP)) {
+        boots = dhcp_boots;
+        count = ARRAY_SIZE(dhcp_boots);
+    }
     boot = scenario_boot_number();
     scenario_forward_log();
     (void)snprintf(text, sizeof text, "network scenario boot %d", boot);

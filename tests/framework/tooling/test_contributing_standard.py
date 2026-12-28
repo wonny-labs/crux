@@ -197,7 +197,8 @@ class StaticAnalysisSection(unittest.TestCase):
         # fatal_zephyr.c, which a host test builds now, that test and test_recovery_early.c added three.
         # retained_zephyr.c, which a host test builds now, and that test added two.
         # app_restart.c and its test added two.
-        self.assertEqual(86, len(analysed))
+        # network_second_start.c and its test added two.
+        self.assertEqual(88, len(analysed))
         # access_start.c, the scenarios serial_only and identity_required and their variants
         # status_refused, store_unusable and certificate_unread added six; ssh_start.c and the
         # source of the scenario ssh added two.
@@ -210,12 +211,13 @@ class StaticAnalysisSection(unittest.TestCase):
         # fatal_zephyr.c left it when a host test built it, and the source of the scenario
         # fatal_reset joined it. retained_zephyr.c left it when a host test built it.
         # The scenario network_dhcp added one, its server and the scenario without storage one each.
+        # The scenario network_second added one.
         self.assertEqual(55, len(missing))
         self.assertIn("clang-tidy 18", body)
         for family in ("bugprone", "clang-analyzer", "performance", "portability"):
             self.assertIn(f"`{family}`", body)
         self.assertIn("warnings are errors", body)
-        self.assertIn("the 86 sources", body)
+        self.assertIn("the 88 sources", body)
         self.assertIn("`scripts/framework/analyze_host.py`", body)
         self.assertIn("did not analyse, 55:", body)
         self.assertIn("of the 55 sources above", body)
@@ -231,15 +233,15 @@ class StaticAnalysisSection(unittest.TestCase):
         body = flat(section())
         # By path: the template's main() and the base image's main() share the basename main.c.
         paths = [path.relative_to(ROOT).as_posix() for path in not_analysed()]
-        self.assertEqual(55, len(paths))
+        self.assertEqual(56, len(paths))
         flagged = product_sources_with_warning_flags()
         # The base image, in the fixture folder, and the starter image are product sources.
         fixtures = ("tests/framework/fixture/image/", "templates/product/app/")
         scenario_paths = {p for p in paths if p.startswith("tests/") and not p.startswith(fixtures)}
         scenario = {pathlib.PurePosixPath(p).name for p in scenario_paths}
         product = {pathlib.PurePosixPath(p).name for p in set(paths) - scenario_paths}
-        self.assertEqual(39, len(scenario_paths))
-        self.assertEqual(39, len(scenario), "a basename of a scenario source is not unique")
+        self.assertEqual(40, len(scenario_paths))
+        self.assertEqual(40, len(scenario), "a basename of a scenario source is not unique")
         self.assertEqual(16, len(set(paths) - scenario_paths))
         # Each product source is built with the flags by the CMake files that name them.
         self.assertEqual(product, product & flagged, sorted(product - flagged))
@@ -254,7 +256,7 @@ class StaticAnalysisSection(unittest.TestCase):
         # The text says exactly that.
         self.assertIn("16 of those 55 are product sources", body)
         self.assertIn("`-Wall -Wextra -Werror`", body)
-        self.assertIn("The other 39 are the `native_sim` scenario sources", body)
+        self.assertIn("The other 40 are the `native_sim` scenario sources", body)
         self.assertIn("not on the scenario source", body)
         self.assertNotIn("Those 16 sources get compiler warnings only", body)
         self.assertNotRegex(body, r"(?i)twister")

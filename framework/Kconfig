@@ -379,6 +379,41 @@ config CRUX_FRAMEWORK_NETWORK_SETTINGS
 	  The build refuses it together with CONFIG_CRUX_FRAMEWORK_PREREQUISITE_NETWORK: without a
 	  server the application would never start.
 
+	  With CONFIG_CRUX_NETWORK_SETTINGS_SECOND a second interface has an address of its own,
+	  which takes one more place of the table. The network's health stays the first one's.
+
+if CRUX_FRAMEWORK_NETWORK_SETTINGS && CRUX_NETWORK_SETTINGS_SECOND
+
+config CRUX_FRAMEWORK_NETWORK_SECOND_ADDRESS
+	string "Default IPv4 address of the second interface"
+	help
+	  The address of the second interface until an operator saves another one, or DHCP. Its
+	  network must not overlap the one of CONFIG_NET_CONFIG_MY_IPV4_ADDR: the build refuses
+	  that, and an empty address.
+
+config CRUX_FRAMEWORK_NETWORK_SECOND_NETMASK
+	string "Netmask of the default address of the second interface"
+	default "255.255.255.0"
+
+config CRUX_FRAMEWORK_NETWORK_SECOND_MANAGEMENT
+	bool "HTTPS management and SSH on the second interface too"
+	depends on CRUX_FRAMEWORK_NETWORK_SETTINGS && CRUX_NETWORK_SETTINGS_SECOND
+	help
+	  Let clients on the network of the second interface reach HTTPS management and SSH.
+	  HTTPS management then listens on every address of the device. Its certificate names the
+	  default address of the first interface only, so a client on the second one reports
+	  another name.
+	  Off, the device drops every connection to the two ports that comes in on the second
+	  interface.
+
+config CRUX_FRAMEWORK_NETWORK_SECOND_FILTER
+	bool
+	default y if !CRUX_FRAMEWORK_NETWORK_SECOND_MANAGEMENT
+	depends on CRUX_FRAMEWORK_MANAGEMENT || CRUX_FRAMEWORK_SSH
+	select CRUX_NETWORK_SETTINGS_SECOND_FILTER
+
+endif # CRUX_FRAMEWORK_NETWORK_SETTINGS && CRUX_NETWORK_SETTINGS_SECOND
+
 config CRUX_FRAMEWORK_SUPERVISION_CLI
 	bool "Commands of the framework on the command line"
 	default y

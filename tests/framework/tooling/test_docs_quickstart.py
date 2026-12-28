@@ -348,14 +348,14 @@ class Counts(NativePage):
         self.assertEqual(["crux.framework.product.start"], testcase_ids(self.TEMPLATE))
         return testcase_ids(self.FRAMEWORK)
 
-    def test_the_framework_directory_has_33_configurations_and_87_test_cases(self):
+    def test_the_framework_directory_has_35_configurations_and_94_test_cases(self):
         # Twister counts each ZTEST case and one case for each console or pytest configuration.
-        self.assertEqual(33, len(self.twister_ids()))
+        self.assertEqual(35, len(self.twister_ids()))
         folders = self.scenario_folders()
-        self.assertEqual(33, sum(len(testcase_ids(d)) for d in folders))
-        self.assertEqual(87, sum(ztest_count(d) + len(harness_configurations(d)) for d in folders))
-        self.assertIn("33 of 33 executed test configurations passed", self.text)
-        self.assertIn("87 of 87 executed test cases passed", self.text)
+        self.assertEqual(35, sum(len(testcase_ids(d)) for d in folders))
+        self.assertEqual(94, sum(ztest_count(d) + len(harness_configurations(d)) for d in folders))
+        self.assertIn("35 of 35 executed test configurations passed", self.text)
+        self.assertIn("94 of 94 executed test cases passed", self.text)
 
     def test_the_page_lists_every_twister_id_of_the_framework_directory(self):
         for identifier in self.twister_ids():
