@@ -1,0 +1,36 @@
+common:
+  platform_allow:
+    - native_sim/native/64
+  integration_platforms:
+    - native_sim/native/64
+  tags:
+    - framework
+tests:
+  crux.framework.native_sim.crash_files:
+    timeout: 300
+    harness: console
+    harness_config:
+      type: multi_line
+      ordered: true
+      # Only lines whose order the code fixes: a scenario line follows the log lines before it.
+      regex:
+        # Boot 1: nothing is stored, and a planned restart leaves a record in RAM.
+        - "crash scenario boot 1"
+        - "crash scenario: no record yet"
+        # Boot 2: the record is stored, and only an administrator reaches it.
+        - "crash scenario boot 2"
+        - "crash record stored as crash-1.bin"
+        - "crash scenario: the files are the record in RAM"
+        - "crash scenario: the read-only account has no command and no file"
+        - "crash.files_cleared"
+        - "crash scenario: crash clear removed the files and the RAM"
+        # Boot 3: a fatal error led to safe mode, where the record of it is stored.
+        - "crash scenario boot 3"
+        - "boot class=fault counter=1 threshold=1 safe mode=yes retained region"
+        - "crash record stored as crash-1.bin"
+        - "crash scenario: stored in safe mode"
+        - "crash scenario: factory reset requested"
+        # Boot 4: the factory reset left neither files nor the RAM.
+        - "crash scenario boot 4"
+        - "crash scenario: the factory reset removed the files and the RAM"
+        - "crash scenario done"

@@ -11,7 +11,8 @@
  *
  * Properties checked, each with abort() on failure: a dump that reads lies in the area and is not
  * longer than the whole dump; the texts end; a line for the log ends, holds no control byte, and
- * exists only with a cause; an erased area holds no record.
+ * exists only with a cause; the text for the file ends with its last line and has no other control
+ * byte than its line ends; an erased area holds no record.
  */
 
 #include <stdbool.h>
@@ -111,6 +112,17 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
             for (const char *at = text; *at != '\0'; at++) {
                 require(*at >= ' ' && *at <= '~');
             }
+        }
+    }
+    if (report.cause_valid) {
+        crash_text_t file;
+
+        crux_framework_crash_text(&report, &file);
+        require(file.place < file.crash && file.crash < file.length &&
+                file.length == strlen(file.text) &&
+                strcmp(&file.text[file.length - 5u], "\nend\n") == 0);
+        for (const char *at = file.text; *at != '\0'; at++) {
+            require((*at >= ' ' && *at <= '~') || *at == '\n');
         }
     }
     require(crux_framework_crash_erase(&memory));

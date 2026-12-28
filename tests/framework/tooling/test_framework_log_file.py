@@ -170,7 +170,7 @@ class Wiring(unittest.TestCase):
         # A memory that fails for good must not block every factory reset, and must not hide in it.
         erase = function_body(self.code, "static bool erase_kept_ram(void)")
         calls = (("crux_log_file_erase_kept() != CRUX_OK", f"CONFIG_{FRAMEWORK_LOG}"),
-                 ("!crux_framework_crash_port_erase()", "CONFIG_CRUX_FRAMEWORK_CRASH_DUMP"))
+                 ("!crux_framework_crash_port_erase()", "CONFIG_CRUX_FRAMEWORK_CRASH_RECORD"))
         for call, symbol in calls:
             with self.subTest(call=call):
                 position = erase.index(call)

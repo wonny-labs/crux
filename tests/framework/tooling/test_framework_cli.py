@@ -263,8 +263,12 @@ class NativeSimScenario(unittest.TestCase):
         self.assertIsNotNone(block, "test_base.c has no list serial_commands")
         return re.findall(r'"([^"]+)"', block.group(1))
 
-    # Commands that the base image does not have: it keeps no log files. The scenario log_file types them.
-    NOT_IN_THE_BASE_IMAGE = {"framework/src/log_file_commands.c"}
+    # Commands that the base image does not have, because it keeps no log files and no crash records, and
+    # the scenario that types them.
+    NOT_IN_THE_BASE_IMAGE = {
+        "framework/src/log_file_commands.c": "tests/framework/log_file/src/test_log_file.c",
+        "framework/src/crash_commands.c": "tests/framework/crash_files/src/test_crash_files.c",
+    }
     # The command of a development image. The scenario recovery types it, first without a login.
     FAULT_COMMAND = "test fault"
 
@@ -282,11 +286,11 @@ class NativeSimScenario(unittest.TestCase):
         self.assertEqual(2, code.count(f'scenario_console_type("{self.FAULT_COMMAND}")'))
 
     def test_the_commands_outside_the_base_image_are_typed_in_their_scenario(self):
-        names = {name for name, _, path in self.framework_command_entries() if path in self.NOT_IN_THE_BASE_IMAGE}
-        self.assertEqual({"log status", "log file"}, names)
-        code = code_of(read("tests/framework/log_file/src/test_log_file.c"))
-        for name in names:
-            self.assertRegex(code, rf'"{name}[ "]')
+        names = {name: path for name, _, path in self.framework_command_entries()
+                 if path in self.NOT_IN_THE_BASE_IMAGE}
+        self.assertEqual({"log status", "log file", "crash list", "crash clear"}, set(names))
+        for name, path in names.items():
+            self.assertRegex(code_of(read(self.NOT_IN_THE_BASE_IMAGE[path])), rf'"{name}[ "]')
 
     def framework_command_entries(self):
         """(name, access, path) of every CRUX_CLI_COMMAND in the framework's sources."""
