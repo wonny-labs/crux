@@ -8,7 +8,7 @@ The corrections of Zephyr itself are in [`patches/zephyr`](../../patches/zephyr/
 
 ## Apply it
 
-In the west workspace, with the group `crux-boot` on and fetched (`west update mcuboot zcbor`):
+In the west workspace, with the groups `crux-boot` and `crux-serial-recovery` on and fetched (`west update mcuboot zcbor`):
 
 ```sh
 west patch apply             # Crux is the manifest repository
@@ -35,13 +35,19 @@ A recovery session that starts before MCUboot has looked for an image would then
 
 The readers lose no protection: the check of the call could never pass, and a wrong value other than `FIH_NEGATIVE_VALUE` still selects the RAM, which is what runs.
 
+**Remaining weakness, also in upstream's intended code.** If a fault skips the call of `boot_init_image_data_in_ram()` at a start, the initial value stays: MCUboot checks the slot, but the copy in RAM runs. Upstream's `FIH_FAILURE` has the same value, so the patch does not add this weakness.
+
 **Label:** *project-specific workaround* for an upstream defect; MCUboot's main branch has it too.
 The rule that `FIH_CALL` and `FIH_RET` belong together is *standard* (`bootutil/fault_injection_hardening.h`), and `west patch` is *documented but optional* in Zephyr.
 Rejected: `FIH_CALL` at the readers, because it changes two more files and `LOAD_IMAGE_DATA` is an expression.
 
 ## What the patch does not cover
 
-- **A session with an inactivity limit after a failed search for an image.** Only `boot_serial_start()` calls `boot_set_image_data_in_nvm()`. `boot_serial_start_inactivity()`, which MCUboot uses with `CONFIG_BOOT_SERIAL_BOOT_MODE` and `CONFIG_BOOT_SERIAL_INACTIVITY_TIMEOUT`, does not. If `boot_go()` ran before such a session, the session checks images in RAM. A bootloader with these options has to skip `boot_go()` for the session, or call `boot_set_image_data_in_nvm()` after it.
+- **A recovery session that `boot_serial_start()` does not open.** Only that function calls `boot_set_image_data_in_nvm()`. After `boot_go()`, whether it found an image or not, these sessions check images in RAM instead of the slot:
+  - `CONFIG_BOOT_SERIAL_WAIT_FOR_DFU`, with or without `CONFIG_BOOT_SERIAL_INACTIVITY_TIMEOUT`;
+  - `CONFIG_BOOT_SERIAL_BOOT_MODE` with `CONFIG_BOOT_SERIAL_INACTIVITY_TIMEOUT`.
+
+  The session can then give a wrong answer about the image in a slot. It is not a way past the boot check: the next start sets the value again and checks the copy in RAM. A bootloader with these options has to skip `boot_go()` for the session, or call `boot_set_image_data_in_nvm()` after it.
 - **The hardening level high** is not tested.
 
 ## Test

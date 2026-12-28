@@ -4,14 +4,16 @@ manifest:
   # ordinary workspace fetches no GPLv3 stack. See patches/zephyr/README.md.
   # The crux-reliance group is off by default for the same reason: an ordinary
   # workspace does not fetch the GPLv2 Reliance Edge source.
-  # The crux-boot group holds MCUboot and zcbor (Apache-2.0). It is off by default only to
+  # The crux-boot group holds MCUboot (Apache-2.0). It is off by default only to
   # keep an ordinary workspace's fetch small.
+  # The crux-serial-recovery group holds zcbor (Apache-2.0), which only an MCUboot with serial
+  # recovery needs. It is not in crux-boot, because the builds with that group fetch mcuboot alone.
   # The crux-rtt group holds the SEGGER RTT sources, which only development images
   # use (docs/rtt-development-console.md). It is off so that an ordinary workspace
   # cannot build RTT at all.
   # The crux-framework-test group holds picolibc, which only the native_sim scenarios of the
   # optional framework (tests/framework) use. It is off so that a Core-only workspace fetches nothing new.
-  group-filter: [-crux-secure-management, -crux-reliance, -crux-boot, -crux-rtt, -crux-framework-test]
+  group-filter: [-crux-secure-management, -crux-reliance, -crux-boot, -crux-rtt, -crux-framework-test, -crux-serial-recovery]
   remotes:
     - name: zephyrproject-rtos
       url-base: https://github.com/zephyrproject-rtos
@@ -52,7 +54,7 @@ manifest:
       revision: 9164bd18dcd88ff9d9ef98279501fc1093571017
       path: modules/lib/zcbor
       groups:
-        - crux-boot
+        - crux-serial-recovery
     # SEGGER RTT follows the revision in Zephyr's own west.yml at the tag above. Zephyr
     # puts segger in its debug group, which Zephyr's group-filter keeps active, so it is
     # a plain project in Crux's own optional group, as MCUboot is. Licence: the headers of

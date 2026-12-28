@@ -451,7 +451,7 @@ A command that needs its own wording for a failed save prints it and returns `CR
 
 The rule reads `CONFIG_CRUX_WEB` and `CONFIG_CRUX_SSH` by name. Both symbols exist in `zephyr/Kconfig`, so the rule applies to every image that sets them. Host tests cover the rule's logic for them. No document records the image check running on an image that sets `CONFIG_CRUX_WEB` or `CONFIG_CRUX_SSH`.
 
-Real builds cannot set `SHELL_BACKEND_WEBSOCKET` or `MCUMGR_GRP_SHELL`, because they need the mbedtls and zcbor modules. The default workspace, which CI uses, fetches neither, so Kconfig drops those symbols. That holds only for the default workspace: `mbedtls` is pinned in the optional `crux-secure-management` group, and a workspace with that group could set the first. `zcbor` is not pinned at all. Host tests cover those two at each level. A real build covers `SHELL`, the dummy backend, Telnet and MQTT. A marked image on `native_sim` also proves that the image check can fail, because it holds a real shell.
+Real builds cannot set `SHELL_BACKEND_WEBSOCKET` or `MCUMGR_GRP_SHELL`, because they need the mbedtls and zcbor modules. The default workspace, which CI uses, fetches neither, so Kconfig drops those symbols. That holds only for the default workspace: `mbedtls` is pinned in the optional `crux-secure-management` group and `zcbor` in the optional `crux-serial-recovery` group, so a workspace with the first group could set the first symbol, and one with the second group the second. Host tests cover those two at each level. A real build covers `SHELL`, the dummy backend, Telnet and MQTT. A marked image on `native_sim` also proves that the image check can fail, because it holds a real shell.
 
 ### SEGGER RTT rule
 
