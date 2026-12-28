@@ -4,12 +4,14 @@
  * Logging. CMakeLists.txt builds one program per image: "alone" has no SSH and starts the area
  * itself (framework/compose/file_area_start.c), "ssh_sftp" starts it through the SSH step
  * (framework/compose/ssh_start.c), "ssh" has no SFTP and so no area, "ssh_sftp_update" has the
- * update commands, whose image starts the area in a step before the SSH step, and "alone_log" has
- * the file log, whose files are a second area. The start runs once per program, so the first
+ * update commands, whose image starts the area in a step before the SSH step, "alone_log" has
+ * the file log, whose files are a second area, and "alone_crash" has the crash records as a third.
+ * The start runs once per program, so the first
  * argument picks the scenario of a run. */
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -162,8 +164,12 @@ static bool logged_only(crux_log_level_t level, const char *text)
 static void check_log_area(void)
 {
 #ifdef CONFIG_CRUX_FRAMEWORK_LOG_FILE
+#ifdef CONFIG_CRUX_FRAMEWORK_CRASH_DUMP_STORE
+    CHECK(given->area_count == 3u);
+#else
     CHECK(given->area_count == 2u);
-    if (given->area_count != 2u) {
+#endif
+    if (given->area_count < 2u) {
         return;
     }
 
@@ -182,6 +188,28 @@ static void check_log_area(void)
 #endif
 }
 
+/* The area of the crash records: only for a role that manages accounts, and writable by nobody
+ * through the File service. */
+static void check_crash_area(void)
+{
+#ifdef CONFIG_CRUX_FRAMEWORK_CRASH_DUMP_STORE
+    if (given->area_count != 3u) {
+        return;
+    }
+
+    const crux_file_area_t *area = &given->areas[2];
+
+    CHECK(strcmp(area->name, "crashes") == 0);
+    CHECK(area->root == STORAGE_PORT_CRASHES_ROOT);
+    CHECK(strcmp(area->read_permission, "access.manage") == 0);
+    CHECK(area->write_permission == NULL);
+    CHECK(area->write_modes == 0u);
+    CHECK(area->max_file_bytes > 0u && area->max_file_bytes <= INT32_MAX);
+    CHECK(area->max_area_bytes > 0u);
+    CHECK(area->max_entries == 12u); /* the text and the record of one more than stays */
+#endif
+}
+
 /* The area of the files: its name, root, permissions, limits and modes, and the roots that no area
  * may use. */
 static void check_area(void)
@@ -191,6 +219,7 @@ static void check_area(void)
         return;
     }
     check_log_area();
+    check_crash_area();
     CHECK(given->reserved_root_count == 2u);
     CHECK(given->reserved_roots[0] == STORAGE_PORT_STORE_ROOT_A);
     CHECK(given->reserved_roots[1] == STORAGE_PORT_STORE_ROOT_B);

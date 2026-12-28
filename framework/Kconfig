@@ -145,7 +145,8 @@ config CRUX_FRAMEWORK_SSH
 	  device's, from the credential store, made at the first start; the log shows its
 	  public fingerprint. With CONFIG_CRUX_SSH_CLI an SSH session has the commands of the
 	  serial console that allow the SSH channel, so that console must be on. Of the
-	  framework's own commands, "log status" and "log file" allow it. With CONFIG_CRUX_SSH_SFTP the step
+	  framework's own commands, "log status", "log file", "crash list" and "crash clear"
+	  allow it. With CONFIG_CRUX_SSH_SFTP the step
 	  first starts the file area (CRUX_FRAMEWORK_FILE_AREA), and SFTP serves it. A factory
 	  reset stops SSH, which ends every session, before it empties the area. A refused
 	  start leaves the device running without SSH. The SSH threads have no task watchdog
@@ -159,7 +160,9 @@ config CRUX_FRAMEWORK_FILE_AREA
 	help
 	  Start the Crux File service with one area, "files", on the directory "sftp" of the
 	  framework's volume (framework/compose/file_area_start.c), and with
-	  CRUX_FRAMEWORK_LOG_FILE the read-only area "logs". SFTP needs the area, so an
+	  CRUX_FRAMEWORK_LOG_FILE the read-only area "logs", and with
+	  CRUX_FRAMEWORK_CRASH_DUMP_STORE the read-only area "crashes", which needs
+	  access.manage. SFTP needs the area "files", so an
 	  image with SSH and CONFIG_CRUX_SSH_SFTP always has it, and the ssh step starts it. The
 	  update commands (CRUX_FRAMEWORK_UPDATE) need it too, and it then starts before the command
 	  line. Without either a product may turn it on for its own commands; it starts before the
@@ -440,6 +443,60 @@ config CRUX_FRAMEWORK_FATAL_RESET
 	  handler then halts, an armed watchdog still resets the device, and with none
 	  armed the halt is final.
 
+config CRUX_FRAMEWORK_CRASH_DUMP
+	bool "Keep the registers and the stack of a fatal error over the reset"
+	depends on ARCH_SUPPORTS_COREDUMP
+	# The record has the registers in the order of Zephyr's dump of this architecture.
+	depends on CPU_CORTEX_M
+	depends on RETAINED_MEM
+	depends on $(dt_nodelabel_enabled,crux_framework_crash)
+	select DEBUG_COREDUMP
+	help
+	  A fatal error writes the registers, the fault status and Zephyr's core dump of
+	  the failed thread to the retained memory of the devicetree node label
+	  crux_framework_crash, before the reset. The next start logs which code failed,
+	  and a PC reads the dump through a debug probe (docs/framework/crash-dump.md).
+	  32 KiB hold a thread stack of 16 KiB. The framework is then the core dump
+	  backend of the image. A dump can hold any data of the failed thread, passwords
+	  and keys included: whoever can connect a debug probe can read it until the next
+	  power cycle or factory reset.
+
+	  The option turns off Zephyr's own report of a fatal error on the console, which
+	  runs before the dump and reads the thread that failed.
+
+# The part of the crash record that a start reads. A native_sim image has no core dump, and its
+# scenario writes a record itself.
+config CRUX_FRAMEWORK_CRASH_RECORD
+	bool
+	default y if CRUX_FRAMEWORK_CRASH_DUMP || CRUX_FRAMEWORK_FAULT_INJECTION
+	depends on RETAINED_MEM
+	depends on $(dt_nodelabel_enabled,crux_framework_crash)
+
+config CRUX_FRAMEWORK_CRASH_DUMP_STORE
+	bool "Store the crash record on the volume at the next start"
+	depends on CRUX_FRAMEWORK_CRASH_RECORD && CRUX_FRAMEWORK_ACCESS
+	help
+	  The storage worker copies the record of the retained memory to two files in the
+	  directory "crashes", some seconds after the start and in safe mode too, and then
+	  erases it from the RAM of an image with CRUX_FRAMEWORK_STORAGE_KEEP. A session
+	  that manages accounts reads the files over SFTP in the area "crashes" and uses the
+	  commands "crash list" and "crash clear" (docs/framework/crash-dump.md).
+
+	  Off by default; a product may turn it on. No board has shown yet that its RAM
+	  keeps the record. A file stays where a power cycle erases the RAM: it can hold
+	  passwords and keys of the thread that failed, unencrypted, until it is cleared,
+	  replaced by a newer record or removed by a factory reset.
+
+config CRUX_FRAMEWORK_CRASH_DUMP_FILES
+	int "Crash records that stay on the volume"
+	default 5
+	range 1 20
+	depends on CRUX_FRAMEWORK_CRASH_DUMP_STORE
+	help
+	  The oldest record goes once a newer one is stored. The volume needs room for one
+	  record more than this number, each as large as the retained memory of
+	  crux_framework_crash and one allocation unit for its text.
+
 config CRUX_FRAMEWORK_STABLE_PERIOD_S
 	int "Seconds of operation that make a successful boot"
 	default 300
@@ -669,6 +726,30 @@ configdefault TASK_WDT_CHANNELS
 # theirs. The RV3028 driver starts at 52, so an image with it keeps Zephyr's default.
 configdefault RETENTION_INIT_PRIORITY
 	default 41 if CRUX_FRAMEWORK_SUPERVISION && !RETAINED_MEM_RV3028
+
+# What the crash record needs of Zephyr. crash_zephyr.c refuses a build with other values and says why.
+choice DEBUG_COREDUMP_BACKEND
+	default DEBUG_COREDUMP_BACKEND_OTHER if CRUX_FRAMEWORK_CRASH_DUMP
+endchoice
+
+choice DEBUG_COREDUMP_MEMORY_DUMP
+	default DEBUG_COREDUMP_MEMORY_DUMP_MIN if CRUX_FRAMEWORK_CRASH_DUMP
+endchoice
+
+configdefault EXTRA_EXCEPTION_INFO
+	default y if CRUX_FRAMEWORK_CRASH_DUMP
+
+configdefault ARCH_STACKWALK
+	default n if CRUX_FRAMEWORK_CRASH_DUMP
+
+configdefault EXCEPTION_DUMP
+	default n if CRUX_FRAMEWORK_CRASH_DUMP
+
+configdefault EXCEPTION_DEBUG
+	default n if CRUX_FRAMEWORK_CRASH_DUMP
+
+configdefault SIMPLIFIED_EXCEPTION_CODES
+	default n if CRUX_FRAMEWORK_CRASH_DUMP
 
 # The options of time synchronisation.
 

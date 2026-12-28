@@ -59,6 +59,10 @@ typedef struct {
      * failed. Counted since the last crux_file_lines_init(), with what that call gave up, and
      * modulo 2^32. Always 0 with sync_each_line. */
     uint32_t lost;
+    /* Called when a sync has covered the held lines, before any other File call; or NULL. Set it
+     * after crux_file_lines_init(). Not called with sync_each_line. */
+    void (*synced)(void *context);
+    void *context;
     char name[CRUX_FILE_LINES_NAME_SIZE];
     char chunk[64];
 } crux_file_lines_t;

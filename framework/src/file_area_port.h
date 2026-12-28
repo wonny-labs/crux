@@ -12,6 +12,8 @@
  * the Access start also adds the two permissions below to the roles (management_port.h, file_area).
  * With CONFIG_CRUX_FRAMEWORK_LOG_FILE a second area, "logs", shows the files of the file log
  * (STORAGE_PORT_LOGS_ROOT) for reading only: no session can write, rename or remove them there.
+ * With CONFIG_CRUX_FRAMEWORK_CRASH_DUMP_STORE the area "crashes" shows the crash records
+ * (STORAGE_PORT_CRASHES_ROOT) in the same way, to a role with MANAGEMENT_PERMISSION_ACCESS_MANAGE.
  */
 
 /* Defined in an image that the framework serves SFTP from: the SSH step then starts the area,

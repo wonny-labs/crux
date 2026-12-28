@@ -82,6 +82,7 @@ typedef struct {
     uint64_t up_ms;     /* When the message was logged, in milliseconds since the start. */
     const char *source; /* A string that stays, because only the pointer is queued. */
     uint8_t level;
+    uint32_t seq;     /* The number of the line in the ring that a reset keeps, or 0. */
     uint32_t dropped; /* Not 0: no message, but this many dropped here. The rest is not set. */
 } crux_log_record_t;
 

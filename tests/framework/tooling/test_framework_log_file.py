@@ -166,6 +166,25 @@ class Wiring(unittest.TestCase):
         self.assertLess(logs, removal.index("crux_credential_erase_accounts()"))
         self.assertLess(logs, removal.index("CONFIG_SETTINGS_FILE"))
 
+    def test_a_factory_reset_goes_on_when_the_kept_ram_cannot_be_erased_and_ends_as_failed(self):
+        # A memory that fails for good must not block every factory reset, and must not hide in it.
+        erase = function_body(self.code, "static bool erase_kept_ram(void)")
+        calls = (("crux_log_file_erase_kept() != CRUX_OK", f"CONFIG_{FRAMEWORK_LOG}"),
+                 ("!crux_framework_crash_port_erase()", "CONFIG_CRUX_FRAMEWORK_CRASH_RECORD"))
+        for call, symbol in calls:
+            with self.subTest(call=call):
+                position = erase.index(call)
+                self.assertTrue(guarded(erase, position, symbol))
+                self.assertRegex(erase[position:], r"\A[^}]*say\(CRUX_LOG_ERROR,[^}]*erased = false;")
+        self.assertEqual(1, erase.count("return"))
+        self.assertNotIn("nothing was removed", erase)
+        reset = function_body(self.code, "static management_port_status_t factory_reset(void)")
+        kept = reset.index("const bool erased = erase_kept_ram();")
+        self.assertGreater(kept, reset.index("!crux_framework_log_file_close()"))
+        self.assertLess(kept, reset.index("crux_framework_mgmt_port_factory_reset()"))
+        self.assertRegex(reset, r"return result == MANAGEMENT_PORT_OK && !erased\s*"
+                                r"\? MANAGEMENT_PORT_ERR_STEP_FAILED\s*: result;")
+
     def test_a_planned_reset_writes_what_waits_last(self):
         planned = function_body(self.code, "void crux_framework_control_planned_reset(void)")
         sync = planned.index("crux_framework_log_file_sync();")

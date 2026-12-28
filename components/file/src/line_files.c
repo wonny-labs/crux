@@ -73,6 +73,9 @@ static crux_file_result_t release(crux_file_lines_t *files)
     uint32_t lines = files->unsynced;
     files->unsynced = 0u;
     crux_file_result_t result = crux_file_sync(files->file);
+    if (result == CRUX_FILE_OK && files->synced != NULL) {
+        files->synced(files->context);
+    }
     crux_file_result_t closed = crux_file_close(&files->file);
     result = result == CRUX_FILE_OK ? closed : result;
     if (result != CRUX_FILE_OK) {
@@ -340,6 +343,8 @@ crux_file_result_t crux_file_lines_init(crux_file_lines_t *files,
     files->root = root;
     files->newest = 0u;
     files->size = 0u;
+    files->synced = NULL;
+    files->context = NULL;
     return result;
 }
 

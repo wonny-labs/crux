@@ -1,9 +1,10 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
-/* The file log's part of the storage step (framework/compose/storage_mount.c) against a fake file
- * system: the root and its byte limit, the question whether the volume holds what the image may
- * write, and the directory that a factory reset empties. How Crux File counts against the limit is
- * for its own tests, and what a real file system answers for the native_sim scenarios. */
+/* The parts of the file log and of the crash records in the storage step
+ * (framework/compose/storage_mount.c) against a fake file system: the root and its byte limit, the
+ * question whether the volume holds what the image may write, and the directory that a factory
+ * reset empties. How Crux File counts against the limit is for its own tests, and what a real file
+ * system answers for the native_sim scenarios. */
 
 #include <errno.h>
 #include <stdbool.h>
@@ -245,6 +246,37 @@ static void a_factory_reset_reaches_the_log_files(void)
           STORAGE_PORT_ERR_IO);
 }
 
+/* Each record is two files, and Crux File counts each of them in whole units. */
+static void the_crash_records_have_a_root_of_their_own(void)
+{
+    volume_of(4096u, 1024u);
+    bind_result = CRUX_FILE_ERR_NOT_FOUND;
+    CHECK(crux_framework_storage_port_crashes_bind(6u, 32768u, 512u) == STORAGE_PORT_ERR_BIND);
+    CHECK(crux_framework_crashes_limit() == 0u);
+    mkdir_result = -EIO;
+    CHECK(crux_framework_storage_port_crashes_bind(6u, 32768u, 512u) == STORAGE_PORT_ERR_LAYOUT);
+    volume_of(0u, 1024u);
+    CHECK(crux_framework_storage_port_crashes_bind(6u, 32768u, 512u) == STORAGE_PORT_ERR_BIND);
+
+    volume_of(4096u, 1024u);
+    CHECK(crux_framework_storage_port_crashes_bind(6u, 32768u, 512u) == STORAGE_PORT_OK);
+    CHECK(bound_root == STORAGE_PORT_CRASHES_ROOT);
+    CHECK(strcmp(bound_path, "/VOL:/crashes") == 0);
+    CHECK(bound_limit == (uint64_t)6u * (32768u + 4096u));
+    CHECK(crux_framework_crashes_limit() == bound_limit);
+    bind_result = CRUX_FILE_ERR_INVALID_STATE;
+    CHECK(crux_framework_storage_port_crashes_bind(6u, 32768u, 512u) ==
+          STORAGE_PORT_ERR_ALREADY_BOUND);
+    CHECK(crux_framework_crashes_limit() == (uint64_t)6u * (32768u + 4096u));
+}
+
+static void a_factory_reset_reaches_the_crash_records(void)
+{
+    CHECK(crux_framework_storage_port_remove_entry(STORAGE_PORT_CRASHES_ROOT, "crash-1.bin") ==
+          STORAGE_PORT_OK);
+    CHECK(strcmp(removed, "/VOL:/crashes/crash-1.bin") == 0);
+}
+
 int main(void)
 {
     the_root_has_a_directory_and_a_limit_of_its_own();
@@ -254,6 +286,8 @@ int main(void)
     without_the_root_nothing_is_said_about_the_size();
     the_logs_fit_as_the_limit_counts_them();
     a_factory_reset_reaches_the_log_files();
+    the_crash_records_have_a_root_of_their_own();
+    a_factory_reset_reaches_the_crash_records();
     printf("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

@@ -42,6 +42,15 @@
         };
     };
 
+    /* The lines that a reset keeps, 4 KiB as on a board. */
+    crux_log_file_kept: retained-log {
+        compatible = "vnd,retained-env";
+        size = <4096>;
+        status = "okay";
+        #address-cells = <1>;
+        #size-cells = <1>;
+    };
+
     fstab {
         compatible = "zephyr,fstab";
         crux_framework_storage: crux-framework-storage {
