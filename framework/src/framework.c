@@ -139,6 +139,9 @@
 #include "app_port.h"
 #include "app_requests.h"
 #include "boot_record.h"
+#ifdef CONFIG_CRUX_FRAMEWORK_CRASH_DUMP
+#include "crash_port.h"
+#endif
 #include "device_state.h"
 #include "fault_injection.h"
 #include "framework_control.h"
@@ -398,6 +401,28 @@ static void capture_reset_cause(void)
     say(cleared == CRUX_OK ? CRUX_LOG_INFO : CRUX_LOG_WARN, text);
 }
 
+/* The crash record of the fault that this start reports: which code failed. text is the
+ * caller's, to save stack. The dump stays in RAM for a debug probe. */
+static void say_crash_record(const boot_fault_t *fault, char text[CRUX_LOG_TEXT_MAX])
+{
+#ifdef CONFIG_CRUX_FRAMEWORK_CRASH_DUMP
+    static crash_report_t report; /* large for the stack of the start thread */
+
+    crux_framework_crash_port_read(&report);
+    if (!crux_framework_crash_matches(&report, fault)) {
+        return;
+    }
+    for (unsigned line = 0; line < CRASH_LINES; line++) {
+        if (crux_framework_crash_line(&report, line, text, CRUX_LOG_TEXT_MAX)) {
+            say(CRUX_LOG_WARN, text);
+        }
+    }
+#else
+    (void)fault;
+    (void)text;
+#endif
+}
+
 static void decide_boot(void)
 {
     char text[CRUX_LOG_TEXT_MAX];
@@ -431,6 +456,7 @@ static void decide_boot(void)
         (void)snprintf(text, sizeof text, "last fault %s sequence=%lu", fault,
                        (unsigned long)decision->fault.sequence);
         say(CRUX_LOG_WARN, text);
+        say_crash_record(&decision->fault, text);
     }
 }
 #endif
@@ -1811,6 +1837,13 @@ static management_port_status_t factory_reset(void)
 #ifdef CONFIG_CRUX_FRAMEWORK_LOG_FILE
     if (!crux_framework_log_file_close()) {
         say(CRUX_LOG_ERROR, "factory reset: the file log did not stop, nothing was removed");
+        return MANAGEMENT_PORT_ERR_STEP_FAILED;
+    }
+#endif
+#ifdef CONFIG_CRUX_FRAMEWORK_CRASH_DUMP
+    /* A dump can hold a password or a key. */
+    if (!crux_framework_crash_port_erase()) {
+        say(CRUX_LOG_ERROR, "factory reset: the crash record was not erased, nothing was removed");
         return MANAGEMENT_PORT_ERR_STEP_FAILED;
     }
 #endif

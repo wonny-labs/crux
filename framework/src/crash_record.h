@@ -33,6 +33,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "boot_record.h"
+
 #define CRASH_LAYOUT 0x31445243u /* the bytes "CRD1" */
 #define CRASH_CAUSE_AT 64u
 #define CRASH_STATUS_AT 448u
@@ -123,6 +125,10 @@ typedef struct {
 
 /* Read the area. Any content is accepted; a part that is damaged or not finished is not valid. */
 void crux_framework_crash_read(const crash_memory_t *memory, crash_report_t *report);
+
+/* Whether the report belongs to the fault record: a fatal error with the same number, reason and
+ * uptime. An older record of the area does not. */
+bool crux_framework_crash_matches(const crash_report_t *report, const boot_fault_t *fault);
 
 /* Overwrite the whole area with zeros. False when a write fails. */
 bool crux_framework_crash_erase(const crash_memory_t *memory);
