@@ -411,19 +411,27 @@ bool crux_framework_crash_line(const crash_report_t *report, unsigned line, char
     }
 }
 
+static char *end_of(crash_text_t *text)
+{
+    return &text->text[text->length];
+}
+
+static size_t room_in(const crash_text_t *text)
+{
+    return sizeof text->text - text->length;
+}
+
 /* Count what snprintf() wrote at the end of the text, or would have written with more room. */
 static void added(crash_text_t *text, int length)
 {
-    const size_t room = sizeof text->text - text->length;
+    const size_t room = room_in(text);
 
     if (length > 0) {
         text->length += (size_t)length < room ? (size_t)length : room - 1u;
     }
 }
 
-#define ADD(text, ...)                                                                             \
-    added((text), snprintf(&(text)->text[(text)->length], sizeof(text)->text - (text)->length,     \
-                           __VA_ARGS__))
+#define ADD(text, ...) added(text, snprintf(end_of(text), room_in(text), __VA_ARGS__))
 
 void crux_framework_crash_text(const crash_report_t *report, crash_text_t *text)
 {

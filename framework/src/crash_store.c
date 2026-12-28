@@ -499,8 +499,7 @@ static void write_text(void)
     size_t written = 0u;
     size_t length = 0u;
     char text[CRUX_LOG_TEXT_MAX];
-    crux_file_result_t result =
-        crux_file_open_at(ROOT, name.text, CRUX_FILE_CREATE_REPLACE, &file);
+    crux_file_result_t result = crux_file_open_at(ROOT, name.text, CRUX_FILE_CREATE_REPLACE, &file);
 
     if (result == CRUX_FILE_OK) {
         result = crux_file_write(file, store.text.text, store.text.length, &written);

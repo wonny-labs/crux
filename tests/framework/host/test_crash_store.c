@@ -614,8 +614,7 @@ static void add_file(strange_t strange)
     crux_file_t *file = NULL;
     size_t written = 0u;
 
-    CHECK(crux_file_open_at(ROOT, strange.name, CRUX_FILE_CREATE_REPLACE, &file) ==
-          CRUX_FILE_OK);
+    CHECK(crux_file_open_at(ROOT, strange.name, CRUX_FILE_CREATE_REPLACE, &file) == CRUX_FILE_OK);
     CHECK(crux_file_write(file, strange.text, strlen(strange.text), &written) == CRUX_FILE_OK);
     CHECK(crux_file_close(&file) == CRUX_FILE_OK);
 }
