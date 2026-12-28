@@ -632,10 +632,11 @@ config CRUX_UPDATE_AGENT_RECOVERY_REQUEST
 	  sets the retained boot mode and restarts nothing.
 
 	  Turn it on only when the bootloader of the image has BOOT_SERIAL_BOOT_MODE and the same
-	  chosen node zephyr,boot-mode. No check compares the two images: with another bootloader the
-	  command reports success and the restart opens no recovery.
+	  chosen node zephyr,boot-mode, with the same prefix and checksum. No check compares the two
+	  images: with another bootloader the command reports success and the restart opens no
+	  recovery.
 
-	  The build stops without RETENTION_BOOT_MODE.
+	  The build stops without RETENTION_BOOT_MODE, and when the node has no prefix or no checksum.
 
 config CRUX_FILE_SIMULATOR
 	bool "Crux File VFS simulator candidate"

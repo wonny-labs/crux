@@ -412,7 +412,7 @@ Experimental, `CONFIG_CRUX_UPDATE_AGENT_RECOVERY_REQUEST`, off by default. For a
 - **Risk:** in the session the application does not run, and anyone at the serial port can install a signed image without a login. The session ends after `CONFIG_BOOT_SERIAL_INACTIVITY_TIMEOUT` without a command.
 - The command does not call the update agent. It works while the agent is not ready, and it changes no slot and no attempt record.
 - **No command withdraws a request.** After `failed: the request could not be stored`, the request may still be there.
-- **Needs** `CONFIG_RETENTION_BOOT_MODE`, or the build stops, and an MCUboot with `CONFIG_BOOT_SERIAL_BOOT_MODE` and the same chosen node `zephyr,boot-mode`. **No check compares the two images:** with another bootloader the command reports success and no session opens.
+- **Needs** `CONFIG_RETENTION_BOOT_MODE`, or the build stops, and an MCUboot with `CONFIG_BOOT_SERIAL_BOOT_MODE` and the same chosen node `zephyr,boot-mode`, with the same prefix and checksum. The build also stops when the node lacks one of the two ([why](boot-emmc-backend-prototype.md#without-an-image-that-starts)). **No check compares the two images:** with another bootloader the command reports success and no session opens.
 - **Record:** `update.recovery_request`, `OK` or `FAILED`, in [the security event contract](security-event-contract.md#from-the-update-commands).
 - **Not verified:** a Zephyr build with the option, and a board. The host tests run the command on the real registry and the port over a stand-in for the boot mode.
 

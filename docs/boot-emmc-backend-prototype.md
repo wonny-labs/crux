@@ -190,6 +190,10 @@ By itself, MCUboot stops when it finds no image that it can start, or waits in s
 - **Needs** `CONFIG_BOOT_RAM_LOAD` and `CONFIG_BOOT_GO_HOOKS`; with serial recovery also
   `CONFIG_BOOT_SERIAL_BOOT_MODE`, `CONFIG_BOOT_SERIAL_NO_APPLICATION`, an inactivity timeout above 0, and a retained
   boot mode in the devicetree. The build checks the options. The image cannot have a `boot_go_hook()` of its own.
+- **The chosen node `zephyr,boot-mode` needs a `prefix` and a `checksum`**, the same in both images; the build stops
+  otherwise. Both properties are optional in Zephyr's binding `zephyr,retention`. Without them Zephyr takes any byte
+  in the retained RAM for the boot mode (`bootmode_check()`), and the value 1, left there by a power-on, opens
+  recovery.
 - **Settings:** recovery stays off by default. A build with it needs the profile `with-serial-recovery` and
   `scripts/check-secure-boot-settings.py --allow-serial-recovery` ([test suites](../tests/suites.md)). Both are for
   builds that do not ship.

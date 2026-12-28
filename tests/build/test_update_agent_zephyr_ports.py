@@ -253,6 +253,17 @@ enum BOOT_MODE_TYPES { BOOT_MODE_TYPE_NORMAL = 0x00, BOOT_MODE_TYPE_BOOTLOADER }
 int bootmode_check(uint8_t boot_mode);
 int bootmode_set(uint8_t boot_mode);
 """
+# The node of the retained boot mode, with the sizes of its two properties.
+BOOT_MODE_NODE = """
+#define BUILD_ASSERT(test, message) _Static_assert(test, message)
+#define DT_CHOSEN(name) name
+#define DT_PROP_LEN_OR(node, property, otherwise) PROPERTY(node, property##_length)
+#define DT_PROP_OR(node, property, otherwise) PROPERTY(node, property)
+#define PROPERTY(node, property) PROPERTY_OF(node, property)
+#define PROPERTY_OF(node, property) node##_##property
+#define zephyr_boot_mode_prefix_length @PREFIX@
+#define zephyr_boot_mode_checksum @CHECKSUM@
+"""
 RECOVERY_RECORD_HEADER = """
 #include <crux/cli.h>
 #define CRUX_CLI_MODULE(id, table)                                                                 \\
@@ -301,24 +312,37 @@ int main(void)
 
 
 class RecoveryRequest(unittest.TestCase):
-    def test_the_request_is_the_retained_boot_mode_and_is_read_back(self):
-        """Compiles the real port and the real record against stand-ins for the headers of Zephyr."""
+    """Compiles the real port and the real record against stand-ins for the headers of Zephyr."""
+
+    def build(self, folder, prefix=2, checksum=1):
         port = MANAGEMENT / "ports/zephyr"
         includes = [MANAGEMENT / "include", MANAGEMENT / "src",
                     *[ROOT / "components" / name / "include" for name in ("cli", "access", "base")]]
+        path = Path(folder)
+        node = BOOT_MODE_NODE.replace("@PREFIX@", str(prefix)).replace("@CHECKSUM@", str(checksum))
+        for name, text in (("crux/cli_zephyr.h", RECOVERY_RECORD_HEADER), ("zephyr/devicetree.h", node),
+                           ("zephyr/retention/bootmode.h", BOOT_MODE_HEADER), ("zephyr/toolchain.h", ""),
+                           ("main.c", RECOVERY_MAIN)):
+            (path / name).parent.mkdir(parents=True, exist_ok=True)
+            (path / name).write_text(text)
+        return subprocess.run(
+            [CC, "-std=c17", "-Wall", "-Wextra", "-Werror", "-I", folder,
+             *[arg for name in includes for arg in ("-I", str(name))], str(path / "main.c"),
+             str(port / "update_agent_recovery_zephyr.c"), str(port / "update_agent_recovery_record.c"),
+             "-o", str(path / "run")], capture_output=True, text=True)
+
+    def test_a_boot_mode_without_a_prefix_or_a_checksum_stops_the_build(self):
+        for sizes in ({"prefix": 0}, {"checksum": 0}):
+            with self.subTest(sizes=sizes), tempfile.TemporaryDirectory() as folder:
+                result = self.build(folder, **sizes)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("zephyr,boot-mode needs a prefix and a checksum", result.stderr)
+
+    def test_the_request_is_the_retained_boot_mode_and_is_read_back(self):
         with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder)
-            for name, text in (("crux/cli_zephyr.h", RECOVERY_RECORD_HEADER),
-                               ("zephyr/retention/bootmode.h", BOOT_MODE_HEADER), ("main.c", RECOVERY_MAIN)):
-                (path / name).parent.mkdir(parents=True, exist_ok=True)
-                (path / name).write_text(text)
-            result = subprocess.run(
-                [CC, "-std=c17", "-Wall", "-Wextra", "-Werror", "-I", folder,
-                 *[arg for name in includes for arg in ("-I", str(name))], str(path / "main.c"),
-                 str(port / "update_agent_recovery_zephyr.c"), str(port / "update_agent_recovery_record.c"),
-                 "-o", str(path / "run")], capture_output=True, text=True)
+            result = self.build(folder)
             self.assertEqual(result.returncode, 0, result.stderr)
-            output = subprocess.run([str(path / "run")], capture_output=True, text=True, check=True).stdout
+            output = subprocess.run([str(Path(folder) / "run")], capture_output=True, text=True, check=True).stdout
         self.assertEqual(output, "crux_update_recovery 1 1\nstored 1 1\nunreadable 0\nrefused 0\n")
 
 

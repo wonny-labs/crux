@@ -18,6 +18,7 @@
 #define MIN(a, b) (((a) < (b)) ? (a) : (b))
 #define __ASSERT(test, ...)
 #define __ASSERT_NO_MSG(test)
+#define BUILD_ASSERT(test, message) _Static_assert(test, message)
 
 /* Zephyr: devicetree.h. No log backend shares the port of the recovery. */
 #define DT_HAS_CHOSEN(name) 1
@@ -25,6 +26,20 @@
 #define DT_SAME_NODE(a, b) 0
 #define PARTITION_EXISTS(label) 1
 #define FLASH_ALIGN 8
+
+/* The node of the retained boot mode. A test sets a size to 0 for a node without the property. */
+#ifndef BOOT_MODE_PREFIX_SIZE
+#define BOOT_MODE_PREFIX_SIZE 2
+#endif
+#ifndef BOOT_MODE_CHECKSUM_SIZE
+#define BOOT_MODE_CHECKSUM_SIZE 1
+#endif
+#define DT_PROP_LEN_OR(node, property, otherwise) STAND_IN_PROPERTY(node, property##_length)
+#define DT_PROP_OR(node, property, otherwise) STAND_IN_PROPERTY(node, property)
+#define STAND_IN_PROPERTY(node, property) STAND_IN_PROPERTY_OF(node, property)
+#define STAND_IN_PROPERTY_OF(node, property) STAND_IN_##node##_##property
+#define STAND_IN_zephyr_boot_mode_prefix_length BOOT_MODE_PREFIX_SIZE
+#define STAND_IN_zephyr_boot_mode_checksum BOOT_MODE_CHECKSUM_SIZE
 
 /* Zephyr: kernel.h */
 typedef struct {

@@ -77,7 +77,7 @@ class BootGoHookTest(unittest.TestCase):
         for entry in patch.listed_patches():
             subprocess.run(["git", "apply", str(patch.PATCHES / entry["path"])], cwd=cls.folder, check=True)
 
-    def program(self, level, options, hook=HOOK):
+    def build(self, level, options, hook=HOOK):
         boot = MCUBOOT / "boot"
         bootutil = boot / "bootutil"
         serial = boot / "boot_serial"
@@ -99,6 +99,10 @@ class BootGoHookTest(unittest.TestCase):
              *(f"-D{option}" if "=" in option else f"-D{option}=1" for option in options),
              *(f"-I{folder}" for folder in includes), *map(str, sources), "-o", str(program)],
             capture_output=True, text=True, check=False)
+        return program, built
+
+    def program(self, level, options, hook=HOOK):
+        program, built = self.build(level, options, hook)
         self.assertEqual(0, built.returncode, built.stderr)
         return program
 
@@ -127,6 +131,16 @@ class BootGoHookTest(unittest.TestCase):
         for limit in (LIMIT, ()):
             with self.subTest(limit=limit):
                 self.check(BASE + SERIAL + WINDOW + limit, "a_window_after_a_good_start_judges_the_slot")
+
+    def test_a_boot_mode_without_a_prefix_or_a_checksum_stops_the_build(self):
+        """Zephyr then takes the byte that a power-on leaves in the RAM for a boot mode, and 1 opens recovery."""
+        for missing in ("BOOT_MODE_PREFIX_SIZE=0", "BOOT_MODE_CHECKSUM_SIZE=0"):
+            with self.subTest(missing=missing):
+                _, built = self.build("OFF", BASE + SERIAL + LIMIT + (missing,))
+                self.assertNotEqual(0, built.returncode)
+                self.assertIn("zephyr,boot-mode needs a prefix and a checksum", built.stderr)
+        _, built = self.build("OFF", BASE + ("BOOT_MODE_PREFIX_SIZE=0", "BOOT_MODE_CHECKSUM_SIZE=0"))
+        self.assertEqual(0, built.returncode, built.stderr)
 
     def test_without_the_call_for_the_slot_a_session_judges_the_ram(self):
         """MCUboot makes the call only for a session without a limit. When this fails, the hook does not need it."""

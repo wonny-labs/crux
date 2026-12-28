@@ -20,8 +20,11 @@ config CRUX_BOOT_RESTART_WITHOUT_IMAGE
 
 	  It adds the image's boot_go_hook(), so the image cannot have its own. It needs
 	  IS_BOOTLOADER, BOOT_RAM_LOAD and BOOT_GO_HOOKS, and with MCUBOOT_SERIAL also
-	  BOOT_SERIAL_BOOT_MODE, BOOT_SERIAL_NO_APPLICATION and a BOOT_SERIAL_INACTIVITY_TIMEOUT above
-	  0. The build stops otherwise.
+	  BOOT_SERIAL_BOOT_MODE, BOOT_SERIAL_NO_APPLICATION, a BOOT_SERIAL_INACTIVITY_TIMEOUT above 0,
+	  and a prefix and a checksum in the chosen node zephyr,boot-mode. The build stops otherwise.
+	  Without the two, a byte that a power-on leaves in the RAM can open recovery.
 
-	  The reset cause tells the first failure from the next. Where the driver cannot report a
-	  restart by software, the unit opens recovery at the first failure.
+	  The reset cause tells the first failure from the next. Where the driver says that it cannot
+	  report a restart by software, the unit opens recovery at the first failure. Where the driver
+	  says that it can, but the cause is missing after a restart, the unit restarts for ever and
+	  never opens recovery. Check it on the board.

@@ -19,8 +19,15 @@
 #include <zephyr/sys/reboot.h>
 
 #ifdef CONFIG_MCUBOOT_SERIAL
+#include <zephyr/devicetree.h>
 #include <zephyr/drivers/hwinfo.h>
 #include <zephyr/retention/bootmode.h>
+
+/* Without both, Zephyr can take a byte that a power-on left in the RAM for the boot mode, and one
+ * value of it opens recovery. */
+BUILD_ASSERT((DT_PROP_LEN_OR(DT_CHOSEN(zephyr_boot_mode), prefix, 0) > 0) &&
+                 (DT_PROP_OR(DT_CHOSEN(zephyr_boot_mode), checksum, 0) > 0),
+             "The chosen node zephyr,boot-mode needs a prefix and a checksum");
 
 #define WAIT_SECONDS 1
 #else
