@@ -16,6 +16,9 @@ import unittest
 import ci_map
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "tests" / "build"))
+from test_board_neutral_zephyr import KCONFIGLIB  # noqa: E402
+
 # The tooling check of CI sets this, so that the CMake tests of the image identity cannot skip there.
 REQUIRE_CMAKE = os.environ.get("CRUX_FRAMEWORK_REQUIRE_CMAKE") == "1"
 
@@ -70,6 +73,48 @@ class TaskWatchdogChannels(unittest.TestCase):
         self.assertIn("depends on BOARD_NATIVE_SIM", block)
         cmake = (ROOT / "framework" / "CMakeLists.txt").read_text()
         self.assertIn("fault injection is for the native_sim scenarios only", cmake)
+
+
+@unittest.skipUnless(KCONFIGLIB, "Kconfiglib is not available (pip kconfiglib, or ZEPHYR_BASE)")
+class StatusItemLimit(unittest.TestCase):
+    """The range of CRUX_FRAMEWORK_APP_STATUS_ITEMS in framework/Kconfig, evaluated, against the table
+    of framework/compose/supervision_start.c: a value that Kconfig accepts must also compile."""
+
+    SSH = "CRUX_FRAMEWORK_SSH"
+    MANAGEMENT = "CRUX_FRAMEWORK_MANAGEMENT"
+
+    def largest_application_count(self, options):
+        kconfig = (ROOT / "framework" / "Kconfig").read_text()
+        block = re.search(r"^config CRUX_FRAMEWORK_APP_STATUS_ITEMS\n(?:[\t ].*\n|\n)+", kconfig, re.M).group()
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory) / "Kconfig"
+            path.write_text("".join(f'config {name}\n\tbool "{name}"\n' for name in (self.SSH, self.MANAGEMENT))
+                            + block)
+            kconf = KCONFIGLIB.Kconfig(str(path), warn=False)
+        for name in options:
+            kconf.syms[name].set_value("y")
+        items = kconf.syms["CRUX_FRAMEWORK_APP_STATUS_ITEMS"]
+        largest = -1
+        for value in range(100):
+            items.set_value(str(value))
+            if items.str_value == str(value):
+                largest = value
+        return largest
+
+    def framework_count(self, options):
+        code = c_code(ROOT / "framework" / "compose" / "supervision_start.c")
+        table = re.search(r"framework_items\[\] = \{(.*?)\n\};", code, re.S).group(1)
+        table = re.sub(r"#ifdef CONFIG_(\w+)\n(.*?)#endif",
+                       lambda match: match.group(2) if match.group(1) in options else "", table, flags=re.S)
+        self.assertNotIn("#", table)
+        return len(re.findall(r'"device\.', table))
+
+    def test_the_largest_accepted_value_fits_the_status_service(self):
+        header = (ROOT / "components/mgmt_status/include/crux/management_status.h").read_text()
+        limit = int(re.search(r"#define CRUX_MGMT_STATUS_PROJECT_ITEMS_MAX (\d+)u", header).group(1))
+        for options in ((), (self.MANAGEMENT,), (self.SSH,), (self.SSH, self.MANAGEMENT)):
+            with self.subTest(options=options):
+                self.assertLessEqual(self.framework_count(options) + self.largest_application_count(options), limit)
 
 
 class FatalErrorReset(unittest.TestCase):
