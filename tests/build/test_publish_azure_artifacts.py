@@ -7,21 +7,27 @@ The rules held here:
 - it copies only the allowed files of the build's archive (the JUnit reports build/ci/*.junit.xml and
   the SBOMs) into a fresh package folder, never the check logs, the SonarCloud files or
   build/ci/ci-image.txt, and fails when none is there,
-- it sends that folder as one Universal Package with `az artifacts universal publish`, to the
+- it sends that folder, with the SHA-256 of each file, as one Universal Package with
+  `az artifacts universal publish`, to the
   organisation, feed and package that the settings name, with the project scope only when a project
   is set,
+- it downloads each package again and fails when a file differs from what it published,
+- the development image is a second package with the same version, published only when its package name
+  is set, and only from the files that the image build is allowed to hand on,
 - it publishes only from a build of the default branch: a change request or another branch stops it
   before the Azure CLI runs,
 - a missing setting stops it before the Azure CLI runs, and the message names the setting, never a
   value,
 - the package name follows the Universal Package rules, and the version is valid for Universal
-  Packages (lowercase SemVer 2.0 without build metadata), unique per build and names the commit,
+  Packages (lowercase SemVer 2.0 without build metadata), always a development pre-release, names the
+  time and the commit, and does not depend on the build number,
 - the token reaches the Azure CLI through the environment only, never its command line or the log,
 - a missing Azure CLI or azure-devops extension, an empty folder or a failed publish fails,
 - failures name what failed, one action and the doc link.
 
 The script runs in a temporary copy with a stub `az` on the PATH; no Azure or Jenkins call is made.
 """
+import hashlib
 import os
 from pathlib import Path
 import re
@@ -38,10 +44,11 @@ COMMIT = "0123456789ab0123456789ab0123456789abcdef"
 DOC = "docs/ci.md#azure-artifacts"
 
 # Logs each call with its arguments and whether it saw the token; for a publish, also each file of
-# the --path folder as it is at that moment.
+# the --path folder as it is at that moment. The stub feed keeps each published package, so a download
+# returns it.
 AZ = """\
 #!/usr/bin/env python3
-import os, sys
+import os, shutil, sys
 args = sys.argv[1:]
 with open(os.environ["STUB_LOG"], "a") as log:
     log.write("az\\t" + "\\t".join(args) + "\\n")
@@ -51,10 +58,25 @@ with open(os.environ["STUB_LOG"], "a") as log:
         for top, _, names in os.walk(folder):
             for name in names:
                 log.write("file " + os.path.relpath(os.path.join(top, name), folder) + "\\n")
+def option(name):
+    return args[args.index(name) + 1]
 if args[:2] == ["extension", "show"]:
     sys.exit(1 if os.environ.get("STUB_NO_EXTENSION") else 0)
 if args[:3] == ["artifacts", "universal", "publish"]:
-    sys.exit(int(os.environ.get("STUB_PUBLISH_RC", "0")))
+    if os.environ.get("STUB_PUBLISH_RC"):
+        sys.exit(int(os.environ["STUB_PUBLISH_RC"]))
+    shutil.copytree(option("--path"), os.path.join(os.environ["STUB_FEED"], option("--name"), option("--version")))
+    sys.exit(0)
+if args[:3] == ["artifacts", "universal", "download"]:
+    if os.environ.get("STUB_DOWNLOAD_RC"):
+        sys.exit(int(os.environ["STUB_DOWNLOAD_RC"]))
+    shutil.copytree(os.path.join(os.environ["STUB_FEED"], option("--name"), option("--version")), option("--path"),
+                    dirs_exist_ok=True)
+    changed = os.environ.get("STUB_CHANGED")
+    if changed:
+        with open(os.path.join(option("--path"), changed), "a") as file:
+            file.write("changed")
+    sys.exit(0)
 sys.exit(3)
 """
 
@@ -75,6 +97,13 @@ PACKAGE = sorted(["build/ci/host.junit.xml", "build/ci/zephyr-io.junit.xml", "bu
                   "build/zephyr/core-product/spdx/zephyr.spdx", "build/zephyr/core-product/spdx3/sbom.spdx.json",
                   "web/crux-web.cdx.json"])
 
+# What the image build hands on (scripts/ci/jenkins/build-dev-image.sh).
+IMAGES = {"app.signed.bin": "signed\n", "mcuboot.bin": "mcuboot\n", "README.txt": "Never program these images.\n"}
+
+# The time that the stub date gives, and the version it makes.
+TIME = "20270104153000"
+VERSION = f"1.4.2-dev.{TIME}.g01234567"
+
 SETTINGS = {
     "CRUX_AZURE_ARTIFACTS_ORGANIZATION": "https://dev.azure.com/example-org",
     "CRUX_AZURE_ARTIFACTS_FEED": "example-feed",
@@ -94,7 +123,7 @@ SEMVER_NO_BUILD = re.compile(
 # The system tools that the script and the stub az run. The sandbox PATH holds only links to these
 # and the stub az, never a whole system folder: CI runners such as GitHub's ubuntu-24.04 image have a
 # real az in /usr/bin.
-TOOLS = ("bash", "cp", "dirname", "find", "mkdir", "python3", "rm", "sed", "tr", "wc")
+TOOLS = ("bash", "cp", "dirname", "find", "mkdir", "python3", "rm", "sed", "sha256sum", "sort", "tr", "wc")
 
 
 def executable(path, text):
@@ -122,23 +151,30 @@ class Sandbox:
         self.bin = root / "bin"
         self.bin.mkdir()
         for tool in TOOLS:
-            found = shutil.which(tool, path="/usr/bin:/bin")
+            found = shutil.which(tool, path="/usr/bin:/bin:/sbin")
             if found is None:
-                test.fail(f"{tool} is not in /usr/bin or /bin; the sandbox needs it.")
+                test.fail(f"{tool} is not in /usr/bin, /bin or /sbin; the sandbox needs it.")
             (self.bin / tool).symlink_to(found)
         if az:
             executable(self.bin / "az", AZ)
+        executable(self.bin / "date", '#!/usr/bin/env bash\n[[ "$*" == "-u +%Y%m%d%H%M%S" ]] && printf "%s\\n" "$STUB_TIME"\n')
+        self.images = self.repo / "build/publish/images"
+        self.images.mkdir(parents=True)
+        for path, text in IMAGES.items():
+            (self.images / path).write_text(text)
         self.log = root / "log"
+        self.feed = root / "feed"
 
     def run(self, *args, **env):
         self.log.write_text("")
+        shutil.rmtree(self.feed, ignore_errors=True)
         full = {key: value for key, value in os.environ.items()
                 if not key.startswith(("CRUX_", "AZURE_", "CHANGE_", "BRANCH_", "BUILD_", "GIT_"))}
         # Only the stub folder with its tool links: no real az can be found.
-        full.update(PATH=str(self.bin), STUB_LOG=str(self.log))
+        full.update(PATH=str(self.bin), STUB_LOG=str(self.log), STUB_FEED=str(self.feed), STUB_TIME=TIME)
         full.update(env)
         if not args:
-            args = ("build/publish/archive",)
+            args = ("build/publish/archive", "build/publish/images")
         return subprocess.run(["bash", "scripts/ci/jenkins/publish-azure-artifacts.sh", *args], cwd=self.repo,
                               env=full, capture_output=True, text=True)
 
@@ -176,22 +212,22 @@ class PublishTest(unittest.TestCase):
         self.assertEqual("example-package", self.box.option("--name"))
         self.assertEqual("build/publish/package", self.box.option("--path"))
         self.assertIn("--version", args)
-        self.assertIn("Published example-package 1.4.2-ci.57.g0123456789ab to feed example-feed", result.stdout)
+        self.assertIn(f"Published example-package {VERSION} to feed example-feed", result.stdout)
 
     def test_the_package_holds_only_the_junit_reports_and_the_sboms(self):
         # The check logs and the SonarCloud files can carry agent paths and site URLs, and
         # ci-image.txt the registry address: they stay in Jenkins.
         result = self.box.configured()
         self.assertEqual(0, result.returncode, result.stderr)
-        self.assertEqual(PACKAGE, self.box.published_files())
-        self.assertIn("Publishing 6 files", result.stdout)
+        self.assertEqual(sorted(PACKAGE + ["SHA256SUMS"]), self.box.published_files())
+        self.assertIn("Publishing 7 files", result.stdout)
 
     def test_a_file_left_in_the_package_folder_is_not_published(self):
         stale = self.box.repo / "build/publish/package/build/ci/logs/old.log"
         stale.parent.mkdir(parents=True)
         stale.write_text("old\n")
         self.box.configured()
-        self.assertEqual(PACKAGE, self.box.published_files())
+        self.assertEqual(sorted(PACKAGE + ["SHA256SUMS"]), self.box.published_files())
 
     def test_an_organisation_feed_has_no_project(self):
         result = self.box.configured()
@@ -200,24 +236,25 @@ class PublishTest(unittest.TestCase):
         self.assertNotIn("--project", args)
         self.assertEqual("organization", self.box.option("--scope"))
 
-    def test_the_version_is_valid_unique_per_build_and_names_the_commit(self):
+    def test_the_version_is_a_valid_development_version_with_the_time_and_the_commit(self):
         self.box.configured()
         version = self.box.option("--version")
-        self.assertEqual("1.4.2-ci.57.g0123456789ab", version)
+        self.assertEqual(VERSION, version)
         self.assertRegex(version, SEMVER_NO_BUILD)
         self.assertNotIn("+", version)
         self.assertEqual(version, version.lower())
         self.assertIn(COMMIT, self.box.option("--description"))
-        # Another build of the same commit gets another version.
-        self.box.configured(BUILD_NUMBER="58")
-        self.assertEqual("1.4.2-ci.58.g0123456789ab", self.box.option("--version"))
+        # A feed never takes a version twice, not even after its package was deleted, so another
+        # build of the same commit gets another version, also when a re-created job counts from 1.
+        self.box.configured(STUB_TIME="20270105020000")
+        self.assertEqual("1.4.2-dev.20270105020000.g01234567", self.box.option("--version"))
 
     def test_an_all_digit_commit_prefix_still_gives_a_valid_version(self):
         # A SemVer numeric identifier must not start with 0; the g prefix keeps the commit part
         # alphanumeric.
         self.box.configured(GIT_COMMIT="0123456789" * 4)
         version = self.box.option("--version")
-        self.assertEqual("1.4.2-ci.57.g012345678901", version)
+        self.assertEqual(VERSION, version)
         self.assertRegex(version, SEMVER_NO_BUILD)
 
     def test_the_token_is_never_on_the_command_line_or_printed(self):
@@ -291,7 +328,7 @@ class SettingsTest(unittest.TestCase):
 
     def test_the_build_values_from_jenkins_are_checked(self):
         for env in [{"BUILD_NUMBER": ""}, {"BUILD_NUMBER": "07"}, {"GIT_COMMIT": "abc"},
-                    {"GIT_COMMIT": COMMIT.upper()}]:
+                    {"GIT_COMMIT": COMMIT.upper()}, {"STUB_TIME": "today"}]:
             with self.subTest(env=env):
                 result = self.box.configured(**env)
                 self.assertEqual(2, result.returncode)
@@ -299,12 +336,94 @@ class SettingsTest(unittest.TestCase):
                 self.assertIn(DOC, result.stderr)
 
     def test_usage(self):
-        for args in [(), ("a", "b")]:
+        for args in [(), ("a",), ("a", "b", "c")]:
             with self.subTest(args=args):
                 result = subprocess.run(["bash", str(SCRIPT), *args], capture_output=True, text=True,
                                         env={**SETTINGS, "PATH": "/usr/bin:/bin"})
                 self.assertEqual(2, result.returncode)
                 self.assertIn("Usage:", result.stderr)
+
+
+class CheckAfterPublishTest(unittest.TestCase):
+    def setUp(self):
+        self.box = Sandbox(self)
+
+    def test_the_package_lists_the_sha256_of_each_file(self):
+        self.assertEqual(0, self.box.configured().returncode)
+        sums = (self.box.feed / "example-package" / VERSION / "SHA256SUMS").read_text().splitlines()
+        self.assertEqual([f"{hashlib.sha256(ARCHIVE[path].encode()).hexdigest()}  ./{path}" for path in PACKAGE],
+                         [line.replace(" *", "  ") for line in sums])
+
+    def test_the_package_is_downloaded_from_the_same_feed(self):
+        result = self.box.configured(CRUX_AZURE_ARTIFACTS_PROJECT="example-project")
+        self.assertEqual(0, result.returncode, result.stderr)
+        call = [c for c in self.box.calls() if c[:3] == ["artifacts", "universal", "download"]][0]
+        for name, value in {"--organization": "https://dev.azure.com/example-org", "--project": "example-project",
+                            "--scope": "project", "--feed": "example-feed", "--name": "example-package",
+                            "--version": VERSION}.items():
+            with self.subTest(name=name):
+                self.assertEqual(value, call[call.index(name) + 1])
+
+    def test_a_downloaded_file_that_differs_fails(self):
+        result = self.box.configured(STUB_CHANGED="web/crux-web.cdx.json")
+        self.assertEqual(1, result.returncode)
+        self.assertIn("differs from what this build published", result.stderr)
+        self.assertIn(DOC, result.stderr)
+        self.assertNotIn("Published", result.stdout)
+
+    def test_a_failed_download_fails(self):
+        result = self.box.configured(STUB_DOWNLOAD_RC="1")
+        self.assertEqual(1, result.returncode)
+        self.assertIn("could not be downloaded again", result.stderr)
+        self.assertNotIn("Published", result.stdout)
+
+
+class ImagePackageTest(unittest.TestCase):
+    def setUp(self):
+        self.box = Sandbox(self)
+
+    def with_images(self, **env):
+        return self.box.configured(CRUX_AZURE_ARTIFACTS_IMAGE_PACKAGE="example-image", **env)
+
+    def test_no_image_is_published_without_its_package_name(self):
+        result = self.box.configured()
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(["example-package"], [path.name for path in self.box.feed.iterdir()])
+
+    def test_the_images_are_a_second_package_with_the_same_version(self):
+        result = self.with_images()
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(2, len(self.box.publish_args()))
+        folder = self.box.feed / "example-image" / VERSION
+        self.assertEqual(sorted([*IMAGES, "SHA256SUMS"]), sorted(path.name for path in folder.iterdir()))
+        self.assertIn(f"Published example-image {VERSION} to feed example-feed", result.stdout)
+
+    def test_no_other_file_of_the_image_folder_is_published(self):
+        # A key, an ELF or a map never leaves the build with the images.
+        for name in ["key.pem", "zephyr.elf", "zephyr.map"]:
+            (self.box.images / name).write_text("x\n")
+        self.assertEqual(0, self.with_images().returncode)
+        folder = self.box.feed / "example-image" / VERSION
+        self.assertEqual(sorted([*IMAGES, "SHA256SUMS"]), sorted(path.name for path in folder.iterdir()))
+
+    def test_a_missing_image_file_stops_it_before_any_publish(self):
+        for name in IMAGES:
+            with self.subTest(name=name):
+                box = Sandbox(self)
+                (box.images / name).unlink()
+                result = box.configured(CRUX_AZURE_ARTIFACTS_IMAGE_PACKAGE="example-image")
+                self.assertEqual(1, result.returncode)
+                self.assertIn(f"build/publish/images holds no {name}", result.stderr)
+                self.assertIn(DOC, result.stderr)
+                self.assertEqual([], box.publish_args())
+
+    def test_the_image_package_name_is_valid_and_its_own(self):
+        for name in ["Example-Image", "example-package"]:
+            with self.subTest(name=name):
+                result = self.box.configured(CRUX_AZURE_ARTIFACTS_IMAGE_PACKAGE=name)
+                self.assertEqual(2, result.returncode)
+                self.assertIn("CRUX_AZURE_ARTIFACTS_IMAGE_PACKAGE", result.stderr)
+                self.assertEqual([], self.box.calls())
 
 
 class FailureTest(unittest.TestCase):

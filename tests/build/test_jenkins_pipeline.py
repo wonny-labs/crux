@@ -17,7 +17,8 @@ The rules held here:
   of the agent's user, not a named volume, and HOME is the stage folder,
 - each job stage archives build/ci/ and the SBOMs that its checks write, at the paths where they
   write them,
-- Publish (provisional) sends this build's JUnit reports and SBOMs to Azure Artifacts only from a build of
+- Publish (provisional) sends this build's JUnit reports and SBOMs, and development images when their
+  package is named, to Azure Artifacts only from a build of
   the main branch and only when its settings are set; otherwise it is not built and takes no agent.
   The token is bound only around the publish script, on the agent, never in a job container,
 - docs/ci.md lists the same stages and defaults, what is archived for how long, and the Publish
@@ -40,6 +41,7 @@ WITHOUT_CONTENT = ["Security Scan", "Package", "Sign"]
 # The site values without which Publish does nothing (docs/ci.md#azure-artifacts).
 PUBLISH_SETTINGS = ["CRUX_AZURE_ARTIFACTS_ORGANIZATION", "CRUX_AZURE_ARTIFACTS_FEED",
                     "CRUX_AZURE_ARTIFACTS_PACKAGE", "CRUX_AZURE_ARTIFACTS_CREDENTIALS"]
+PUBLISH_OPTIONS = ["CRUX_AZURE_ARTIFACTS_PROJECT", "CRUX_AZURE_ARTIFACTS_IMAGE_PACKAGE"]
 
 
 def function(text, name):
@@ -292,7 +294,7 @@ class ImageTest(unittest.TestCase):
         # Registry, credential IDs and analysis keys come from the Jenkins environment.
         for setting in ["CRUX_CI_REGISTRY", "CRUX_CI_REGISTRY_CREDENTIALS", "CRUX_CI_ORG_CA_CREDENTIALS",
                         "CRUX_SONAR_CREDENTIALS", "CRUX_SONAR_SERVER", "CRUX_SONAR_ORGANIZATION",
-                        "CRUX_SONAR_PROJECT_KEY"] + PUBLISH_SETTINGS + ["CRUX_AZURE_ARTIFACTS_PROJECT"]:
+                        "CRUX_SONAR_PROJECT_KEY"] + PUBLISH_SETTINGS + PUBLISH_OPTIONS:
             with self.subTest(setting=setting):
                 self.assertNotRegex(self.text, rf"\b{setting}\s*=")
 
@@ -363,6 +365,7 @@ class PublishTest(unittest.TestCase):
         cls.stages = dict(top_level_stages(cls.text))
         cls.publish = function(cls.text, "runPublish")
         cls.skip = function(cls.text, "publishSkipReason")
+        cls.image = function(cls.text, "buildDevImage")
 
     def test_the_stage_runs_the_publish_helper(self):
         self.assertIn("steps { script { runPublish('Publish') } }", self.stages["Publish"])
@@ -402,12 +405,31 @@ class PublishTest(unittest.TestCase):
         self.assertRegex(self.publish, r"withEnv\(\[\"GIT_COMMIT=\$\{scmVars\.GIT_COMMIT \?: ''\}\"\]\) \{\n"
                                        r"\s+withCredentials\(")
 
+    def test_the_images_are_built_only_when_their_package_is_named(self):
+        self.assertIn("boolean images = (env.CRUX_AZURE_ARTIFACTS_IMAGE_PACKAGE ?: '').trim() as boolean", self.publish)
+        self.assertRegex(self.publish, r"if \(images\) \{\n\s+buildDevImage\(\)\n")
+        self.assertLess(self.publish.index("return\n"), self.publish.index("buildDevImage()"))
+        self.assertLess(self.publish.index("buildDevImage()"), self.publish.index("node('azure-cli') {"))
+        self.assertRegex(self.publish, r"if \(images\) \{\n\s+unstash 'dev-image'\n")
+
+    def test_the_images_are_built_in_the_ci_image_without_the_token_and_never_archived(self):
+        # A stash ends with the build; the archive does not (docs/ci.md#azure-artifacts).
+        self.assertIn('ws("crux-ci/${env.BUILD_TAG}/publish-image/crux") {', self.image)
+        self.assertIn("inImage { sh 'scripts/ci/jenkins/build-dev-image.sh build/publish/images' }", self.image)
+        self.assertIn("stash name: 'dev-image', includes: 'build/publish/images/**'", self.image)
+        self.assertRegex(self.image, r"\} finally \{\n\s+dir\('\.\.'\) \{\n\s+deleteDir\(\)")
+        self.assertNotIn("withCredentials", self.image)
+        self.assertNotIn("archiveArtifacts", self.image)
+        for patterns in re.findall(r"archiveArtifacts [^\n]*artifacts: '([^']+)'", self.text):
+            self.assertNotIn("publish", patterns)
+        self.assertNotIn("preserveStashes", self.text)
+
     def test_the_token_is_bound_only_around_the_publish_script_on_the_agent(self):
         self.assertEqual(1, self.text.count("variable: 'AZURE_DEVOPS_EXT_PAT'"))
         self.assertRegex(self.publish,
                          r"withCredentials\(\[string\(credentialsId: env\.CRUX_AZURE_ARTIFACTS_CREDENTIALS\.trim\(\), "
                          r"variable: 'AZURE_DEVOPS_EXT_PAT'\)\]\) \{\n"
-                         r"\s+sh 'scripts/ci/jenkins/publish-azure-artifacts\.sh build/publish/archive'\n\s+\}")
+                         r"\s+sh 'scripts/ci/jenkins/publish-azure-artifacts\.sh build/publish/archive build/publish/images'\n\s+\}")
         # Never in a job container, the CI image or the pipeline environment.
         self.assertNotIn("inImage", self.publish)
         self.assertNotIn("docker", self.publish)
@@ -421,7 +443,7 @@ class DocumentationTest(unittest.TestCase):
         section = text[text.index("### Azure Artifacts"):]
         section = section[:section.index("\n### ", 1)]
         self.assertIn("provisional", section)
-        for setting in PUBLISH_SETTINGS + ["CRUX_AZURE_ARTIFACTS_PROJECT"]:
+        for setting in PUBLISH_SETTINGS + PUBLISH_OPTIONS:
             with self.subTest(setting=setting):
                 self.assertIn(f"`{setting}`", section)
         # The package contents: the JUnit reports and the SBOMs of Archived files, nothing else.
