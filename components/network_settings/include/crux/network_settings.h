@@ -1,6 +1,7 @@
 /**
  * @file
- * @brief Static IPv4 settings that an authorised user saves and the next boot applies.
+ * @brief The IPv4 choice that an authorised user saves and the next boot applies: a static address,
+ * or DHCP in an image that is built with it.
  *
  * Status: Experimental (ADR-0001 decision 4). Its one Zephyr composition outside tests/ is the
  * framework's, which no image outside tests/ selects yet, and a change is listed in the release
@@ -20,6 +21,13 @@
  * apply only if every record is present and valid, the flag is true, the values pass the checks
  * of crux_network_settings_validate() and the check key matches. Anything else uses the
  * composition's defaults. Saved values apply at any later reset, a power cut included.
+ *
+ * The defaults are always a static address. In an image that is built with DHCP
+ * (crux_network_settings_dhcp_supported()) a user may save DHCP instead. The choice uses the same
+ * five parameters and the same save: an address, a prefix length and a gateway of zero, which are
+ * no usable static set, with a check key of their own. An image without DHCP that finds them uses
+ * its defaults. Such a boot starts the client (<crux/network_settings_dhcp_port.h>), which from
+ * then on sets, changes and removes the address as the server's lease says.
  *
  * Boot order of a composition: Access and the Configuration provider, crux_network_settings_boot(),
  * crux_config_service_start() on a table that holds crux_network_settings_entries(), then
@@ -119,7 +127,8 @@ typedef enum {
     CRUX_NETWORK_SOURCE_SAVED = 1
 } crux_network_source_t;
 
-/** Why the boot used its defaults, or CRUX_NETWORK_BOOT_SAVED when it did not. */
+/** Why the boot used its defaults, or CRUX_NETWORK_BOOT_SAVED or CRUX_NETWORK_BOOT_SAVED_DHCP when
+ * it did not. */
 typedef enum {
     CRUX_NETWORK_BOOT_SAVED = 0,         /**< The saved values passed every check and applied. */
     CRUX_NETWORK_BOOT_NOT_STORED = 1,    /**< No record of the five exists: a device never saved. */
@@ -131,7 +140,8 @@ typedef enum {
     CRUX_NETWORK_BOOT_INCOMPLETE = 6,     /**< Some records exist and others do not: a mixed set. */
     CRUX_NETWORK_BOOT_VALUES_INVALID = 7, /**< The values fail crux_network_settings_validate(). */
     CRUX_NETWORK_BOOT_CHECK_MISMATCH = 8, /**< The check key is not that of the values. */
-    CRUX_NETWORK_BOOT_APPLY_FAILED = 9 /**< The port refused the saved values, so defaults ran. */
+    CRUX_NETWORK_BOOT_APPLY_FAILED = 9, /**< The port refused the saved choice, so defaults ran. */
+    CRUX_NETWORK_BOOT_SAVED_DHCP = 10   /**< DHCP was saved, and its client was started. */
 } crux_network_boot_reason_t;
 
 /** What the composition gives the boot. */
@@ -144,9 +154,10 @@ typedef struct {
 typedef struct {
     crux_network_source_t source;
     crux_network_boot_reason_t reason;
-    bool applied;                   /**< False when the port refused the defaults too. */
-    bool persistence;               /**< False when there is no Configuration provider. */
-    crux_network_settings_t values; /**< What the port was given last. */
+    bool applied;     /**< False when the port refused the defaults too. */
+    bool persistence; /**< False when there is no Configuration provider. */
+    /** What the port was given last. All zero with CRUX_NETWORK_BOOT_SAVED_DHCP. */
+    crux_network_settings_t values;
 } crux_network_boot_report_t;
 
 /** The state of a save, as a client sees it. */
@@ -165,16 +176,38 @@ typedef enum {
     CRUX_NETWORK_FAILURE_NOT_READY = 4
 } crux_network_failure_t;
 
+/** Whether the interface holds an address that a DHCP server gave. */
+typedef enum {
+    CRUX_NETWORK_LEASE_NONE = 0,      /**< DHCP does not run. */
+    CRUX_NETWORK_LEASE_SEARCHING = 1, /**< No address: the client is asking for one. */
+    CRUX_NETWORK_LEASE_HELD = 2,      /**< The interface has the address of a lease. */
+    CRUX_NETWORK_LEASE_LINK_DOWN = 3  /**< No address: the interface has no link. */
+} crux_network_lease_state_t;
+
+/** The remaining_s of a lease that does not end (RFC 2131, section 3.3). */
+#define CRUX_NETWORK_LEASE_NO_END UINT32_MAX
+
+/** A lease now. The members after the state are zero unless it is CRUX_NETWORK_LEASE_HELD. */
+typedef struct {
+    crux_network_lease_state_t state;
+    uint32_t remaining_s; /**< Seconds until it ends without a renewal, rounded up. */
+    crux_network_settings_t values;
+} crux_network_lease_t;
+
 /** What GET shows. */
 typedef struct {
     bool has_running;                /**< False while the interface has no IPv4 address. */
     crux_network_settings_t running; /**< Prefix length and gateway are the values applied. */
     crux_network_source_t source;
-    bool has_saved; /**< True when the next boot would apply saved values. */
+    bool has_saved; /**< True when the next boot would apply a saved static address. */
     crux_network_settings_t saved;
-    bool reboot_required; /**< The next boot would apply values other than running. */
+    /** The next boot would apply values other than running, or change between static and DHCP. */
+    bool reboot_required;
     crux_network_save_state_t save;
     crux_network_failure_t failure;
+    bool dhcp;                  /**< This boot runs DHCP. False means a static address. */
+    bool saved_dhcp;            /**< The next boot would run DHCP. Never true with has_saved. */
+    crux_network_lease_t lease; /**< CRUX_NETWORK_LEASE_NONE unless dhcp. */
 } crux_network_state_t;
 
 /**
@@ -230,7 +263,7 @@ const crux_config_service_entry_t *crux_network_settings_entries(size_t *count);
 
 /**
  * Initialise and load the five parameters, decide, and apply through the product's port
- * (<crux/network_settings_apply_port.h>).
+ * (<crux/network_settings_apply_port.h>), or start DHCP when that is what was saved.
  *
  * Before crux_config_service_start() and crux_network_settings_start(), on one thread, because the
  * service owns the parameters afterwards. It loads each parameter itself, and a load that fails
@@ -305,6 +338,36 @@ crux_network_result_t crux_network_settings_get(crux_access_session_t session,
 crux_network_result_t crux_network_settings_request(crux_access_session_t session,
                                                     const crux_network_settings_t *settings,
                                                     crux_network_findings_t *findings);
+
+/**
+ * Whether this image is built with DHCP, so that crux_network_settings_request_dhcp() can be
+ * accepted. A property of the build: any thread, at any time.
+ */
+bool crux_network_settings_dhcp_supported(void);
+
+/**
+ * Queue the choice of DHCP for the worker, for the next boot.
+ *
+ * The rules, the permission, the events and the save are those of crux_network_settings_request(),
+ * without values to check. The saved static address, if there is one, is replaced.
+ *
+ * @retval CRUX_NETWORK_OK Queued.
+ * @retval CRUX_NETWORK_ERR_NOT_READY Not started.
+ * @retval CRUX_NETWORK_ERR_SESSION_INVALID Never valid, ended or expired.
+ * @retval CRUX_NETWORK_ERR_DENIED The session lacks `network.write`.
+ * @retval CRUX_NETWORK_ERR_NOT_SUPPORTED The image is built without DHCP, or there is no
+ * Configuration provider.
+ * @retval CRUX_NETWORK_ERR_BUSY As for crux_network_settings_request().
+ */
+crux_network_result_t crux_network_settings_request_dhcp(crux_access_session_t session);
+
+/**
+ * The lease now, for the composition's log and health. Takes no session, no lock of the service
+ * and no storage. Any thread, once crux_network_settings_boot() has returned.
+ *
+ * @param[out] lease CRUX_NETWORK_LEASE_NONE when this boot does not run DHCP.
+ */
+void crux_network_settings_lease(crux_network_lease_t *lease);
 
 /**
  * Run the queued save, if there is one, on the calling thread. The worker loops on it, and a Host

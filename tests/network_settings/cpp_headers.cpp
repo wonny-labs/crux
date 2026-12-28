@@ -1,4 +1,5 @@
 #include <crux/network_settings.h>
+#include <crux/network_settings_dhcp_port.h>
 
 static_assert(CRUX_NETWORK_OK == 0, "the header must be usable from C++");
 static_assert(CRUX_NETWORK_SETTINGS_ENTRY_COUNT == 5u, "the table's five entries");

@@ -289,6 +289,25 @@ static void a_refused_apply_falls_back(void)
     CHECK(net_port_apply_count() == 1u);
 }
 
+/* What an image with DHCP stored for the choice of DHCP, in an image without it. The number is the
+ * check key of that choice, which tests/network_settings/dhcp.c holds too. */
+static void a_choice_of_dhcp_without_dhcp_uses_the_defaults(void)
+{
+    const net_options_t keep = {true, 0, false};
+    crux_network_boot_report_t report = {0};
+
+    config_fault_reset();
+    net_store_u32(CRUX_NETWORK_SETTINGS_KEY_ADDRESS, 0u);
+    net_store_u32(CRUX_NETWORK_SETTINGS_KEY_PREFIX, 0u);
+    net_store_u32(CRUX_NETWORK_SETTINGS_KEY_GATEWAY, 0u);
+    net_store_u32(CRUX_NETWORK_SETTINGS_KEY_CHECK, 0x0E76BD9Cu);
+    net_store_bool(CRUX_NETWORK_SETTINGS_KEY_USE_SAVED, true);
+    net_boot_with(&keep, &report);
+    CHECK(report.reason == CRUX_NETWORK_BOOT_VALUES_INVALID && report.applied);
+    CHECK(report.source == CRUX_NETWORK_SOURCE_DEFAULT);
+    CHECK(net_port_apply_count() == 1u && net_same(net_port_applied(0), &net_defaults));
+}
+
 static void boot_refuses_bad_arguments(void)
 {
     crux_network_settings_config_t bad = {{0xE0000001u, 24u, false, 0u}};
@@ -310,6 +329,8 @@ int main(void)
     net_run_case("saved values apply", saved_values_apply);
     net_run_case("every fault falls back to the defaults", every_fault_falls_back);
     net_run_case("a refused apply", a_refused_apply_falls_back);
+    net_run_case("a choice of DHCP without DHCP uses the defaults",
+                 a_choice_of_dhcp_without_dhcp_uses_the_defaults);
     net_run_case("bad arguments", boot_refuses_bad_arguments);
     return net_finish("network_settings_boot");
 }

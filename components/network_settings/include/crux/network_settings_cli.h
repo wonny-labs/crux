@@ -5,7 +5,9 @@
  * `network show` prints the running and saved address, and whether a restart is needed, with
  * `network.read`, on serial and SSH. `network set <address>/<prefix length> [<gateway>]` validates
  * and queues a save with the rules of PUT /api/v1/network, with `network.write`, on serial and SSH.
- * Nothing applies until the next boot, so a set never cuts off the session that made it.
+ * Nothing applies until the next boot, so a set never cuts off the session that made it. In an
+ * image with DHCP, `network set dhcp` saves that choice in the same way, and `network show` also
+ * prints the mode and the lease.
  *
  * `network recover` saves the `use_saved` flag as false, so that the next boot uses the
  * composition's default address and not the saved one. It is for a device whose saved address makes

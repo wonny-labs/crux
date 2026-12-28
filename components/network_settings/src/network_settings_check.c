@@ -1,5 +1,7 @@
 /* The rules of the specification, the address text and the check key. Pure functions with no state,
  * so that the web routes, the command line and the boot all read one definition. */
+#include "network_settings_internal.h"
+
 #include <crux/network_settings.h>
 
 #define PREFIX_MIN 1u
@@ -146,17 +148,16 @@ static uint32_t mix(uint32_t hash, uint32_t value)
     return hash;
 }
 
-uint32_t crux_network_settings_check_key(const crux_network_settings_t *settings)
+/* FNV-1a over a tag and the three members, then the 32-bit finaliser of MurmurHash3, so that a
+ * change of one bit anywhere changes about half of the key. The gateway counts as zero when there
+ * is none, which is how a set is stored. */
+static uint32_t key_of(const char *tag, const crux_network_settings_t *settings)
 {
-    /* FNV-1a over a tag and the three members, then the 32-bit finaliser of MurmurHash3, so that a
-     * change of one bit anywhere changes about half of the key. The gateway counts as zero when
-     * there is none, which is how a set is stored. */
-    static const char tag[] = "crux.net.v1";
     uint32_t hash = 2166136261u;
     uint32_t gateway = settings->has_gateway ? settings->gateway : 0u;
 
-    for (size_t index = 0; index < sizeof(tag) - 1u; ++index) {
-        hash ^= (uint8_t)tag[index];
+    for (; *tag != '\0'; ++tag) {
+        hash ^= (uint8_t)*tag;
         hash *= 16777619u;
     }
     hash = mix(hash, settings->address);
@@ -169,4 +170,16 @@ uint32_t crux_network_settings_check_key(const crux_network_settings_t *settings
     hash ^= hash >> 16;
     /* Zero is what a record that was never written reads as. */
     return hash == 0u ? 1u : hash;
+}
+
+uint32_t crux_network_settings_check_key(const crux_network_settings_t *settings)
+{
+    return key_of("crux.net.v1", settings);
+}
+
+uint32_t network_dhcp_check_key(void)
+{
+    static const crux_network_settings_t no_values = {0u, 0u, false, 0u};
+
+    return key_of("crux.net.dhcp.v1", &no_values);
 }

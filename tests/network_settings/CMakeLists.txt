@@ -68,6 +68,23 @@ add_test(NAME NetworkSettings.progress COMMAND network_settings_progress)
 add_dependencies(network_settings_busy network_settings_progress)
 set_tests_properties(NetworkSettings.progress PROPERTIES TIMEOUT 60)
 
+# The service as an image with DHCP builds it, over the same fixture and a fake DHCP port.
+add_executable(network_settings_dhcp dhcp.c net_test.c fake_port.c ${CRUX_NETWORK_SETTINGS_SOURCES}
+    ../../components/config_service/src/config_service.c)
+target_include_directories(network_settings_dhcp PRIVATE . ../configuration
+    ../../components/network_settings/src ../../components/config_service/src)
+target_compile_definitions(network_settings_dhcp PRIVATE CRUX_NETWORK_SETTINGS_TESTING=1
+    CRUX_NETWORK_SETTINGS_DHCP=1 CRUX_CONFIG_SERVICE_SAVE_WAIT_MS=50u
+    CRUX_NETWORK_SETTINGS_BUSY_WAIT_MS=400u CRUX_NETWORK_SETTINGS_BUSY_STEP_MS=10u _GNU_SOURCE)
+target_link_libraries(network_settings_dhcp PRIVATE crux_network_settings_api
+    crux_access_test_composition crux_config_service_fake_events crux_configuration_fake_provider
+    crux::sync crux::thread crux::configuration Threads::Threads)
+target_compile_options(network_settings_dhcp PRIVATE -Wall -Wextra -Wpedantic -Werror -UNDEBUG)
+add_test(NAME NetworkSettings.dhcp COMMAND network_settings_dhcp)
+set_tests_properties(NetworkSettings.dhcp PROPERTIES TIMEOUT 240)
+# As the progress suite: scripts/test-network-settings.sh builds it with the boot suite.
+add_dependencies(network_settings_boot network_settings_dhcp)
+
 # On the no-provider port, as a composition selects it while no Configuration provider exists.
 add_executable(network_settings_no_provider no_provider.c
     $<TARGET_OBJECTS:network_settings_test_fixture>)
@@ -113,4 +130,20 @@ if(TARGET cli_test_scripted)
     target_compile_options(network_settings_cli PRIVATE -Wall -Wextra -Wpedantic -Werror -UNDEBUG)
     add_test(NAME NetworkSettings.cli COMMAND network_settings_cli)
     set_tests_properties(NetworkSettings.cli PROPERTIES TIMEOUT 60)
+
+    # The same commands in an image with DHCP.
+    add_executable(network_settings_cli_dhcp cli_dhcp.c ${CRUX_NETWORK_SETTINGS_SOURCES}
+        ../../components/network_settings/src/network_settings_cli.c
+        ../../components/config_service/src/config_service.c)
+    target_include_directories(network_settings_cli_dhcp PRIVATE ../../components/network_settings/src
+        ../../components/config_service/src ../configuration)
+    target_compile_definitions(network_settings_cli_dhcp PRIVATE CRUX_NETWORK_SETTINGS_TESTING=1
+        CRUX_NETWORK_SETTINGS_DHCP=1 CRUX_CONFIG_SERVICE_SAVE_WAIT_MS=50u _GNU_SOURCE)
+    target_link_libraries(network_settings_cli_dhcp PRIVATE cli_test_scripted
+        crux_network_settings_api crux_config_service_fake_events crux_configuration_fake_provider
+        crux::configuration crux::sync crux::thread Threads::Threads)
+    target_compile_options(network_settings_cli_dhcp PRIVATE -Wall -Wextra -Wpedantic -Werror -UNDEBUG)
+    add_test(NAME NetworkSettings.cli_dhcp COMMAND network_settings_cli_dhcp)
+    set_tests_properties(NetworkSettings.cli_dhcp PROPERTIES TIMEOUT 60)
+    add_dependencies(network_settings_cli network_settings_cli_dhcp)
 endif()
