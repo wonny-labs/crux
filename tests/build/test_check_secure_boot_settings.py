@@ -8,7 +8,8 @@ fails when
 * the application is built without the update agent's security counter check
   (CONFIG_CRUX_UPDATE_AGENT_COUNTER, gate G8 of docs/update-agent-contract.md),
 * MCUboot does not validate signatures (CONFIG_BOOT_SIGNATURE_TYPE_NONE=y, or CONFIG_BOOT_VALIDATE_SLOT0 off),
-* MCUboot serial recovery is on (CONFIG_MCUBOOT_SERIAL=y),
+* MCUboot serial recovery is on (CONFIG_MCUBOOT_SERIAL=y); with --allow-serial-recovery, only when one of its
+  settings is unsafe,
 * MCUboot trusts or holds a published MCUboot test key (the eMMC image tool's check, reused), or
 * CONFIG_BOOT_SIGNATURE_KEY_FILE names fewer than two different public keys (active and standby), an entry gives
   no ECDSA P-256 public key, or the key list is combined with CONFIG_BOOT_HW_KEY, CONFIG_BOOT_BUILTIN_KEY or
@@ -21,7 +22,8 @@ Where the option names come from (read in the pinned sources for this change, MC
   BOOT_VALIDATE_SLOT0 (default y), BOOT_SIGNATURE_KEY_FILE ("PEM key file (or comma-separated list)"; its help
   says multi-key mode is mutually exclusive with BOOT_HW_KEY, BOOT_BUILTIN_KEY and BOOT_BYPASS_KEY_MATCH),
   BOOT_HW_KEY, BOOT_BUILTIN_KEY and BOOT_BYPASS_KEY_MATCH.
-* MCUboot boot/zephyr/Kconfig.serial_recovery: MCUBOOT_SERIAL ("MCUboot serial recovery").
+* MCUboot boot/zephyr/Kconfig.serial_recovery: MCUBOOT_SERIAL ("MCUboot serial recovery"), its transports, the
+  ways to enter it (BOOT_SERIAL_*), its commands and BOOT_SERIAL_INACTIVITY_TIMEOUT.
 * MCUboot boot/zephyr/CMakeLists.txt: each comma-separated entry of BOOT_SIGNATURE_KEY_FILE becomes one embedded
   key (`imgtool.py getpub` writes the public half), and MCUBOOT_SIGN_KEY_COUNT is the number of entries; the
   same key twice is embedded twice.
@@ -158,6 +160,22 @@ class KeysCase(unittest.TestCase):
         options.update(changes)
         return config_text(options)
 
+    # Serial recovery with safe settings (rule 3 with --allow-serial-recovery).
+    REQUIRED = ("CONFIG_BOOT_SERIAL_UART", "CONFIG_BOOT_SERIAL_BOOT_MODE", "CONFIG_BOOT_SERIAL_NO_APPLICATION",
+                "CONFIG_CRUX_BOOT_RESTART_WITHOUT_IMAGE")
+    FORBIDDEN = ("CONFIG_BOOT_SERIAL_CDC_ACM", "CONFIG_BOOT_SERIAL_ENTRANCE_GPIO", "CONFIG_BOOT_SERIAL_PIN_RESET",
+                 "CONFIG_BOOT_SERIAL_WAIT_FOR_DFU", "CONFIG_MCUBOOT_SERIAL_DIRECT_IMAGE_UPLOAD",
+                 "CONFIG_BOOT_MGMT_ECHO", "CONFIG_ENABLE_MGMT_PERUSER")
+    LIMIT = "CONFIG_BOOT_SERIAL_INACTIVITY_TIMEOUT"
+    FLASH_DISK = ("CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE", "CONFIG_CRUX_FLASH_DISK_ERASE_IN_RECOVERY")
+
+    def recovery(self, **changes):
+        options = {"CONFIG_MCUBOOT_SERIAL": "y", self.LIMIT: "600000"}
+        options.update({option: "y" for option in self.REQUIRED})
+        options.update({option: NOT_SET for option in self.FORBIDDEN})
+        options.update(changes)
+        return self.mcuboot(**options)
+
     @staticmethod
     def app(**changes):
         options = {
@@ -238,6 +256,52 @@ class SerialRecoveryTest(KeysCase):
         for value in (None, NOT_SET, "n"):
             with self.subTest(value=value):
                 self.assertEqual([], self.bootloader_problems(self.mcuboot(CONFIG_MCUBOOT_SERIAL=value)))
+
+
+class AllowedSerialRecoveryTest(KeysCase):
+    """Rule 3 with --allow-serial-recovery: serial recovery may be on, with safe settings only."""
+
+    def allowed(self, text):
+        return CHECK.bootloader_problems(CHECK.parse_config(text), allow_serial_recovery=True)
+
+    def test_safe_settings_pass_only_with_the_permission(self):
+        self.assertEqual([], self.allowed(self.recovery()))
+        self.assertEqual(self.bootloader_problems(self.mcuboot(CONFIG_MCUBOOT_SERIAL="y")),
+                         self.bootloader_problems(self.recovery()))
+        self.assertRefused(self.bootloader_problems(self.recovery()), "CONFIG_MCUBOOT_SERIAL=y")
+
+    def test_a_bootloader_without_recovery_passes_with_the_permission(self):
+        self.assertEqual([], self.allowed(self.mcuboot()))
+
+    def test_each_required_setting_that_is_missing_fails(self):
+        for option in self.REQUIRED:
+            for value in (None, NOT_SET, "n"):
+                with self.subTest(option=option, value=value):
+                    self.assertRefused(self.allowed(self.recovery(**{option: value})), option)
+
+    def test_each_other_way_in_and_extra_command_fails(self):
+        for option in self.FORBIDDEN:
+            with self.subTest(option=option):
+                self.assertRefused(self.allowed(self.recovery(**{option: "y"})), option)
+
+    def test_a_session_without_a_limit_fails(self):
+        for value in (None, NOT_SET, "0", "-1", "ten"):
+            with self.subTest(value=value):
+                self.assertRefused(self.allowed(self.recovery(**{self.LIMIT: value})), self.LIMIT)
+
+    def test_the_flash_disk_erases_only_in_a_session(self):
+        both = {option: "y" for option in self.FLASH_DISK}
+        self.assertEqual([], self.allowed(self.recovery(CONFIG_CRUX_FLASH_DISK="y", **both)))
+        for option in self.FLASH_DISK:
+            with self.subTest(option=option):
+                text = self.recovery(CONFIG_CRUX_FLASH_DISK="y", **{**both, option: NOT_SET})
+                self.assertRefused(self.allowed(text), option)
+
+    def test_the_other_rules_stay(self):
+        self.assertRefused(self.allowed(self.recovery(CONFIG_BOOT_VALIDATE_SLOT0="n")), "CONFIG_BOOT_VALIDATE_SLOT0")
+        self.assertRefused(self.allowed(self.recovery(CONFIG_BOOT_SIGNATURE_KEY_FILE=f'"{self.active}"')), "standby")
+        keys = f'"/ws/bootloader/mcuboot/root-ec-p256.pem,{self.standby}"'
+        self.assertRefused(self.allowed(self.recovery(CONFIG_BOOT_SIGNATURE_KEY_FILE=keys)), "root-ec-p256.pem")
 
 
 class TestKeyTest(KeysCase):
@@ -369,9 +433,9 @@ class CommandLineTest(KeysCase):
             paths.append(path)
         return paths
 
-    def run_check(self, mcuboot, app):
+    def run_check(self, mcuboot, app, *options):
         return subprocess.run([sys.executable, "-I", str(SCRIPT), "--mcuboot-config", str(mcuboot),
-                               "--app-config", str(app)], capture_output=True, text=True)
+                               "--app-config", str(app), *options], capture_output=True, text=True)
 
     def test_a_good_build_passes(self):
         result = self.run_check(*self.write(self.mcuboot(), self.app()))
@@ -384,6 +448,17 @@ class CommandLineTest(KeysCase):
         self.assertEqual(1, result.returncode, result.stdout)
         self.assertIn("CONFIG_MCUBOOT_SERIAL", result.stderr)
         self.assertIn(str(mcuboot), result.stderr)
+
+    def test_serial_recovery_needs_the_option_on_the_command_line(self):
+        paths = self.write(self.recovery(), self.app())
+        self.assertEqual(1, self.run_check(*paths).returncode)
+        result = self.run_check(*paths, "--allow-serial-recovery")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("CONFIG_MCUBOOT_HW_DOWNGRADE_PREVENTION", result.stdout)
+        paths = self.write(self.recovery(CONFIG_MCUBOOT_HW_DOWNGRADE_PREVENTION="y"), self.app())
+        result = self.run_check(*paths, "--allow-serial-recovery")
+        self.assertNotIn("CONFIG_MCUBOOT_HW_DOWNGRADE_PREVENTION", result.stdout)
+        self.assertIn("serial recovery on", result.stdout)
 
     def test_a_failure_in_each_file_is_reported_together(self):
         mcuboot, app = self.write(self.mcuboot(CONFIG_BOOT_SIGNATURE_KEY_FILE=f'"{self.active}"'),

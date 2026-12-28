@@ -2,14 +2,14 @@
 
 > **Status:** Prototype, merged (#435) and off by default. D1 to D9 adopted as recommended on 2026-12-04, and a third choice for D3 later (see [Decisions](#decisions)); D6 and D9 wait for a board measurement. The adoption is no eMMC support claim.
 > **Verified:** By `native_sim` run against the eMMC simulator (a model): the driver cases in five profiles, the build guard tests, and the power-cut replay over the driver's real write trace (P1 to P6); commands and results are in this page.
-> **Not verified:** Any eMMC device or board; MCUboot running on top of the driver, with or without `CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE`; an upload in MCUboot's serial recovery; the stack peak and boot time of an RT1060 bootloader with the driver (its static size is measured by build only, see D5); the device's timeouts; the five prepared mutants (not run).
+> **Not verified:** Any eMMC device or board; MCUboot running on top of the driver, with or without `CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE`; an upload in MCUboot's serial recovery to this driver; the stack peak and boot time of an RT1060 bootloader with the driver (its static size is measured by build only, see D5); the device's timeouts; the five prepared mutants (not run).
 > **Read this first / then:** [boot overview](boot-overview.md), then the [eMMC boot and update feasibility](boot-emmc-investigation.md) record and the [trailer replay record](evidence/boot-emmc/trailer-replay/README.md), then "What it is", "What was not done" and "Decisions".
 
 | Field | Value |
 | --- | --- |
 | Claim | **No eMMC support claim.** The driver was built and tested on `native_sim` against the eMMC simulator, which is a model. No hardware, flash, reset or fuse operation was run. |
 | Issue context | [#298](https://github.com/wonny-labs/crux/issues/298) section 2, "What a backend would be", and [#310](https://github.com/wonny-labs/crux/issues/310). The model results that shape the driver are in the [trailer replay record](evidence/boot-emmc/trailer-replay/README.md). |
-| Code | `zephyr/drivers/flash/` (driver, Kconfig, CMake), `zephyr/boot/hooks/` (MCUboot's status hook), `zephyr/dts/bindings/flash/crux,flash-disk.yaml`, `tests/native/emmc_flash_disk/`, `tests/native/emmc_flash_replay/` |
+| Code | `zephyr/drivers/flash/` (driver, Kconfig, CMake), `zephyr/boot/hooks/` (MCUboot's status and start hooks), `zephyr/dts/bindings/flash/crux,flash-disk.yaml`, `tests/native/emmc_flash_disk/`, `tests/native/emmc_flash_replay/` |
 | Default | Off. `CONFIG_CRUX_FLASH_DISK` is `n` unless an image selects it. |
 
 ## What it is
@@ -167,6 +167,40 @@ The switch opens the whole device; MCUboot's upload reaches only image slots.
 would erase slots after a read error again; and a device that reports no explicit erase, because bootutil would then
 overwrite a refused slot by writes.
 
+#### Without an image that starts
+
+By itself, MCUboot stops when it finds no image that it can start, or waits in serial recovery without a limit. With
+`CONFIG_CRUX_BOOT_RESTART_WITHOUT_IMAGE=y` in the bootloader the unit keeps trying (`zephyr/boot/hooks/boot_go.c`):
+
+| MCUboot | First failure | The next failure |
+| --- | --- | --- |
+| Without serial recovery | Waits 10 s and restarts | The same, for as long as no image starts |
+| With serial recovery | Waits 1 s and restarts | Opens serial recovery. The session ends `CONFIG_BOOT_SERIAL_INACTIVITY_TIMEOUT` after the last command, and the unit restarts and tries the images again |
+
+- **How:** `boot_go_hook()` calls `boot_go()` itself. "The next failure" means that the reset cause shows a restart by
+  software, so nothing is stored. An application that restarted the unit just before hides the first try, and so does a
+  driver that keeps old reset causes: recovery then opens one start earlier. To open it with the time limit, the hook
+  sets Zephyr's retained boot mode, which MCUboot reads next.
+- **A request for recovery** by the boot mode skips `boot_go()`, so it does not use up the trial of a new image.
+- **Each session checks the slots.** After `boot_go()` MCUboot would check the copy in the RAM in every session that
+  `boot_serial_start()` does not open: the boot mode with a time limit, and `CONFIG_BOOT_SERIAL_WAIT_FOR_DFU`. The hook
+  calls `boot_set_image_data_in_nvm()` before each of them.
+- **Needs** `CONFIG_BOOT_RAM_LOAD` and `CONFIG_BOOT_GO_HOOKS`; with serial recovery also
+  `CONFIG_BOOT_SERIAL_BOOT_MODE`, `CONFIG_BOOT_SERIAL_NO_APPLICATION`, an inactivity timeout above 0, and a retained
+  boot mode in the devicetree. The build checks the options. The image cannot have a `boot_go_hook()` of its own.
+- **Settings:** recovery stays off by default. A build with it needs the profile `with-serial-recovery` and
+  `scripts/check-secure-boot-settings.py --allow-serial-recovery` ([test suites](../tests/suites.md)). Both are for
+  builds that do not ship.
+- **Not covered:** a fault inside `boot_go()` that makes MCUboot panic, which only the watchdog ends; and a boot mode
+  that cannot be stored, after which the session has no time limit.
+- **Not verified:** a build for a target, the reset cause and the retained boot mode on a board, and the watchdog there.
+  The host tests run MCUboot's own `main.c`, loader and upload code over slots in memory.
+
+**Label:** the hook, the boot mode and the timeout are *documented but optional* (`boot/zephyr/Kconfig` and
+`boot/zephyr/Kconfig.serial_recovery` of the pinned MCUboot); the rule when to restart is *project-specific*. Rejected
+alternatives: a patch of `main.c`, which Crux would have to carry at each update; and a stored count of failures, a
+second record that can be lost or wrong.
+
 ## How to run the tests
 
 The tests need `native_sim` and a Zephyr tree at the revision that `west.yml` pins. The driver cases above ran at that revision; the replay and the mutants ran on v4.4.2, and a run of them on the pinned revision is not recorded on this page. In a west workspace with the module discovered:
@@ -180,7 +214,8 @@ Repeat with `-- -DCONFIG_CRUX_EMMC_SIM_CACHE_KB=0`, `-- -DCONFIG_CRUX_FLASH_DISK
 `-- -DCONFIG_IS_BOOTLOADER=y -DCONFIG_CRUX_FLASH_DISK_REFUSE_ERASE=y` and
 `-- -DCONFIG_CRUX_FLASH_DISK_FLUSH_CONTROL=y`. `tests/native/emmc_flash_disk/testcase.yaml` names the five profiles
 for Twister. `tests/native/emmc_flash_disk_recovery` is built the same way, without options; no run of it is recorded
-yet. `python3 -m unittest discover -s tests/build -p test_flash_disk_recovery.py` checks the same exception on the host.
+yet. `python3 -m unittest discover -s tests/build -p test_flash_disk_recovery.py` checks the same exception on the host,
+and `test_boot_go_hook.py` checks the restart without an image.
 
 For the replay, build `tests/native/emmc_flash_replay` twice, the second time with
 `-DCONFIG_CRUX_FLASH_DISK_FLUSH_CONTROL=y`, and run:

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A unit whose MCUboot finds no image restarts and then waits in serial recovery (CONFIG_CRUX_BOOT_RESTART_WITHOUT_IMAGE).
+"""A unit whose MCUboot finds no image keeps trying (CONFIG_CRUX_BOOT_RESTART_WITHOUT_IMAGE).
 
 The runs build MCUboot's real main.c, io.c, loader and serial recovery with the hook zephyr/boot/hooks/boot_go.c on the
 host (fixtures/boot_go_hook), and follow a unit from one start to the next. They need the MCUboot of the west group
@@ -37,7 +37,8 @@ BASE = ("CONFIG_MCUBOOT", "CONFIG_BOOT_RAM_LOAD", "CONFIG_BOOT_RAM_LOAD_REVERT",
         "CONFIG_MCUBOOT_BOOT_MAX_ALIGN=8")
 # The raw protocol keeps base64 and the CRC of the text frames out of the test. The commands are the same.
 SERIAL = ("CONFIG_MCUBOOT_SERIAL", "CONFIG_BOOT_SERIAL_RAW_PROTOCOL", "CONFIG_BOOT_SERIAL_IMG_GRP_IMAGE_STATE",
-          "CONFIG_BOOT_SERIAL_IMG_GRP_HASH", "CONFIG_BOOT_SERIAL_MAX_RECEIVE_SIZE=1024", "CONFIG_BOOT_SERIAL_UNALIGNED_BUFFER_SIZE=512",
+          "CONFIG_BOOT_SERIAL_IMG_GRP_HASH", "CONFIG_BOOT_SERIAL_MAX_RECEIVE_SIZE=1024",
+          "CONFIG_BOOT_SERIAL_UNALIGNED_BUFFER_SIZE=512",
           "CONFIG_BOOT_SERIAL_BOOT_MODE", "CONFIG_BOOT_SERIAL_NO_APPLICATION")
 LIMIT = ("CONFIG_BOOT_SERIAL_INACTIVITY_TIMEOUT=600000",)
 WINDOW = ("CONFIG_BOOT_SERIAL_WAIT_FOR_DFU", "CONFIG_BOOT_SERIAL_WAIT_FOR_DFU_TIMEOUT=500")
@@ -79,20 +80,22 @@ class BootGoHookTest(unittest.TestCase):
     def program(self, level, options, hook=HOOK):
         boot = MCUBOOT / "boot"
         bootutil = boot / "bootutil"
+        serial = boot / "boot_serial"
         tinycrypt = MCUBOOT / "ext/tinycrypt/lib"
-        includes = (FIXTURE / "include", self.folder / "headers", boot / "zephyr/include", bootutil, bootutil / "include", bootutil / "src",
-                    boot / "boot_serial/include", boot / "boot_serial/src", boot / "zcbor/include", tinycrypt / "include")
+        includes = (FIXTURE / "include", self.folder / "headers", boot / "zephyr/include", bootutil,
+                    bootutil / "include", bootutil / "src", serial / "include", serial / "src",
+                    boot / "zcbor/include", tinycrypt / "include")
         sources = [self.ram_load, *(bootutil / f"src/{name}.c" for name in patch.SOURCES),
                    *(tinycrypt / f"source/{name}.c" for name in ("sha256", "utils")),
                    *(boot / f"zcbor/src/zcbor_{name}.c" for name in ("common", "decode", "encode")),
                    patch.FIXTURE / "fault_injection.c", FIXTURE / "mcuboot_main.c", FIXTURE / "test_boot_go.c", hook]
         if "CONFIG_MCUBOOT_SERIAL" in options:
-            sources += [boot / "zephyr/io.c", *(boot / f"boot_serial/src/{name}.c" for name in ("boot_serial", "zcbor_bulk"))]
+            sources += [boot / "zephyr/io.c", serial / "src/boot_serial.c", serial / "src/zcbor_bulk.c"]
         program = self.folder / "test"
         built = subprocess.run(
-            [patch.CC, "-std=gnu11", "-O1", "-Wall", "-Werror", "-Wno-pointer-sign", "-Wno-unused-variable", "-DNDEBUG", "-D__BOOTSIM__",
-             "-D__ZEPHYR__", f"-DCONFIG_BOOT_FIH_PROFILE_{level}", '-DMCUBOOT_TARGET_CONFIG="stand_in.h"',
-             f'-DMCUBOOT_MAIN_C="{boot / "zephyr/main.c"}"',
+            [patch.CC, "-std=gnu11", "-O1", "-Wall", "-Werror", "-Wno-pointer-sign", "-Wno-unused-variable",
+             "-DNDEBUG", "-D__BOOTSIM__", "-D__ZEPHYR__", f"-DCONFIG_BOOT_FIH_PROFILE_{level}",
+             '-DMCUBOOT_TARGET_CONFIG="stand_in.h"', f'-DMCUBOOT_MAIN_C="{boot / "zephyr/main.c"}"',
              *(f"-D{option}" if "=" in option else f"-D{option}=1" for option in options),
              *(f"-I{folder}" for folder in includes), *map(str, sources), "-o", str(program)],
             capture_output=True, text=True, check=False)

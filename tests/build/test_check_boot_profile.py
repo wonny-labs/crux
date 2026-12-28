@@ -4,8 +4,8 @@
 
 The check reads the resolved `.config` of MCUboot and of the application, the MCUboot ELF and, optionally, the
 eMMC boot image or signed binary made from it. The profile named by --profile lists the settings it forbids and
-requires, the existing secure-boot rules it applies, and its key rules. Only `bench` is defined; `qualification`
-and `shipping` are refused until they are.
+requires, the existing secure-boot rules it applies, and its key rules. `bench` and `with-serial-recovery` are
+defined; `qualification` and `shipping` are refused until they are.
 
 The bench profile fails a build with
 * MCUboot serial recovery (CONFIG_MCUBOOT_SERIAL and the options of Kconfig.serial_recovery),
@@ -290,6 +290,52 @@ class BenchForbiddenTest(ProfileCase):
                                    "CONFIG_CRUX_UPDATE_AGENT_COUNTER")
 
 
+class SerialRecoveryProfileTest(ProfileCase):
+    """with-serial-recovery: the bench rules, with MCUboot's serial recovery on and only its safe settings."""
+
+    NAME = "with-serial-recovery"
+    REQUIRED = ("CONFIG_MCUBOOT_SERIAL", "CONFIG_BOOT_SERIAL_UART", "CONFIG_BOOT_SERIAL_BOOT_MODE",
+                "CONFIG_BOOT_SERIAL_NO_APPLICATION", "CONFIG_CRUX_BOOT_RESTART_WITHOUT_IMAGE")
+
+    def rules(self, name):
+        path = PROFILES / f"{name}.json"
+        self.assertTrue(path.is_file(), f"{path.name} does not exist")
+        return json.loads(path.read_text(encoding="utf-8"))
+
+    def recovery(self, **changes):
+        return self.arguments(profile=self.NAME, mcuboot={**{option: "y" for option in self.REQUIRED}, **changes})
+
+    def test_a_build_with_safe_recovery_passes_this_profile_and_not_bench(self):
+        self.assertVerdict(0, self.recovery())
+        argv = self.arguments(mcuboot={option: "y" for option in self.REQUIRED})
+        self.assertVerdict(1, argv, "CONFIG_MCUBOOT_SERIAL")
+
+    def test_each_missing_setting_fails(self):
+        for option in self.REQUIRED + ("CONFIG_BOOT_SIGNATURE_TYPE_ECDSA_P256",):
+            with self.subTest(option=option):
+                self.assertVerdict(1, self.recovery(**{option: "n"}), option)
+
+    def test_each_forbidden_setting_fails(self):
+        for option in self.rules(self.NAME)["mcuboot"]["forbidden"]:
+            with self.subTest(option=option):
+                self.assertVerdict(1, self.recovery(**{option: "y"}), option)
+
+    def test_it_differs_from_bench_only_in_what_recovery_needs(self):
+        """MCUboot's own counter check may be on or off here: a shipped unit with recovery needs it on."""
+        bench, recovery = self.rules("bench"), self.rules(self.NAME)
+        self.assertEqual({"CONFIG_BOOT_SERIAL_UART", "CONFIG_BOOT_SERIAL_BOOT_MODE",
+                          "CONFIG_BOOT_SERIAL_NO_APPLICATION", "CONFIG_MCUBOOT_HW_DOWNGRADE_PREVENTION"},
+                         set(bench["mcuboot"]["forbidden"]) - set(recovery["mcuboot"]["forbidden"]))
+        self.assertEqual({"serial-recovery"}, set(bench["checks"]) - set(recovery["checks"]))
+        for part in ("application", "keys"):
+            self.assertEqual(bench[part], recovery[part])
+
+    def test_it_has_every_rule_of_the_settings_check(self):
+        rules, settings = self.rules(self.NAME)["mcuboot"], CHECK.SETTINGS
+        self.assertEqual(set(), set(settings.RECOVERY_REQUIRED) - set(rules["required"]))
+        self.assertEqual(set(), set(settings.RECOVERY_FORBIDDEN) - set(rules["forbidden"]))
+
+
 class KeyTest(ProfileCase):
     """Published MCUboot test keys and development keys, in the .config key list and in the images."""
 
@@ -387,7 +433,8 @@ class ProfileSelectionTest(ProfileCase):
                 self.assertVerdict(2, self.arguments(profile=name), "not yet defined")
 
     def test_the_profiles_in_the_repository(self):
-        self.assertEqual({"bench", "qualification", "shipping"}, {path.stem for path in PROFILES.glob("*.json")})
+        self.assertEqual({"bench", "qualification", "shipping", "with-serial-recovery"},
+                         {path.stem for path in PROFILES.glob("*.json")})
 
     def custom_profile(self, profile):
         directory = self.tmp / "profiles"
