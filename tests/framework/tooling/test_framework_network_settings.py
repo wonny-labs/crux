@@ -243,10 +243,11 @@ class FactoryReset(unittest.TestCase):
         self.assertIn("#define REBOOT_FACTORY_RESET_MS (REBOOT_SSH_STOP_MS + CONFIGURATION_CLOSE_WAIT_MS)",
                       read(thread))
         # With the file log, the planned reset also waits for it (REBOOT_LOG_SYNC_MS), and a factory
-        # reset for the end of its write (REBOOT_LOG_CLOSE_MS).
+        # reset for the end of its write (REBOOT_LOG_CLOSE_MS). With the crash records as files it waits
+        # for the end of that store (REBOOT_CRASH_CLOSE_MS).
         self.assertRegex(read(thread), r"#define REBOOT_RELOAD_MS\s*\\\n\s*\(REBOOT_CALL_MS \+ REBOOT_PLANNED_STOP_MS "
                                        r"\+ REBOOT_FACTORY_RESET_MS \+ REBOOT_LOG_SYNC_MS \+\s*\\\n"
-                                       r"\s*REBOOT_LOG_CLOSE_MS\)")
+                                       r"\s*REBOOT_LOG_CLOSE_MS \+ REBOOT_CRASH_CLOSE_MS\)")
 
     def test_the_reboot_thread_has_the_stack_of_the_threads_that_save(self):
         thread = read("framework/ports/zephyr/reboot_zephyr.c")

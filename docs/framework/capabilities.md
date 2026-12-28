@@ -91,6 +91,8 @@ and cleared.
 - `CONFIG_CRUX_FRAMEWORK_CRASH_DUMP` also keeps the registers and the stack of the thread that failed. The next boot
   logs the program counter, and GDB shows the call stack from the saved RAM: [Find the cause of a fatal
   error](crash-dump.md). It is off by default, needs its own retained RAM, and has run on an emulated processor only.
+  `CONFIG_CRUX_FRAMEWORK_CRASH_DUMP_STORE`, also off by default, then
+  [stores the record as files](crash-dump.md#store-the-record-as-files) for an administrator.
 - A fault in a driver or in an init function of the application, before the framework starts, is counted too. If it
   comes at every start, the device resets without end, because safe mode begins only in the framework's first startup
   step. A fault before the retained region is ready leaves no record: the next start that reaches the first step counts
@@ -210,6 +212,7 @@ exists. A session has the built-in commands of Crux: `help`, `logout` and `passw
 | `factory reset` | [Factory reset](#factory-reset) | `access.manage` |
 | `test fault` | Causes a fatal error to test the [reset](#health-supervision), in a development image with `CONFIG_CRUX_FRAMEWORK_FAULT_COMMAND` only | `system.reboot` |
 | `log status`, `log file ...` | Show and set the [log files](#log-files), in an image that has them | the status read permission; `access.manage` |
+| `crash list`, `crash clear` | Show and remove the [stored crash records](crash-dump.md#store-the-record-as-files), in an image that has them | `access.manage` |
 
 A module of a product adds its own commands with one record at build time
 ([how to add one](../../templates/product/README.md#add-a-command), rules in
@@ -226,7 +229,8 @@ The command answers `restart requested`. The reset then runs before the restart,
 `!setup` at the login prompt.
 
 It removes every entry below the application data root, below the [file area](#file-area) (after it stops SSH,
-which ends every SSH and SFTP session) and below the [log files](#log-files)' directory (after it stops the file log),
+which ends every SSH and SFTP session), below the [log files](#log-files)' directory (after it stops the file log) and
+below that of the [stored crash records](crash-dump.md#store-the-record-as-files) (after it stops their store),
 in every image with Access, then the settings file, and then erases the accounts.
 Before that it overwrites what the image keeps in RAM over a reset: the last log lines and the
 [crash record](crash-dump.md).
@@ -250,6 +254,7 @@ its blocks; the erase method is a product decision ([specification section 5.3](
 | An update has hung, in an image with the [update commands](#update-commands) (`an update hangs, nothing was removed`) | Nothing is removed; the device restarts | Repeat it after the restart |
 | SSH does not stop, or is still starting | Nothing is removed (`ssh did not stop`) | Repeat it |
 | The file log does not stop: a write does not end within 5 seconds, for example because the volume hangs, or an operator is changing or clearing the log files (`the file log did not stop, nothing was removed`) | Nothing is removed; the device restarts. When the volume hangs, the watchdog can reset the device first, and that reset counts towards safe mode | Repeat it after the restart |
+| A crash record is being stored and a write does not end within 5 seconds, or an operator is showing or clearing the records (`crash record store not stopped, nothing was removed`) | Nothing is removed; the device restarts | Repeat it after the restart |
 | The log lines or the crash record in RAM cannot be overwritten (`... in RAM not erased, cut the power`) | Everything else is removed, and the factory reset ends as failed | Cut the power, which clears RAM. When the message comes back, the memory or its driver is at fault |
 | An entry or the settings file cannot be removed, a directory cannot be read (for example a file named `sftp`), or a path is 256 bytes or longer | The reset fails before the accounts are erased; some data may already be gone | Repeat it; if it fails again, the volume needs repair or preparation |
 | A root holds more than 1024 entries, files and directories together | The reset removes 1024 and fails before the accounts are erased | Repeat it; each repeat removes the next 1024 |
@@ -273,8 +278,9 @@ cycle clears it.
 ## File area
 
 `CONFIG_CRUX_FRAMEWORK_FILE_AREA` starts the Crux File service with the area `files`, on the directory `sftp` of the
-framework's volume (`framework/compose/file_area_start.c`), and in an image with [log files](#log-files) the read-only
-area `logs`. This section is about `files`. An image that serves SFTP or has the
+framework's volume (`framework/compose/file_area_start.c`), in an image with [log files](#log-files) the read-only
+area `logs`, and in one with [stored crash records](crash-dump.md#store-the-record-as-files) the read-only area
+`crashes`. This section is about `files`. An image that serves SFTP or has the
 [update commands](#update-commands) always has it. Another image may turn it on for commands of the product that read and write files; it needs `CONFIG_CRUX_FILE_SERVICE`, and the
 product does not call `crux_file_service_start()` itself.
 
@@ -384,8 +390,10 @@ GPL-3.0-or-later or commercial. A product builds it as [the template says](../..
   leaves SSH off. That option (`CONFIG_CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY`) needs web management, so at the
   pinned Zephyr no image has both.
 - **Commands.** An SSH session has the built-in commands of Crux and, with [network settings](#network-address), `network show` and `network set`. Of the framework's own commands, only
-  those of the [log files](#log-files) run over SSH. A product command runs over SSH only with `CONFIG_CRUX_FRAMEWORK_APP_COMMANDS_SSH`.
-- **Files.** SFTP serves the [file area](#file-area), with its roles and limits, and the [log files](#log-files) to read. An area has no subdirectories over
+  those of the [log files](#log-files) and of the [stored crash records](crash-dump.md#store-the-record-as-files)
+  (`crash list`, `crash clear`) run over SSH. A product command runs over SSH only with `CONFIG_CRUX_FRAMEWORK_APP_COMMANDS_SSH`.
+- **Files.** SFTP serves the [file area](#file-area), with its roles and limits, and to read the [log files](#log-files)
+  (area `logs`) and the stored crash records (area `crashes`, for `access.manage` only). An area has no subdirectories over
   SFTP, and a path of 256 bytes or more ends the connection ([SFTP design](../sftp-design.md)).
 
 The scenario `tests/framework/ssh` runs SSH on `native_sim`; no CI job runs it. Status:
