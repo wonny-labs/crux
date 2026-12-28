@@ -1251,7 +1251,7 @@ config CRUX_NETWORK_SETTINGS_DHCP
 	  static, and network recover returns to it. A device without a lease has no address and keeps
 	  asking for one.
 
-	  The service then also needs the two functions of <crux/network_settings_dhcp_port.h>
+	  The service then also needs the three functions of <crux/network_settings_dhcp_port.h>
 	  (Experimental). CONFIG_CRUX_NETWORK_SETTINGS_APPLY_ZEPHYR builds them over Zephyr's DHCPv4
 	  client; an application with its own apply port implements them.
 

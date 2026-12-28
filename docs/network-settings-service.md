@@ -56,7 +56,7 @@ flowchart TB
 `crux_netif` stays read-only and no native type reaches a public header. The apply port is the public
 `<crux/network_settings_apply_port.h>` (Experimental; ADR-0004 decision C3): two declarations,
 `crux_network_settings_port_apply` and `crux_network_settings_port_running`, that the product implements with its own
-native code. An image with DHCP also has the two functions of `<crux/network_settings_dhcp_port.h>`
+native code. An image with DHCP also has the three functions of `<crux/network_settings_dhcp_port.h>`
 ([DHCP](#dhcp)). The event port stays private in `components/network_settings/src/network_settings_port.h`.
 
 ## The five parameters
@@ -435,7 +435,7 @@ the worker ran leaves the event with no origin and no user, as the configuration
 | No saved change is applied live | W7 |
 | DHCP is not authenticated | Any device on the network can answer as a server and give a wrong address or gateway. Use DHCP only on a network that you trust. |
 | The client does not check that a leased address is free | RFC 2131 section 4.4.1 advises the check. A product can turn on `CONFIG_NET_IPV4_ACD`; that combination was not run. |
-| In a static start of an image with DHCP, one DHCP message may leave the port | Zephyr's network configuration can start its client before `crux_network_settings_boot()` stops it |
+| In a static start of an image with DHCP, DHCP messages may leave the port, and a lease may be taken for a short time, until `crux_network_settings_boot()` stops the client | Zephyr's network configuration starts its client before `main()`. A composition whose store cannot start still has to stop it: apply the defaults through the port, or call `crux_network_settings_port_dhcp_stop()` when the defaults are not usable. The framework does both. |
 | At Zephyr v4.5.0 a lease of more than about 49 days is renewed, and ends, earlier than the server said | `dhcpv4.c` computes the times in 32-bit milliseconds. Found by reading the source, not by a test. `network show` gives the server's time. |
 | An address change can invalidate a certificate that names the old address | #190 states how the certificate model behaves. In the framework the certificate keeps the default address. |
 | A listener bound to a fixed address does not follow a change | Leave `CONFIG_CRUX_SSH_BIND_ADDRESS` empty, and give the applied address to `crux_web_start()` in `bind_address` ([listen address](web-contract.md#where-the-server-listens)). The framework does both, and its build refuses another value. |
@@ -470,7 +470,7 @@ A target saves only with the Settings File provider of Configuration. Its tier, 
 | --- | --- |
 | Boot order: Access, the Configuration provider, `crux_network_settings_boot()`, `crux_config_service_start()` on a table that holds `crux_network_settings_entries()`, `crux_network_settings_start()`, `crux_network_settings_start_worker()` | `crux/network_settings.h` |
 | A provider of the apply port: `crux_network_settings_port_apply` and `_port_running`. On Zephyr, `CONFIG_CRUX_NETWORK_SETTINGS_APPLY_ZEPHYR` builds Crux's port on the default interface ([below](#the-zephyr-apply-port)). `crux_network_settings_no_apply` for a composition that applies nothing: it returns false for every apply, so the boot report reads `applied` false, `source` default and, when saved values exist, reason `APPLY_FAILED`, and `GET` shows no running values. Exactly one of the three: the product's own port, the Zephyr port or the no-op port. | The public `<crux/network_settings_apply_port.h>` (the product defines both functions), and the private `network_settings_port.h` for the event port |
-| With DHCP: the DHCP port. The Zephyr apply port brings it; a product with its own apply port implements both functions. No start step may wait for an address without a limit. | The public `<crux/network_settings_dhcp_port.h>` |
+| With DHCP: the DHCP port. The Zephyr apply port brings it; a product with its own apply port implements all three functions. No start step may wait for an address without a limit. | The public `<crux/network_settings_dhcp_port.h>` |
 | A provider of the event port: `crux_network_settings_security_events` | The same |
 | `network.read` and `network.write` in the roles that may see and change the address, and no role with `network.private` | The product's policy |
 | The commands. `CONFIG_CRUX_NETWORK_SETTINGS_CLI`, on by default with a console, puts them in the image as the module record `crux_network_settings`; a composition that passes the module records to `crux_cli_init()` has them. One that passes `crux_network_settings_cli_commands()` itself sets the symbol to `n`, because the registry refuses a command that is there twice. | [Command line contract](cli-contract.md#registering-module-commands-at-build-time), `crux/network_settings_cli.h` |
@@ -496,6 +496,7 @@ With `CONFIG_CRUX_NETWORK_SETTINGS_DHCP` the same file implements the DHCP port:
 | Function | What it does |
 | --- | --- |
 | `dhcp_start` | Clears the gateway, removes every IPv4 address and starts Zephyr's DHCPv4 client. Returns false, with no client running, when there is no default interface, when an address stays, or when the client refuses. |
+| `dhcp_stop` | Stops the client and leaves every static address and the gateway. |
 | `dhcp_lease` | Reads the client's state and lease from the interface, as Zephyr's shell does, and the address through `running`. |
 
 The option needs `CONFIG_NET_DHCPV4`. It turns `CONFIG_NET_DHCPV4_OPTION_NTP_SERVER` and `CONFIG_NET_DHCPV4_OPTION_DNS_ADDRESS`
@@ -551,7 +552,7 @@ console, or service access, undoes it.
 
 | Suite | Cases | Covers |
 | --- | --- | --- |
-| `NetworkSettings.validation` | 7 | Every line of the shared vectors, the address text and its formatter, each rule at each edge, 200,000 random settings against an oracle written as arithmetic, 100,000 random strings, and every mix of 80 sets and of 250,000 random pairs against the check key |
+| `NetworkSettings.validation` | 8 | Every line of the shared vectors, the address text and its formatter, each rule at each edge, 200,000 random settings against an oracle written as arithmetic, 100,000 random strings, and every mix of 80 sets and of 250,000 random pairs against the check key, whose value for two sets is fixed |
 | `NetworkSettings.boot` | 7 | Every row of the decision, a first boot, saved values, each fault, a refused apply, bad arguments |
 | `NetworkSettings.service` | 23 | Not ready, start, both permissions with every kind of session, the state, validation, the save and its write order, each of six failed writes, a refused write, an ended session, other marks, recovery |
 | `NetworkSettings.power_loss` | 92 | The table above, again with the table in the opposite order, one failed write on a store that then works, with and without its record stored, a failed flag on a recovered store in both table orders, a failed save at each write followed by the recovery cut after any write, a failed save at each write followed by another session's `config.save`, the check key written before and after the values whatever the table's order, a cut after each write between two sets whose mixture has the old check key, a torn record in each key at each length, and the 14 mixes of two stored sets |
@@ -566,8 +567,9 @@ console, or service access, undoes it.
 | `NetworkSettings.no_apply` | 2 | The no-op apply port: saved values and the defaults both read not applied, with `source` default, and `GET` shows the saved set and no running values |
 | `NetworkSettings.cli` | 17 | The table through the real registry. `network recover`: serial and not SSH, hidden without the permission, a failed save, a save in progress. `network show` and `network set`: both channels, each permission, the five lines, no running address, a set that saves for the next boot and applies nothing now, a remote session that goes on after a set, each rule's refusal with the names of `PUT`, 13 malformed lines, a busy service and a failed save |
 | `crux.network_settings.apply_zephyr` | 8 | `native_sim`, `scripts/test-network-settings-native.sh`: the Zephyr apply port on the loopback interface. The defaults replace the image's address; the saved set replaces the defaults, as the boot after a set does; a repeated apply; a saved link-local address read back and replaced; a failed add and a netmask set elsewhere, each leaving no address and no gateway, then the fallback, after a netmask failure also while the old address is held; no address, no running values; refused arguments |
-| `crux.framework.native_sim.network_dhcp` | 10 | `native_sim`: the DHCP port with Zephyr's client and a small server in the test. A lease, no server, a late server, renewal, the end of a lease, a changed address, also while a connection holds the old one, link down and up, a lease with no end, and a static address that ends the client |
-| `crux.framework.native_sim.network_settings.dhcp` | | `native_sim`: a framework image that changes to DHCP, starts without a server, serves HTTPS on an address that comes later, and recovers |
+| `crux.framework.native_sim.network_dhcp` | 11 | `native_sim`: the DHCP port with Zephyr's client and a small server in the test. A lease, no server, a late server, renewal, the end of a lease, a changed address, also while a connection holds the old one, link down and up, a lease with no end, a static address that ends the client, and a stop that leaves a static address |
+| `crux.framework.native_sim.network_settings.dhcp` | 1, with 3 boots | `native_sim`: a framework image that changes to DHCP, starts without a server, serves HTTPS on an address that comes later, and recovers |
+| `crux.framework.native_sim.network_settings.no_storage` | 1 | `native_sim`: a framework image with DHCP whose credential store cannot start. The default address stays, although a server answers. |
 | `Web.network_routes` | 18 | Both routes for success, no session, no permission, the forgery checks, each rule, 39 malformed bodies, content type, size, methods, one save at a time, a failed save, the closed connection, an ended session |
 | `Web.network_short_reads` | 1 | The same bodies, with the core handing them over 1, 2, 3, 7, 16, 255 and 256 bytes at a time through a wrapped `crux_web_read_body`, and the same answers |
 | `ManagementProviders.events` | | Now also the real event provider of this service: the three identifiers, their results, the user and channel of the session, no subject, and an ended session |

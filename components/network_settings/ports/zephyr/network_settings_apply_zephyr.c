@@ -263,6 +263,15 @@ bool crux_network_settings_port_dhcp_start(void)
     return iface->config.dhcpv4.state != NET_DHCPV4_DISABLED;
 }
 
+void crux_network_settings_port_dhcp_stop(void)
+{
+    struct net_if *iface = net_if_get_default();
+
+    if (iface != NULL) {
+        net_dhcpv4_stop(iface);
+    }
+}
+
 /* What the client wrote about its lease. Its lock is private to Zephyr. */
 struct client_view {
     enum net_dhcpv4_state state;

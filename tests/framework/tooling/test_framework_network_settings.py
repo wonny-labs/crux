@@ -152,6 +152,8 @@ class Start(unittest.TestCase):
         boot = phase.index("crux_framework_network_boot(&network_defaults)")
         self.assertLess(phase.index("crux_framework_mgmt_port_core_start("), boot)
         self.assertRegex(phase, r"if \(core_started\) \{\s*crux_framework_network_boot\(")
+        # Zephyr's DHCP client may run since before main(), so a failed core part ends it too.
+        self.assertRegex(phase, r"\} else \{\s*crux_framework_network_boot_default\(&network_defaults\);")
 
     def test_the_defaults_are_those_of_zephyrs_network_configuration(self):
         block = self.code[self.code.index("network_defaults_t network_defaults = {"):]

@@ -159,7 +159,9 @@ administrator, gets both. No role gets `network.private`, which would open the s
 
 **The default address** is `CONFIG_NET_CONFIG_MY_IPV4_ADDR`, `_NETMASK` and `_GW`. At each start, also in safe mode, the
 framework applies the saved address or the default one, before the application's `init` and before any listener opens.
-From the start of the kernel until then the device has the default address.
+From the start of the kernel until then the device has the default address. In an image with [DHCP](#dhcp), DHCP messages may
+leave the port in that time, also when a static address is chosen, and a lease may replace the default address until the
+framework stops the client.
 
 | At the start | Applied address | Health of the network service |
 |---|---|---|
@@ -168,7 +170,8 @@ From the start of the kernel until then the device has the default address.
 | Nothing saved, or `network recover` ran | The default one | Not changed |
 | The saved set is damaged, incomplete, not readable, or refused by the interface | The default one; the log says why | Degraded |
 | No default interface, or it refuses the default address too | None; the log says `no address applied` | Failed |
-| The defaults are not a usable address | None: the service stays off and the address of Zephyr stays | Failed |
+| The storage or Access did not start, in an image with DHCP | The default one, whatever is saved; the log says `no saved settings could be read` | Degraded |
+| The defaults are not a usable address | None: the service stays off, the address of Zephyr stays, and no DHCP client runs | Failed |
 | The service or its worker does not start | As above; no change can be saved | At least degraded |
 
 The device starts in every case. A product that selects the network as a start prerequisite holds its application while the
@@ -190,7 +193,8 @@ stays static, and the operator chooses with `network set dhcp`. After that resta
 - `network recover` on the serial console returns to the default address.
 
 The build refuses DHCP together with the network as a start prerequisite (`CONFIG_CRUX_FRAMEWORK_PREREQUISITE_NETWORK`): without a
-server the application would never start. Decisions, limits and what a server may set are in
+server the application would never start. It does not refuse time synchronisation as a start prerequisite, because DHCP changes
+nothing there: that service never reports healthy, so it holds the application with a static address too. Decisions, limits and what a server may set are in
 [the service's document](../network-settings-service.md#dhcp).
 
 ### Listeners and limits

@@ -1,18 +1,18 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /**
  * @file
- * @brief The DHCP port of the network settings service: two functions behind the choice of DHCP.
+ * @brief The DHCP port of the network settings service: three functions behind the choice of DHCP.
  *
  * Status: Experimental (ADR-0001 decision 4). Only an image whose service is built with DHCP calls
  * them: CONFIG_CRUX_NETWORK_SETTINGS_DHCP in the Zephyr module, the definition
- * CRUX_NETWORK_SETTINGS_DHCP on Host. Any other image needs neither function, and the apply port
+ * CRUX_NETWORK_SETTINGS_DHCP on Host. Any other image needs none of them, and the apply port
  * (<crux/network_settings_apply_port.h>) is the same in both.
  *
  * With CONFIG_CRUX_NETWORK_SETTINGS_APPLY_ZEPHYR Crux implements them over Zephyr's DHCPv4 client
  * on the default interface. A product that implements the apply port itself implements these too.
  * This header names no native type.
  *
- * Thread context only. Neither function may call back into the network settings service.
+ * Thread context only. No function may call back into the network settings service.
  */
 #ifndef CRUX_NETWORK_SETTINGS_DHCP_PORT_H
 #define CRUX_NETWORK_SETTINGS_DHCP_PORT_H
@@ -38,6 +38,15 @@ extern "C" {
  * the function must leave no client running.
  */
 bool crux_network_settings_port_dhcp_start(void);
+
+/**
+ * Stop the client, also one that the system started by itself, and leave every static address as it
+ * is. The service does not call it: crux_network_settings_port_apply() stops the client too. It is
+ * for a composition that has no usable default to apply, before or in place of
+ * crux_network_settings_boot(). Zephyr's network configuration (CONFIG_NET_CONFIG_SETTINGS) starts
+ * the client before main(), and a lease would then replace the static address.
+ */
+void crux_network_settings_port_dhcp_stop(void);
 
 /**
  * Report the lease that the interface has now. May run on the server thread and on a supervising

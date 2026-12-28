@@ -28,6 +28,10 @@ bool crux_network_settings_port_dhcp_start(void)
     return false;
 }
 
+void crux_network_settings_port_dhcp_stop(void)
+{
+}
+
 void crux_network_settings_port_dhcp_lease(crux_network_lease_t *lease)
 {
     lease->state = CRUX_NETWORK_LEASE_SEARCHING;
@@ -50,7 +54,7 @@ class PublicHeader(unittest.TestCase):
                                "-Wmissing-prototypes", *roots, "-fsyntax-only", "-x", "c", "-"],
                               input=source, capture_output=True, text=True, check=False)
 
-    def test_a_product_can_define_both_functions_with_this_header_only(self):
+    def test_a_product_can_define_the_three_functions_with_this_header_only(self):
         done = self.compile(PRODUCT)
         self.assertEqual(0, done.returncode, done.stderr)
         # -Wmissing-prototypes refuses a definition that no header declared.

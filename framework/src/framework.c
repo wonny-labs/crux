@@ -1268,6 +1268,8 @@ static int phase_storage_and_access(void)
      * part nothing can be read, and the default address stays. */
     if (core_started) {
         crux_framework_network_boot(&network_defaults);
+    } else {
+        crux_framework_network_boot_default(&network_defaults);
     }
 #endif
 #ifdef CONFIG_CRUX_FRAMEWORK_LOG_FILE

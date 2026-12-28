@@ -3,6 +3,10 @@
 #include "network_settings_start.h"
 
 #include <crux/logging.h>
+#ifdef CONFIG_CRUX_NETWORK_SETTINGS_DHCP
+#include <crux/network_settings_apply_port.h>
+#include <crux/network_settings_dhcp_port.h>
+#endif
 
 #include <stdatomic.h>
 #include <stdint.h>
@@ -86,6 +90,23 @@ static const char *fallback(crux_network_boot_reason_t reason)
     }
 }
 
+/* The interface keeps the address that Zephyr gave it, and no lease may replace it. */
+static void refuse_defaults(void)
+{
+#ifdef CONFIG_CRUX_NETWORK_SETTINGS_DHCP
+    crux_network_settings_port_dhcp_stop();
+#endif
+    atomic_store(&health, (int)SERVICE_FAILED);
+    say(CRUX_LOG_ERROR, "network settings off: CONFIG_NET_CONFIG_MY_IPV4_ADDR, _NETMASK and "
+                        "_GW are no usable default");
+}
+
+static void report_no_address(void)
+{
+    atomic_store(&health, (int)SERVICE_FAILED);
+    say(CRUX_LOG_ERROR, "no address applied: no default network interface, or it refused");
+}
+
 void crux_framework_network_boot(const network_defaults_t *texts)
 {
     crux_network_settings_config_t config;
@@ -99,14 +120,11 @@ void crux_framework_network_boot(const network_defaults_t *texts)
     atomic_store(&worker_runs, false);
     if (!crux_framework_network_defaults(texts, &config.defaults) ||
         crux_network_settings_boot(&config, &report) != CRUX_NETWORK_OK) {
-        atomic_store(&health, (int)SERVICE_FAILED);
-        say(CRUX_LOG_ERROR, "network settings off: CONFIG_NET_CONFIG_MY_IPV4_ADDR, _NETMASK and "
-                            "_GW are no usable default");
+        refuse_defaults();
         return;
     }
     if (!report.applied) {
-        atomic_store(&health, (int)SERVICE_FAILED);
-        say(CRUX_LOG_ERROR, "no address applied: no default network interface, or it refused");
+        report_no_address();
         return;
     }
     if (report.reason == CRUX_NETWORK_BOOT_SAVED_DHCP) {
@@ -140,6 +158,33 @@ void crux_framework_network_boot(const network_defaults_t *texts)
                    : report.reason == CRUX_NETWORK_BOOT_DISABLED ? ": asked for by network recover"
                                                                  : "");
     say(CRUX_LOG_INFO, text);
+}
+
+void crux_framework_network_boot_default(const network_defaults_t *texts)
+{
+#ifdef CONFIG_CRUX_NETWORK_SETTINGS_DHCP
+    crux_network_settings_t settings;
+    char text[CRUX_LOG_TEXT_MAX];
+    char address[CRUX_NETWORK_SETTINGS_IPV4_TEXT_SIZE];
+
+    if (!crux_framework_network_defaults(texts, &settings) ||
+        !crux_network_settings_validate(&settings, NULL)) {
+        refuse_defaults();
+        return;
+    }
+    if (!crux_network_settings_port_apply(&settings)) {
+        report_no_address();
+        return;
+    }
+    atomic_store(&health, (int)SERVICE_DEGRADED);
+    crux_network_settings_format_ipv4(settings.address, address);
+    (void)snprintf(text, sizeof text,
+                   "default address %s/%u applied: no saved settings could be read", address,
+                   (unsigned int)settings.prefix_length);
+    say(CRUX_LOG_WARN, text);
+#else
+    (void)texts;
+#endif
 }
 
 void crux_framework_network_follow_lease(void)
