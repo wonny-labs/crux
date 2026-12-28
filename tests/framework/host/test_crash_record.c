@@ -455,6 +455,151 @@ static void lines_for_the_log(void)
     CHECK(strcmp(text, "last cras") == 0);
 }
 
+/* The count of the starts that began to store the record in a file. It is written while the record
+ * stands, and a new record keeps it: a crash while storing writes one. */
+static void attempts_outlive_a_new_record(void)
+{
+    crash_report_t report;
+
+    memset(area, 0xa5, sizeof area);
+    CHECK(crux_framework_crash_attempts(&memory) == 0u);
+    memset(area, 0, sizeof area);
+    CHECK(crux_framework_crash_attempts(&memory) == 0u);
+
+    write_record((sample_t){1u, 100u});
+    CHECK(crux_framework_crash_set_attempts(&memory, 1u));
+    CHECK(crux_framework_crash_attempts(&memory) == 1u);
+    crux_framework_crash_read(&memory, &report);
+    CHECK(report.cause_valid && report.status_valid && report.dump_valid);
+
+    write_record((sample_t){2u, 100u});
+    CHECK(crux_framework_crash_attempts(&memory) == 1u);
+    CHECK(crux_framework_crash_set_attempts(&memory, 2u));
+    CHECK(crux_framework_crash_attempts(&memory) == 2u);
+    CHECK(crux_framework_crash_set_attempts(&memory, 0u));
+    CHECK(crux_framework_crash_attempts(&memory) == 0u);
+
+    /* A damaged count is no count. */
+    CHECK(crux_framework_crash_set_attempts(&memory, 1u));
+    for (size_t index = 0; index < 4u; index++) {
+        area[CRASH_ATTEMPTS_AT + index] ^= 0x10u;
+        CHECK(crux_framework_crash_attempts(&memory) == 0u);
+        area[CRASH_ATTEMPTS_AT + index] ^= 0x10u;
+    }
+
+    /* The caller must not start what it cannot count. */
+    broken = true;
+    CHECK(!crux_framework_crash_set_attempts(&memory, 2u));
+    broken = false;
+    left = 0u;
+    CHECK(!crux_framework_crash_set_attempts(&memory, 2u));
+    left = NO_LIMIT;
+}
+
+static void dropped_dump_leaves_the_cause(void)
+{
+    crash_report_t report;
+
+    write_record((sample_t){1u, 300u});
+    CHECK(crux_framework_crash_drop_dump(&memory));
+    crux_framework_crash_read(&memory, &report);
+    CHECK(report.cause_valid && report.status_valid && !report.dump_valid);
+    for (size_t at = CRASH_DUMP_AT; at < AREA; at++) {
+        CHECK(area[at] == 0u);
+    }
+
+    /* A reset in between leaves no dump that reads. */
+    for (size_t limit = 1u; limit < 400u; limit += 7u) {
+        write_record((sample_t){1u, 300u});
+        left = limit;
+        (void)crux_framework_crash_drop_dump(&memory);
+        left = NO_LIMIT;
+        crux_framework_crash_read(&memory, &report);
+        CHECK(report.cause_valid && !report.dump_valid);
+    }
+    write_record((sample_t){1u, 300u});
+    broken = true;
+    CHECK(!crux_framework_crash_drop_dump(&memory));
+    broken = false;
+}
+
+/* The text that stands beside the record in a file. */
+static void text_for_the_file(void)
+{
+    crash_report_t report;
+    crash_text_t text;
+    char wanted[CRASH_TEXT_SIZE];
+
+    write_record((sample_t){1u, 100u});
+    crux_framework_crash_read(&memory, &report);
+    report.cause.registers[CRASH_REG_PC] = 0x60012344u;
+    report.cause.registers[CRASH_REG_LR] = 0x60012301u;
+    report.cause.registers[CRASH_REG_XPSR] = 0x01000003u;
+    crux_framework_crash_text(&report, &text);
+    (void)snprintf(wanted, sizeof wanted,
+                   "crux crash record 1\nreason=26 pc=0x60012344 lr=0x60012301\n"
+                   "image=commit-1-config\n"
+                   "sequence=8 uptime_ms=123457 dump=100 full=100 crc32=0x%08lx\n"
+                   "thread=worker-1 exception=3\n"
+                   "cfsr=0x00008201 hfsr=0x40000000 mmfar=0xe000ed34 bfar=0xdead0001\nend\n",
+                   (unsigned long)report.dump_checksum);
+    CHECK(strcmp(text.text, wanted) == 0);
+    CHECK(text.length == strlen(wanted));
+    CHECK(strncmp(&text.text[text.place], "sequence=", 9u) == 0);
+    CHECK(strncmp(&text.text[text.crash], "thread=", 7u) == 0);
+
+    /* Without an address the thread tells one place from another. */
+    report.cause.registers[CRASH_REG_PC] = 0u;
+    report.status_valid = false;
+    report.dump_valid = false;
+    crux_framework_crash_text(&report, &text);
+    CHECK(strcmp(text.text, "crux crash record 1\nreason=26 pc=none lr=0x60012301 thread=worker-1\n"
+                            "image=commit-1-config\nsequence=8 uptime_ms=123457 dump=none\n"
+                            "thread=worker-1 exception=3\nend\n") == 0);
+    report.cause.registers_valid = false;
+    crux_framework_crash_text(&report, &text);
+    CHECK(strcmp(text.text, "crux crash record 1\nreason=26 pc=none thread=worker-1\n"
+                            "image=commit-1-config\nsequence=8 uptime_ms=123457 dump=none\n"
+                            "thread=worker-1 registers=none\nend\n") == 0);
+
+    /* A name with a line end makes no line of its own. */
+    (void)snprintf(report.cause.name, sizeof report.cause.name, "a\nend\n");
+    crux_framework_crash_text(&report, &text);
+    CHECK(strstr(text.text, "thread=a?end? registers=none\nend\n") != NULL);
+
+    /* The longest one fits. */
+    memset(&report, 0xff, sizeof report);
+    report.cause_valid = report.status_valid = report.dump_valid = true;
+    report.cause.registers_valid = true;
+    memset(report.cause.name, 'n', sizeof report.cause.name - 1u);
+    report.cause.name[sizeof report.cause.name - 1u] = '\0';
+    memset(report.cause.image, 'i', sizeof report.cause.image - 1u);
+    report.cause.image[sizeof report.cause.image - 1u] = '\0';
+    crux_framework_crash_text(&report, &text);
+    CHECK(strcmp(&text.text[text.length - 5u], "\nend\n") == 0);
+}
+
+/* No general register may reach the text: it can hold a secret. */
+static void text_holds_no_general_register(void)
+{
+    static const unsigned shown[] = {CRASH_REG_PC, CRASH_REG_LR, CRASH_REG_XPSR};
+    crash_report_t report;
+    crash_text_t text;
+
+    write_record((sample_t){1u, 100u});
+    crux_framework_crash_read(&memory, &report);
+    crux_framework_crash_text(&report, &text);
+    for (unsigned index = 0; index < CRASH_REG_COUNT; index++) {
+        char value[16];
+
+        if (index == shown[0] || index == shown[1] || index == shown[2]) {
+            continue;
+        }
+        (void)snprintf(value, sizeof value, "%08lx", (unsigned long)report.cause.registers[index]);
+        CHECK(strstr(text.text, value) == NULL);
+    }
+}
+
 int main(void)
 {
     whole_record_reads_back();
@@ -469,6 +614,10 @@ int main(void)
     small_area_and_failing_writes();
     erase_leaves_no_byte();
     lines_for_the_log();
+    attempts_outlive_a_new_record();
+    dropped_dump_leaves_the_cause();
+    text_for_the_file();
+    text_holds_no_general_register();
     printf("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

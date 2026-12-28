@@ -9,7 +9,7 @@ In short:
 - On Zephyr, a module registers its table at build time with `CRUX_CLI_MODULE()`. The build lists every command of the image and refuses an invalid one: [below](#registering-module-commands-at-build-time).
 - A product starts the serial console with `crux_cli_serial_start()` of `<crux/cli_zephyr.h>` (target `crux::cli_zephyr`, ADR-0004 phase 1b, Experimental). It owns the console thread and the UART of the devicetree alias `crux-serial0`.
 - The console also runs over SSH: see [the CLI over SSH](cli-over-ssh.md).
-- Physical verification of the serial login is not done: [Component readiness](component-readiness.md) records the board state.
+- The serial login ran in the [template board run](component-readiness.md#template-board-run), which has no published record. [Component readiness](component-readiness.md) records the board state.
 
 The decisions and reasoning are in [the accepted proposal](plans/cli-contract-proposal.md). L1 to L6 are accepted and AC2 is declined, as [the gate record](https://github.com/wonny-labs/crux/pull/209) says.
 Where this page and the proposal differ, [the choices](#choices-the-proposal-left-open) apply.

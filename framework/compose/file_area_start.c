@@ -2,15 +2,16 @@
 
 /*
  * The composition zone of the file area: the one place that starts the Crux File service, with the
- * area "files" that SFTP and the commands of the image read and write through, and with the file
- * log the area "logs", which they only read. It implements the port that framework/src declares
- * (file_area_port.h), and needs only public Crux headers.
+ * area "files" that SFTP and the commands of the image read and write through, and the areas that
+ * they only read: "logs" with the file log, and "crashes" with the crash records. It implements the
+ * port that framework/src declares (file_area_port.h), and needs only public Crux headers.
  *
  * The service does not tell its caller when it could not list an area, so this file lists the
  * directory once itself after the start, and logs a failure.
  */
 
 #include "../src/file_area_port.h"
+#include "../src/management_policy.h"
 #include "../src/root_clear.h"
 #include "../src/storage_port.h"
 
@@ -37,8 +38,9 @@ _Static_assert(CONFIG_CRUX_FRAMEWORK_SFTP_FILE_MAX_BYTES <=
 
 /* Each area is on its own root. SFTP writes directly, and a managed-only area refuses every SFTP
  * write (Crux docs/sftp-design.md), so the area "files" allows both modes; the partial suffix lets
- * the service remove an upload that never finished. The area "logs" has no write permission, so it
- * is read-only. The limits of a read-only area bound nothing here; the file log keeps its own. */
+ * the service remove an upload that never finished. The areas "logs" and "crashes" have no write
+ * permission, so they are read-only. The limits of a read-only area bound nothing here; the file
+ * log and the crash record store keep their own. */
 static const crux_file_area_t areas[] = {
     {
         .name = "files",
@@ -60,6 +62,18 @@ static const crux_file_area_t areas[] = {
         .max_area_bytes =
             (uint64_t)CONFIG_CRUX_LOG_FILE_FILES * (uint64_t)CONFIG_CRUX_LOG_FILE_FILE_BYTES,
         .max_entries = (uint16_t)CONFIG_CRUX_LOG_FILE_FILES,
+    },
+#endif
+#ifdef CONFIG_CRUX_FRAMEWORK_CRASH_DUMP_STORE
+    /* A record can hold any data of the thread that failed, passwords and keys included. So it has
+     * an area of its own, and not log.read, which a product may give to more roles. */
+    {
+        .name = "crashes",
+        .root = STORAGE_PORT_CRASHES_ROOT,
+        .read_permission = MANAGEMENT_PERMISSION_ACCESS_MANAGE,
+        .max_file_bytes = INT32_MAX,
+        .max_area_bytes = INT32_MAX,
+        .max_entries = (uint16_t)(2u * (CONFIG_CRUX_FRAMEWORK_CRASH_DUMP_FILES + 1u)),
     },
 #endif
 };

@@ -31,15 +31,12 @@
 #include <string.h>
 
 #include <zephyr/debug/coredump.h>
-#include <zephyr/device.h>
 #include <zephyr/devicetree.h>
-#include <zephyr/drivers/retained_mem.h>
 #include <zephyr/fatal.h>
 #include <zephyr/kernel.h>
 
 #include "../../src/recovery.h"
 
-#define CRASH_NODE DT_NODELABEL(crux_framework_crash)
 #define CRASH_RAM_NODE DT_NODELABEL(crux_framework_crash_ram)
 /* The bytes from the stack pointer that the window holds at most. A starting value: with it, a
  * thread stack of 16 KiB still fits an area of 32 KiB. */
@@ -47,8 +44,6 @@
 /* The exception number in xPSR (Armv7-M); zero in thread mode. */
 #define XPSR_EXCEPTION 0x1ffu
 
-BUILD_ASSERT(DT_REG_SIZE(DT_PARENT(CRASH_NODE)) >= CRASH_AREA_MIN,
-             "the memory of crux_framework_crash is too small");
 BUILD_ASSERT(!IS_ENABLED(CONFIG_RETAINED_MEM_MUTEXES),
              "the crash record is written in a fault: set "
              "CONFIG_RETAINED_MEM_MUTEX_FORCE_DISABLE=y");
@@ -71,20 +66,6 @@ BUILD_ASSERT(!IS_ENABLED(CONFIG_SIMPLIFIED_EXCEPTION_CODES),
              "the crash record needs the exact reason: set CONFIG_SIMPLIFIED_EXCEPTION_CODES=n");
 BUILD_ASSERT(IS_ENABLED(CONFIG_EXTRA_EXCEPTION_INFO),
              "without CONFIG_EXTRA_EXCEPTION_INFO=y the dump has no r4 to r11");
-
-static const struct device *const area = DEVICE_DT_GET(CRASH_NODE);
-
-static bool area_read(size_t offset, uint8_t *bytes, size_t size)
-{
-    return device_is_ready(area) && retained_mem_read(area, (off_t)offset, bytes, size) == 0;
-}
-
-static bool area_write(size_t offset, const uint8_t *bytes, size_t size)
-{
-    return device_is_ready(area) && retained_mem_write(area, (off_t)offset, bytes, size) == 0;
-}
-
-static const crash_memory_t memory = {DT_REG_SIZE(DT_PARENT(CRASH_NODE)), area_read, area_write};
 
 /* What Zephyr hands over next. */
 typedef enum { NEXT_HEADER, NEXT_REGISTERS_HEAD, NEXT_REGISTERS, NEXT_MEMORY } next_t;
@@ -182,7 +163,7 @@ static void begin(const uint8_t *bytes, size_t size)
                                  (uint8_t)CONFIG_CRUX_FRAMEWORK_APP_RESTART_LIMIT);
     crux_framework_recovery_fault(BOOT_FAULT_FATAL, cause->name, cause->uptime_ms, cause->reason);
     cause->sequence = crux_framework_recovery_fault_sequence();
-    (void)crux_framework_crash_begin(&crash.writer, &memory);
+    (void)crux_framework_crash_begin(&crash.writer, crux_framework_crash_port_memory());
 }
 
 /* The memory at the stack pointer, when Zephyr's part of the dump does not have it. In an interrupt
@@ -287,16 +268,6 @@ void crux_framework_crash_port_status(const struct arch_esf *esf)
 #else
     ARG_UNUSED(esf);
 #endif
-}
-
-void crux_framework_crash_port_read(crash_report_t *report)
-{
-    crux_framework_crash_read(&memory, report);
-}
-
-bool crux_framework_crash_port_erase(void)
-{
-    return crux_framework_crash_erase(&memory);
 }
 
 /* The record is read at the next start and with a debug probe, not through Zephyr's calls. */

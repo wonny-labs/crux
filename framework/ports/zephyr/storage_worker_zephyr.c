@@ -14,7 +14,15 @@
 
 /* The framework services band (specification section 7.4), with time synchronisation. */
 #define STORAGE_WORKER_PRIORITY 10
+/* A stored crash record also creates and writes files. Both sizes are starting values, not measured
+ * on a target. */
+#ifdef CONFIG_CRUX_FRAMEWORK_CRASH_DUMP_STORE
+#define STORAGE_WORKER_STACK_BYTES 4096
+#else
 #define STORAGE_WORKER_STACK_BYTES 2048
+#endif
+/* Between two ticks while there is more to do. */
+#define STORAGE_WORKER_PAUSE_MS 5
 
 BUILD_ASSERT(CONFIG_NUM_PREEMPT_PRIORITIES > STORAGE_WORKER_PRIORITY,
              "the storage worker's priority must be a preemptive priority");
@@ -22,7 +30,7 @@ BUILD_ASSERT(CONFIG_NUM_PREEMPT_PRIORITIES > STORAGE_WORKER_PRIORITY,
 static K_THREAD_STACK_DEFINE(storage_worker_stack, STORAGE_WORKER_STACK_BYTES);
 static struct k_thread storage_worker_thread;
 static bool started;
-static void (*worker_tick)(void);
+static bool (*worker_tick)(void);
 static uint32_t worker_period_ms;
 static uint32_t worker_reload_ms;
 
@@ -38,13 +46,14 @@ static void storage_worker_run(void *unused0, void *unused1, void *unused2)
         if (crux_framework_inject_thread_stalls("storage")) {
             crux_framework_supv_port_stall();
         }
-        worker_tick();
+        const bool more = worker_tick();
+
         crux_framework_supv_port_feed_channel(channel);
-        k_msleep((int32_t)worker_period_ms);
+        k_msleep(more ? STORAGE_WORKER_PAUSE_MS : (int32_t)worker_period_ms);
     }
 }
 
-int crux_framework_storage_worker_port_start(void (*tick)(void), uint32_t period_ms,
+int crux_framework_storage_worker_port_start(bool (*tick)(void), uint32_t period_ms,
                                              uint32_t reload_ms)
 {
     if (started || tick == NULL || period_ms == 0u || reload_ms <= period_ms) {
@@ -59,4 +68,9 @@ int crux_framework_storage_worker_port_start(void (*tick)(void), uint32_t period
                           NULL, NULL, K_PRIO_PREEMPT(STORAGE_WORKER_PRIORITY), 0, K_NO_WAIT);
     (void)k_thread_name_set(&storage_worker_thread, "storage");
     return 0;
+}
+
+void crux_framework_worker_wait(uint32_t ms)
+{
+    k_msleep((int32_t)ms);
 }

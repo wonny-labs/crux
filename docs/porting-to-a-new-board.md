@@ -66,7 +66,7 @@ The template is its own west manifest repository. It imports `crux`, so Zephyr a
 
 On a new board the framework needs four devicetree roles. The template's reference board overlay sets them: the aliases `crux-serial0` (console) and `crux-watchdog0` (watchdog), the `chosen` node `zephyr,log-uart` (logging) and the fstab node label `crux_framework_storage` (storage). The template's configuration does not build for a target without them. Add them in `app/boards/<board>.overlay`, as the [template's Boards section](../templates/product/README.md#boards) says. On a board, the bindings behind the first three accept only `nxp,lpuart` UART nodes and `nxp,imx-wdog` watchdog nodes today ([3.3](#33-kconfig-and-devicetree)). Board-specific files follow the [board-neutral conventions](#board-neutral-conventions) below. `check_domain_includes.py --product .` checks the include rules of the whole product repository; run it in the product's own CI. For versioning, locks and release records, use [`RELEASE.md`](../templates/product/RELEASE.md) and the [release flow](product-release.md#release-flow).
 
-State of the template: its own build is E3 on the RT1060 target, and nothing ran on a board ([readiness row](component-readiness.md)). No Crux release tag exists, so the template follows `main` until you pin a revision.
+State of the template: its own build is E3 on the RT1060 target, and no board record is published ([readiness row](component-readiness.md)); its `wolf_ssh` variant ran in the [template board run](component-readiness.md#template-board-run). No Crux release tag exists, so the template follows `main` until you pin a revision.
 
 #### Board-neutral conventions
 
@@ -163,7 +163,7 @@ No physical acceptance exists.
 
 ### 3.4 Management services, TLS and entropy
 
-Follow [Secure management in a product](management-in-a-product.md): its [steps](management-in-a-product.md#steps), [Kconfig table](management-in-a-product.md#kconfig), [boot order](management-in-a-product.md#boot-order) and [limits](management-in-a-product.md#limits-at-a-glance). The services are Experimental and nothing there has run on a board; the guide's tables say which parts are real on `native_sim`, Host, faked or untested. A product writes the composition code itself or uses the optional [framework](framework/README.md), which starts the services that the image selects. The composition under `tests/native/` is test-only and refuses to build outside a declared `native_sim` test image.
+Follow [Secure management in a product](management-in-a-product.md): its [steps](management-in-a-product.md#steps), [Kconfig table](management-in-a-product.md#kconfig), [boot order](management-in-a-product.md#boot-order) and [limits](management-in-a-product.md#limits-at-a-glance). The services are Experimental and nothing there has a published board record, though some parts ran in the [template board run](component-readiness.md#template-board-run); the guide's tables say which parts are real on `native_sim`, Host, faked or untested. A product writes the composition code itself or uses the optional [framework](framework/README.md), which starts the services that the image selects. The composition under `tests/native/` is test-only and refuses to build outside a declared `native_sim` test image.
 
 For a new board, these are the points that depend on the board:
 
