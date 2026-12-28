@@ -76,8 +76,8 @@ typedef struct {
     uint64_t (*up_ms)(void);
     /* Milliseconds since 1970 in UTC. False while the clock is not set. */
     bool (*wall_ms)(int64_t *wall_ms);
-    /* crux_realtime_to_utc(), or NULL where wall_ms() is always false: an image can leave out Crux
-     * Time. */
+    /* crux_realtime_to_utc(), or NULL in an image without Crux Time. wall_ms() is always false
+     * there, and a line that an image with it kept is written without its wall time. */
     crux_status_t (*to_utc)(crux_realtime_t time, crux_datetime_t *utc);
     /* crux_log_file_inbox_take() under the caller's lock. */
     bool (*take)(crux_log_record_t *record, char *text, size_t capacity, size_t *length);

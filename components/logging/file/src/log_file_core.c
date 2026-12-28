@@ -153,12 +153,13 @@ static size_t append_field(char *line, size_t used, char separator, uint32_t val
 }
 
 /* The wall time of the message in the format of RFC 3339, in UTC. Nothing when the message is from
- * outside the years of Crux Time, which can be when it is older than the first of them. */
+ * outside the years of Crux Time, which can be when it is older than the first of them, and in an
+ * image without Crux Time, which can hold kept lines of an image with it. */
 /* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): named by their units */
 static size_t append_wall(const crux_log_file_core_t *core, char *line, size_t used,
                           int64_t wall_ms, uint64_t age_ms)
 {
-    if (wall_ms < 0 || age_ms > (uint64_t)wall_ms) {
+    if (core->ports->to_utc == NULL || wall_ms < 0 || age_ms > (uint64_t)wall_ms) {
         return used;
     }
     uint64_t then_ms = (uint64_t)wall_ms - age_ms;
@@ -280,6 +281,7 @@ static void hold_reset_line(crux_log_file_core_t *core, const crux_log_file_kept
     if (line->length > 0u) {
         length = append_text(text, length, ", " CRUX_LOG_FILE_START, SIZE_MAX);
         memcpy(&text[length], line->text, line->length);
+        crux_log_file_printable(&text[length], line->length);
         length += line->length;
     }
     length = append_text(text, length, " ---", SIZE_MAX);
@@ -302,6 +304,7 @@ static bool next_kept_line(crux_log_file_core_t *core)
             core->kept_lines += 1u;
             memcpy(&core->line[CRUX_LOG_FILE_PREFIX_MAX], line.text, line.length);
             hold_line_of(core, &line.record, &time, line.length);
+            crux_log_file_printable(&core->line[core->line_start], core->line_length);
             return true;
         }
         if (core->kept_lines > 0u) {
@@ -451,12 +454,7 @@ void crux_log_file_core_start(crux_log_file_core_t *core, const crux_log_file_po
     char *text = &core->start_line[CRUX_LOG_FILE_PREFIX_MAX];
     size_t before = append_text(text, 0, CRUX_LOG_FILE_START, SIZE_MAX);
     core->start_length = append_text(text, before, start_text, CRUX_LOG_FILE_START_TEXT_MAX);
-    for (size_t index = before; index < core->start_length; ++index) {
-        unsigned char byte = (unsigned char)text[index];
-        if (byte < 0x20u || byte == 0x7Fu) {
-            text[index] = '?';
-        }
-    }
+    crux_log_file_printable(&text[before], core->start_length - before);
 }
 
 void crux_log_file_core_stop(crux_log_file_core_t *core)

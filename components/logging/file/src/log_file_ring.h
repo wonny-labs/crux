@@ -27,7 +27,8 @@
 #define CRUX_LOG_FILE_RING_MIN 2048u
 
 /* The memory. A write returns only when its bytes are where the reset leaves them, so behind a data
- * cache. Both return false for a failure, and nothing in that memory is relied on after it. */
+ * cache. Both return false for a failure, and nothing in that memory is relied on after it until an
+ * erase has succeeded. */
 typedef struct {
     size_t size;
     bool (*read)(size_t offset, void *data, size_t length);
@@ -35,7 +36,8 @@ typedef struct {
 } crux_log_file_memory_t;
 
 typedef struct {
-    const crux_log_file_memory_t *memory; /* NULL: nothing is kept. */
+    const crux_log_file_memory_t *memory; /* Also of a ring that is not usable, for the erase. */
+    bool usable;                          /* False: nothing is kept. */
     size_t capacity;                      /* Bytes for lines. */
     /* The head as last written. */
     uint32_t turn;
@@ -73,15 +75,21 @@ bool crux_log_file_ring_open(crux_log_file_ring_t *ring, const crux_log_file_mem
  * clock is not set. */
 uint32_t crux_log_file_ring_put(crux_log_file_ring_t *ring, const crux_log_record_t *record,
                                 const int64_t *wall_ms, const char *text, size_t length);
-/* What this start says about itself, for the start after it. */
+/* What this start says about itself, for the start after it. A control byte is kept as '?'. */
 void crux_log_file_ring_describe(crux_log_file_ring_t *ring, const char *start_text);
 /* The files hold every line up to this one. Nothing for 0 and for an older one than before. */
 void crux_log_file_ring_saved(crux_log_file_ring_t *ring, uint32_t seq);
-/* Overwrites the memory. The ring is empty and can be used on. False when a write fails. */
+/* Overwrites the memory, also after a failure and after an open that failed. The ring is then empty
+ * and can be used on. False when a write fails: earlier lines can still be there. */
 bool crux_log_file_ring_erase(crux_log_file_ring_t *ring);
 
-/* The next kept line. False at the end. Its text and source are in the copy. */
+/* The next kept line. False at the end. Its text and source are in the copy. They can be those of
+ * another image: they have the lengths of this one, or the line counts as missing, but can hold
+ * any byte. */
 bool crux_log_file_kept_next(crux_log_file_kept_t *kept, crux_log_file_kept_line_t *line);
 bool crux_log_file_kept_waits(const crux_log_file_kept_t *kept);
+
+/* Makes each control byte a '?', because the files refuse a line with a line end in it. */
+void crux_log_file_printable(char *text, size_t length);
 
 #endif

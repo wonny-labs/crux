@@ -13,6 +13,7 @@ static uint8_t memory_bytes[SIZE];
 static size_t written;           /* Bytes written since the last reset. */
 static size_t cut_at = SIZE_MAX; /* The reset comes before this one. */
 static bool broken;
+static size_t broken_below; /* Writes that start before this byte fail. */
 
 static bool read_memory(size_t offset, void *data, size_t length)
 {
@@ -27,8 +28,8 @@ static bool read_memory(size_t offset, void *data, size_t length)
 static bool write_memory(size_t offset, const void *data, size_t length)
 {
     const uint8_t *bytes = data;
-    if (broken || offset > SIZE || length > SIZE - offset) {
-        CHECK(broken);
+    if (broken || offset < broken_below || offset > SIZE || length > SIZE - offset) {
+        CHECK(broken || offset < broken_below);
         return false;
     }
     for (size_t index = 0; index < length; ++index, ++written) {
@@ -117,6 +118,21 @@ static void a_reset_keeps_the_lines_and_what_the_start_said(void)
     CHECK(start());
     CHECK(crux_log_file_kept_waits(&kept));
     CHECK(kept_is("one||three|<boot 7 image abc>|"));
+}
+
+/* A log file refuses a line with a line end in it, so none may get into the ring. */
+static void what_a_start_says_has_no_control_bytes(void)
+{
+    static const char said[] = "boot 7\n\x1b[2J\x7f \xc3\xa9";
+    char text[sizeof(said)];
+
+    power_cycle();
+    memcpy(text, said, sizeof(said));
+    crux_log_file_ring_describe(&ring, text);
+    CHECK(memcmp(text, said, sizeof(said)) == 0); /* The caller's text stays. */
+    (void)put("one");
+    CHECK(start());
+    CHECK(kept_is("one|<boot 7??[2J? \xc3\xa9>|"));
 }
 
 static void every_field_of_a_line_is_kept(void)
@@ -211,15 +227,24 @@ static void lines_stay_until_a_file_holds_them(void)
     CHECK(kept_is("a|<boot 1>|b|<boot 2>|c|<>|"));
 }
 
+static bool memory_has(const char *text)
+{
+    const size_t length = strlen(text);
+    for (size_t index = 0; index + length <= SIZE; ++index) {
+        if (memcmp(&memory_bytes[index], text, length) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static void an_erased_ring_holds_nothing_and_goes_on(void)
 {
     power_cycle();
     crux_log_file_ring_describe(&ring, "boot 1 of image secret");
     uint32_t first = put("the secret");
     CHECK(crux_log_file_ring_erase(&ring));
-    for (size_t index = 0; index + 6u <= SIZE; ++index) {
-        CHECK(memcmp(&memory_bytes[index], "secret", 6u) != 0);
-    }
+    CHECK(!memory_has("secret"));
     CHECK(put("after") > first);
     CHECK(start());
     CHECK(kept_is("after|<>|"));
@@ -229,6 +254,120 @@ static void an_erased_ring_holds_nothing_and_goes_on(void)
     CHECK(crux_log_file_ring_erase(&ring));
     CHECK(start());
     CHECK(kept_is(""));
+}
+
+static void an_erase_after_a_failure_erases_or_says_that_it_did_not(void)
+{
+    /* A write failed, and the memory works again. */
+    power_cycle();
+    (void)put("the secret");
+    broken = true;
+    CHECK(put("two") == 0u);
+    CHECK(!crux_log_file_ring_erase(&ring));
+    CHECK(!crux_log_file_ring_erase(&ring)); /* Repeated: still not erased. */
+    CHECK(memory_has("secret"));
+    broken = false;
+    CHECK(put("three") == 0u); /* What is in the memory is not known, so nothing is kept. */
+    CHECK(crux_log_file_ring_erase(&ring));
+    CHECK(!memory_has("secret"));
+    CHECK(crux_log_file_ring_erase(&ring));
+    CHECK(put("after") != 0u);
+    CHECK(start());
+    CHECK(kept_is("after|<>|"));
+
+    /* The memory was not ready at the start. */
+    power_cycle();
+    (void)put("the secret");
+    broken = true;
+    CHECK(!start());
+    CHECK(!crux_log_file_ring_erase(&ring));
+    broken = false;
+    CHECK(memory_has("secret"));
+    CHECK(crux_log_file_ring_erase(&ring));
+    CHECK(!memory_has("secret"));
+    CHECK(put("after") != 0u);
+    CHECK(start());
+    CHECK(kept_is("after|<>|"));
+
+    /* A part of it fails: the rest goes. */
+    power_cycle();
+    (void)put("the secret");
+    broken_below = 64u;
+    CHECK(!crux_log_file_ring_erase(&ring));
+    broken_below = 0u;
+    CHECK(!memory_has("secret"));
+
+    /* A ring that was never opened knows no memory. */
+    memset(&ring, 0, sizeof(ring));
+    CHECK(!crux_log_file_ring_erase(&ring));
+}
+
+static uint32_t crc32_of(uint32_t crc, const uint8_t *bytes, size_t length)
+{
+    crc = ~crc;
+    for (size_t bit = 0; bit < length * 8u; ++bit) {
+        crc ^= (uint32_t)((bytes[bit / 8u] >> (bit % 8u)) & 1u);
+        crc = (crc & 1u) != 0u ? (crc >> 1u) ^ 0xEDB88320u : crc >> 1u;
+    }
+    return ~crc;
+}
+
+/* An image with other limits writes a line of this kind with this source and text. source_size is
+ * what the line says about its source. The bytes are those of log_file_ring.c: the lines start at
+ * 200, and a line has its checksum at 4, its kind at 13 and the length of the source at 14. */
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): named in each row of the table */
+static void put_as_another_image(uint8_t kind, size_t source_length, size_t length,
+                                 uint8_t source_size)
+{
+    char source[65] = {0};
+    char text[CRUX_LOG_QUEUE_ENTRY_MAX];
+    uint8_t *const line = &memory_bytes[200];
+    const size_t whole = 32u + source_length + 1u + length;
+
+    memset(source, 's', source_length);
+    memset(text, 't', sizeof(text));
+    const crux_log_record_t record = {.source = source, .level = CRUX_LOG_INFO};
+    CHECK(crux_log_file_ring_put(&ring, &record, NULL, text, length) != 0u);
+    line[13] = kind;
+    line[14] = source_size;
+    line[32u + source_size] = '\0';
+    const uint32_t crc = crc32_of(crc32_of(0, line, 4u), &line[8], whole - 8u);
+    for (size_t index = 0; index < 4u; ++index) {
+        line[4u + index] = (uint8_t)(crc >> (8u * index));
+    }
+}
+
+/* The file log copies a kept line into room for the longest line that this image writes. */
+static void a_line_of_another_image_that_is_too_long_is_left_out_and_counted(void)
+{
+    static const struct {
+        uint8_t kind; /* 0: a line, 1: the end of a start. */
+        size_t source_length;
+        size_t length;
+        uint8_t source_size;
+    } rows[] = {
+        {0u, 64u, 512u, 0u},  /* A text of 576 bytes. */
+        {0u, 64u, 512u, 63u}, /* Of 513. */
+        {0u, 0u, 100u, 65u},  /* A source of 65. */
+        {1u, 0u, 129u, 0u},
+    };
+
+    for (size_t row = 0; row < sizeof(rows) / sizeof(rows[0]); ++row) {
+        power_cycle();
+        put_as_another_image(rows[row].kind, rows[row].source_length, rows[row].length,
+                             rows[row].source_size);
+        (void)put("next");
+        CHECK(start());
+        CHECK(kept_is("-1|next|<>|"));
+    }
+    /* The longest that fit. */
+    power_cycle();
+    put_as_another_image(0u, 64u, 512u, 64u);
+    crux_log_file_kept_line_t line = {0};
+    CHECK(start() && crux_log_file_kept_next(&kept, &line) && line.length == 512u);
+    power_cycle();
+    put_as_another_image(1u, 0u, 128u, 0u);
+    CHECK(start() && crux_log_file_kept_next(&kept, &line) && line.reset && line.length == 128u);
 }
 
 static void a_damaged_line_is_left_out_and_counted(void)
@@ -392,11 +531,14 @@ int main(void)
 {
     a_memory_without_a_ring_keeps_nothing();
     a_reset_keeps_the_lines_and_what_the_start_said();
+    what_a_start_says_has_no_control_bytes();
     every_field_of_a_line_is_kept();
     a_full_ring_loses_its_oldest_lines_and_counts_them();
     what_a_file_holds_is_not_kept();
     lines_stay_until_a_file_holds_them();
     an_erased_ring_holds_nothing_and_goes_on();
+    an_erase_after_a_failure_erases_or_says_that_it_did_not();
+    a_line_of_another_image_that_is_too_long_is_left_out_and_counted();
     a_damaged_line_is_left_out_and_counted();
     any_damaged_bit_is_survived();
     another_layout_is_not_read();

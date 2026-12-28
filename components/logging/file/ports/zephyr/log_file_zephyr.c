@@ -53,7 +53,13 @@
 #include <zephyr/sys/slist.h>
 #include <zephyr/sys/util.h>
 
+#if CONFIG_CRUX_LOG_FILE_LOG_LEVEL >= LOG_LEVEL_ERR
 LOG_MODULE_REGISTER(crux_log_file, CONFIG_CRUX_LOG_FILE_LOG_LEVEL);
+#else
+/* Products turn off the logs of Zephyr's modules with CONFIG_LOG_DEFAULT_LEVEL=0, which this level
+ * follows. An error is logged all the same. */
+LOG_MODULE_REGISTER(crux_log_file, LOG_LEVEL_ERR);
+#endif
 
 BUILD_ASSERT(CONFIG_CRUX_LOG_FILE_QUEUE_BYTES >= CRUX_LOG_QUEUE_MIN,
              "CONFIG_CRUX_LOG_FILE_QUEUE_BYTES is below the smallest queue");
@@ -154,14 +160,20 @@ BUILD_ASSERT(!DT_NODE_HAS_COMPAT(KEPT_NODE, zephyr_retained_ram) || !IS_ENABLED(
 
 static const struct device *const kept_device = DEVICE_DT_GET(KEPT_NODE);
 
+/* Asked at each call: a driver that starts late can still erase what an earlier start left. */
+static bool kept_ready(void)
+{
+    return device_is_ready(kept_device) && retained_mem_size(kept_device) >= (ssize_t)KEPT_BYTES;
+}
+
 static bool kept_read(size_t offset, void *data, size_t length)
 {
-    return retained_mem_read(kept_device, (off_t)offset, data, length) == 0;
+    return kept_ready() && retained_mem_read(kept_device, (off_t)offset, data, length) == 0;
 }
 
 static bool kept_write(size_t offset, const void *data, size_t length)
 {
-    return retained_mem_write(kept_device, (off_t)offset, data, length) == 0;
+    return kept_ready() && retained_mem_write(kept_device, (off_t)offset, data, length) == 0;
 }
 
 static const crux_log_file_memory_t kept_memory = {KEPT_BYTES, kept_read, kept_write};
@@ -171,11 +183,13 @@ static bool ring_erased;          /* ring_lock. Until the next start of the file
 static crux_log_file_kept_t kept; /* core_lock */
 static uint8_t kept_copy[KEPT_BYTES] __aligned(4);
 
-/* Before the first thread and after the driver, which starts in PRE_KERNEL_1. */
+/* Before the first thread and after the driver, which must start in PRE_KERNEL_1, as that of
+ * zephyr,retained-ram does. */
 static int open_ring(void)
 {
-    if (device_is_ready(kept_device) && retained_mem_size(kept_device) >= (ssize_t)KEPT_BYTES) {
-        (void)crux_log_file_ring_open(&ring, &kept_memory, kept_copy, &kept);
+    if (!crux_log_file_ring_open(&ring, &kept_memory, kept_copy, &kept)) {
+        LOG_ERR("no line is kept over a reset: the memory crux_log_file_kept %s",
+                kept_ready() ? "failed" : "was not ready in time");
     }
     core.kept = &kept;
     return 0;

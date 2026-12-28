@@ -323,6 +323,45 @@ static void a_kept_line_has_the_time_when_it_was_logged(void)
     CHECK(strstr(read_files(), "up=0 wall=2026-12-23T23:20:00.123Z inf app: dated\n") == content);
 }
 
+/* An image without Crux Time after one with it. */
+static void starts_without_crux_time(void)
+{
+    static crux_log_file_ports_t no_time;
+    no_time = ports;
+    no_time.to_utc = NULL;
+    crux_log_file_core_start(&core, &no_time, &config, ROOT, "boot 8");
+    run_until(0u);
+    CHECK(core.state == CRUX_LOG_FILE_RUNNING);
+}
+
+static void a_kept_time_is_left_out_where_the_image_cannot_write_it(void)
+{
+    new_device();
+    start_that_does(fails_with_a_clock);
+    start_that_does(starts_without_crux_time);
+    CHECK(content_is("up=0 inf app: dated\n"
+                     "up=0 --- 1 lines above kept in RAM over a reset ---\n"
+                     "up=0 inf crux_log_file: start: boot 8\n"));
+}
+
+static void logs_line_ends(void)
+{
+    begin("boot\n1\x7f");
+    log_line(CRUX_LOG_INFO, "of\nanother\x1b image"); /* This image takes them out before. */
+}
+
+/* A line that a file refuses would be tried again for ever. */
+static void a_line_end_in_a_kept_line_does_not_stop_the_file_log(void)
+{
+    new_device();
+    start_that_does(logs_line_ends);
+    start_that_does(only_starts);
+    CHECK(content_is("up=0 inf app: of?another? image\n"
+                     "up=500 --- 1 lines above kept in RAM over a reset, start: boot?1? ---\n"
+                     "up=500 inf crux_log_file: start: boot 8\n"
+                     "up=500 inf app: again\n"));
+}
+
 static void fails_after_a_failed_write(void)
 {
     begin("boot 1");
@@ -473,6 +512,8 @@ int main(void)
     a_device_that_fails_again_and_again_leaves_its_lines();
     lines_that_made_room_are_counted();
     a_kept_line_has_the_time_when_it_was_logged();
+    a_kept_time_is_left_out_where_the_image_cannot_write_it();
+    a_line_end_in_a_kept_line_does_not_stop_the_file_log();
     a_failed_write_is_no_reason_to_lose_or_repeat_a_line();
     a_stop_between_kept_lines_changes_nothing();
     erased_lines_do_not_come_back();

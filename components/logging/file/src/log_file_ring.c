@@ -71,6 +71,16 @@ static uint32_t crc32(uint32_t crc, const void *data, size_t length)
     return ~crc;
 }
 
+void crux_log_file_printable(char *text, size_t length)
+{
+    for (size_t index = 0; index < length; ++index) {
+        const unsigned char byte = (unsigned char)text[index];
+        if (byte < 0x20u || byte == 0x7Fu) {
+            text[index] = '?';
+        }
+    }
+}
+
 static uint32_t padded(uint32_t length)
 {
     return (length + 3u) & ~3u;
@@ -246,6 +256,7 @@ static bool start_write(const crux_log_file_ring_t *ring, const char *text, size
 {
     uint8_t bytes[START_BYTES] = {0};
     memcpy(&bytes[START_HEADER], text, length);
+    crux_log_file_printable((char *)&bytes[START_HEADER], length);
     put32(&bytes[4], (uint32_t)length);
     put32(bytes, crc32(0, &bytes[4], 4u + length));
     return ring->memory->write(START_AT, bytes, sizeof(bytes));
@@ -276,10 +287,10 @@ bool crux_log_file_ring_open(crux_log_file_ring_t *ring, const crux_log_file_mem
 
     memset(ring, 0, sizeof(*ring));
     memset(kept, 0, sizeof(*kept));
+    ring->memory = memory;
     if (memory->size < CRUX_LOG_FILE_RING_MIN) {
         return false;
     }
-    ring->memory = memory;
     ring->capacity = (memory->size - LINES_AT) & ~(size_t)3u;
     heads[0] = *ring;
     heads[1] = *ring;
@@ -299,18 +310,17 @@ bool crux_log_file_ring_open(crux_log_file_ring_t *ring, const crux_log_file_mem
     } else {
         works = head_write(ring);
     }
-    if (!works || !start_write(ring, "", 0u)) {
-        ring->memory = NULL;
+    ring->usable = works && start_write(ring, "", 0u);
+    if (!ring->usable) {
         memset(kept, 0, sizeof(*kept));
-        return false;
     }
-    return true;
+    return ring->usable;
 }
 
 uint32_t crux_log_file_ring_put(crux_log_file_ring_t *ring, const crux_log_record_t *record,
                                 const int64_t *wall_ms, const char *text, size_t length)
 {
-    if (ring->memory == NULL || record->source == NULL || length > CRUX_LOG_QUEUE_ENTRY_MAX) {
+    if (!ring->usable || record->source == NULL || length > CRUX_LOG_QUEUE_ENTRY_MAX) {
         return 0;
     }
     const char *end = memchr(record->source, '\0', CRUX_LOG_FILE_RING_SOURCE_MAX);
@@ -326,60 +336,48 @@ uint32_t crux_log_file_ring_put(crux_log_file_ring_t *ring, const crux_log_recor
         .length = length,
     };
     const uint32_t seq = ring->next_seq;
-    if (!entry_put(ring, &entry)) {
-        ring->memory = NULL;
-        return 0;
-    }
-    return seq;
+    ring->usable = entry_put(ring, &entry);
+    return ring->usable ? seq : 0u;
 }
 
 void crux_log_file_ring_describe(crux_log_file_ring_t *ring, const char *start_text)
 {
-    if (ring->memory == NULL) {
+    if (!ring->usable) {
         return;
     }
     const char *end = memchr(start_text, '\0', (size_t)CRUX_LOG_FILE_START_TEXT_MAX);
-    if (!start_write(ring, start_text,
-                     end != NULL ? (size_t)(end - start_text)
-                                 : (size_t)CRUX_LOG_FILE_START_TEXT_MAX)) {
-        ring->memory = NULL;
-    }
+    ring->usable = start_write(ring, start_text,
+                               end != NULL ? (size_t)(end - start_text)
+                                           : (size_t)CRUX_LOG_FILE_START_TEXT_MAX);
 }
 
 void crux_log_file_ring_saved(crux_log_file_ring_t *ring, uint32_t seq)
 {
-    if (ring->memory == NULL || seq == 0u || !is_before(ring->saved_seq, seq) ||
+    if (!ring->usable || seq == 0u || !is_before(ring->saved_seq, seq) ||
         !is_before(seq, ring->next_seq)) {
         return;
     }
     ring->saved_seq = seq;
-    if (!head_write(ring)) {
-        ring->memory = NULL;
-    }
+    ring->usable = head_write(ring);
 }
 
 bool crux_log_file_ring_erase(crux_log_file_ring_t *ring)
 {
     static const uint8_t zeros[64];
-    if (ring->memory == NULL) {
-        return true;
-    }
-    /* The heads go first, so that a reset in between leaves a memory without a ring. */
-    for (size_t at = 0; at < ring->memory->size; at += sizeof(zeros)) {
-        size_t rest = ring->memory->size - at;
-        if (!ring->memory->write(at, zeros, rest < sizeof(zeros) ? rest : sizeof(zeros))) {
-            ring->memory = NULL;
-            return false;
-        }
+    bool erased = ring->memory != NULL;
+    /* The heads go first, so that a reset in between leaves a memory without a ring. On after a
+     * failed write: what can go must go. */
+    for (size_t at = 0; ring->memory != NULL && at < ring->memory->size; at += sizeof(zeros)) {
+        const size_t rest = ring->memory->size - at;
+        erased =
+            ring->memory->write(at, zeros, rest < sizeof(zeros) ? rest : sizeof(zeros)) && erased;
     }
     ring->first = 0u;
     ring->used = 0u;
     ring->saved_seq = ring->next_seq - 1u;
-    if (!head_write(ring)) {
-        ring->memory = NULL;
-        return false;
-    }
-    return true;
+    /* A memory that is too small for lines is erased all the same. */
+    ring->usable = erased && ring->capacity > 0u && head_write(ring);
+    return erased && (ring->usable || ring->capacity == 0u);
 }
 
 /* The copy. */
@@ -406,6 +404,13 @@ bool crux_log_file_kept_next(crux_log_file_kept_t *kept, crux_log_file_kept_line
             kept->at += 4u;
             continue;
         }
+        const bool reset = entry[13] == KIND_RESET;
+        if (length - text_at >
+                (reset ? (size_t)CRUX_LOG_FILE_START_TEXT_MAX : CRUX_LOG_QUEUE_ENTRY_MAX) ||
+            entry[14] > CRUX_LOG_FILE_RING_SOURCE_MAX || entry[text_at - 1u] != 0u) {
+            kept->at += padded(length); /* Whole, but of an image with other limits. */
+            continue;
+        }
         const uint32_t seq = get32(&entry[8]);
         if (is_before(seq, kept->next_seq)) {
             kept->at += padded(length); /* In a file. */
@@ -422,7 +427,7 @@ bool crux_log_file_kept_next(crux_log_file_kept_t *kept, crux_log_file_kept_line
         line->record.level = entry[12];
         line->record.up_ms = get64(&entry[16]);
         line->record.source = (const char *)&entry[ENTRY_HEADER];
-        line->reset = entry[13] == KIND_RESET;
+        line->reset = reset;
         line->wall_set = entry[15] != 0u;
         line->wall_ms = (int64_t)get64(&entry[24]);
         line->text = (const char *)&entry[text_at];

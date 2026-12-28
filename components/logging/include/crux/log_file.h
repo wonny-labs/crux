@@ -12,8 +12,9 @@
  *
  * It is not an audit log: messages can be dropped, which is counted, and the files are neither
  * signed nor encrypted. What was logged in the last 30 seconds before a power cut can be missing.
- * So can what was logged just before a crash; with CONFIG_CRUX_LOG_FILE_KEEP that is at most what
- * Zephyr's log thread had not handed over yet. See docs/logging-contract.md.
+ * So can what was logged just before a crash. With CONFIG_CRUX_LOG_FILE_KEEP a reset that keeps
+ * that RAM loses only what Zephyr's log thread had not handed over yet, and the oldest of the
+ * waiting lines when they are more than the RAM holds. See docs/logging-contract.md.
  *
  * Every function is for thread context, and may be called from any thread but the log thread.
  */
@@ -91,7 +92,9 @@ crux_status_t crux_log_file_stop(void);
  *
  * @retval CRUX_OK No line is kept now.
  * @retval CRUX_ERR_INVALID_STATE Started: call crux_log_file_stop() first.
- * @retval CRUX_ERR_IO The memory could not be written.
+ * @retval CRUX_ERR_IO The memory could not be written, so earlier lines can still be in it. A later
+ * call tries again. It stays so while the driver of that memory is not ready. A caller that also
+ * erases other data must go on with it, and report this: a power cycle clears RAM.
  * @retval CRUX_ERR_NOT_READY After a fatal error.
  * @retval CRUX_ERR_NOT_SUPPORTED Not in thread context.
  */

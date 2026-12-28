@@ -178,17 +178,18 @@ first.
 
 | What | Rule |
 | --- | --- |
-| Memory | A `zephyr,retained-ram` node with the label `crux_log_file_kept`, of at least 2048 bytes, that nothing else uses. The option is on when the node is there and `CONFIG_RETAINED_MEM=y`. It takes the same size of normal RAM too |
+| Memory | A `zephyr,retained-ram` node with the label `crux_log_file_kept`, of at least 2048 bytes, that nothing else uses. Another retained memory driver must start in `PRE_KERNEL_1` too: with a later one no line is kept, and the log says so at each start. The option is on when the node is there and `CONFIG_RETAINED_MEM=y`. It takes the same size of normal RAM too |
 | Which resets | Those that leave this memory alone, which is a fact of the board: check it there. A power loss clears it |
 | Lost anyway | A line that Zephyr's log thread had not taken over yet. With Zephyr's defaults that is up to one second or nine messages. `CONFIG_LOG_PROCESS_TRIGGER_THRESHOLD=1` wakes the thread for each message |
 | Twice | A reset in the moment between the sync of a file and the note of it in RAM repeats the lines of that write. After a failed sync a line can also stand twice |
 | Damaged | Each line has a checksum. A damaged one is left out and counted as dropped |
-| Another image | Its lines are written too: after an update that failed they are the ones that matter |
+| Another image | Its lines are written too: after an update that failed they are the ones that matter. A line that is longer than this image writes is counted as dropped, and an image without Crux Time leaves the wall time out |
 | File log not started | Lines are kept all the same, and the next start of the file log writes them |
 | Secrets | [The same rule](#what-must-not-be-logged) as for the files |
 
 `crux_log_file_erase_kept()` erases them, for example with the files. Call it after `crux_log_file_stop()`. No line is
-kept then until the next `crux_log_file_start()`.
+kept then until the next `crux_log_file_start()`. `CRUX_ERR_IO` means that earlier lines can still be there: go on with
+the rest of the clean-up, report it, and cut the power to clear them.
 
 ### What the image must provide
 
