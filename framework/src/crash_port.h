@@ -1,0 +1,33 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+#ifndef CRASH_PORT_H
+#define CRASH_PORT_H
+
+/*
+ * The port of the crash record (specification section 5.1), implemented in the adapter zone
+ * (framework/ports/zephyr/crash_zephyr.c) in an image with CONFIG_CRUX_FRAMEWORK_CRASH_DUMP. It is
+ * the backend of Zephyr's core dump, which Zephyr calls before the fatal error handler, and it
+ * keeps the record in the retained memory that the devicetree node label crux_framework_crash
+ * names. No call waits or takes a lock.
+ */
+
+#include <stdbool.h>
+
+#include "crash_record.h"
+
+struct arch_esf;
+
+/* For the fatal error handler: the name of the current thread, or NULL when the pointer to the
+ * thread does not lie in known RAM. Reading a wrong one would fault again. */
+const char *crux_framework_crash_port_thread_name(void);
+
+/* For the fatal error handler, last: add the fault status registers. It does nothing when the dump
+ * of this same fault was not completed, because the registers then belong to a later fault. */
+void crux_framework_crash_port_status(const struct arch_esf *esf);
+
+/* What the memory holds. */
+void crux_framework_crash_port_read(crash_report_t *report);
+
+/* Overwrite the memory. False when it was not possible. */
+bool crux_framework_crash_port_erase(void);
+
+#endif

@@ -70,6 +70,7 @@
     "docs/framework/capabilities.md": "reference",
     "docs/framework/composition-zone.md": "reference",
     "docs/framework/contributing.md": "reference",
+    "docs/framework/crash-dump.md": "how-to",
     "docs/framework/dependencies.md": "reference",
     "docs/framework/design/framework-platform-gaps.md": "reference",
     "docs/framework/design/framework-spec.md": "reference",

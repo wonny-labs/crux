@@ -85,9 +85,17 @@ static uint8_t dump_byte(size_t index, uint32_t seed)
     return (uint8_t)(index * 31u + (index >> 8) + seed);
 }
 
-/* A whole record with a dump of size bytes, in pieces of uneven length. */
-static void write_record(uint32_t seed, size_t size)
+/* What a record holds: its values follow from the seed, and its dump has size bytes. */
+typedef struct {
+    uint32_t seed;
+    size_t size;
+} sample_t;
+
+/* A whole record, the dump in pieces of uneven length. */
+static void write_record(sample_t sample)
 {
+    const uint32_t seed = sample.seed;
+    const size_t size = sample.size;
     crash_writer_t writer;
     const crash_cause_t cause = sample_cause(seed);
     const crash_status_t status = sample_status(seed);
@@ -124,10 +132,10 @@ static bool same_status(const crash_status_t *a, const crash_status_t *b)
     return a->cfsr == b->cfsr && a->hfsr == b->hfsr && a->mmfar == b->mmfar && a->bfar == b->bfar;
 }
 
-static bool dump_is(size_t size, uint32_t seed)
+static bool dump_is(sample_t sample)
 {
-    for (size_t index = 0; index < size; index++) {
-        if (area[CRASH_DUMP_AT + index] != dump_byte(index, seed)) {
+    for (size_t index = 0; index < sample.size; index++) {
+        if (area[CRASH_DUMP_AT + index] != dump_byte(index, sample.seed)) {
             return false;
         }
     }
@@ -157,13 +165,13 @@ static void whole_record_reads_back(void)
     const crash_status_t status = sample_status(1u);
 
     reset_area(0x5a);
-    write_record(1u, 700u);
+    write_record((sample_t){1u, 700u});
     const crash_report_t report = read_area();
 
     CHECK(report.cause_valid && same_cause(&report.cause, &cause));
     CHECK(report.status_valid && same_status(&report.status, &status));
     CHECK(report.dump_valid && report.dump_stored == 700u && report.dump_full == 700u);
-    CHECK(dump_is(700u, 1u));
+    CHECK(dump_is((sample_t){1u, 700u}));
     CHECK(area[AREA] == 0x5a);
 }
 
@@ -171,7 +179,7 @@ static void layout_is_fixed(void)
 {
     /* scripts/crash_dump.py reads these places. */
     reset_area(0x00);
-    write_record(1u, 10u);
+    write_record((sample_t){1u, 10u});
     CHECK(memcmp(area, "CRD1", 4u) == 0);
     CHECK(area[8] == (uint8_t)CRASH_CAUSE_SIZE && area[9] == (uint8_t)(CRASH_CAUSE_SIZE >> 8));
     CHECK(area[20] == CRASH_STATUS_SIZE);
@@ -210,15 +218,15 @@ static void reset_at_every_byte(void)
     size_t whole;
 
     reset_area(0x00);
-    write_record(1u, 300u);
+    write_record((sample_t){1u, 300u});
     written = 0u;
-    write_record(2u, 500u);
+    write_record((sample_t){2u, 500u});
     whole = written;
     for (size_t cut = 0; cut <= whole; cut++) {
         reset_area(0x00);
-        write_record(1u, 300u);
+        write_record((sample_t){1u, 300u});
         left = cut;
-        write_record(2u, 500u);
+        write_record((sample_t){2u, 500u});
         left = NO_LIMIT;
 
         const crash_report_t report = read_area();
@@ -228,8 +236,8 @@ static void reset_at_every_byte(void)
         CHECK(!report.status_valid || same_status(&report.status, &old_status) ||
               same_status(&report.status, &new_status));
         if (report.dump_valid) {
-            CHECK((report.dump_stored == 300u && dump_is(300u, 1u)) ||
-                  (report.dump_stored == 500u && dump_is(500u, 2u)));
+            CHECK((report.dump_stored == 300u && dump_is((sample_t){1u, 300u})) ||
+                  (report.dump_stored == 500u && dump_is((sample_t){2u, 500u})));
         }
         /* Never the cause of one fault with the dump or the status of another. */
         if (report.cause_valid && !old) {
@@ -265,7 +273,7 @@ static void damaged_byte_invalidates_its_part(void)
     for (size_t range = 0; range < sizeof ranges / sizeof ranges[0]; range++) {
         for (size_t at = ranges[range].from; at < ranges[range].to; at++) {
             reset_area(0x00);
-            write_record(1u, 200u);
+            write_record((sample_t){1u, 200u});
             area[at] ^= 0x10u;
             const crash_report_t report = read_area();
             const int part = ranges[range].part;
@@ -285,12 +293,12 @@ static void dump_that_does_not_fit_is_cut(void)
         const size_t stored = sizes[index] < ROOM ? sizes[index] : ROOM;
 
         reset_area(0x5a);
-        write_record(3u, sizes[index]);
+        write_record((sample_t){3u, sizes[index]});
         const crash_report_t report = read_area();
 
         CHECK(report.cause_valid && report.status_valid && report.dump_valid);
         CHECK(report.dump_stored == stored && report.dump_full == sizes[index]);
-        CHECK(dump_is(stored, 3u));
+        CHECK(dump_is((sample_t){3u, stored}));
         CHECK(area[AREA] == 0x5a);
     }
 }
@@ -301,7 +309,7 @@ static void unfinished_dump_does_not_read(void)
     const crash_cause_t cause = sample_cause(1u);
 
     reset_area(0x00);
-    write_record(2u, 100u);
+    write_record((sample_t){2u, 100u});
     CHECK(crux_framework_crash_begin(&writer, &memory));
     CHECK(!read_area().cause_valid && !read_area().dump_valid && !read_area().status_valid);
     crux_framework_crash_put_cause(&writer, &cause);
@@ -378,7 +386,7 @@ static void small_area_and_failing_writes(void)
 static void erase_leaves_no_byte(void)
 {
     reset_area(0x00);
-    write_record(1u, ROOM);
+    write_record((sample_t){1u, ROOM});
     CHECK(crux_framework_crash_erase(&memory));
     for (size_t index = 0; index < AREA; index++) {
         if (area[index] != 0u) {
@@ -440,7 +448,7 @@ static void lines_for_the_log(void)
     /* The name comes from memory that can be damaged, and a log line takes no control byte. */
     (void)snprintf(report.cause.name, sizeof report.cause.name, "a\nb\x80\x1b c");
     CHECK(crux_framework_crash_line(&report, 0u, text, sizeof text));
-    CHECK(strncmp(text, "last crash reason=26 thread=a?b???c ", 36u) == 0);
+    CHECK(strncmp(text, "last crash reason=26 thread=a?b??_c ", 36u) == 0);
 
     memset(text, 'x', sizeof text);
     CHECK(crux_framework_crash_line(&report, 0u, text, 10u));

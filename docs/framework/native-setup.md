@@ -200,9 +200,9 @@ The host tests are the programs `tests/framework/host/test_*.c`: `time_sync_poli
 `root_clear`, `boot_record`, `recovery`, `recovery_early`, `fatal_handler` (two tests), `retained_zephyr`, `supervision`, `device_state`, `reboot_policy`, `app_contract`, `app_requests`,
 `app_restart`, `app_commands`, `cli_modules`, `cli_start` (three tests), `file_area_start` (41 tests), `network_settings_start`, `storage_mount` (four tests), `storage_logs`, `log_file_start`, `log_file_commands`,
 `update_start`, `update_interlock`, `update_trial`, `supervision_commands` (four tests),
-`configuration_close` (twelve tests), `factory_reset`, `image_trial`, `service_progress` and `crash_record`, and the three corpus runs of the fuzz targets, `crux_framework_fuzz_boot_record_corpus`,
-`crux_framework_fuzz_crash_record_corpus` and `crux_framework_fuzz_management_text_corpus` (`tests/framework/host/CMakeLists.txt`). CTest lists these 96 and ends with
-`100% tests passed, 0 tests failed out of 96`.
+`configuration_close` (twelve tests), `factory_reset`, `image_trial`, `service_progress`, `crash_record` and `crash_dump`, and the three corpus runs of the fuzz targets, `crux_framework_fuzz_boot_record_corpus`,
+`crux_framework_fuzz_crash_record_corpus` and `crux_framework_fuzz_management_text_corpus` (`tests/framework/host/CMakeLists.txt`). CTest lists these 97 and ends with
+`100% tests passed, 0 tests failed out of 97`.
 
 ## Run the tooling tests and the boundary check
 

@@ -88,6 +88,9 @@ and cleared.
   To examine the halted device with a debugger, build with `CONFIG_CRUX_FRAMEWORK_FATAL_RESET=n`; an armed watchdog
   still resets it. The record and the count need a retained region that keeps its content over this
   reset. This repository holds no board record of this reset.
+- `CONFIG_CRUX_FRAMEWORK_CRASH_DUMP` also keeps the registers and the stack of the thread that failed. The next boot
+  logs the program counter, and GDB shows the call stack from the saved RAM: [Find the cause of a fatal
+  error](crash-dump.md). It is off by default, needs its own retained RAM, and has run on an emulated processor only.
 - A fault in a driver or in an init function of the application, before the framework starts, is counted too. If it
   comes at every start, the device resets without end, because safe mode begins only in the framework's first startup
   step. A fault before the retained region is ready leaves no record: the next start that reaches the first step counts

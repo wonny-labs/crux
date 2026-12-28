@@ -51,21 +51,28 @@ static bool memory_write(size_t offset, const uint8_t *bytes, size_t size)
     return true;
 }
 
-static void fix_part(size_t head, const char *mark, size_t at, uint32_t size)
+typedef struct {
+    size_t head;
+    uint32_t mark;
+    size_t at;
+    uint32_t size;
+} part_t;
+
+static void fix_part(part_t part)
 {
-    memcpy(&area[head], mark, 4u);
-    put32(&area[head + 4u], size);
-    put32(&area[head + 8u], crc32_end(crc32_add(CRC32_START, &area[at], size)));
+    put32(&area[part.head], part.mark);
+    put32(&area[part.head + 4u], part.size);
+    put32(&area[part.head + 8u], crc32_end(crc32_add(CRC32_START, &area[part.at], part.size)));
 }
 
 static void fix_checksums(void)
 {
     const uint32_t stored = get32(&area[32]);
 
-    memcpy(area, "CRD1", 4u);
-    fix_part(4u, "CAUS", CRASH_CAUSE_AT, CRASH_CAUSE_SIZE);
-    fix_part(16u, "STAT", CRASH_STATUS_AT, CRASH_STATUS_SIZE);
-    memcpy(&area[28], "DUMP", 4u);
+    put32(area, CRASH_LAYOUT);
+    fix_part((part_t){4u, 0x53554143u, CRASH_CAUSE_AT, CRASH_CAUSE_SIZE});
+    fix_part((part_t){16u, 0x54415453u, CRASH_STATUS_AT, CRASH_STATUS_SIZE});
+    put32(&area[28], 0x504d5544u);
     if (stored <= AREA - CRASH_DUMP_AT) {
         const uint32_t crc = crc32_add(CRC32_START, &area[40], 4u);
 

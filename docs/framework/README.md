@@ -11,7 +11,7 @@ the one page that owns a fact; the [documentation guidelines](documentation-guid
 ### I want to run it
 
 [Getting started](getting-started.md) first, then the [Tutorial](tutorial.md). Crux's [Getting started](../getting-started.md) and [Set up without the Dev Container](native-setup.md) hold the setup details;
-[native-sim-interactive.md](native-sim-interactive.md) runs the base image by hand without a board, [troubleshooting.md](troubleshooting.md) is for a failure, and [board-bring-up.md](board-bring-up.md) for a board.
+[native-sim-interactive.md](native-sim-interactive.md) runs the base image by hand without a board, [troubleshooting.md](troubleshooting.md) is for a failure, [crash-dump.md](crash-dump.md) for a device that reset after a fatal error, and [board-bring-up.md](board-bring-up.md) for a board.
 
 ### I want to change code
 
@@ -65,6 +65,7 @@ The [capabilities](capabilities.md), the [roadmap](roadmap.md), [why a zone](com
 | [getting-started.md](getting-started.md) | Entry | Prerequisites, the Dev Container set-up and a first command. |
 | [native-sim-interactive.md](native-sim-interactive.md) | How-to guide | Run the base image on `native_sim` and operate it by hand: the serial command line in a terminal, web management in a browser. |
 | [native-setup.md](native-setup.md) | How-to guide | Set up on Ubuntu 24.04 without the Dev Container, run the scenarios and checks, and build the base image. |
+| [crash-dump.md](crash-dump.md) | How-to guide | Find the cause of a fatal error: keep the registers and the stack over the reset and open them in GDB. |
 | [troubleshooting.md](troubleshooting.md) | Reference | A failure looked up by its message: cause, fix and the page that explains more. |
 | [first-change.md](first-change.md) | Tutorial | One small host-test change from branch to pull request. |
 | [adding-a-capability.md](adding-a-capability.md) | How-to guide | Add a capability (a service of the framework in the base image), with the checklist. |

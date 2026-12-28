@@ -10,14 +10,24 @@
 
 /* The layout of crash_record.h. A head is mark, length and checksum. */
 #define HEAD_SIZE 12u
-#define CAUSE_HEAD_AT 4u
-#define STATUS_HEAD_AT 16u
-#define DUMP_HEAD_AT 28u
 #define DUMP_FULL_AT 40u
 
-#define CAUSE_MARK 0x53554143u  /* "CAUS" */
-#define STATUS_MARK 0x54415453u /* "STAT" */
-#define DUMP_MARK 0x504d5544u   /* "DUMP" */
+typedef struct {
+    size_t head_at;
+    uint32_t mark;
+    size_t at;
+    size_t size; /* bytes of the part, or zero for the dump, which has no fixed size */
+} part_t;
+
+static const part_t cause_part = {4u, 0x53554143u /* "CAUS" */, CRASH_CAUSE_AT, CRASH_CAUSE_SIZE};
+static const part_t status_part = {16u, 0x54415453u /* "STAT" */, CRASH_STATUS_AT,
+                                   CRASH_STATUS_SIZE};
+static const part_t dump_part = {28u, 0x504d5544u /* "DUMP" */, CRASH_DUMP_AT, 0u};
+
+typedef struct {
+    size_t length;
+    uint32_t checksum;
+} head_t;
 
 /* Places inside the cause. */
 #define AT_REASON 0u
@@ -43,34 +53,46 @@ static bool usable(const crash_memory_t *memory)
     return memory != NULL && memory->size >= CRASH_AREA_MIN;
 }
 
-static bool put_word(const crash_memory_t *memory, size_t at, uint32_t value)
+static bool put_mark(const crash_memory_t *memory, const part_t *part, uint32_t mark)
 {
     uint8_t bytes[4];
 
-    put32(bytes, value);
-    return memory->write(at, bytes, sizeof bytes);
+    put32(bytes, mark);
+    return memory->write(part->head_at, bytes, sizeof bytes);
 }
 
 /* The length and the checksum of a part, and then its mark. */
-static void seal(const crash_memory_t *memory, size_t head_at, uint32_t mark, size_t length,
-                 uint32_t checksum)
+static void seal(const crash_memory_t *memory, const part_t *part, const head_t *head)
 {
     uint8_t bytes[HEAD_SIZE - 4u];
 
-    put32(&bytes[0], (uint32_t)length);
-    put32(&bytes[4], checksum);
-    if (memory->write(head_at + 4u, bytes, sizeof bytes)) {
-        (void)put_word(memory, head_at, mark);
+    put32(&bytes[0], (uint32_t)head->length);
+    put32(&bytes[4], head->checksum);
+    if (memory->write(part->head_at + 4u, bytes, sizeof bytes)) {
+        (void)put_mark(memory, part, part->mark);
+    }
+}
+
+/* A part of a fixed size, sealed. */
+static void put_part(const crash_memory_t *memory, const part_t *part, const uint8_t *bytes)
+{
+    const head_t head = {part->size, crc32_end(crc32_add(CRC32_START, bytes, part->size))};
+
+    if (memory->write(part->at, bytes, part->size)) {
+        seal(memory, part, &head);
     }
 }
 
 bool crux_framework_crash_begin(crash_writer_t *writer, const crash_memory_t *memory)
 {
+    uint8_t layout[4];
+
     memset(writer, 0, sizeof *writer);
+    put32(layout, CRASH_LAYOUT);
     /* The cause goes first: without it no reader uses the other parts. */
-    if (!usable(memory) || !put_word(memory, CAUSE_HEAD_AT, 0u) ||
-        !put_word(memory, STATUS_HEAD_AT, 0u) || !put_word(memory, DUMP_HEAD_AT, 0u) ||
-        !put_word(memory, 0u, CRASH_LAYOUT)) {
+    if (!usable(memory) || !put_mark(memory, &cause_part, 0u) ||
+        !put_mark(memory, &status_part, 0u) || !put_mark(memory, &dump_part, 0u) ||
+        !memory->write(0u, layout, sizeof layout)) {
         return false;
     }
     writer->memory = memory;
@@ -101,10 +123,7 @@ void crux_framework_crash_put_cause(crash_writer_t *writer, const crash_cause_t 
     }
     put_text(&bytes[AT_NAME], CRASH_NAME_SIZE, cause->name);
     put_text(&bytes[AT_IMAGE], CRASH_IMAGE_SIZE, cause->image);
-    if (writer->memory->write(CRASH_CAUSE_AT, bytes, sizeof bytes)) {
-        seal(writer->memory, CAUSE_HEAD_AT, CAUSE_MARK, sizeof bytes,
-             crc32_end(crc32_add(CRC32_START, bytes, sizeof bytes)));
-    }
+    put_part(writer->memory, &cause_part, bytes);
 }
 
 void crux_framework_crash_put_dump(crash_writer_t *writer, const uint8_t *bytes, size_t size)
@@ -149,15 +168,17 @@ static bool dump_checksum(const crash_memory_t *memory, size_t stored, uint32_t 
 
 void crux_framework_crash_end_dump(crash_writer_t *writer)
 {
-    uint32_t checksum;
+    head_t head = {writer->stored, 0u};
+    uint8_t full[4];
 
     if (writer->memory == NULL || !writer->open) {
         return;
     }
     writer->open = false;
-    if (put_word(writer->memory, DUMP_FULL_AT, (uint32_t)writer->full) &&
-        dump_checksum(writer->memory, writer->stored, &checksum)) {
-        seal(writer->memory, DUMP_HEAD_AT, DUMP_MARK, writer->stored, checksum);
+    put32(full, (uint32_t)writer->full);
+    if (writer->memory->write(DUMP_FULL_AT, full, sizeof full) &&
+        dump_checksum(writer->memory, head.length, &head.checksum)) {
+        seal(writer->memory, &dump_part, &head);
     }
 }
 
@@ -172,21 +193,17 @@ void crux_framework_crash_put_status(crash_writer_t *writer, const crash_status_
     put32(&bytes[4], status->hfsr);
     put32(&bytes[8], status->mmfar);
     put32(&bytes[12], status->bfar);
-    if (writer->memory->write(CRASH_STATUS_AT, bytes, sizeof bytes)) {
-        seal(writer->memory, STATUS_HEAD_AT, STATUS_MARK, sizeof bytes,
-             crc32_end(crc32_add(CRC32_START, bytes, sizeof bytes)));
-    }
+    put_part(writer->memory, &status_part, bytes);
 }
 
 /* Read a part of a fixed size. False unless its head and its checksum hold. */
-static bool read_part(const crash_memory_t *memory, size_t head_at, uint32_t mark, size_t at,
-                      uint8_t *bytes, size_t size)
+static bool read_part(const crash_memory_t *memory, const part_t *part, uint8_t *bytes)
 {
     uint8_t head[HEAD_SIZE];
 
-    return memory->read(head_at, head, sizeof head) && get32(&head[0]) == mark &&
-           get32(&head[4]) == size && memory->read(at, bytes, size) &&
-           get32(&head[8]) == crc32_end(crc32_add(CRC32_START, bytes, size));
+    return memory->read(part->head_at, head, sizeof head) && get32(&head[0]) == part->mark &&
+           get32(&head[4]) == part->size && memory->read(part->at, bytes, part->size) &&
+           get32(&head[8]) == crc32_end(crc32_add(CRC32_START, bytes, part->size));
 }
 
 static void read_cause(const crash_memory_t *memory, crash_report_t *report)
@@ -194,7 +211,7 @@ static void read_cause(const crash_memory_t *memory, crash_report_t *report)
     uint8_t bytes[CRASH_CAUSE_SIZE];
     crash_cause_t *cause = &report->cause;
 
-    if (!read_part(memory, CAUSE_HEAD_AT, CAUSE_MARK, CRASH_CAUSE_AT, bytes, sizeof bytes)) {
+    if (!read_part(memory, &cause_part, bytes)) {
         return;
     }
     cause->reason = get32(&bytes[AT_REASON]);
@@ -213,7 +230,7 @@ static void read_status(const crash_memory_t *memory, crash_report_t *report)
 {
     uint8_t bytes[CRASH_STATUS_SIZE];
 
-    if (!read_part(memory, STATUS_HEAD_AT, STATUS_MARK, CRASH_STATUS_AT, bytes, sizeof bytes)) {
+    if (!read_part(memory, &status_part, bytes)) {
         return;
     }
     report->status.cfsr = get32(&bytes[0]);
@@ -228,7 +245,7 @@ static void read_dump(const crash_memory_t *memory, crash_report_t *report)
     uint8_t head[HEAD_SIZE + 4u]; /* and the word at DUMP_FULL_AT, which follows it */
     uint32_t checksum;
 
-    if (!memory->read(DUMP_HEAD_AT, head, sizeof head) || get32(&head[0]) != DUMP_MARK ||
+    if (!memory->read(dump_part.head_at, head, sizeof head) || get32(&head[0]) != dump_part.mark ||
         get32(&head[4]) > memory->size - CRASH_DUMP_AT ||
         get32(&head[HEAD_SIZE]) < get32(&head[4]) ||
         !dump_checksum(memory, get32(&head[4]), &checksum) || checksum != get32(&head[8])) {
@@ -253,6 +270,13 @@ void crux_framework_crash_read(const crash_memory_t *memory, crash_report_t *rep
     read_dump(memory, report);
 }
 
+bool crux_framework_crash_matches(const crash_report_t *report, const boot_fault_t *fault)
+{
+    return report->cause_valid && fault->reason == BOOT_FAULT_FATAL &&
+           fault->sequence == report->cause.sequence && fault->detail == report->cause.reason &&
+           fault->uptime_ms == report->cause.uptime_ms;
+}
+
 bool crux_framework_crash_erase(const crash_memory_t *memory)
 {
     static const uint8_t zeros[PIECE];
@@ -273,7 +297,14 @@ static void put_printable(char *out, size_t size, const char *text)
     size_t length = 0;
 
     for (; length + 1u < size && text[length] != '\0'; length++) {
-        out[length] = text[length] > ' ' && text[length] <= '~' ? text[length] : '?';
+        char character = text[length];
+
+        if (character == ' ') {
+            character = '_'; /* a thread name can have spaces */
+        } else if (character < ' ' || character > '~') {
+            character = '?';
+        }
+        out[length] = character;
     }
     out[length] = '\0';
 }

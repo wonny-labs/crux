@@ -102,6 +102,22 @@ endforeach()
 target_compile_definitions(crux_framework_fatal_handler_reset_test PRIVATE
     CONFIG_CRUX_FRAMEWORK_FATAL_RESET=1)
 
+# The core dump backend and the fatal error handler with the crash record, over the real crash_record.c
+# and recovery.c. crash_stand_in/ holds what the two need of the Zephyr headers.
+add_executable(crux_framework_crash_dump_test test_crash_dump.c
+    ../../../framework/ports/zephyr/crash_zephyr.c ../../../framework/ports/zephyr/fatal_zephyr.c
+    ../../../framework/src/crash_record.c ../../../framework/src/recovery.c
+    ../../../framework/src/boot_record.c)
+target_include_directories(crux_framework_crash_dump_test PRIVATE crash_stand_in fatal_stand_in fakes
+    ../../../framework/src)
+target_compile_definitions(crux_framework_crash_dump_test PRIVATE _DEFAULT_SOURCE
+    CONFIG_THREAD_NAME=1 CONFIG_CPU_CORTEX_M=1 CONFIG_EXTRA_EXCEPTION_INFO=1
+    CONFIG_CRUX_FRAMEWORK_CRASH_DUMP=1
+    CONFIG_CRUX_FRAMEWORK_FATAL_RESET=1 CONFIG_CRUX_FRAMEWORK_SAFE_MODE_THRESHOLD=3
+    CONFIG_CRUX_FRAMEWORK_APP_RESTART_LIMIT=2 CRUX_FRAMEWORK_IMAGE_ID_TEXT="host-test")
+target_compile_options(crux_framework_crash_dump_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_test(NAME crash_dump COMMAND crux_framework_crash_dump_test)
+
 # The restart that an application asks for, over the real recovery.c and against fakes of its ports.
 add_executable(crux_framework_app_restart_test test_app_restart.c ../../../framework/src/app_restart.c
     ../../../framework/src/recovery.c ../../../framework/src/boot_record.c)
