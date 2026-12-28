@@ -37,6 +37,10 @@ void crux_framework_alarm_stop(service_alarm_t alarm);
 /* The service made progress. On any thread. */
 void crux_framework_alarm_progress(service_alarm_t alarm);
 
+/* The service may be silent for a known reason, such as an update that holds a connection. This
+ * prevents the alarm as progress does, but it never ends one: only progress does. On any thread. */
+void crux_framework_alarm_excuse(service_alarm_t alarm);
+
 /* On the supervisor thread only, once per period with a clock that never goes back. True when there
  * is something to report: once when the limit has passed, and once when progress returned. */
 bool crux_framework_alarm_check(service_alarm_t alarm, uint64_t now_ms,

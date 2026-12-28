@@ -107,6 +107,42 @@ static void test_a_stop_ends_the_alarm(void)
     crux_framework_alarm_stop(SERVICE_ALARM_SSH);
 }
 
+/* A start without a stop, while the alarm is raised: the new start is not late. */
+static void test_a_new_start_is_not_late(void)
+{
+    service_alarm_report_t report;
+
+    crux_framework_alarm_start(SERVICE_ALARM_SSH, LIMIT_MS);
+    CHECK(quiet(SERVICE_ALARM_SSH, 0u));
+    CHECK(crux_framework_alarm_check(SERVICE_ALARM_SSH, 10000u, &report));
+    crux_framework_alarm_start(SERVICE_ALARM_SSH, LIMIT_MS);
+    CHECK(!crux_framework_alarm_late(SERVICE_ALARM_SSH));
+    CHECK(quiet(SERVICE_ALARM_SSH, 20000u));
+    CHECK(quiet(SERVICE_ALARM_SSH, 20000u + LIMIT_MS));
+    CHECK(!crux_framework_alarm_late(SERVICE_ALARM_SSH));
+    crux_framework_alarm_stop(SERVICE_ALARM_SSH);
+}
+
+static void test_an_excuse_prevents_an_alarm_and_ends_none(void)
+{
+    service_alarm_report_t report = {0};
+
+    crux_framework_alarm_start(SERVICE_ALARM_SSH, LIMIT_MS);
+    CHECK(quiet(SERVICE_ALARM_SSH, 0u));
+    crux_framework_alarm_excuse(SERVICE_ALARM_SSH);
+    CHECK(quiet(SERVICE_ALARM_SSH, 4000u));
+    CHECK(quiet(SERVICE_ALARM_SSH, 4000u + LIMIT_MS));
+    CHECK(crux_framework_alarm_check(SERVICE_ALARM_SSH, 4001u + LIMIT_MS, &report));
+    crux_framework_alarm_excuse(SERVICE_ALARM_SSH);
+    CHECK(quiet(SERVICE_ALARM_SSH, 20000u));
+    CHECK(crux_framework_alarm_late(SERVICE_ALARM_SSH));
+    crux_framework_alarm_progress(SERVICE_ALARM_SSH);
+    CHECK(crux_framework_alarm_check(SERVICE_ALARM_SSH, 21000u, &report));
+    /* The age counts from the last progress or accepted excuse. */
+    CHECK(!report.late && report.age_ms == 17000u);
+    crux_framework_alarm_stop(SERVICE_ALARM_SSH);
+}
+
 static void test_the_progress_of_one_service_does_not_hide_another(void)
 {
     service_alarm_report_t report = {0};
@@ -130,6 +166,7 @@ static void test_an_unknown_service_is_refused(void)
 
     crux_framework_alarm_start(unknown, LIMIT_MS);
     crux_framework_alarm_progress(unknown);
+    crux_framework_alarm_excuse(unknown);
     CHECK(quiet(unknown, 100000u));
     CHECK(!crux_framework_alarm_late(unknown));
     crux_framework_alarm_stop(unknown);
@@ -141,6 +178,8 @@ int main(void)
     test_a_late_start_does_not_alarm();
     test_a_hang_is_reported_once_and_so_is_its_end();
     test_a_stop_ends_the_alarm();
+    test_a_new_start_is_not_late();
+    test_an_excuse_prevents_an_alarm_and_ends_none();
     test_the_progress_of_one_service_does_not_hide_another();
     test_an_unknown_service_is_refused();
     printf("service alarm: %d checks, %d failures\n", checks, failures);

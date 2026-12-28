@@ -123,6 +123,13 @@ The alarm comes after the query timeout plus 5.6 s for time synchronisation and 
 of the supervisor. These limits are not measured. The hung thread is not stopped, so a hung SSH connection keeps its
 place until a restart. `device.health.time` is `healthy` while the clock is synchronised by a recent answer.
 
+A running update prevents the alarm for SSH, because an update over SSH holds its connection for longer than 60 s. It
+does not end an alarm that is already raised.
+
+The alarm for SSH needs Crux's progress reports. When the framework cannot register for them, the log has the error
+`crux service progress not registered: those threads are supervised indirectly only` once at the start. There is then no
+alarm for SSH, and `device.health.ssh` stays `healthy` during a hang. The alarm for time synchronisation is not affected.
+
 ## Web management
 
 HTTPS management (`CRUX_FRAMEWORK_MANAGEMENT`) with the Mbed TLS profile of Crux: login and sessions of

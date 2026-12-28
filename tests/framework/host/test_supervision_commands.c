@@ -68,7 +68,6 @@ static struct {
     int update_reports;
     int reboot_reports;
     int thread_reports;
-    int ssh_reports;
 #endif
 #ifdef CONFIG_CRUX_FRAMEWORK_FAULT_COMMAND
     int fatal_errors;
@@ -159,11 +158,6 @@ void crux_framework_progress_report(service_thread_t thread)
     fake.thread_reports++;
 }
 
-void crux_framework_alarm_progress(service_alarm_t alarm)
-{
-    CHECK(alarm == SERVICE_ALARM_SSH);
-    fake.ssh_reports++;
-}
 #endif
 
 #ifdef CONFIG_CRUX_FRAMEWORK_UPDATE
@@ -338,10 +332,26 @@ static void test_the_reports_of_the_update_agent_reach_the_interlock(void)
 #endif
 
 #ifdef CONFIG_CRUX_FRAMEWORK_ACCESS
-/* A hang of SSH raises an alarm and has no watchdog channel. A command over SSH that applies an
- * update holds its connection for longer than the alarm allows, so the update counts as progress.
+#ifdef CONFIG_CRUX_FRAMEWORK_SSH
+#define SSH_LIMIT_MS 60000u
+
+/* A supervisor check at that time: 1 when it raises the alarm of SSH, -1 when it ends it, else 0.
  */
-static void test_the_reports_of_ssh_and_of_an_update_reach_its_alarm(void)
+static int ssh_alarm_at(uint64_t now_ms)
+{
+    service_alarm_report_t report = {0};
+
+    if (!crux_framework_alarm_check(SERVICE_ALARM_SSH, now_ms, &report)) {
+        return 0;
+    }
+    return report.late ? 1 : -1;
+}
+#endif
+
+/* A hang of SSH raises an alarm and has no watchdog channel. A command over SSH that applies an
+ * update holds its connection for longer than the alarm allows, so an update prevents the alarm. It
+ * says nothing about a connection that already hangs, so only SSH itself ends the alarm. */
+static void test_an_update_prevents_the_alarm_of_ssh_and_does_not_end_it(void)
 {
     reset(CRUX_REBOOT_OK, CRUX_CLI_OK);
     CHECK(crux_framework_compose_progress_start() == 0 && fake.progress != NULL);
@@ -349,15 +359,30 @@ static void test_the_reports_of_ssh_and_of_an_update_reach_its_alarm(void)
         return;
     }
 #ifdef CONFIG_CRUX_FRAMEWORK_SSH
+    crux_framework_alarm_start(SERVICE_ALARM_SSH, SSH_LIMIT_MS);
+    CHECK(ssh_alarm_at(0u) == 0);
     fake.progress(CRUX_SERVICE_THREAD_SSH, NULL);
-    CHECK(fake.ssh_reports == 1 && fake.thread_reports == 0);
+    CHECK(ssh_alarm_at(50000u) == 0);
     fake.progress(CRUX_SERVICE_THREAD_UPDATE, NULL);
-    CHECK(fake.ssh_reports == 2 && fake.thread_reports == 0);
+    CHECK(ssh_alarm_at(100000u) == 0);
+    CHECK(ssh_alarm_at(100000u + SSH_LIMIT_MS) == 0);
+
+    /* The console is no progress of SSH. */
+    CHECK(fake.thread_reports == 0);
     fake.progress(CRUX_SERVICE_THREAD_CLI_CONSOLE, NULL);
-    CHECK(fake.ssh_reports == 2 && fake.thread_reports == 1);
+    CHECK(fake.thread_reports == 1);
+    CHECK(ssh_alarm_at(100001u + SSH_LIMIT_MS) == 1);
+
+    fake.progress(CRUX_SERVICE_THREAD_UPDATE, NULL);
+    CHECK(ssh_alarm_at(200000u) == 0 && crux_framework_alarm_late(SERVICE_ALARM_SSH));
+    fake.progress(CRUX_SERVICE_THREAD_SSH, NULL);
+    CHECK(ssh_alarm_at(201000u) == -1 && !crux_framework_alarm_late(SERVICE_ALARM_SSH));
+    /* What the update reported during the alarm does not count after it. */
+    CHECK(ssh_alarm_at(201001u + SSH_LIMIT_MS) == 1);
+    crux_framework_alarm_stop(SERVICE_ALARM_SSH);
 #else
     fake.progress(CRUX_SERVICE_THREAD_SSH, NULL);
-    CHECK(fake.ssh_reports == 0 && fake.thread_reports == 0);
+    CHECK(fake.thread_reports == 0);
 #endif
 }
 #endif
@@ -437,7 +462,7 @@ int main(void)
     test_the_reports_of_the_update_agent_reach_the_interlock();
 #endif
 #ifdef CONFIG_CRUX_FRAMEWORK_ACCESS
-    test_the_reports_of_ssh_and_of_an_update_reach_its_alarm();
+    test_an_update_prevents_the_alarm_of_ssh_and_does_not_end_it();
 #endif
     test_the_status_shows_ssh_only_in_an_image_with_it();
     test_the_policy_gives_crux_reboot_its_reason();

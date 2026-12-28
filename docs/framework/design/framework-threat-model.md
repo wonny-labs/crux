@@ -60,7 +60,7 @@ The product assesses what its uploaded files hold.
 | Application status items and parameter table | Inbound, through web management and the serial command line | Sessions | The read and write permissions that the application names for each item and parameter, which Crux requires (SEC4) |
 | Application data root (File root 3, directory `app`) | In the image | Application code | Crux File confines access to the root and refuses growth beyond its byte limit (`CONFIG_CRUX_FRAMEWORK_APP_ROOT_MAX_BYTES`, [C15](framework-platform-gaps.md#c15-size-limit-of-the-application-data-root)) |
 | Factory reset command (`factory reset`) | Inbound | Serial command line | An Access login and the permission `access.manage` (SEC2, SEC4); a session without it does not see the command |
-| Crux service thread progress | In the image | Crux service threads | None: Crux code calls the framework's progress function, which only feeds task watchdog channels ([C8](framework-platform-gaps.md#c8-crux-service-threads-and-supervision)) |
+| Crux service thread progress | In the image | Crux service threads, the SSH listener for all SSH connections, and the update agent | None: Crux code calls the framework's progress function, which only feeds task watchdog channels, sets flags for the alarm of SSH and marks a running update ([C8](framework-platform-gaps.md#c8-crux-service-threads-and-supervision)) |
 
 Outbound traffic inventory (MIN1): in the reference configuration, the base image sends SNTP queries to the configured time server and ARP on the local network, and opens no other outbound connection.
 DHCP is off there, and a build that turns it on adds DHCP traffic.

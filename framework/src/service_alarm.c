@@ -9,7 +9,8 @@ static struct {
     atomic_uint limit_ms; /* 0 while the service is not watched */
     atomic_uint starts;   /* so that the supervisor sees a stop and a start between two checks */
     atomic_bool moved;    /* progress since the last check */
-    atomic_bool late;
+    atomic_bool excused;  /* a reason for no progress since the last check */
+    atomic_uint late;     /* the start that is late, 0 for none: never a later start */
 } shared[SERVICE_ALARM_COUNT];
 
 /* The supervisor thread's own. */
@@ -31,7 +32,6 @@ void crux_framework_alarm_start(service_alarm_t alarm, uint32_t limit_ms)
     if (!known(alarm)) {
         return;
     }
-    atomic_store(&shared[alarm].late, false);
     (void)atomic_fetch_add(&shared[alarm].starts, 1u);
     atomic_store(&shared[alarm].limit_ms, limit_ms);
 }
@@ -50,6 +50,13 @@ void crux_framework_alarm_progress(service_alarm_t alarm)
     }
 }
 
+void crux_framework_alarm_excuse(service_alarm_t alarm)
+{
+    if (known(alarm)) {
+        atomic_store(&shared[alarm].excused, true);
+    }
+}
+
 bool crux_framework_alarm_check(service_alarm_t alarm, uint64_t now_ms,
                                 service_alarm_report_t *report)
 {
@@ -63,6 +70,7 @@ bool crux_framework_alarm_check(service_alarm_t alarm, uint64_t now_ms,
     }
     const unsigned int starts = atomic_load(&shared[alarm].starts);
     const bool moved = atomic_exchange(&shared[alarm].moved, false);
+    const bool excused = atomic_exchange(&shared[alarm].excused, false);
 
     if (seen[alarm].starts != starts) {
         seen[alarm].starts = starts;
@@ -70,22 +78,27 @@ bool crux_framework_alarm_check(service_alarm_t alarm, uint64_t now_ms,
         return false;
     }
     const uint64_t age_ms = now_ms - seen[alarm].last_ms;
-    const bool was_late = atomic_load(&shared[alarm].late);
-    const bool late = !moved && (was_late || age_ms > limit_ms);
+    const bool was_late = atomic_load(&shared[alarm].late) == starts;
+    const bool in_time = moved || (excused && !was_late);
+    const bool late = !in_time && (was_late || age_ms > limit_ms);
 
-    if (moved) {
+    if (in_time) {
         seen[alarm].last_ms = now_ms;
     }
     if (late == was_late) {
         return false;
     }
-    atomic_store(&shared[alarm].late, late);
+    atomic_store(&shared[alarm].late, late ? starts : 0u);
     *report = (service_alarm_report_t){.name = names[alarm], .age_ms = age_ms, .late = late};
     return true;
 }
 
 bool crux_framework_alarm_late(service_alarm_t alarm)
 {
-    return known(alarm) && atomic_load(&shared[alarm].limit_ms) != 0u &&
-           atomic_load(&shared[alarm].late);
+    if (!known(alarm) || atomic_load(&shared[alarm].limit_ms) == 0u) {
+        return false;
+    }
+    const unsigned int late = atomic_load(&shared[alarm].late);
+
+    return late != 0u && late == atomic_load(&shared[alarm].starts);
 }

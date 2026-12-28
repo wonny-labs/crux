@@ -580,8 +580,9 @@ static void on_progress(crux_service_thread_t thread, void *context)
 #endif
 #ifdef CONFIG_CRUX_FRAMEWORK_SSH
         /* A command over SSH that applies an update holds its connection for longer than the alarm
-         * allows. A hang of another connection is then reported only after the update. */
-        crux_framework_alarm_progress(SERVICE_ALARM_SSH);
+         * allows. The update prevents the alarm, also of another connection that hangs meanwhile,
+         * and it does not end an alarm. */
+        crux_framework_alarm_excuse(SERVICE_ALARM_SSH);
 #endif
         break;
 #endif

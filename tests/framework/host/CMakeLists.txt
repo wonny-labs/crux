@@ -403,7 +403,8 @@ add_test(NAME update_trial COMMAND crux_framework_update_trial_test)
 add_executable(crux_framework_supervision_commands_test test_supervision_commands.c supervision_fakes.c
     ../../../framework/compose/supervision_start.c)
 add_executable(crux_framework_supervision_commands_sftp_test test_supervision_commands.c
-    supervision_fakes.c ../../../framework/compose/supervision_start.c)
+    supervision_fakes.c ../../../framework/compose/supervision_start.c
+    ../../../framework/src/service_alarm.c)
 add_executable(crux_framework_supervision_commands_update_test test_supervision_commands.c
     supervision_fakes.c ../../../framework/compose/supervision_start.c)
 add_executable(crux_framework_supervision_commands_fault_test test_supervision_commands.c
