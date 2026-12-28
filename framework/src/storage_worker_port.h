@@ -11,11 +11,17 @@
  * (section 4.4). Implemented in the adapter zone (framework/ports/zephyr/storage_worker_zephyr.c).
  */
 
+#include <stdbool.h>
 #include <stdint.h>
 
-/* Start the worker once. reload_ms must exceed period_ms plus the longest tick. Returns 0, or -1
- * for a second start, a missing tick or a zero period. */
-int crux_framework_storage_worker_port_start(void (*tick)(void), uint32_t period_ms,
+/* Start the worker once. A tick returns true when it has more to do: the next one then comes after
+ * a short pause, in which threads of a lower priority run, and not after the period. reload_ms must
+ * exceed period_ms plus the longest tick. Returns 0, or -1 for a second start, a missing tick or a
+ * zero period. */
+int crux_framework_storage_worker_port_start(bool (*tick)(void), uint32_t period_ms,
                                              uint32_t reload_ms);
+
+/* Sleep on the calling thread, which waits for the worker (crash_store.h). */
+void crux_framework_worker_wait(uint32_t ms);
 
 #endif

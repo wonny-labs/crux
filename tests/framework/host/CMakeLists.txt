@@ -105,6 +105,7 @@ target_compile_definitions(crux_framework_fatal_handler_reset_test PRIVATE
 # The core dump backend and the fatal error handler with the crash record, over the real crash_record.c
 # and recovery.c. crash_stand_in/ holds what the two need of the Zephyr headers.
 add_executable(crux_framework_crash_dump_test test_crash_dump.c
+    ../../../framework/ports/zephyr/crash_area_zephyr.c
     ../../../framework/ports/zephyr/crash_zephyr.c ../../../framework/ports/zephyr/fatal_zephyr.c
     ../../../framework/src/crash_record.c ../../../framework/src/recovery.c
     ../../../framework/src/boot_record.c)
@@ -117,6 +118,24 @@ target_compile_definitions(crux_framework_crash_dump_test PRIVATE _DEFAULT_SOURC
     CONFIG_CRUX_FRAMEWORK_APP_RESTART_LIMIT=2 CRUX_FRAMEWORK_IMAGE_ID_TEXT="host-test")
 target_compile_options(crux_framework_crash_dump_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
 add_test(NAME crash_dump COMMAND crux_framework_crash_dump_test)
+
+# The crash record as files, over the real crash_record.c and Crux File's common layer on its in-memory
+# fake: in an image that keeps its volume, and in one on a RAM disk. Each start of the device is a child
+# process, so the program uses POSIX fork() and a shared mapping.
+foreach(image keep ram_disk)
+    set(target crux_framework_crash_store_${image}_test)
+    add_executable(${target} test_crash_store.c ../../../framework/src/crash_store.c
+        ../../../framework/src/crash_record.c ../../file/fake_file.c
+        ../../../components/file/src/file.c)
+    target_include_directories(${target} PRIVATE ../../../framework/src ../../file
+        ../../../components/file/include ../../../components/file/src
+        ../../../components/logging/include ../../../components/base/include)
+    target_compile_definitions(${target} PRIVATE _DEFAULT_SOURCE CONFIG_CRUX_LOG_TEXT_MAX=128
+        CONFIG_CRUX_FRAMEWORK_CRASH_DUMP_FILES=3 CRUX_FILE_POOL_SIZE=4 CRUX_FILE_DIR_POOL_SIZE=2)
+    target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    add_test(NAME crash_store_${image} COMMAND ${target})
+endforeach()
+target_compile_definitions(crux_framework_crash_store_keep_test PRIVATE CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP=1)
 
 # The restart that an application asks for, over the real recovery.c and against fakes of its ports.
 add_executable(crux_framework_app_restart_test test_app_restart.c ../../../framework/src/app_restart.c
@@ -217,7 +236,7 @@ target_compile_definitions(crux_framework_cli_start_ssh_commands_test PRIVATE CO
 # with the area and no SSH, one whose SSH step starts the area for SFTP, and one with SSH and no SFTP.
 # The headers of the services are the real ones. Each scenario is a run of its own, because the start
 # runs once.
-foreach(image alone alone_log ssh_sftp ssh_sftp_update ssh)
+foreach(image alone alone_log alone_crash ssh_sftp ssh_sftp_update ssh)
     set(target crux_framework_file_area_${image}_test)
     add_executable(${target} test_file_area_start.c)
     target_include_directories(${target} PRIVATE ../../../framework/src
@@ -230,7 +249,7 @@ foreach(image alone alone_log ssh_sftp ssh_sftp_update ssh)
         add_test(NAME file_area_${image}_${scenario} COMMAND ${target} ${scenario})
     endforeach()
 endforeach()
-foreach(image alone alone_log ssh_sftp ssh_sftp_update)
+foreach(image alone alone_log alone_crash ssh_sftp ssh_sftp_update)
     target_sources(crux_framework_file_area_${image}_test PRIVATE
         ../../../framework/compose/file_area_start.c)
     target_compile_definitions(crux_framework_file_area_${image}_test PRIVATE
@@ -249,8 +268,13 @@ foreach(image ssh_sftp ssh_sftp_update ssh)
     add_test(NAME file_area_${image}_server_refused
         COMMAND crux_framework_file_area_${image}_test server_refused)
 endforeach()
-target_compile_definitions(crux_framework_file_area_alone_log_test PRIVATE CONFIG_CRUX_FRAMEWORK_LOG_FILE=1
-    CONFIG_CRUX_LOG_FILE_FILES=4 CONFIG_CRUX_LOG_FILE_FILE_BYTES=1024)
+foreach(image alone_log alone_crash)
+    target_compile_definitions(crux_framework_file_area_${image}_test PRIVATE
+        CONFIG_CRUX_FRAMEWORK_LOG_FILE=1 CONFIG_CRUX_LOG_FILE_FILES=4
+        CONFIG_CRUX_LOG_FILE_FILE_BYTES=1024)
+endforeach()
+target_compile_definitions(crux_framework_file_area_alone_crash_test PRIVATE
+    CONFIG_CRUX_FRAMEWORK_CRASH_DUMP_STORE=1 CONFIG_CRUX_FRAMEWORK_CRASH_DUMP_FILES=5)
 target_compile_definitions(crux_framework_file_area_ssh_sftp_test PRIVATE CONFIG_CRUX_SSH_SFTP=1)
 target_compile_definitions(crux_framework_file_area_ssh_sftp_update_test PRIVATE CONFIG_CRUX_SSH_SFTP=1
     CONFIG_CRUX_FRAMEWORK_UPDATE=1)
@@ -311,6 +335,17 @@ target_compile_definitions(crux_framework_log_file_commands_test PRIVATE CONFIG_
     CONFIG_CRUX_LOG_FILE_FILE_BYTES=65536 CONFIG_CRUX_LOG_FILE_QUEUE_BYTES=8192)
 target_compile_options(crux_framework_log_file_commands_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
 add_test(NAME log_file_commands COMMAND crux_framework_log_file_commands_test)
+
+# The commands of the stored crash records, against a fake of the store.
+add_executable(crux_framework_crash_commands_test test_crash_commands.c
+    ../../../framework/src/crash_commands.c)
+target_include_directories(crux_framework_crash_commands_test PRIVATE ../../../framework/src
+    ../../../components/cli/include ../../../components/access/include
+    ../../../components/security_event/include ../../../components/base/include)
+target_compile_definitions(crux_framework_crash_commands_test PRIVATE
+    CONFIG_CRUX_FRAMEWORK_CRASH_DUMP_FILES=5)
+target_compile_options(crux_framework_crash_commands_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_test(NAME crash_commands COMMAND crux_framework_crash_commands_test)
 
 # The framework's part of the network settings, over Crux's own address rules and against a fake
 # settings service.

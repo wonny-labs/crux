@@ -16,6 +16,8 @@
  *   16   head of the fault status
  *   28   head of the dump
  *   40   the bytes that the dump would have with enough room
+ *   44   the starts that began to store the record in a file (crash_store.h): the count, its
+ *        complement and "AT"
  *   64   the cause, CRASH_CAUSE_SIZE bytes
  *   448  the fault status, CRASH_STATUS_SIZE bytes
  *   512  the dump, in the format of Zephyr's core dump, to the end of the area
@@ -36,6 +38,7 @@
 #include "boot_record.h"
 
 #define CRASH_LAYOUT 0x31445243u /* the bytes "CRD1" */
+#define CRASH_ATTEMPTS_AT 44u
 #define CRASH_CAUSE_AT 64u
 #define CRASH_STATUS_AT 448u
 #define CRASH_DUMP_AT 512u
@@ -121,6 +124,7 @@ typedef struct {
     bool dump_valid;
     size_t dump_stored;
     size_t dump_full; /* larger than dump_stored when the dump was cut */
+    uint32_t dump_checksum;
 } crash_report_t;
 
 /* Read the area. Any content is accepted; a part that is damaged or not finished is not valid. */
@@ -133,6 +137,15 @@ bool crux_framework_crash_matches(const crash_report_t *report, const boot_fault
 /* Overwrite the whole area with zeros. False when a write fails. */
 bool crux_framework_crash_erase(const crash_memory_t *memory);
 
+/* The same for the dump alone: the cause and the fault status stay. */
+bool crux_framework_crash_drop_dump(const crash_memory_t *memory);
+
+/* The starts that began to store the record in a file and did not end it, at most 255. A new record
+ * keeps the count, because a crash while storing writes one. Any other content counts as 0. The set
+ * reads the count back and is false when the area does not hold it. */
+unsigned crux_framework_crash_attempts(const crash_memory_t *memory);
+bool crux_framework_crash_set_attempts(const crash_memory_t *memory, unsigned attempts);
+
 /* The lines that the log of the next start shows. */
 #define CRASH_LINES 4u
 
@@ -143,5 +156,30 @@ bool crux_framework_crash_erase(const crash_memory_t *memory);
  */
 bool crux_framework_crash_line(const crash_report_t *report, unsigned line, char *text,
                                size_t size);
+
+/*
+ * The text that stands beside the record in a file, a line for each of these:
+ *
+ *   crux crash record 1
+ *   reason=25 pc=0x00009b3a           or pc=none and the thread, without an address
+ *   image=...
+ *   sequence=1 uptime_ms=6023 dump=379 full=379 crc32=0x...
+ *   thread=... lr=0x... exception=0   or registers=none
+ *   cfsr=0x... hfsr=0x... mmfar=0x... bfar=0x...   when the fault status is valid
+ *   end
+ *
+ * The bytes before place are the same for each crash of one image at one place, and the bytes
+ * before crash for one crash only. It holds no general register, as the lines above.
+ */
+#define CRASH_TEXT_SIZE 512u
+typedef struct {
+    size_t length; /* without the terminator */
+    size_t place;
+    size_t crash;
+    char text[CRASH_TEXT_SIZE];
+} crash_text_t;
+
+/* The report has a cause. */
+void crux_framework_crash_text(const crash_report_t *report, crash_text_t *text);
 
 #endif

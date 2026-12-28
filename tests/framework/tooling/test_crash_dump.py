@@ -100,6 +100,18 @@ class Record(unittest.TestCase):
             else:
                 self.assertIsNone(getattr(crash_dump.read(bytes(damaged)), missing), at)
 
+    def test_a_stored_file_reads_as_the_area_does(self):
+        # crash-<n>.bin ends with the dump (framework/src/crash_store.h), and at the place of the dump
+        # when there is none.
+        dump = header() + arch() + memory(0x20000100, b"abcd")
+        whole = area(dump)
+        self.assertEqual(crash_dump.read(whole).dump, crash_dump.read(whole[:512 + len(dump)]).dump)
+        alone = bytearray(whole)
+        alone[28:44] = bytes(16)
+        record = crash_dump.read(bytes(alone[:512]))
+        self.assertIsNone(record.dump)
+        self.assertEqual("scenario worker", record.thread)
+
     def test_no_record(self):
         for content in (b"", bytes(100), bytes(32768), b"\xff" * 32768, b"CRD2" + area(b"")[4:]):
             with self.assertRaises(crash_dump.Problem):

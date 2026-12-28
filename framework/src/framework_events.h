@@ -24,5 +24,8 @@
 #define FRAMEWORK_EVENT_LOG_CHANGED 0x8003u
 /* An administrator removed the log files. A failure means that files are left. */
 #define FRAMEWORK_EVENT_LOG_CLEARED 0x8004u
+/* An administrator removed the crash records, on the volume and in RAM. A failure means that
+ * something is left. */
+#define FRAMEWORK_EVENT_CRASH_CLEARED 0x8005u
 
 #endif

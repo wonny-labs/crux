@@ -3,6 +3,7 @@
 #include "crash_record.h"
 
 #include <inttypes.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -40,10 +41,15 @@ typedef struct {
 
 #define FLAG_REGISTERS 0x01u
 
+/* The upper half of the word at CRASH_ATTEMPTS_AT, "AT". */
+#define ATTEMPTS_MARK 0x54410000u
+#define ATTEMPTS_MAX 255u
+
 #define PIECE 64u /* bytes at a time, on the stack */
 
 _Static_assert(AT_IMAGE + CRASH_IMAGE_SIZE == CRASH_CAUSE_SIZE, "size of the cause");
-_Static_assert(DUMP_FULL_AT + 4u <= CRASH_CAUSE_AT, "heads end before the cause");
+_Static_assert(DUMP_FULL_AT + 4u <= CRASH_ATTEMPTS_AT, "heads end before the attempts");
+_Static_assert(CRASH_ATTEMPTS_AT + 4u <= CRASH_CAUSE_AT, "attempts end before the cause");
 _Static_assert(CRASH_CAUSE_AT + CRASH_CAUSE_SIZE <= CRASH_STATUS_AT, "cause ends before status");
 _Static_assert(CRASH_STATUS_AT + CRASH_STATUS_SIZE <= CRASH_DUMP_AT, "status ends before dump");
 _Static_assert(CRASH_DUMP_AT < CRASH_AREA_MIN, "room for a dump");
@@ -253,6 +259,7 @@ static void read_dump(const crash_memory_t *memory, crash_report_t *report)
     }
     report->dump_stored = get32(&head[4]);
     report->dump_full = get32(&head[HEAD_SIZE]);
+    report->dump_checksum = checksum;
     report->dump_valid = true;
 }
 
@@ -277,13 +284,14 @@ bool crux_framework_crash_matches(const crash_report_t *report, const boot_fault
            fault->uptime_ms == report->cause.uptime_ms;
 }
 
-bool crux_framework_crash_erase(const crash_memory_t *memory)
+/* Zeros from here to the end of the area. */
+static bool erase_from(const crash_memory_t *memory, size_t start)
 {
     static const uint8_t zeros[PIECE];
     bool erased = memory != NULL;
 
     /* On after a failed write: what can go must go. */
-    for (size_t at = 0; memory != NULL && at < memory->size; at += sizeof zeros) {
+    for (size_t at = start; memory != NULL && at < memory->size; at += sizeof zeros) {
         const size_t take = memory->size - at < sizeof zeros ? memory->size - at : sizeof zeros;
 
         erased = memory->write(at, zeros, take) && erased;
@@ -291,7 +299,48 @@ bool crux_framework_crash_erase(const crash_memory_t *memory)
     return erased;
 }
 
-/* A text of the record as one word of a log line, which takes no control byte. */
+bool crux_framework_crash_erase(const crash_memory_t *memory)
+{
+    return erase_from(memory, 0u);
+}
+
+bool crux_framework_crash_drop_dump(const crash_memory_t *memory)
+{
+    const bool unmarked = put_mark(memory, &dump_part, 0u);
+
+    return erase_from(memory, CRASH_DUMP_AT) && unmarked;
+}
+
+unsigned crux_framework_crash_attempts(const crash_memory_t *memory)
+{
+    uint8_t bytes[4];
+
+    if (!memory->read(CRASH_ATTEMPTS_AT, bytes, sizeof bytes) ||
+        (get32(bytes) & 0xffff0000u) != ATTEMPTS_MARK || (bytes[0] ^ bytes[1]) != 0xffu) {
+        return 0u;
+    }
+    return bytes[0];
+}
+
+bool crux_framework_crash_set_attempts(const crash_memory_t *memory, unsigned attempts)
+{
+    uint8_t bytes[4];
+
+    if (attempts > ATTEMPTS_MAX) {
+        return false;
+    }
+    put32(bytes, ATTEMPTS_MARK | ((ATTEMPTS_MAX - attempts) << 8) | attempts);
+    if (!memory->write(CRASH_ATTEMPTS_AT, bytes, sizeof bytes)) {
+        return false;
+    }
+
+    uint8_t held[sizeof bytes] = {0};
+
+    return memory->read(CRASH_ATTEMPTS_AT, held, sizeof held) &&
+           memcmp(held, bytes, sizeof held) == 0;
+}
+
+/* A text of the record as one word of a line, which takes no control byte. */
 static void put_printable(char *out, size_t size, const char *text)
 {
     size_t length = 0;
@@ -361,4 +410,59 @@ bool crux_framework_crash_line(const crash_report_t *report, unsigned line, char
     default:
         return false;
     }
+}
+
+__attribute__((format(printf, 2, 3))) static void add(crash_text_t *text, const char *format, ...)
+{
+    const size_t room = sizeof text->text - text->length;
+    va_list arguments;
+
+    va_start(arguments, format);
+    const int length = vsnprintf(&text->text[text->length], room, format, arguments);
+    va_end(arguments);
+    if (length > 0) {
+        text->length += (size_t)length < room ? (size_t)length : room - 1u;
+    }
+}
+
+void crux_framework_crash_text(const crash_report_t *report, crash_text_t *text)
+{
+    const crash_cause_t *cause = &report->cause;
+    const uint32_t pc = cause->registers_valid ? cause->registers[CRASH_REG_PC] : 0u;
+    char name[CRASH_NAME_SIZE];
+    char image[CRASH_IMAGE_SIZE];
+
+    put_printable(name, sizeof name, cause->name[0] != '\0' ? cause->name : "unknown");
+    put_printable(image, sizeof image, cause->image);
+    text->length = 0u;
+    if (pc != 0u) {
+        add(text, "crux crash record 1\nreason=%" PRIu32 " pc=0x%08" PRIx32 "\n", cause->reason,
+            pc);
+    } else {
+        add(text, "crux crash record 1\nreason=%" PRIu32 " pc=none thread=%s\n", cause->reason,
+            name);
+    }
+    add(text, "image=%s\n", image);
+    text->place = text->length;
+    add(text, "sequence=%" PRIu32 " uptime_ms=%" PRIu32, cause->sequence, cause->uptime_ms);
+    if (report->dump_valid) {
+        add(text, " dump=%zu full=%zu crc32=0x%08" PRIx32 "\n", report->dump_stored,
+            report->dump_full, report->dump_checksum);
+    } else {
+        add(text, " dump=none\n");
+    }
+    text->crash = text->length;
+    if (cause->registers_valid) {
+        add(text, "thread=%s lr=0x%08" PRIx32 " exception=%" PRIu32 "\n", name,
+            cause->registers[CRASH_REG_LR], cause->registers[CRASH_REG_XPSR] & 0x1ffu);
+    } else {
+        add(text, "thread=%s registers=none\n", name);
+    }
+    if (report->status_valid) {
+        add(text,
+            "cfsr=0x%08" PRIx32 " hfsr=0x%08" PRIx32 " mmfar=0x%08" PRIx32 " bfar=0x%08" PRIx32
+            "\n",
+            report->status.cfsr, report->status.hfsr, report->status.mmfar, report->status.bfar);
+    }
+    add(text, "end\n");
 }

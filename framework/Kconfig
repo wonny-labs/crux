@@ -461,6 +461,39 @@ config CRUX_FRAMEWORK_CRASH_DUMP
 	  The option turns off Zephyr's own report of a fatal error on the console, which
 	  runs before the dump and reads the thread that failed.
 
+# The part of the crash record that a start reads. A native_sim image has no core dump, and its
+# scenario writes a record itself.
+config CRUX_FRAMEWORK_CRASH_RECORD
+	bool
+	default y if CRUX_FRAMEWORK_CRASH_DUMP || CRUX_FRAMEWORK_FAULT_INJECTION
+	depends on RETAINED_MEM
+	depends on $(dt_nodelabel_enabled,crux_framework_crash)
+
+config CRUX_FRAMEWORK_CRASH_DUMP_STORE
+	bool "Store the crash record on the volume at the next start"
+	depends on CRUX_FRAMEWORK_CRASH_RECORD && CRUX_FRAMEWORK_ACCESS
+	help
+	  The storage worker copies the record of the retained memory to two files in the
+	  directory "crashes", some seconds after the start and in safe mode too, and then
+	  erases it from the RAM of an image with CRUX_FRAMEWORK_STORAGE_KEEP. A session
+	  that manages accounts reads the files over SFTP in the area "crashes" and uses the
+	  commands "crash list" and "crash clear" (docs/framework/crash-dump.md).
+
+	  Off by default: no board has shown yet that a reset keeps the record. And a file
+	  stays where a power cycle erases the RAM: it can hold passwords and keys of the
+	  thread that failed, unencrypted, until it is cleared, replaced by a newer record or
+	  removed by a factory reset.
+
+config CRUX_FRAMEWORK_CRASH_DUMP_FILES
+	int "Crash records that stay on the volume"
+	default 5
+	range 1 20
+	depends on CRUX_FRAMEWORK_CRASH_DUMP_STORE
+	help
+	  The oldest record goes once a newer one is stored. The volume needs room for one
+	  record more than this number, each as large as the retained memory of
+	  crux_framework_crash and one allocation unit for its text.
+
 config CRUX_FRAMEWORK_STABLE_PERIOD_S
 	int "Seconds of operation that make a successful boot"
 	default 300

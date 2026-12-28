@@ -3,11 +3,12 @@
 For the developer who has a device that reset after a fatal error: how to keep the evidence, and how to read it.
 
 With `CONFIG_CRUX_FRAMEWORK_CRASH_DUMP` a fatal error leaves a **crash record** in RAM that the reset keeps. The next
-start logs which code failed. For more, save the RAM with a debug probe and open it in GDB: the call stack and the local
-variables of the thread that failed.
+start logs which code failed, and with one more option [stores the record as files](#store-the-record-as-files). For more
+than the log shows, open the record in GDB: the call stack and the local variables of the thread that failed.
 
-It needs an Arm Cortex-M processor. The record has run on an emulated Cortex-M7 (QEMU) only. No board has shown that its
-RAM keeps the record over a reset.
+It needs an Arm Cortex-M processor. The record has run on an emulated Cortex-M7 (QEMU) only, and the files in Host tests
+and on `native_sim` only. **No board has shown that its RAM keeps the record over a reset**, and without that there is
+nothing to log or to store.
 
 ## Turn it on
 
@@ -53,15 +54,49 @@ last crash dump=379 bytes in RAM
 - `exception`: 0 in a thread, otherwise the number of the exception or interrupt that ran.
 - `cfsr` to `bfar`: the fault status registers of the Arm Cortex-M. A panic has none, so the line is missing.
 
+## Store the record as files
+
+`CONFIG_CRUX_FRAMEWORK_CRASH_DUMP_STORE=y` copies the record to the volume at the next start, so that nobody needs a debug
+probe. It is off by default until a board has shown the retention; read [Secrets](#secrets) before you turn it on. It
+needs [Access](capabilities.md) on the image, and the [file area](capabilities.md#file-area) for the download.
+
+The storage worker begins about 10 seconds after the start, in safe mode too. Each record is two files in the directory
+`crashes`:
+
+| File | Content |
+|---|---|
+| `crash-<n>.bin` | The record as it was in RAM, for `scripts/crash_dump.py` |
+| `crash-<n>.txt` | The lines that the log shows, for a reader without tools. Its last line is `end` |
+
+A user with `access.manage` downloads them over SFTP from the area `crashes`, which nobody can write. The same user has
+two commands, over serial and SSH:
+
+| Command | What it does |
+|---|---|
+| `crash list` | Shows the text of each stored record |
+| `crash clear` | Removes the files and the record in RAM, and leaves the security event `crash.files_cleared`. A file that is being read stays, and the answer counts it |
+
+- **How many stay.** `CONFIG_CRUX_FRAMEWORK_CRASH_DUMP_FILES`, 5 by default. The oldest goes only when a newer one is
+  complete. The volume needs room for one record more than that.
+- **The same fault again.** Two records of one place in one image are stored, a third is only logged. A device that fails
+  at every start then neither wears the medium nor loses the record of another fault.
+- **What is not stored stays in RAM** for the next start, for example when the volume is full. When two starts in a row
+  reset while they store a record, the third erases its dump and keeps the cause.
+- **After it is stored**, the RAM is erased on a volume that keeps its files (`CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP`). On a
+  RAM disk the record stays in RAM, because the files go with the next reset.
+
+The log says what happened: `crash record stored as crash-<n>.bin`, or `crash record not stored` with the reason.
+
 ## Open the dump in GDB
 
-1. Save the area with the debug probe before the next power cycle, for example from a GDB that is connected to the device:
+1. Download `crash-<n>.bin`, or save the area with the debug probe before the next power cycle, for example from a GDB
+   that is connected to the device:
 
    ```text
    (gdb) dump binary memory area.bin 0x20276f00 0x2027ef00
    ```
 
-2. Turn it into a file for Zephyr's tool. The script refuses an ELF file of another image.
+2. Turn it into a file for Zephyr's tool. The script takes either file and refuses an ELF file of another image.
 
    ```sh
    scripts/crash_dump.py area.bin --elf build/zephyr/zephyr.elf --output core.bin
@@ -83,7 +118,7 @@ nothing. `x/64a $sp` lists the stack with the functions that its return addresse
 - **Some faults on a damaged thread pointer.** Zephyr can read the thread before it calls the dump, fault again and lock
   up. Then only the watchdog resets the device, and nothing is stored.
 - **A fault before the retained region is ready.** The RAM can hold the record, but the next start does not report it.
-- **Power loss.** The RAM is lost.
+- **Power loss.** The RAM is lost. Only a record that is already stored as files stays.
 
 Two builds of the same commits and the same configuration have the same image identity, even when uncommitted changes
 differ. Release images come from clean trees.
@@ -94,6 +129,10 @@ A dump can hold any data of the thread that failed: a password during a login, a
 until the next fault, a power cycle or a [factory reset](capabilities.md), which overwrites it. Whoever can connect a debug
 probe can read it. The log shows no general register for that reason. Treat a saved area as confidential, and delete it
 after use.
+
+A stored record is at more risk: it outlives a power cycle, it is not encrypted, and whoever has the medium can read it.
+Over the device only a user with `access.manage` reaches it. It stays until `crash clear`, a newer record or a factory
+reset removes it, and a removed file can leave its blocks on the medium.
 
 The rules and their reasons are in the
 [specification](design/framework-spec.md#51-retained-region-and-reset-classification-d4).
