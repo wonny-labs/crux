@@ -208,7 +208,7 @@ class Configuration(unittest.TestCase):
         text = (BOARDS / f"{REFERENCE}.overlay").read_text()
         for role in ("crux-serial0 = &lpuart3;", "crux-watchdog0 = &wdog0;", "zephyr,log-uart = &logging_uarts;",
                      "crux_framework_storage: crux-framework-storage", "crux_framework_retained: retention@0",
-                     "local-mac-address", "reg = <0x20200000 0x7ff00>;"):
+                     "local-mac-address", "reg = <0x20200000 0x76f00>;"):
             with self.subTest(role=role):
                 self.assertIn(role, text)
 
@@ -293,10 +293,26 @@ class SecureBoot(unittest.TestCase):
         for symbol in ("CONFIG_BOOT_SHARE_DATA", "CONFIG_BOOT_SHARE_DATA_BOOTINFO", "CONFIG_RETENTION"):
             with self.subTest(symbol=symbol):
                 self.assertNotEqual("y", conf.get(symbol))
-        trim = "reg = <0x20200000 0x7ff00>;"
+        trim = "reg = <0x20200000 0x76f00>;"
         self.assertIn(trim, (self.SYSBUILD / "mcuboot.overlay").read_text())
         self.assertIn(trim, (BOARDS / f"{REFERENCE}.overlay").read_text())
         self.assertNotIn("bootloader-info", (self.SYSBUILD / "mcuboot.overlay").read_text())
+
+    def test_the_memory_that_a_reset_keeps_starts_where_ocram2_ends(self):
+        # The crash record, the last log lines and the retained region, without a gap or an overlap, up
+        # to the end of the 512 KiB of OCRAM2. test_mcuboot_leaves_... holds the end of OCRAM2 in MCUboot.
+        text = (BOARDS / f"{REFERENCE}.overlay").read_text()
+        end = 0x20200000 + 0x76f00
+        for label, size in (("crux_framework_crash", 0x8000), ("crux_log_file_kept", 0x1000),
+                            ("crux_framework_retained", 0x100)):
+            with self.subTest(label=label):
+                node = re.search(rf"retained-ram@{end:x} {{(.*?)\n    }};", text, re.S)
+                self.assertIsNotNone(node, f"no memory at 0x{end:x}")
+                self.assertIn(f"reg = <0x{end:x} 0x{size:x}>;", node[1])
+                self.assertIn('compatible = "zephyr,retained-ram";', node[1])
+                self.assertIn(f"{label}: ", node[1])
+            end += size
+        self.assertEqual(0x20280000, end)
 
     def test_the_files_say_that_mcuboot_runs_from_the_flash_and_keeps_its_ram_in_ocram2(self):
         # The code partition is the boot partition, so MCUboot runs in place from the QSPI Flash;

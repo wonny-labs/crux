@@ -62,6 +62,12 @@ target_include_directories(crux_framework_boot_record_test PRIVATE ../../../fram
 target_compile_options(crux_framework_boot_record_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
 add_test(NAME boot_record COMMAND crux_framework_boot_record_test)
 
+# The crash record: ISO C only, over an area in the test that a reset can cut at every byte.
+add_executable(crux_framework_crash_record_test test_crash_record.c ../../../framework/src/crash_record.c)
+target_include_directories(crux_framework_crash_record_test PRIVATE ../../../framework/src)
+target_compile_options(crux_framework_crash_record_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_test(NAME crash_record COMMAND crux_framework_crash_record_test)
+
 # The framework's copy of the retained region over the rules above (recovery.h), against a fake
 # retained port in the test. recovery.c includes <crux/system.h> for its reset cause flags only;
 # fakes/ gives those flags, as the host build has no Crux tree.
@@ -95,6 +101,22 @@ foreach(end reset halt)
 endforeach()
 target_compile_definitions(crux_framework_fatal_handler_reset_test PRIVATE
     CONFIG_CRUX_FRAMEWORK_FATAL_RESET=1)
+
+# The core dump backend and the fatal error handler with the crash record, over the real crash_record.c
+# and recovery.c. crash_stand_in/ holds what the two need of the Zephyr headers.
+add_executable(crux_framework_crash_dump_test test_crash_dump.c
+    ../../../framework/ports/zephyr/crash_zephyr.c ../../../framework/ports/zephyr/fatal_zephyr.c
+    ../../../framework/src/crash_record.c ../../../framework/src/recovery.c
+    ../../../framework/src/boot_record.c)
+target_include_directories(crux_framework_crash_dump_test PRIVATE crash_stand_in fatal_stand_in fakes
+    ../../../framework/src)
+target_compile_definitions(crux_framework_crash_dump_test PRIVATE _DEFAULT_SOURCE
+    CONFIG_THREAD_NAME=1 CONFIG_CPU_CORTEX_M=1 CONFIG_EXTRA_EXCEPTION_INFO=1
+    CONFIG_CRUX_FRAMEWORK_CRASH_DUMP=1
+    CONFIG_CRUX_FRAMEWORK_FATAL_RESET=1 CONFIG_CRUX_FRAMEWORK_SAFE_MODE_THRESHOLD=3
+    CONFIG_CRUX_FRAMEWORK_APP_RESTART_LIMIT=2 CRUX_FRAMEWORK_IMAGE_ID_TEXT="host-test")
+target_compile_options(crux_framework_crash_dump_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_test(NAME crash_dump COMMAND crux_framework_crash_dump_test)
 
 # The restart that an application asks for, over the real recovery.c and against fakes of its ports.
 add_executable(crux_framework_app_restart_test test_app_restart.c ../../../framework/src/app_restart.c
@@ -473,9 +495,11 @@ add_test(NAME service_progress COMMAND crux_framework_service_progress_test)
 # fuzz/fuzz_driver.c and runs it over its seed corpus in fuzz/corpus/NAME (hexadecimal text, as the
 # repository keeps no binary file) as a test. With
 # CRUX_HOST_FUZZ, which needs Clang with libFuzzer, each target is also built as fuzz_NAME with
-# -fsanitize=fuzzer; the check host-fuzz of scripts/ci/checks.toml runs those in the nightly tier.
+# -fsanitize=fuzzer; the check host-fuzz of scripts/ci/checks.toml runs boot_record and management_text
+# in the nightly tier. crash_record runs over its seed corpus only.
 option(CRUX_HOST_FUZZ "Build the fuzz targets with libFuzzer (Clang only)" OFF)
 set(fuzz_sources_boot_record fuzz/fuzz_boot_record.c ../../../framework/src/boot_record.c)
+set(fuzz_sources_crash_record fuzz/fuzz_crash_record.c ../../../framework/src/crash_record.c)
 set(fuzz_sources_management_text fuzz/fuzz_management_text.c ../../../framework/src/management_policy.c)
 if(CRUX_HOST_FUZZ)
     include(CheckCSourceCompiles)
@@ -494,7 +518,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) { (void)data; (void
                             "then configure with -DCMAKE_C_COMPILER=clang-18.")
     endif()
 endif()
-foreach(name boot_record management_text)
+foreach(name boot_record crash_record management_text)
     add_executable(crux_framework_fuzz_${name}_corpus fuzz/fuzz_driver.c ${fuzz_sources_${name}})
     target_include_directories(crux_framework_fuzz_${name}_corpus PRIVATE ../../../framework/src fuzz)
     target_compile_options(crux_framework_fuzz_${name}_corpus PRIVATE -Wall -Wextra -Wpedantic -Werror)
