@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+rsource "../../support/emmc_sim/Kconfig"
+source "Kconfig.zephyr"
+
+# Stand-ins for the symbols of an MCUboot build, which this test has not.
+config MCUBOOT_SERIAL
+	bool "Stand-in for MCUboot's symbol"
+
+config MCUBOOT_ACTION_HOOKS
+	bool "Stand-in for MCUboot's symbol"

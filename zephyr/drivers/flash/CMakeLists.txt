@@ -31,6 +31,16 @@ if(CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE)
     endif()
 endif()
 
+# Errors for the same reason: without one of these, erase would stay refused in a recovery session, or the
+# option would have no meaning.
+if(CONFIG_CRUX_FLASH_DISK_ERASE_IN_RECOVERY)
+    foreach(needed CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE CONFIG_MCUBOOT_SERIAL CONFIG_MCUBOOT_ACTION_HOOKS)
+        if(NOT ${needed})
+            message(FATAL_ERROR "CONFIG_CRUX_FLASH_DISK_ERASE_IN_RECOVERY needs ${needed}=y.")
+        endif()
+    endforeach()
+endif()
+
 # The guards of the layout that need the whole devicetree: one device for a disk, and no volume that takes
 # the whole disk.
 include("${CMAKE_CURRENT_LIST_DIR}/one_device_per_disk.cmake")
