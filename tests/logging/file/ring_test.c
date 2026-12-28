@@ -341,15 +341,15 @@ static void put_as_another_image(uint8_t kind, size_t source_length, size_t leng
 static void a_line_of_another_image_that_is_too_long_is_left_out_and_counted(void)
 {
     static const struct {
-        uint8_t kind; /* 0: a line, 1: the end of a start. */
         size_t source_length;
         size_t length;
+        uint8_t kind; /* 0: a line, 1: the end of a start. */
         uint8_t source_size;
     } rows[] = {
-        {0u, 64u, 512u, 0u},  /* A text of 576 bytes. */
-        {0u, 64u, 512u, 63u}, /* Of 513. */
-        {0u, 0u, 100u, 65u},  /* A source of 65. */
-        {1u, 0u, 129u, 0u},
+        {64u, 512u, 0u, 0u},  /* A text of 576 bytes. */
+        {64u, 512u, 0u, 63u}, /* Of 513. */
+        {0u, 100u, 0u, 65u},  /* A source of 65. */
+        {0u, 129u, 1u, 0u},
     };
 
     for (size_t row = 0; row < sizeof(rows) / sizeof(rows[0]); ++row) {
