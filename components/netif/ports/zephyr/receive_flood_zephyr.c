@@ -62,7 +62,8 @@ static void sample_interface(int index, struct net_if *iface, struct watched_int
     if (net_mgmt(NET_REQUEST_STATS_GET_ETHERNET, iface, &statistics, sizeof statistics) != 0) {
         entry->refused = true;
         (void)snprintf(text, sizeof text,
-                       "receive flood not watched interface=%d: its driver counts no frames", index);
+                       "receive flood not watched interface=%d: its driver counts no frames",
+                       index);
         say(CRUX_LOG_WARN);
         return;
     }
@@ -77,8 +78,8 @@ static void sample_interface(int index, struct net_if *iface, struct watched_int
                                             CONFIG_CRUX_NETIF_FLOOD_FRAMES_PER_S)) {
     case RECEIVE_FLOOD_STARTED:
         (void)snprintf(text, sizeof text,
-                       "receive flood started interface=%d frames_per_s=%" PRIu32 " limit=%d", index,
-                       flood->rate, CONFIG_CRUX_NETIF_FLOOD_FRAMES_PER_S);
+                       "receive flood started interface=%d frames_per_s=%" PRIu32 " limit=%d",
+                       index, flood->rate, CONFIG_CRUX_NETIF_FLOOD_FRAMES_PER_S);
         say(CRUX_LOG_WARN);
         break;
     case RECEIVE_FLOOD_ENDED:
@@ -86,8 +87,7 @@ static void sample_interface(int index, struct net_if *iface, struct watched_int
                        "receive flood ended interface=%d seconds=%" PRIu32 " frames=%" PRIu32
                        " dropped=%" PRIu32 " floods=%" PRIu32 " total_seconds=%" PRIu32,
                        index, shown(flood->duration_ms / MSEC_PER_SEC), shown(flood->frames),
-                       shown(flood->dropped), flood->floods,
-                       shown(flood->total_ms / MSEC_PER_SEC));
+                       shown(flood->dropped), flood->floods, shown(flood->total_ms / MSEC_PER_SEC));
         say(CRUX_LOG_INFO);
         break;
     default:

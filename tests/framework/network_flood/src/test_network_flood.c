@@ -6,9 +6,9 @@
  * of the network does not change, the log gets two lines, and the network answers again within a
  * second.
  *
- * The processor time of a frame is an input here (src/flood_ethernet.h). The scenario shows that the
- * parts work together while that time leaves room for them, and the last test shows that they stop
- * when it does not. It says nothing about the rate that a board withstands.
+ * The processor time of a frame is an input here (src/flood_ethernet.h). The scenario shows that
+ * the parts work together while that time leaves room for them, and the last test shows that they
+ * stop when it does not. It says nothing about the rate that a board withstands.
  */
 
 #include "flood_ethernet.h"
@@ -130,7 +130,8 @@ void flood_ethernet_sent(const uint8_t *frame, size_t length)
     }
 }
 
-/* ---- The network service of the device: a UDP echo below the application, as management is. ---- */
+/* ---- The network service of the device: a UDP echo below the application, as management is. ----
+ */
 
 static void service_run(void *unused0, void *unused1, void *unused2)
 {
@@ -373,7 +374,8 @@ static void flood_case(const char *kind, const uint8_t frame[FLOOD_FRAME_BYTES])
     zassert_equal(lines_with("receive flood ended"), started + 1u, "%s", log_text);
     zassert_equal(all_lines(), before + 2u, "%s", log_text);
     zassert_between_inclusive(last_end(" seconds="), 5ul, 6ul);
-    const unsigned long sent = LINE_RATE * (FLOOD_MS / 1000u) - (flood_ethernet_overruns() - overruns);
+    const unsigned long sent =
+        LINE_RATE * (FLOOD_MS / 1000u) - (flood_ethernet_overruns() - overruns);
 
     zassert_between_inclusive(last_end("frames="), sent / 100ul * 98ul, sent + 100ul);
     zassert_equal(last_end("floods="), started + 1u);
@@ -420,9 +422,9 @@ static enum net_verdict costly_frame(struct net_if *iface, uint16_t type, struct
 
 NET_L3_REGISTER(&NET_L2_GET_NAME(ETHERNET), costly, ETHERTYPE_EXPERIMENTAL, costly_frame);
 
-/* The control thread starves while the frames take all the processor time, which shows that the checks
- * above can fail, and that nothing in the device prevents it today. The time is short enough for the
- * watchdog. A protection changes this test. */
+/* The control thread starves while the frames take all the processor time, which shows that the
+ * checks above can fail, and that nothing in the device prevents it today. The time is short enough
+ * for the watchdog. A protection changes this test. */
 ZTEST(network_flood, test_5_frames_that_take_all_the_time_stop_the_control_thread)
 {
     uint8_t frame[FLOOD_FRAME_BYTES];

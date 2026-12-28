@@ -8,8 +8,8 @@
  * and a cooperative thread of priority 2 that reads until the ring is empty, or pauses while no
  * packet buffer is free. It differs in that it counts its frames, which that driver does not.
  *
- * native_sim runs code in no simulated time. The driver therefore spends a chosen time on each frame,
- * which is an input of the test and not a measurement of any board.
+ * native_sim runs code in no simulated time. The driver therefore spends a chosen time on each
+ * frame, which is an input of the test and not a measurement of any board.
  */
 
 #include <stdbool.h>
