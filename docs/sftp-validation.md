@@ -105,7 +105,7 @@ Two runs of WinSCP 6.7 (build 17845) on Windows 11 are recorded, on 7 November 2
 | What the cases see of the medium | On Linux, the directory itself. On `native_sim`, the same server's answers, to an account that may read each area |
 | WinSCP | One run of 6.7 on Windows 11, and a second short run with keepalive on: see [the first run](#the-first-run) and [the second](evidence/sftp-winscp-runs.md#a-second-run-with-keepalive-on). Not run: download and delete as the write-only role, an upload of 100 KiB or more by that role, a rekey, two clients at once, any other WinSCP version or any other Windows client. Keepalive on was run once, without a WinSCP log and without decoding its packets. The cause of the drop past the per-file limit is open |
 | Composition | The acceptance image of #194 is a test one that does not use #242's composition. [The integrated image](ssh-integrated-image.md) of #313 composes SFTP with HTTPS on real PSA providers on `native_sim`. No product composition holds this yet |
-| The target | On RT1060-EVKB, in a board run of an equivalent build: put, list, get, read-only logs and a refused write. Stack and heap are not measured (see that row) |
+| The target | In the [template board run](component-readiness.md#template-board-run): put, list, get, read-only logs and a refused write. Stack and heap are not measured (see that row) |
 | Concurrency | Two sessions at once were held open in the cases, but nothing stresses a race |
 | Stack and heap on a target | Not measured. See [the simulation figures](#simulation-figures) |
 | Throughput | On `native_sim` only: see [the receive budget](#how-this-fits-the-provider-of-192). Not on a target |

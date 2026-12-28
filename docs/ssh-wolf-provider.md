@@ -7,7 +7,7 @@ In short:
 
 - `components/ssh/ports/zephyr/crux_ssh_wolf_provider.c` runs one listener thread and one worker thread per connection.
 - For a product's composition, read [the integrated image](ssh-integrated-image.md), where the real command line and SFTP entry points run on this provider.
-- It runs on `native_sim`, compiles for RT1060-EVKB, and ran on it for login and `help`, in a board run of an equivalent build. This page authorises no hardware operation.
+- It runs on `native_sim`, compiles for RT1060-EVKB, and ran on it for login and `help` in the [template board run](component-readiness.md#template-board-run). This page authorises no hardware operation.
 - [The framework](framework/capabilities.md) starts SSH with the host key of the credential store and logs its fingerprint. A command that replaces the key is not built.
 
 Run results and the reasons for the choices are in the [SSH validation record](ssh-validation.md).
@@ -448,7 +448,7 @@ The provider wipes a password from wolfSSH's input buffer once the callback retu
 
 | Item | State |
 | --- | --- |
-| A board: stack use on Cortex-M7, handshake time, timing of the verifier | Not measured. Login on a board ran, in a board run of an equivalent build. |
+| A board: stack use on Cortex-M7, handshake time, timing of the verifier | Not measured. Login ran in the [template board run](component-readiness.md#template-board-run). |
 | Time slicing between workers of equal priority | CPU work takes no simulated time. The provider refuses to compile without `CONFIG_TIMESLICING` and a `CONFIG_TIMESLICE_SIZE` above zero (Zephyr's default is 20 ms). A composition checks that it suits. |
 | Rekey | Shown on `native_sim` for `exec`, a shell and SFTP waiting. Not during an SFTP transfer, not started by the server, not with PuTTY or WinSCP. |
 | Back-pressure on send | Shown by injection. Not with a real full socket and a client that stops reading, and not in SFTP. |

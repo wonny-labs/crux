@@ -8,7 +8,7 @@ In short:
 - `CONFIG_CRUX_SSH` and a call to `crux_ssh_wolf_settings()` select SSH. Wolf profile only.
 - Web and SSH share one session table: with SSH at four connections, three network slots are left for the web.
 - It is a test composition: test entropy, a test certificate and a host key in test form. This image is not a product composition. For a product, the framework starts SSH and SFTP, only in the Wolf profile variant of the [application template](../templates/product/README.md#serve-ssh-and-sftp).
-- Every result on this page is from `native_sim`. The SSH and SFTP code also ran on RT1060-EVKB, in a separate board build of an equivalent copy, which this page does not cover. This page authorises no hardware operation.
+- Every result on this page is from `native_sim`. The SSH and SFTP code also ran in the [template board run](component-readiness.md#template-board-run), which this page does not cover. This page authorises no hardware operation.
 - Control jitter, the sizing of the web defaults and physical evidence are open ([Issue #197](https://github.com/wonny-labs/crux/issues/197)): see [What was not verified](#what-was-not-verified).
 
 [Real here means](psa-crypto-design.md#what-real-means-on-native_sim) that the protocols and algorithms run for real, not that any secret is safe.
@@ -30,7 +30,7 @@ Run results are in the [SSH validation record](ssh-validation.md). To run it, se
 | Network path | The host's TCP through the socket offload. **No TAP interface**, so no host privilege is needed. | `native_sim` |
 | Commands over SSH | The built-in commands (`help`, `logout`, `passwd`, the `account` commands) and what the services register. No test command. | `native_sim` |
 | A product composition or a product host key store in this image, a board | **Not built** | |
-| This image on RT1060-EVKB | **Not built.** The SSH and SFTP code ran on RT1060-EVKB in a separate board build of an equivalent copy (login, SFTP). | |
+| This image on RT1060-EVKB | **Not built.** The SSH and SFTP code ran in the [template board run](component-readiness.md#template-board-run) (login, SFTP). | |
 
 ## Structure
 

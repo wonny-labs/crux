@@ -3,14 +3,14 @@
 Status: a guide for a reviewer who must judge the secure communication and management stack of Crux for a real product, from the documents alone. It adds no behaviour and no decision. Each claim cites the code, a test or a document that was read on `origin/main` for this guide, and a claim that could not be checked is marked **unverified**.
 The [security assumptions of a product composition](#security-assumptions-of-a-product-composition), the [evidence for each part](#evidence-for-each-part), [what CI covers](#what-ci-covers), the [clients](#clients-that-ran) and [browsers](#browsers) that ran and the [product guide's snippets](#the-product-guides-snippets) cite their documents, which were not re-read against the code for this guide. A product checks its own board with its own board test procedure; this repository has none for the management services. Terms are in [the glossary](management-glossary.md), and the product integration steps are in [secure management in a product](management-in-a-product.md).
 
-**No service of the management stack has a recorded run on a board.** Every result is a Host test, a `native_sim` run or a compile for RT1060-EVKB. The framework's base image ran on one RT1060-EVKB, but [its record](evidence/framework/base-reset-buttons.md) holds boot log lines only and shows no management service. The application template image is compile and link only. Two board management images exist and neither has run: the RT1060-EVKB bench image on the Wolf profile, which refuses to start in `main()` and has never been programmed, and the [Mbed management image](rt1060-mbed-management-image.md) (HTTPS only, Mbed profile), which `psa-crypto.yml` cross-builds, without flashing, on each pull request and push to `main` that changes more than documentation; the step passed on `main` at `164b0428`: [what is verified, and where](#what-is-verified-and-where).
+**No service of the management stack has a published record of a run on a board.** Some ran in the [template board run](component-readiness.md#template-board-run), which is not counted in this guide. Every result is a Host test, a `native_sim` run or a compile for RT1060-EVKB. The framework's base image ran on one RT1060-EVKB, but [its record](evidence/framework/base-reset-buttons.md) holds boot log lines only and shows no management service. The application template's web variant is compile and link only; its `wolf_ssh` variant ran in that run. Two board management images exist and neither has run: the RT1060-EVKB bench image on the Wolf profile, which refuses to start in `main()` and has never been programmed, and the [Mbed management image](rt1060-mbed-management-image.md) (HTTPS only, Mbed profile), which `psa-crypto.yml` cross-builds, without flashing, on each pull request and push to `main` that changes more than documentation; the step passed on `main` at `164b0428`: [what is verified, and where](#what-is-verified-and-where).
 
 | Word | Meaning here |
 | --- | --- |
 | **Host** | A Host test, usually on fakes of the layers around the code under test |
 | **`native_sim`** | The code a product links ran on Zephyr's `native_sim`, with real cryptography and real clients, on the host's TCP stack and a **test-only entropy source** ([what "real" means there](psa-crypto-design.md#what-real-means-on-native_sim)) |
 | **Compile** | Compiled (and for the bench image, linked) for `mimxrt1060_evk@B//qspi`. Nothing ran. |
-| **Board** | Ran on a physical board. **No management result has this level.** |
+| **Board** | Ran on a physical board. **No management result has this level**, which needs a published record. |
 
 ## The security model as built
 
@@ -185,6 +185,8 @@ The model rests on these **assumptions**, each from the cited document and none 
 | SSH command line, SFTP | Yes, fake provider | Yes, OpenSSH 9.6, local only (no workflow) | Inside the bench image | **No** |
 | `ssh.auth_limit`, `ssh.host_key_missing` | Yes, `tests/ssh/access/security_events_test.c` | **No run shows a record** | Compiled in | **No** |
 
+The **No** cells mean no published record. The [template board run](component-readiness.md#template-board-run) exercised Access, the credential store, security events (among them `ssh.auth_limit`), the serial console with `!setup`, and SSH with SFTP.
+
 What exists for a board, exactly:
 
 - **One bench image**, `tests/zephyr/management_rt1060_compile`: HTTPS, the command line over SSH and SFTP on the Wolf profile, address `192.168.77.2/24`, with four declared bench test forms: a test host key form, no time source, a RAM disk (nothing persists), and a first-account password embedded from a file. `CRUX_BENCH_RUN_REFUSED` is `ON` (`CMakeLists.txt`), so the image prints its banner, the `CRUX-ENTROPY` line and `BENCH refusing to start: this image is not approved to run` (`src/main.c`), and stops; `tests/build/test_management_bench_declaration.py` pins this. One local cross-build is recorded, not in CI ([bench plan](rt1060-bench-image-plan.md#the-image-that-was-built)).
@@ -220,7 +222,7 @@ The parts are those of [what you get](management-in-a-product.md#what-you-get-an
 | Module commands | `native_sim`: the framework scenario `crux.framework.native_sim.commands` and the module image of `tests/native/cli_console/modules` passed at `72e24056`. |
 | Update commands | Host, and `native_sim` on the serial console of a framework image (`tests/framework/update`). No board run and no SSH session covers them ([readiness](component-readiness.md#readiness-table)). |
 | Security event file store | Host (`SecurityEventStore.*`). `native_sim` on LittleFS over a RAM disk: `scripts/test-security-event-store.sh`, 4 of 4 cases at `51af2972`. No power cut and no board. |
-| SSH and SFTP started by the framework | `native_sim`, `tests/framework/ssh` with OpenSSH 9.6: 8 of 8 checks at `72e24056`; the scenario covers the start order, the host key fingerprint, a password login that runs `help`, and an SFTP upload, listing and download. A factory reset that stops SSH and removes the SFTP files passed 18 of 18 checks at `72e24056`, in a scratch copy of the scenario that is not in the repository. The refusal of a reset while the application has not stopped has run in Host tests only (`tests/framework/host`). The application template's `wolf_ssh` variant compiled and linked for RT1060-EVKB on Linux at `919dc3af`: build evidence only. |
+| SSH and SFTP started by the framework | `native_sim`, `tests/framework/ssh` with OpenSSH 9.6: 8 of 8 checks at `72e24056`; the scenario covers the start order, the host key fingerprint, a password login that runs `help`, and an SFTP upload, listing and download. A factory reset that stops SSH and removes the SFTP files passed 18 of 18 checks at `72e24056`, in a scratch copy of the scenario that is not in the repository. The refusal of a reset while the application has not stopped has run in Host tests only (`tests/framework/host`). The application template's `wolf_ssh` variant compiled and linked for RT1060-EVKB on Linux at `919dc3af`: build evidence only. It later ran in the [template board run](component-readiness.md#template-board-run). |
 
 ### What CI covers
 
@@ -239,7 +241,7 @@ The parts are those of [what you get](management-in-a-product.md#what-you-get-an
 | Browser cases against firmware (`e2e-mbed`, `e2e-wolf`) | | **Local only.** No workflow runs them. |
 | Browser cases on the mock, the Angular example, the specification lint | `web.yml` | |
 | Firefox and Chromium header capture, WinSCP | | By hand |
-| RT1060-EVKB | Compiles in CI for some parts (the web adapter on Mbed, the PSA ports) | Nothing runs on a board. `scripts/test-management-mbed-rt1060.sh build`, the cross-build check of the [Mbed management image](rt1060-mbed-management-image.md), runs in `psa-crypto.yml` on each pull request and push to `main` that changes more than documentation, without flashing. |
+| RT1060-EVKB | Compiles in CI for some parts (the web adapter on Mbed, the PSA ports) | No check runs on a board. `scripts/test-management-mbed-rt1060.sh build`, the cross-build check of the [Mbed management image](rt1060-mbed-management-image.md), runs in `psa-crypto.yml` on each pull request and push to `main` that changes more than documentation, without flashing. |
 
 ### Clients that ran
 
