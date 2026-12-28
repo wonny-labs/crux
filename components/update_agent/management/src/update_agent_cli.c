@@ -5,6 +5,7 @@
  * apply` reads the image through update_agent_file_source.c with the caller's session, so the File
  * service applies the area's own read permission too. Nothing here resets the device.
  */
+#include "update_agent_command_steps.h"
 #include "update_agent_commands.h"
 #include "update_agent_file_source.h"
 #include "update_agent_management_port.h"
@@ -19,42 +20,6 @@
 
 #define TEXT_NOT_READY "update agent not ready\n"
 #define TEXT_BUSY "busy: an update command is running, try again\n"
-
-static crux_cli_result_t say(crux_cli_call_t *call, const char *text)
-{
-    return crux_cli_write(call, text, strlen(text));
-}
-
-/* Says @p text, then reports a failed command: exit status 1, and the registry's own line. */
-static crux_cli_result_t fail(crux_cli_call_t *call, const char *text)
-{
-    crux_cli_result_t result = say(call, text);
-    return result == CRUX_CLI_OK ? CRUX_CLI_ERR_FAILED : result;
-}
-
-static bool allowed(crux_cli_call_t *call, const char *permission)
-{
-    return crux_access_check(crux_cli_session(call), permission) == CRUX_ACCESS_OK;
-}
-
-/*
- * Copies who runs the command from its session, right after the permission check and before the
- * file or the agent is used, so that a session that ends while the command runs still leaves a
- * named record. A session that has already ended leaves it empty.
- */
-static void actor_of(crux_cli_call_t *call, crux_update_management_actor_t *actor)
-{
-    crux_access_session_t session = crux_cli_session(call);
-    memset(actor, 0, sizeof(*actor));
-    if (crux_access_session_origin(session, &actor->channel, actor->address,
-                                   &actor->address_length) != CRUX_ACCESS_OK) {
-        actor->channel = 0;
-        actor->address_length = 0;
-    }
-    if (crux_access_session_user(session, actor->user, sizeof(actor->user)) != CRUX_ACCESS_OK) {
-        actor->user[0] = '\0';
-    }
-}
 
 /* ---- the console thread ---------------------------------------------------------------------- */
 

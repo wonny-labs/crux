@@ -374,6 +374,8 @@ Owner: `components/update_agent/management`. Public header `<crux/update_agent_c
 | `update acknowledge` | `update.install` | `crux_update_acknowledge()` | The outcome is cleared |
 | `update cancel` | `update.install` | `crux_update_cancel()` | `cancel requested: check 'update status' for the result` |
 
+A sixth command, `update recovery`, is in an image only with [an option of its own](#request-for-serial-recovery).
+
 **Who checks what.** The agent checks no permission. Each command checks its permission with `crux_access_check()` before it does anything else, so `update apply` without `update.install` reads no file; Access records the denial. `update apply` then opens the file through the File service with the same session, so the File service checks that the session may read the area. Its refusal and a missing file give one answer, `refused: no such file, or the area may not be read`, so the answer does not tell what exists. The file is closed on every path.
 
 **The image source.** `update apply` builds a `crux_update_source_t` over the File service's `read` with the caller's session, and the agent reads the file twice: once to check it, once to write it. A file whose bytes change between the two ends as a verify failure (`failed: the staged copy does not match the checked image`), never as a request. A file that becomes shorter, or a session that ends, between the two ends as a read failure (`failed: the file could not be read while staging`). A session that ends, or loses its permission, after the last read does not stop the attempt: the image is checked and the test boot is requested. A session that ended during the attempt gets none of these answers: the command line shows `session ended` with status 1, also when the test boot was requested ([Output and the session](cli-contract.md#output-and-the-session)). The `update.*` record still names the user, and `update status` in a new session shows the result. A file larger than `SIZE_MAX` is refused. The file stays open as one File service transfer until the attempt ends, so a writer of that file is refused meanwhile.
@@ -400,6 +402,25 @@ Owner: `components/update_agent/management`. Public header `<crux/update_agent_c
 | Commands on the Crux command line, not MCUmgr image upload | Project-specific | Zephyr MCUmgr (mcumgr.html) lists UART, raw UART, shell, Bluetooth, UDP, LoRaWAN and SPI transports, with no SSH, and the page describes no access control. The file arrives over SFTP, already behind Access. |
 | The apply blocks the caller's session thread; no worker thread | Project-specific | The commands own no thread, stack or state; status and cancel still work from another session, because the agent allows both from any thread. Rejected alternative: a worker thread, which needs its own stack and a lifetime beyond the session. |
 | One permission for every state change, a separate one to read | Project-specific | Follows the reboot and network settings commands, which check one permission with `crux_access_check()`. A monitoring role can read the state without being able to install. |
+
+### Request for serial recovery
+
+Experimental, `CONFIG_CRUX_UPDATE_AGENT_RECOVERY_REQUEST`, off by default. For a build whose MCUboot has [serial recovery](boot-emmc-backend-prototype.md#without-an-image-that-starts), it adds `update recovery` as the module record `crux_update_recovery`. Permission `update.install`, on the serial console and SSH.
+
+- `update recovery` requests nothing. It says what a recovery session allows, and how to confirm.
+- `update recovery yes` sets Zephyr's retained boot mode to `BOOT_MODE_TYPE_BOOTLOADER`, reads it back, and answers `serial recovery requested: it opens at the next restart`. MCUboot reads and clears the mode at that restart. The device restarts, and stops its outputs, by the product's own means.
+- **Risk:** in the session the application does not run, and anyone at the serial port can install a signed image without a login. The session ends after `CONFIG_BOOT_SERIAL_INACTIVITY_TIMEOUT` without a command.
+- The command does not call the update agent. It works while the agent is not ready, and it changes no slot and no attempt record.
+- **No command withdraws a request.** After `failed: the request could not be stored`, the request may still be there.
+- **Needs** `CONFIG_RETENTION_BOOT_MODE`, or the build stops, and an MCUboot with `CONFIG_BOOT_SERIAL_BOOT_MODE` and the same chosen node `zephyr,boot-mode`. **No check compares the two images:** with another bootloader the command reports success and no session opens.
+- **Record:** `update.recovery_request`, `OK` or `FAILED`, in [the security event contract](security-event-contract.md#from-the-update-commands).
+- **Not verified:** a Zephyr build with the option, and a board. The host tests run the command on the real registry and the port over a stand-in for the boot mode.
+
+| Choice | Label | Source |
+| --- | --- | --- |
+| The retained boot mode carries the request | Documented but optional | `RETENTION_BOOT_MODE` in Zephyr's `subsys/retention/Kconfig`, which names this use, and `BOOT_SERIAL_BOOT_MODE` in MCUboot's `boot/zephyr/Kconfig.serial_recovery`, both read at the pinned revisions |
+| The confirmation is a word on the command line | Project-specific | It also works in a single SSH command. Rejected alternative: a question that waits for an answer, which a single SSH command cannot get. |
+| A record and an option of its own | Project-specific | An image with the update commands gets no way into recovery that it did not select. Rejected alternative: a sixth entry in the first table. |
 
 ## Design choices and their sources
 
@@ -484,6 +505,7 @@ A CRA point in this table is an engineering mapping to Annex I of the EU Cyber R
 | `UpdateAgent.reset_interlock`, `UpdateAgent.reset_interlock.counter_on` | A reservation refuses every call that takes the lock, a call in progress refuses the reservation, and the abandon gives it back, also from another thread |
 | `UpdateAgent.previous`, `UpdateAgent.previous.counter_on` | The previous image verifies when it is intact, also without a counter entry. One changed bit, a new digest without the key, an untrusted key, a key-hash entry that is changed, missing, double, short or after the signature entry, a length beyond the slot, a read error and an erased slot are refused. The check writes nothing, holds the lock and works in `TESTING` only |
 | `UpdateAgent.progress`, `UpdateAgent.management.progress` | The Zephyr sources of the progress port over a recording stand-in: the update's identifier once per report, and the console's only while a serial command is inside the agent |
+| `UpdateAgent.management.recovery` | `update recovery` on the real registry: without `yes` nothing is requested; with it one request and one named record, on both channels; a failed request, a missing permission and the command's own permission check |
 | `UpdateAgent.counter_off` | Without the option: no counter port is called, an image without an entry, with a lower counter or with a larger protected area is accepted as before, and both status fields stay false |
 | `UpdateAgent.power_cut.counter_on`, `UpdateAgent.power_cut_replay.<geometry>.counter_on` | The power-cut suites above, repeated with the counter option |
 | `.keep` after the name of a power-cut suite | The same suite with a bootloader that leaves a refused slot as it is. It also checks that a reset changes no image byte of either slot, and checks the trailer through the slot state. The cuts also run while an image that was refused and kept, a failed trial or one without a request, is being replaced: afterwards the slot holds the old image whole and still refused, the new image whole, or no valid header. The slot then reads what it still holds (`STAGED`, `TRIED` or `INVALID`) where the other mode reads `EMPTY`. In two cases, PC7 and the second part of PC17, the outcome is `NOT_BOOTED` instead of `REVERTED`: the request never reached the slot, and the kept slot shows it |

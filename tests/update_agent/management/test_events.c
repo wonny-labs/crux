@@ -97,6 +97,10 @@ static const row_t rows[] = {
      CRUX_SECURITY_EVENT_ID_UPDATE_CONFIRMED, CRUX_SECURITY_EVENT_OK, ""},
     {CRUX_UPDATE_MANAGEMENT_EVENT_ACKNOWLEDGED, CRUX_UPDATE_OK, NULL,
      CRUX_SECURITY_EVENT_ID_UPDATE_ACKNOWLEDGED, CRUX_SECURITY_EVENT_OK, ""},
+    {CRUX_UPDATE_MANAGEMENT_EVENT_RECOVERY_REQUESTED, CRUX_UPDATE_OK, NULL,
+     CRUX_SECURITY_EVENT_ID_UPDATE_RECOVERY_REQUEST, CRUX_SECURITY_EVENT_OK, ""},
+    {CRUX_UPDATE_MANAGEMENT_EVENT_RECOVERY_REQUESTED, CRUX_UPDATE_ERR_IO, NULL,
+     CRUX_SECURITY_EVENT_ID_UPDATE_RECOVERY_REQUEST, CRUX_SECURITY_EVENT_FAILED, ""},
 };
 
 /* The actor as the commands copy it from a session at their start. */
@@ -184,6 +188,7 @@ static void the_identifiers_have_their_values_and_names(void)
         {CRUX_SECURITY_EVENT_ID_UPDATE_CONFIRMED, 0x0A05u, "update.confirmed"},
         {CRUX_SECURITY_EVENT_ID_UPDATE_OUTCOME, 0x0A07u, "update.outcome"},
         {CRUX_SECURITY_EVENT_ID_UPDATE_ACKNOWLEDGED, 0x0A08u, "update.acknowledged"},
+        {CRUX_SECURITY_EVENT_ID_UPDATE_RECOVERY_REQUEST, 0x0A09u, "update.recovery_request"},
     };
     for (size_t index = 0; index < sizeof(ids) / sizeof(ids[0]); ++index) {
         CHECK(ids[index].id == ids[index].value);

@@ -181,7 +181,8 @@ By itself, MCUboot stops when it finds no image that it can start, or waits in s
   software, so nothing is stored. An application that restarted the unit just before hides the first try, and so does a
   driver that keeps old reset causes: recovery then opens one start earlier. To open it with the time limit, the hook
   sets Zephyr's retained boot mode, which MCUboot reads next.
-- **A request for recovery** by the boot mode skips `boot_go()`, so it does not use up the trial of a new image.
+- **A request for recovery** by the boot mode skips `boot_go()`, so it does not use up the trial of a new image. The
+  application makes it with [`update recovery`](update-agent-contract.md#request-for-serial-recovery).
 - **Each session checks the slots.** After `boot_go()` MCUboot would check the copy in the RAM in every session that
   `boot_serial_start()` does not open: the boot mode with a time limit, and `CONFIG_BOOT_SERIAL_WAIT_FOR_DFU`. The hook
   calls `boot_set_image_data_in_nvm()` before each of them.

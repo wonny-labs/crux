@@ -622,6 +622,21 @@ config CRUX_UPDATE_AGENT_MANAGEMENT
 	  console only and there is no SFTP upload. On the Wolf profile beside CRUX_SSH they are on SSH
 	  too, for a session whose role holds the permission. No run on a board covers this option yet.
 
+config CRUX_UPDATE_AGENT_RECOVERY_REQUEST
+	bool "Crux update command that requests serial recovery [EXPERIMENTAL]"
+	depends on CRUX_UPDATE_AGENT_MANAGEMENT
+	help
+	  Experimental (docs/update-agent-contract.md#request-for-serial-recovery). Adds the command
+	  "update recovery", as the module record crux_update_recovery. A session with the permission
+	  update.install asks with it for MCUboot's serial recovery at the next restart. The command
+	  sets the retained boot mode and restarts nothing.
+
+	  Turn it on only when the bootloader of the image has BOOT_SERIAL_BOOT_MODE and the same
+	  chosen node zephyr,boot-mode. No check compares the two images: with another bootloader the
+	  command reports success and the restart opens no recovery.
+
+	  The build stops without RETENTION_BOOT_MODE.
+
 config CRUX_FILE_SIMULATOR
 	bool "Crux File VFS simulator candidate"
 	depends on CRUX_MODULE && BOARD_NATIVE_SIM && FLASH_SIMULATOR && FILE_SYSTEM
