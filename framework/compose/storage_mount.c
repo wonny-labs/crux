@@ -343,6 +343,48 @@ storage_port_status_t crux_framework_storage_port_logs_bind(unsigned long files,
     }
 }
 
+/* The directory of the crash records. As that of the file log, a factory reset empties it in any
+ * image with Access. */
+#define CRASHES_DIRECTORY "crashes"
+
+/* The limit of the root of the crash records, 0 while it is not bound. */
+static uint64_t crashes_limit;
+
+/* The parameters are named in storage_port.h, and one call gives them, in access_start.c. */
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters) */
+storage_port_status_t crux_framework_storage_port_crashes_bind(unsigned long records,
+                                                               unsigned long record_bytes,
+                                                               unsigned long text_bytes)
+{
+    char path[PATH_CAPACITY];
+    struct fs_statvfs volume_info;
+
+    if (directory_path(path, sizeof path, CRASHES_DIRECTORY) != 0 ||
+        fs_statvfs(volume()->mnt_point, &volume_info) != 0 || volume_info.f_frsize == 0u) {
+        return STORAGE_PORT_ERR_BIND;
+    }
+    if (make_directory(path) != 0) {
+        return STORAGE_PORT_ERR_LAYOUT;
+    }
+    const uint64_t unit = (uint64_t)volume_info.f_frsize;
+    const uint64_t limit = records * (counted(record_bytes, unit) + counted(text_bytes, unit));
+
+    switch (crux_file_zephyr_bind_root_limited(STORAGE_PORT_CRASHES_ROOT, path, limit)) {
+    case CRUX_FILE_OK:
+        crashes_limit = limit;
+        return STORAGE_PORT_OK;
+    case CRUX_FILE_ERR_INVALID_STATE:
+        return STORAGE_PORT_ERR_ALREADY_BOUND;
+    default:
+        return STORAGE_PORT_ERR_BIND;
+    }
+}
+
+unsigned long long crux_framework_crashes_limit(void)
+{
+    return crashes_limit;
+}
+
 storage_port_status_t crux_framework_storage_port_volume_fits(unsigned long long other_bytes,
                                                               _Bool *fit)
 {
@@ -372,10 +414,11 @@ static struct fs_dir_t reset_listing;
 /* The path of relative below the root's directory, in reset_path. */
 static int reset_path_of(int root, const char *relative)
 {
-    const char *name = root == STORAGE_PORT_APP_ROOT     ? APP_DIRECTORY
-                       : root == STORAGE_PORT_FILES_ROOT ? SFTP_DIRECTORY
-                       : root == STORAGE_PORT_LOGS_ROOT  ? LOGS_DIRECTORY
-                                                         : NULL;
+    const char *name = root == STORAGE_PORT_APP_ROOT       ? APP_DIRECTORY
+                       : root == STORAGE_PORT_FILES_ROOT   ? SFTP_DIRECTORY
+                       : root == STORAGE_PORT_LOGS_ROOT    ? LOGS_DIRECTORY
+                       : root == STORAGE_PORT_CRASHES_ROOT ? CRASHES_DIRECTORY
+                                                           : NULL;
     int length = -1;
 
     if (name == NULL || relative == NULL) {

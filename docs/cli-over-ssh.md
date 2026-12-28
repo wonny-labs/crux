@@ -8,7 +8,7 @@ In short:
 - `components/ssh/cli` runs `crux_cli_run` (shell) and `crux_cli_exec` (exec) on the worker of one connection. It has no lock and no thread.
 - A composition calls `crux_ssh_cli_set_provider()` before `start()`. Until it succeeds, every session gets exit status 255.
 - The Zephyr shell is not reachable.
-- It runs on `native_sim`, also in [the integrated image](ssh-integrated-image.md). RT1060 is compile only. Physical verification: no board evidence exists.
+- It runs on `native_sim`, also in [the integrated image](ssh-integrated-image.md). In the [template board run](component-readiness.md#template-board-run), login, `help` as an exec command and use beside the serial console ran, and the session's logout event was seen. Timing and stack use on a Cortex-M7 are not measured.
 
 Run results are in the [SSH validation record](ssh-validation.md).
 
@@ -150,10 +150,11 @@ Their reasons and alternatives are in the [record](ssh-validation.md).
 
 ## Not verified
 
-- Anything on a board, timing, or the worker's stack on a Cortex-M7.
+- Anything on a board beyond login, `help` as an exec command and use beside the serial console; timing, or the worker's stack on a Cortex-M7.
+- The interactive SSH shell on a board.
 - WinSCP, or any SSH client other than OpenSSH 9.6.
 - A rekey started by the server, or with any client but OpenSSH.
 - `window-change` over the wire: the Host covers it through the fake, and it has no effect by contract.
 - The commands `account key add` and `account key remove` register a user key for an administrator, over SSH and serial ([contract](cli-contract.md#account-commands), [Issue #318](https://github.com/wonny-labs/crux/issues/318)). The SSH provider has no route of its own that does.
-- The wolfSSH provider's report of the attempt limit and the `ssh.*` records in a running image: see [the provider](ssh-wolf-provider.md#the-attempt-limit-report-is-unverified-on-wolfssh). A refusal before a callback has no event.
+- `ssh.host_key_missing` in a running image, and the open cases of the attempt limit report: see [the provider](ssh-wolf-provider.md#open-cases-of-the-attempt-limit-report-on-wolfssh). `ssh.auth_limit` was seen in the [template board run](component-readiness.md#template-board-run). A refusal before a callback has no event.
 - CI does not run `tests/ssh/cli/test-openssh.sh`.

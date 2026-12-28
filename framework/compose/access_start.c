@@ -102,6 +102,7 @@ static const crux_security_event_project_id_t framework_events[] = {
     {FRAMEWORK_EVENT_TIME_STEP, "device.time_step", CRUX_SECURITY_EVENT_CHANGE},
     {FRAMEWORK_EVENT_LOG_CHANGED, "log.setting_changed", CRUX_SECURITY_EVENT_CHANGE},
     {FRAMEWORK_EVENT_LOG_CLEARED, "log.files_cleared", CRUX_SECURITY_EVENT_CHANGE},
+    {FRAMEWORK_EVENT_CRASH_CLEARED, "crash.files_cleared", CRUX_SECURITY_EVENT_CHANGE},
 };
 
 static void note(crux_log_level_t level, const char *text)
@@ -264,15 +265,15 @@ management_port_status_t crux_framework_mgmt_port_factory_reset(void)
     /* In an image with SSH the framework has stopped the server before this call, so no SFTP
      * session holds or writes a file here (framework.c, factory_reset()). A console session stays
      * open: a product command that writes the file area meanwhile can leave a file there or fail
-     * the reset. The three directories are emptied with the file system's own calls in every
-     * image with Access, also when this image did not bind them (no application, file area or
-     * file log): an earlier image on the same volume can have left entries there, of any type. A
-     * directory that is not on the volume is not created; one that cannot be read or emptied
-     * fails the reset before the accounts are erased. At most ROOT_CLEAR_ENTRIES_MAX entries go
-     * from each directory (root_clear.h). The storage worker may still list the data root
-     * meanwhile; it only reads, each LittleFS or FatFs call takes the file system's lock (Crux
-     * File requires CONFIG_FS_FATFS_REENTRANT), and the directory itself stays, so the worst is
-     * one wrong fullness reading before the device resets. */
+     * the reset. The four directories are emptied with the file system's own calls in every
+     * image with Access, also when this image did not bind them (no application, file area, file
+     * log or crash records): an earlier image on the same volume can have left entries there, of
+     * any type. A directory that is not on the volume is not created; one that cannot be read or
+     * emptied fails the reset before the accounts are erased. At most ROOT_CLEAR_ENTRIES_MAX
+     * entries go from each directory (root_clear.h). The storage worker may still list the data
+     * root meanwhile; it only reads, each LittleFS or FatFs call takes the file system's lock (Crux
+     * File requires CONFIG_FS_FATFS_REENTRANT), and the directory itself stays, so the worst is one
+     * wrong fullness reading before the device resets. */
     if (!crux_framework_root_reset(STORAGE_PORT_APP_ROOT)) {
         note(CRUX_LOG_ERROR, "factory reset: the application data could not be removed");
         return MANAGEMENT_PORT_ERR_STORAGE;
@@ -285,6 +286,11 @@ management_port_status_t crux_framework_mgmt_port_factory_reset(void)
     /* The framework has stopped the file log before this call (framework.c, factory_reset()). */
     if (!crux_framework_root_reset(STORAGE_PORT_LOGS_ROOT)) {
         note(CRUX_LOG_ERROR, "factory reset: the log files could not be removed");
+        return MANAGEMENT_PORT_ERR_STORAGE;
+    }
+    /* A crash record can hold a password or a key. The framework has ended the store too. */
+    if (!crux_framework_root_reset(STORAGE_PORT_CRASHES_ROOT)) {
+        note(CRUX_LOG_ERROR, "factory reset: the crash records could not be removed");
         return MANAGEMENT_PORT_ERR_STORAGE;
     }
 #ifdef CONFIG_SETTINGS_FILE
@@ -421,6 +427,12 @@ management_port_status_t crux_framework_mgmt_port_core_start(const management_po
         crux_framework_storage_port_logs_bind(config->log_files, config->log_file_bytes) !=
             STORAGE_PORT_OK) {
         note(CRUX_LOG_ERROR, "file log root not bound: no log is written to files");
+    }
+    /* And for that of the crash records: a record then stays in RAM. */
+    if (config->crash_files > 0u &&
+        crux_framework_storage_port_crashes_bind(config->crash_files, config->crash_file_bytes,
+                                                 config->crash_text_bytes) != STORAGE_PORT_OK) {
+        note(CRUX_LOG_ERROR, "crash record root not bound: no crash record is stored");
     }
 #ifdef CONFIG_CRUX_CONFIGURATION_SETTINGS_PROVIDER
     /* With a Settings File selection, configuration saving, once the volume is mounted and its

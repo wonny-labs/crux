@@ -30,6 +30,9 @@
 #include "../../src/reboot_port.h"
 #include "../../src/recovery.h"
 #include "../../src/supervisor_port.h"
+#ifdef CONFIG_CRUX_FRAMEWORK_CRASH_DUMP_STORE
+#include "../../src/crash_store.h"
+#endif
 #ifdef CONFIG_CRUX_FRAMEWORK_LOG_FILE
 #include "../../src/log_file_start.h"
 #endif
@@ -108,9 +111,15 @@ BUILD_ASSERT(REBOOT_STACK_BYTES >= REBOOT_STACK_FLOOR_BYTES,
 #define REBOOT_LOG_SYNC_MS 0u
 #define REBOOT_LOG_CLOSE_MS 0u
 #endif
+/* The wait for the end of the crash record store, once in a planned reset. */
+#ifdef CONFIG_CRUX_FRAMEWORK_CRASH_DUMP_STORE
+#define REBOOT_CRASH_CLOSE_MS CRASH_STORE_CLOSE_MS
+#else
+#define REBOOT_CRASH_CLOSE_MS 0u
+#endif
 #define REBOOT_RELOAD_MS                                                                           \
     (REBOOT_CALL_MS + REBOOT_PLANNED_STOP_MS + REBOOT_FACTORY_RESET_MS + REBOOT_LOG_SYNC_MS +      \
-     REBOOT_LOG_CLOSE_MS)
+     REBOOT_LOG_CLOSE_MS + REBOOT_CRASH_CLOSE_MS)
 
 static K_THREAD_STACK_DEFINE(reboot_stack, REBOOT_STACK_BYTES);
 static struct k_thread reboot_thread;

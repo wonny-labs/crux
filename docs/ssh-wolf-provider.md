@@ -7,7 +7,7 @@ In short:
 
 - `components/ssh/ports/zephyr/crux_ssh_wolf_provider.c` runs one listener thread and one worker thread per connection.
 - For a product's composition, read [the integrated image](ssh-integrated-image.md), where the real command line and SFTP entry points run on this provider.
-- It runs on `native_sim` and compiles for RT1060-EVKB. Physical verification: no board evidence exists, and this page authorises no hardware operation.
+- It runs on `native_sim`, compiles for RT1060-EVKB, and ran on it for login and `help` in the [template board run](component-readiness.md#template-board-run). This page authorises no hardware operation.
 - [The framework](framework/capabilities.md) starts SSH with the host key of the credential store and logs its fingerprint. A command that replaces the key is not built.
 
 Run results and the reasons for the choices are in the [SSH validation record](ssh-validation.md).
@@ -408,11 +408,11 @@ Their reasons and the effect of changing them are in the [record](ssh-validation
 | 24 | **Replacing the host key is not built.** No command or route calls `crux_credential_key_replace()`. |
 | 26 | The stored host key image formats a blank disk only when the test passes `format`. A product composition sets its own medium policy. |
 | 27 | `Ssh.wire_mutations` uses the build's compiler, and GCC where that compiler lacks the sanitizer runtimes, and fails if neither has them |
-| 29 | **The provider reports the attempt limit** through the optional callback `auth_limit(context, peer)`, once on the worker, when `wolfSSH_accept()` fails with `WS_USER_AUTH_E` before a login and the provider is not stopping. See [the unverified parts](#the-attempt-limit-report-is-unverified-on-wolfssh) |
+| 29 | **The provider reports the attempt limit** through the optional callback `auth_limit(context, peer)`, once on the worker, when `wolfSSH_accept()` fails with `WS_USER_AUTH_E` before a login and the provider is not stopping. See [the unverified parts](#open-cases-of-the-attempt-limit-report-on-wolfssh) |
 
-### The attempt limit report is unverified on wolfSSH
+### Open cases of the attempt limit report on wolfSSH
 
-wolfSSH ends a connection at the limit inside `accept` and offers no hook, so decision 29 reads the error. It is read from the wolfSSH source and has not run.
+wolfSSH ends a connection at the limit inside `accept` and offers no hook, so decision 29 reads the error, as read from the wolfSSH source. `ssh.auth_limit` was seen in the [template board run](component-readiness.md#template-board-run), which has no published record. These cases stay open:
 
 - It would report a false limit if keyboard-interactive or `WOLFSSH_ALLOW_USERAUTH_NONE` were enabled and a callback returned the hard rejection. A change to those settings must revisit it.
 - A changed user name, and `user_auth_result` returning `WS_FATAL_ERROR` (as when `key_verified` refuses), also end a connection inside `wolfSSH_accept()`. Which error wolfSSH returns is not known. If it is `WS_USER_AUTH_E`, the provider reports a limit that was not reached.
@@ -448,7 +448,7 @@ The provider wipes a password from wolfSSH's input buffer once the callback retu
 
 | Item | State |
 | --- | --- |
-| A board: stack use on Cortex-M7, handshake time, timing of the verifier | Physical verification: no board evidence exists |
+| A board: stack use on Cortex-M7, handshake time, timing of the verifier | Not measured. Login ran in the [template board run](component-readiness.md#template-board-run). |
 | Time slicing between workers of equal priority | CPU work takes no simulated time. The provider refuses to compile without `CONFIG_TIMESLICING` and a `CONFIG_TIMESLICE_SIZE` above zero (Zephyr's default is 20 ms). A composition checks that it suits. |
 | Rekey | Shown on `native_sim` for `exec`, a shell and SFTP waiting. Not during an SFTP transfer, not started by the server, not with PuTTY or WinSCP. |
 | Back-pressure on send | Shown by injection. Not with a real full socket and a client that stops reading, and not in SFTP. |
