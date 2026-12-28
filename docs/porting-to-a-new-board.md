@@ -163,7 +163,7 @@ No physical acceptance exists.
 
 ### 3.4 Management services, TLS and entropy
 
-Follow [Secure management in a product](management-in-a-product.md): its [steps](management-in-a-product.md#steps), [Kconfig table](management-in-a-product.md#kconfig), [boot order](management-in-a-product.md#boot-order) and [limits](management-in-a-product.md#limits-at-a-glance). The services are Experimental and nothing there has run on a board; the guide's tables say which parts are real on `native_sim`, Host, faked or untested. A product writes the composition code itself or uses the optional [framework](framework/README.md), which starts the services that the image selects. The composition under `tests/native/` is test-only and refuses to build outside a declared `native_sim` test image.
+Follow [Secure management in a product](management-in-a-product.md): its [steps](management-in-a-product.md#steps), [Kconfig table](management-in-a-product.md#kconfig), [boot order](management-in-a-product.md#boot-order) and [limits](management-in-a-product.md#limits-at-a-glance). The services are Experimental and nothing there has a published board record, though some parts ran in the [template board run](component-readiness.md#template-board-run); the guide's tables say which parts are real on `native_sim`, Host, faked or untested. A product writes the composition code itself or uses the optional [framework](framework/README.md), which starts the services that the image selects. The composition under `tests/native/` is test-only and refuses to build outside a declared `native_sim` test image.
 
 For a new board, these are the points that depend on the board:
 
