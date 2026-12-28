@@ -33,10 +33,6 @@
 
 #include <string.h>
 
-#ifndef CRUX_NETWORK_SETTINGS_LOCK_WAIT_MS
-/* The longest a server-thread call waits for the state's lock, which is held only to copy. */
-#define CRUX_NETWORK_SETTINGS_LOCK_WAIT_MS 20u
-#endif
 #ifndef CRUX_NETWORK_SETTINGS_BUSY_WAIT_MS
 /* How long a save waits for the Configuration service while another session's save holds it. A
  * save waits up to CRUX_CONFIG_SERVICE_SAVE_WAIT_MS, 5 s, so this is longer than one save. */
@@ -44,14 +40,6 @@
 #endif
 #ifndef CRUX_NETWORK_SETTINGS_BUSY_STEP_MS
 #define CRUX_NETWORK_SETTINGS_BUSY_STEP_MS 25u
-#endif
-#ifndef CRUX_NETWORK_SETTINGS_WORKER_WAIT_MS
-/* How long the worker waits for its signal, and for the operation lock when it needs it. */
-#define CRUX_NETWORK_SETTINGS_WORKER_WAIT_MS 1000u
-#endif
-#ifndef CRUX_NETWORK_SETTINGS_OP_WAIT_MS
-/* How long a recovery waits for the save that holds the operation lock. */
-#define CRUX_NETWORK_SETTINGS_OP_WAIT_MS 15000u
 #endif
 
 #define SCHEMA_VERSION 1u
@@ -170,6 +158,12 @@ void crux_network_settings_lease(crux_network_lease_t *lease)
     }
     memset(lease, 0, sizeof(*lease));
 #ifdef CRUX_NETWORK_SETTINGS_DHCP
+#ifdef CRUX_NETWORK_SETTINGS_SECOND
+    if (network_first_refused()) {
+        lease->state = CRUX_NETWORK_LEASE_REFUSED;
+        return;
+    }
+#endif
     if (svc.dhcp) {
         crux_network_settings_port_dhcp_lease(lease);
     }
@@ -385,6 +379,11 @@ crux_network_result_t crux_network_settings_start(void)
             return CRUX_NETWORK_ERR_NOT_READY;
         }
     }
+#ifdef CRUX_NETWORK_SETTINGS_SECOND
+    if (!network_second_ready()) {
+        return CRUX_NETWORK_ERR_NOT_READY;
+    }
+#endif
     if (!sync_created) {
         if (crux_mutex_create(&state_lock) != CRUX_OK) {
             return CRUX_NETWORK_ERR_NOT_READY;
@@ -492,13 +491,17 @@ bool crux_network_settings_save_pending(void)
         return true;
     }
     pending = svc.job == JOB_QUEUED || svc.job == JOB_RUNNING || svc.recovering;
+#ifdef CRUX_NETWORK_SETTINGS_SECOND
+    pending = pending || network_second_pending();
+#endif
     unlock_state();
     return pending;
 }
 
 /* PUT. */
 
-/* Queues a choice that has passed its checks: the values, or DHCP with values of zero. */
+/* Queues a choice that has passed its checks: the values, or DHCP with values of zero. The one
+ * check left is the network of the second interface, which needs the lock. */
 static crux_network_result_t queue_save(crux_access_session_t session,
                                         const crux_network_settings_t *settings, bool dhcp)
 {
@@ -512,6 +515,12 @@ static crux_network_result_t queue_save(crux_access_session_t session,
         unlock_state();
         return CRUX_NETWORK_ERR_BUSY;
     }
+#ifdef CRUX_NETWORK_SETTINGS_SECOND
+    if (!dhcp && network_second_overlaps(settings)) {
+        unlock_state();
+        return CRUX_NETWORK_ERR_REJECTED;
+    }
+#endif
     svc.job = JOB_QUEUED;
     svc.failure = CRUX_NETWORK_FAILURE_NONE;
     svc.pending_dhcp = dhcp;
@@ -544,7 +553,13 @@ crux_network_result_t crux_network_settings_request(crux_access_session_t sessio
     if (!crux_network_settings_validate(settings, findings)) {
         return CRUX_NETWORK_ERR_REJECTED;
     }
-    return queue_save(session, settings, false);
+    allowed = queue_save(session, settings, false);
+#ifdef CRUX_NETWORK_SETTINGS_SECOND
+    if (allowed == CRUX_NETWORK_ERR_REJECTED) {
+        network_report_in_use(findings);
+    }
+#endif
+    return allowed;
 }
 
 crux_network_result_t crux_network_settings_request_dhcp(crux_access_session_t session)
@@ -593,20 +608,14 @@ static crux_network_failure_t failure_of_update(crux_config_service_result_t res
 
 /* Updates one parameter in memory, waiting out another session's save for a bounded time. Nothing
  * is lost by waiting: no earlier step of this save is unsaved when a phase begins. */
-/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the index, number and flag differ */
-static crux_config_service_result_t update_parameter(size_t index, uint32_t number, bool flag)
+static crux_config_service_result_t update_value(const char *key,
+                                                 const crux_config_value_t *candidate)
 {
-    crux_config_value_t candidate = {.type = specs[index].default_value.type};
     uint32_t waited = 0u;
     crux_config_service_result_t result;
 
-    if (candidate.type == CRUX_CONFIG_BOOL) {
-        candidate.data.boolean = flag;
-    } else {
-        candidate.data.u32 = number;
-    }
     for (;;) {
-        result = crux_config_service_try_update(specs[index].key, &candidate);
+        result = crux_config_service_try_update(key, candidate);
         if (result != CRUX_CONFIG_SERVICE_ERR_BUSY ||
             waited >= CRUX_NETWORK_SETTINGS_BUSY_WAIT_MS) {
             return result;
@@ -615,6 +624,19 @@ static crux_config_service_result_t update_parameter(size_t index, uint32_t numb
         waited += CRUX_NETWORK_SETTINGS_BUSY_STEP_MS;
         report_progress();
     }
+}
+
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the index, number and flag differ */
+static crux_config_service_result_t update_parameter(size_t index, uint32_t number, bool flag)
+{
+    crux_config_value_t candidate = {.type = specs[index].default_value.type};
+
+    if (candidate.type == CRUX_CONFIG_BOOL) {
+        candidate.data.boolean = flag;
+    } else {
+        candidate.data.u32 = number;
+    }
+    return update_value(specs[index].key, &candidate);
 }
 
 /* Saves every mark, which is what the Configuration service offers: the marks of this phase, and
@@ -780,9 +802,19 @@ static bool save_once(bool on_worker)
     return true;
 }
 
+/* One queued save of either interface, the first one's before the second one's. */
+static bool save_any(bool on_worker)
+{
+#ifdef CRUX_NETWORK_SETTINGS_SECOND
+    return save_once(on_worker) || network_second_save_once(on_worker);
+#else
+    return save_once(on_worker);
+#endif
+}
+
 bool crux_network_settings_work_once(void)
 {
-    return save_once(false);
+    return save_any(false);
 }
 
 static void worker_main(void *argument)
@@ -799,7 +831,7 @@ static void worker_main(void *argument)
         crux_service_progress_report(CRUX_SERVICE_THREAD_NETWORK_SETTINGS_WORKER);
 #endif
         (void)crux_semaphore_take(work_signal, CRUX_NETWORK_SETTINGS_WORKER_WAIT_MS);
-        while (save_once(true)) {
+        while (save_any(true)) {
         }
     }
 }
@@ -885,3 +917,88 @@ crux_network_result_t crux_network_settings_recover(crux_access_session_t sessio
     }
     return failure == CRUX_NETWORK_FAILURE_BUSY ? CRUX_NETWORK_ERR_BUSY : CRUX_NETWORK_ERR_STORE;
 }
+
+#ifdef CRUX_NETWORK_SETTINGS_SECOND
+/* What the second interface uses of this file. */
+
+bool network_booted(void)
+{
+    return svc.booted;
+}
+
+bool network_started(void)
+{
+    return svc.started;
+}
+
+crux_network_result_t network_check_permission(crux_access_session_t session,
+                                               const char *permission)
+{
+    return check_permission(session, permission);
+}
+
+bool network_lock(uint32_t wait_ms)
+{
+    return lock_state(wait_ms);
+}
+
+void network_unlock(void)
+{
+    unlock_state();
+}
+
+bool network_op_lock(uint32_t wait_ms)
+{
+    return crux_mutex_lock(op_lock, wait_ms) == CRUX_OK;
+}
+
+void network_op_unlock(void)
+{
+    (void)crux_mutex_unlock(op_lock);
+}
+
+void network_wake_worker(void)
+{
+    (void)crux_semaphore_give(work_signal);
+}
+
+void network_set_worker_saves(bool on_worker)
+{
+    worker_saves = on_worker;
+}
+
+crux_config_service_result_t network_update(const char *key, const crux_config_value_t *candidate)
+{
+    return update_value(key, candidate);
+}
+
+crux_network_failure_t network_save_marks(void)
+{
+    return save_marks();
+}
+
+crux_network_failure_t network_failure_of_update(crux_config_service_result_t result)
+{
+    return failure_of_update(result);
+}
+
+bool network_first_dhcp(void)
+{
+    return svc.dhcp;
+}
+
+bool network_first_default_overlaps(const crux_network_settings_t *settings)
+{
+    return network_overlap(&svc.config.defaults, settings);
+}
+
+bool network_first_next(crux_network_settings_t *next)
+{
+    if (svc.job == JOB_QUEUED || svc.job == JOB_RUNNING) {
+        *next = svc.pending;
+        return !svc.pending_dhcp;
+    }
+    *next = svc.stored_valid ? svc.stored : svc.config.defaults;
+    return !(svc.stored_valid && svc.stored_dhcp);
+}
+#endif
