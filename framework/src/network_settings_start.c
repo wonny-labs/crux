@@ -20,9 +20,12 @@ const management_grant_t crux_framework_network_grants[NETWORK_SETTINGS_GRANTS] 
 /* Written on the start function's thread; the supervisor reads the health on its own thread and
  * Crux Reboot asks for the worker on the framework's reboot thread. */
 static atomic_int health;
+static atomic_int lease_health; /* absent: the boot did not start DHCP */
 static atomic_bool worker_runs;
 
 static char listen_address[CRUX_NETWORK_SETTINGS_IPV4_TEXT_SIZE]; /* empty: none applied */
+
+static uint32_t leased_address; /* the last one logged, 0 for none; the supervisor's thread */
 
 static void say(crux_log_level_t level, const char *text)
 {
@@ -60,6 +63,7 @@ static const char *fallback(crux_network_boot_reason_t reason)
 {
     switch (reason) {
     case CRUX_NETWORK_BOOT_SAVED:
+    case CRUX_NETWORK_BOOT_SAVED_DHCP:
     case CRUX_NETWORK_BOOT_NOT_STORED:
     case CRUX_NETWORK_BOOT_DISABLED:
         return NULL;
@@ -90,6 +94,8 @@ void crux_framework_network_boot(const network_defaults_t *texts)
     char address[CRUX_NETWORK_SETTINGS_IPV4_TEXT_SIZE];
 
     listen_address[0] = '\0';
+    leased_address = 0u;
+    atomic_store(&lease_health, (int)SERVICE_ABSENT);
     atomic_store(&worker_runs, false);
     if (!crux_framework_network_defaults(texts, &config.defaults) ||
         crux_network_settings_boot(&config, &report) != CRUX_NETWORK_OK) {
@@ -101,6 +107,14 @@ void crux_framework_network_boot(const network_defaults_t *texts)
     if (!report.applied) {
         atomic_store(&health, (int)SERVICE_FAILED);
         say(CRUX_LOG_ERROR, "no address applied: no default network interface, or it refused");
+        return;
+    }
+    if (report.reason == CRUX_NETWORK_BOOT_SAVED_DHCP) {
+        /* The address comes later and can change, so a listener takes every address. */
+        crux_network_settings_format_ipv4(0u, listen_address);
+        atomic_store(&health, (int)SERVICE_HEALTHY);
+        atomic_store(&lease_health, (int)SERVICE_DEGRADED);
+        say(CRUX_LOG_INFO, "DHCP started: no address until a server gives one");
         return;
     }
     crux_network_settings_format_ipv4(report.values.address, address);
@@ -128,12 +142,44 @@ void crux_framework_network_boot(const network_defaults_t *texts)
     say(CRUX_LOG_INFO, text);
 }
 
+void crux_framework_network_follow_lease(void)
+{
+    crux_network_lease_t lease;
+    char text[CRUX_LOG_TEXT_MAX];
+    char address[CRUX_NETWORK_SETTINGS_IPV4_TEXT_SIZE];
+
+    if (atomic_load(&lease_health) == (int)SERVICE_ABSENT) {
+        return;
+    }
+    crux_network_settings_lease(&lease);
+    if (lease.state != CRUX_NETWORK_LEASE_HELD) {
+        atomic_store(&lease_health, (int)SERVICE_DEGRADED);
+        if (leased_address != 0u) {
+            leased_address = 0u;
+            say(CRUX_LOG_WARN, lease.state == CRUX_NETWORK_LEASE_LINK_DOWN
+                                   ? "no address: the link is down"
+                                   : "no address: the DHCP lease ended");
+        }
+        return;
+    }
+    atomic_store(&lease_health, (int)SERVICE_HEALTHY);
+    if (lease.values.address != leased_address) {
+        leased_address = lease.values.address;
+        crux_network_settings_format_ipv4(leased_address, address);
+        (void)snprintf(text, sizeof text, "address %s/%u from DHCP", address,
+                       (unsigned int)lease.values.prefix_length);
+        say(CRUX_LOG_INFO, text);
+    }
+}
+
 service_health_t crux_framework_network_health(service_health_t interface)
 {
     const service_health_t settings = (service_health_t)atomic_load(&health);
-
+    const service_health_t lease = (service_health_t)atomic_load(&lease_health);
     /* The enumeration goes from absent to failed, so the greater value is the worse one. */
-    return settings > interface ? settings : interface;
+    const service_health_t own = settings > lease ? settings : lease;
+
+    return own > interface ? own : interface;
 }
 
 const char *crux_framework_network_listen_address(void)

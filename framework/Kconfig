@@ -356,7 +356,8 @@ config CRUX_FRAMEWORK_NETWORK_SETTINGS
 	depends on CRUX_FRAMEWORK_SUPERVISION && CRUX_FRAMEWORK_ACCESS
 	depends on CRUX_NETWORK_SETTINGS && !CRUX_NETWORK_SETTINGS_NO_APPLY
 	depends on CRUX_CONFIGURATION_SETTINGS_PROVIDER
-	depends on NET_CONFIG_SETTINGS && NET_NATIVE_IPV4 && !NET_IPV4_AUTO && !NET_DHCPV4
+	depends on NET_CONFIG_SETTINGS && NET_NATIVE_IPV4 && !NET_IPV4_AUTO
+	depends on !NET_DHCPV4 || CRUX_NETWORK_SETTINGS_DHCP
 	select CRUX_NETWORK_SETTINGS_APPLY_ZEPHYR
 	help
 	  Start Crux's network settings service. The default address is the one of
@@ -371,6 +372,12 @@ config CRUX_FRAMEWORK_NETWORK_SETTINGS
 	  reports another name after a change. CONFIG_CRUX_SSH_BIND_ADDRESS must be empty and
 	  CONFIG_CRUX_WEB_BIND_ADDRESS must be the default address: the build refuses anything
 	  else. An application that applies network settings itself turns this off.
+
+	  With CONFIG_CRUX_NETWORK_SETTINGS_DHCP an operator can also save DHCP, with network set
+	  dhcp. After such a restart HTTPS management listens on every address, the log names each
+	  address that a server gives, and the network's health is degraded while there is none.
+	  The build refuses it together with CONFIG_CRUX_FRAMEWORK_PREREQUISITE_NETWORK: without a
+	  server the application would never start.
 
 config CRUX_FRAMEWORK_SUPERVISION_CLI
 	bool "Commands of the framework on the command line"

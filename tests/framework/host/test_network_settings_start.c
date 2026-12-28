@@ -39,6 +39,8 @@ static struct {
     crux_network_result_t worker_result;
     int workers;
     bool pending;
+    crux_network_lease_t lease;
+    int lease_reads;
     crux_log_level_t level;
     int lines;
     char line[CRUX_LOG_TEXT_MAX + 1];
@@ -81,6 +83,12 @@ crux_network_result_t crux_network_settings_start_worker(void)
 bool crux_network_settings_save_pending(void)
 {
     return fake.pending;
+}
+
+void crux_network_settings_lease(crux_network_lease_t *lease)
+{
+    fake.lease_reads++;
+    *lease = fake.lease;
 }
 
 crux_status_t crux_log_write(crux_log_level_t level, const char *tag, const char *text)
@@ -330,6 +338,88 @@ static void test_a_service_that_does_not_start_degrades_and_never_blocks_a_resta
     CHECK(crux_framework_network_health(SERVICE_HEALTHY) == SERVICE_FAILED);
 }
 
+/* --- DHCP --- */
+
+static void boot_dhcp(void)
+{
+    memset(&fake, 0, sizeof fake);
+    fake.report.source = CRUX_NETWORK_SOURCE_SAVED;
+    fake.report.reason = CRUX_NETWORK_BOOT_SAVED_DHCP;
+    fake.report.applied = true;
+    fake.lease.state = CRUX_NETWORK_LEASE_SEARCHING;
+    crux_framework_network_boot(&defaults);
+    CHECK(fake.boots == 1 && fake.lines == 1);
+}
+
+/* One look at the lease, as the supervisor takes it; gives the lines that it logged. */
+static int follow(crux_network_lease_state_t state, uint32_t address)
+{
+    const int before = fake.lines;
+
+    memset(&fake.lease, 0, sizeof fake.lease);
+    fake.lease.state = state;
+    if (state == CRUX_NETWORK_LEASE_HELD) {
+        fake.lease.remaining_s = 3600u;
+        fake.lease.values.address = address;
+        fake.lease.values.prefix_length = 24u;
+    }
+    crux_framework_network_follow_lease();
+    return fake.lines - before;
+}
+
+static void test_dhcp_listens_on_every_address_and_has_none_at_first(void)
+{
+    boot_dhcp();
+    CHECK(fake.level == CRUX_LOG_INFO && logged("DHCP") && !logged("0.0.0.0"));
+    CHECK(strcmp(crux_framework_network_listen_address(), "0.0.0.0") == 0);
+    CHECK(crux_framework_network_health(SERVICE_HEALTHY) == SERVICE_DEGRADED);
+    CHECK(crux_framework_network_health(SERVICE_ABSENT) == SERVICE_DEGRADED);
+    /* Still searching is no news. */
+    CHECK(follow(CRUX_NETWORK_LEASE_SEARCHING, 0u) == 0);
+    CHECK(crux_framework_network_health(SERVICE_HEALTHY) == SERVICE_DEGRADED);
+}
+
+static void test_each_change_of_the_lease_is_logged_once(void)
+{
+    boot_dhcp();
+    CHECK(follow(CRUX_NETWORK_LEASE_HELD, 0xCB007132u) == 1);
+    CHECK(fake.level == CRUX_LOG_INFO && logged("203.0.113.50/24"));
+    CHECK(crux_framework_network_health(SERVICE_HEALTHY) == SERVICE_HEALTHY);
+    CHECK(follow(CRUX_NETWORK_LEASE_HELD, 0xCB007132u) == 0);
+
+    CHECK(follow(CRUX_NETWORK_LEASE_HELD, 0xCB00714Du) == 1);
+    CHECK(fake.level == CRUX_LOG_INFO && logged("203.0.113.77/24"));
+    CHECK(crux_framework_network_health(SERVICE_HEALTHY) == SERVICE_HEALTHY);
+
+    CHECK(follow(CRUX_NETWORK_LEASE_SEARCHING, 0u) == 1);
+    CHECK(fake.level == CRUX_LOG_WARN && logged("no address"));
+    CHECK(crux_framework_network_health(SERVICE_HEALTHY) == SERVICE_DEGRADED);
+    CHECK(follow(CRUX_NETWORK_LEASE_SEARCHING, 0u) == 0);
+    CHECK(follow(CRUX_NETWORK_LEASE_LINK_DOWN, 0u) == 0); /* the address was gone already */
+
+    CHECK(follow(CRUX_NETWORK_LEASE_HELD, 0xCB007132u) == 1);
+    CHECK(follow(CRUX_NETWORK_LEASE_LINK_DOWN, 0u) == 1);
+    CHECK(fake.level == CRUX_LOG_WARN && logged("link"));
+    CHECK(crux_framework_network_health(SERVICE_HEALTHY) == SERVICE_DEGRADED);
+}
+
+static void test_a_lease_does_not_hide_a_service_that_did_not_start(void)
+{
+    boot_dhcp();
+    fake.start_result = CRUX_NETWORK_ERR_NOT_READY;
+    CHECK(!crux_framework_network_start());
+    CHECK(follow(CRUX_NETWORK_LEASE_HELD, 0xCB007132u) == 1);
+    CHECK(crux_framework_network_health(SERVICE_HEALTHY) == SERVICE_DEGRADED);
+}
+
+static void test_a_static_address_has_no_lease_to_follow(void)
+{
+    boot(CRUX_NETWORK_BOOT_SAVED, true, "192.0.2.77");
+    CHECK(follow(CRUX_NETWORK_LEASE_NONE, 0u) == 0);
+    CHECK(fake.lease_reads == 0);
+    CHECK(crux_framework_network_health(SERVICE_HEALTHY) == SERVICE_HEALTHY);
+}
+
 int main(void)
 {
     test_before_the_boot_call_the_interface_alone_decides();
@@ -343,6 +433,10 @@ int main(void)
     test_the_roles_get_the_two_permissions_and_never_the_private_one();
     test_the_service_starts_and_a_restart_waits_for_its_save();
     test_a_service_that_does_not_start_degrades_and_never_blocks_a_restart();
+    test_dhcp_listens_on_every_address_and_has_none_at_first();
+    test_each_change_of_the_lease_is_logged_once();
+    test_a_lease_does_not_hide_a_service_that_did_not_start();
+    test_a_static_address_has_no_lease_to_follow();
     printf("network_settings_start: %d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }
