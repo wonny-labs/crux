@@ -201,7 +201,7 @@ The step keeps `allowEmptyArchive: true`, because most jobs, and every job whose
 
 Code Analysis archives `build/ci/` and Prepare CI Image archives `build/ci/ci-image.txt`.
 
-Jenkins keeps archived files as long as it keeps their build. `buildDiscarder(logRotator(numToKeepStr: '30'))` in the `Jenkinsfile` keeps the last 30 builds of each branch and change request, with their logs and archived files; how long that is depends on how often each branch builds. A Multibranch Pipeline makes one job for each branch and change request, so a branch job that Jenkins removes takes its builds with it; when that happens is a setting of the Jenkins job, not of the `Jenkinsfile`. The retention period is the owner's decision. This archive is a CI record, not the store of release SBOMs: a product keeps its release SBOMs itself ([Product composition](product-composition.md#sbom)). These SBOM files can carry site details such as internal repository URLs, so check them before you publish them or give them to a customer.
+Jenkins keeps archived files as long as it keeps their build. `buildDiscarder(logRotator(numToKeepStr: '30'))` in the `Jenkinsfile` keeps the last 30 builds of each branch and change request, with their logs and archived files; how long that is depends on how often each branch builds. A Multibranch Pipeline makes one job for each branch and change request, so a branch job that Jenkins removes takes its builds with it; when that happens is a setting of the Jenkins job, not of the `Jenkinsfile`. The retention period is the owner's decision. This archive is a CI record, not the store of release SBOMs: a product keeps its release SBOMs itself ([Product composition](product-composition.md#sbom)). These SBOM files can carry site details such as internal repository URLs, so check them before you publish them or give them to a customer. The Publish stage sends them unreduced, to the private development feed only ([Azure Artifacts](#azure-artifacts)).
 
 These SBOMs are not archived:
 
@@ -406,7 +406,9 @@ Status: provisional. The Publish stage has never run on a Jenkins server or agai
   - `build/base/spdx/`, `build/zephyr/core-product/spdx/`, `build/zephyr/core-product/spdx3/` and `web/crux-web.cdx.json`: the SBOMs.
 - The package `CRUX_AZURE_ARTIFACTS_IMAGE_PACKAGE` holds the starter image of `templates/product/` for the reference board: `app.signed.bin`, `mcuboot.bin` and `README.txt`. No ELF, map or key goes with them. **Never program these images:** they are signed with MCUboot's published development key ([Signed release](product-release.md#signed-release-with-sysbuild-and-mcuboot)).
 
-The check logs (`build/ci/logs/`), the SonarCloud files (`build/ci/sonar/`) and `build/ci/ci-image.txt` stay in Jenkins, because they can carry agent paths, site URLs and the registry address. An archive with none of the allowed files fails the stage. So does a failed image build, and then the build sends no package at all.
+The check logs (`build/ci/logs/`), the SonarCloud files (`build/ci/sonar/`) and `build/ci/ci-image.txt` stay in Jenkins, because they can carry agent paths, site URLs and the registry address. The SBOMs can also hold absolute build paths and internal repository URLs. They go out unreduced, which is acceptable only because the feed is private: check them before they leave that feed.
+
+An archive with none of the allowed files fails the stage. So does a failed image build, and then the build sends no package at all. The packages go out one after the other, so when the image package fails after the first one, the reports and SBOMs of that version stay in the feed without images.
 
 **When it does nothing.** A change request build (forks included), a build of another branch, or a build where a required variable is empty marks the stage not built (grey), prints why, and takes no agent; the build result stays as it is. A failure in the stage marks the build `UNSTABLE` ([Stage switches](#stage-switches)). When the variables are set but no agent has the label `azure-cli`, the stage waits in the queue until the 3-hour build timeout aborts the build, so set up the agent before the variables. The image build sets up its own west workspace and counts towards the same timeout.
 
@@ -414,7 +416,7 @@ The check logs (`build/ci/logs/`), the SonarCloud files (`build/ci/sonar/`) and 
 
 | Environment variable | Effect |
 | --- | --- |
-| `CRUX_AZURE_ARTIFACTS_ORGANIZATION` | Required. The organisation URL, `https://dev.azure.com/<organisation>` |
+| `CRUX_AZURE_ARTIFACTS_ORGANIZATION` | Required. The organisation URL, `https://dev.azure.com/<organisation>` or `https://<organisation>.visualstudio.com`. The script refuses any other address, because the token goes there |
 | `CRUX_AZURE_ARTIFACTS_PROJECT` | The project of a project-scoped feed. Empty: a feed of the organisation |
 | `CRUX_AZURE_ARTIFACTS_FEED` | Required. The name of the private development feed |
 | `CRUX_AZURE_ARTIFACTS_PACKAGE` | Required. The package name: lowercase letters and digits, separated by single dashes, underscores or periods |

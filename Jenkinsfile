@@ -358,6 +358,7 @@ def runPublish(String name) {
         }
         node('azure-cli') {
             try {
+                deleteDir()  // an aborted build can leave files on the agent
                 def scmVars = checkout scm
                 unarchive mapping: ['**': 'build/publish/archive/']
                 if (images) {

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 # Jenkins only, provisional: sends the JUnit reports and SBOMs that one build archived, and its
 # development images when their package is named, to an internal Azure Artifacts development feed as
 # Universal Packages, in the Publish stage of the root Jenkinsfile (docs/ci.md#azure-artifacts).
@@ -8,7 +9,9 @@
 # ARCHIVE holds the build's archived files at their archive paths; the Jenkinsfile copies them there.
 # Only the allowed files below are copied into a fresh package folder, build/publish/package, and
 # published: the check logs, the SonarCloud files and build/ci/ci-image.txt can carry agent paths,
-# site URLs and the registry address, so they stay in Jenkins.
+# site URLs and the registry address, so they stay in Jenkins. The SBOMs go out as the build wrote
+# them, and can also hold absolute build paths and internal repository URLs: this is acceptable only
+# in the private development feed, and they must be checked before they leave it.
 # IMAGES holds the output of scripts/ci/jenkins/build-dev-image.sh. It is read only when
 # CRUX_AZURE_ARTIFACTS_IMAGE_PACKAGE is set, and then goes out as a second package.
 # Each package holds SHA256SUMS, the hash of each other file; after the publish the script downloads
@@ -19,7 +22,8 @@
 # pre-release; the description names the full commit and the Jenkins build.
 #
 # Settings (environment variables):
-#   CRUX_AZURE_ARTIFACTS_ORGANIZATION  the organisation URL, https://dev.azure.com/<organisation>
+#   CRUX_AZURE_ARTIFACTS_ORGANIZATION  the organisation URL, https://dev.azure.com/<organisation> or
+#                                      https://<organisation>.visualstudio.com
 #   CRUX_AZURE_ARTIFACTS_PROJECT       the project of a project-scoped feed; empty for a feed of the
 #                                      organisation
 #   CRUX_AZURE_ARTIFACTS_FEED          the feed name
@@ -71,9 +75,11 @@ name=$CRUX_AZURE_ARTIFACTS_PACKAGE
 project=${CRUX_AZURE_ARTIFACTS_PROJECT:-}
 image_name=${CRUX_AZURE_ARTIFACTS_IMAGE_PACKAGE:-}
 
-https='^https://[^[:space:]]+$'
-[[ "$organization" =~ $https ]] ||
-    fail "CRUX_AZURE_ARTIFACTS_ORGANIZATION is not an https URL; set it to https://dev.azure.com/<organisation>." 2
+# The token goes to this address, so only the two forms of an Azure DevOps Services organisation pass.
+organization_name='[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?'
+organization_rule="^https://(dev\\.azure\\.com/$organization_name|$organization_name\\.visualstudio\\.com)/?\$"
+[[ "$organization" =~ $organization_rule ]] ||
+    fail "CRUX_AZURE_ARTIFACTS_ORGANIZATION is not an Azure DevOps organisation URL; set it to https://dev.azure.com/<organisation> or https://<organisation>.visualstudio.com." 2
 # Universal Package names: lowercase, start and end with a letter or digit, only letters, digits and
 # non-consecutive dashes, underscores or periods.
 name_rule='^[a-z0-9]+([-_.][a-z0-9]+)*$'

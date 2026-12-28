@@ -393,9 +393,12 @@ class PublishTest(unittest.TestCase):
     def test_the_script_gets_this_build_archive_to_choose_from(self):
         # The script copies only the allowed files of the archive into the package folder.
         node = self.publish[self.publish.index("node('azure-cli') {"):]
+        # An agent may still hold files of an aborted build, so the folder is emptied first.
+        self.assertLess(node.index("deleteDir()"), node.index("checkout scm"))
         self.assertLess(node.index("checkout scm"), node.index("unarchive mapping: ['**': 'build/publish/archive/']"))
         self.assertLess(node.index("unarchive"), node.index("withCredentials("))
-        self.assertLess(node.index("} finally {"), node.index("deleteDir()"))
+        self.assertLess(node.index("} finally {"), node.rindex("deleteDir()"))
+        self.assertEqual(2, node.count("deleteDir()"))
 
     def test_the_script_gets_the_commit_of_the_checkout(self):
         # In a node block, checkout returns the SCM variables and does not set them in env

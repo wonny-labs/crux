@@ -320,11 +320,25 @@ class SettingsTest(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertEqual(0, self.box.configured(CRUX_AZURE_ARTIFACTS_PACKAGE=name).returncode)
 
-    def test_the_organisation_is_an_https_url(self):
-        result = self.box.configured(CRUX_AZURE_ARTIFACTS_ORGANIZATION="example-org")
-        self.assertEqual(2, result.returncode)
-        self.assertIn("CRUX_AZURE_ARTIFACTS_ORGANIZATION", result.stderr)
-        self.assertEqual([], self.box.calls())
+    def test_the_organisation_is_an_azure_devops_services_url(self):
+        # The token goes to this address, so another host is refused before the Azure CLI runs.
+        for url in ["example-org", "http://dev.azure.com/example-org", "https://dev.azure.com/",
+                    "https://example.com/example-org", "https://dev.azure.com.example.com/example-org",
+                    "https://dev.azure.com@example.com/example-org", "https://example.com/.visualstudio.com",
+                    "https://dev.azure.com/example-org/example-project", "https://visualstudio.com"]:
+            with self.subTest(url=url):
+                result = self.box.configured(CRUX_AZURE_ARTIFACTS_ORGANIZATION=url)
+                self.assertEqual(2, result.returncode)
+                self.assertIn("CRUX_AZURE_ARTIFACTS_ORGANIZATION", result.stderr)
+                self.assertEqual([], self.box.calls())
+        for url in ["https://dev.azure.com/example-org", "https://dev.azure.com/Example-Org9/",
+                    "https://example-org.visualstudio.com", "https://example-org.visualstudio.com/"]:
+            with self.subTest(url=url):
+                result = self.box.configured(CRUX_AZURE_ARTIFACTS_ORGANIZATION=url)
+                self.assertEqual(0, result.returncode, result.stderr)
+
+    def test_the_script_names_its_licence(self):
+        self.assertEqual("# SPDX-License-Identifier: Apache-2.0", SCRIPT.read_text().splitlines()[1])
 
     def test_the_build_values_from_jenkins_are_checked(self):
         for env in [{"BUILD_NUMBER": ""}, {"BUILD_NUMBER": "07"}, {"GIT_COMMIT": "abc"},
