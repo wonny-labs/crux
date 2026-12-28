@@ -295,7 +295,11 @@ class SerialRecoveryProfileTest(ProfileCase):
 
     NAME = "with-serial-recovery"
     REQUIRED = ("CONFIG_MCUBOOT_SERIAL", "CONFIG_BOOT_SERIAL_UART", "CONFIG_BOOT_SERIAL_BOOT_MODE",
-                "CONFIG_BOOT_SERIAL_NO_APPLICATION", "CONFIG_CRUX_BOOT_RESTART_WITHOUT_IMAGE")
+                "CONFIG_BOOT_SERIAL_NO_APPLICATION", "CONFIG_BOOT_SERIAL_IMG_GRP_IMAGE_STATE",
+                "CONFIG_CRUX_BOOT_RESTART_WITHOUT_IMAGE")
+    USB_DFU_AND_COMMANDS = ("CONFIG_BOOT_USB_DFU", "CONFIG_BOOT_USB_DFU_WAIT", "CONFIG_BOOT_USB_DFU_GPIO",
+                            "CONFIG_BOOT_USB_DFU_NO_APPLICATION", "CONFIG_BOOT_USB_DFU_PERMANENT_DOWNLOAD",
+                            "CONFIG_BOOT_MGMT_MCUMGR_PARAMS", "CONFIG_BOOT_SERIAL_IMG_GRP_SLOT_INFO")
 
     def rules(self, name):
         path = PROFILES / f"{name}.json"
@@ -317,6 +321,11 @@ class SerialRecoveryProfileTest(ProfileCase):
 
     def test_each_forbidden_setting_fails(self):
         for option in self.rules(self.NAME)["mcuboot"]["forbidden"]:
+            with self.subTest(option=option):
+                self.assertVerdict(1, self.recovery(**{option: "y"}), option)
+
+    def test_usb_dfu_and_the_commands_that_recovery_does_not_need_fail(self):
+        for option in self.USB_DFU_AND_COMMANDS:
             with self.subTest(option=option):
                 self.assertVerdict(1, self.recovery(**{option: "y"}), option)
 

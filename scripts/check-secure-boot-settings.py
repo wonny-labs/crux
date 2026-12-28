@@ -22,12 +22,13 @@ It reads the resolved `.config` of the two images of a sysbuild product build, M
 
 --allow-serial-recovery is for development and qualification builds. A session then opens on a UART only, when no
 image starts or when the application requests it (CONFIG_BOOT_SERIAL_NO_APPLICATION, CONFIG_BOOT_SERIAL_BOOT_MODE),
-and it ends after a time without a command (CONFIG_CRUX_BOOT_RESTART_WITHOUT_IMAGE,
-CONFIG_BOOT_SERIAL_INACTIVITY_TIMEOUT). Every other way in, an upload to a chosen slot and the extra commands are
-refused, and a bootloader on the flash-disk driver may erase in a session only. A pass does not clear a unit for
-shipping: recovery is off there by default. To switch it on, a product needs MCUboot 2.5.2 or later with its
-security counter check on (CONFIG_MCUBOOT_HW_DOWNGRADE_PREVENTION) and a written risk assessment that accepts the
-open port. The check cannot see the last two, and names the counter check when it is off.
+and it ends after at most 15 minutes without a command (CONFIG_CRUX_BOOT_RESTART_WITHOUT_IMAGE,
+CONFIG_BOOT_SERIAL_INACTIVITY_TIMEOUT). An uploaded image can be marked (CONFIG_BOOT_SERIAL_IMG_GRP_IMAGE_STATE).
+Every other way in, USB DFU, an upload to a chosen slot and the extra commands are refused, and a bootloader on the
+flash-disk driver may erase in a session only. A pass does not clear a unit for shipping: recovery is off there by
+default. To switch it on, a product needs MCUboot 2.5.2 or later with its security counter check on
+(CONFIG_MCUBOOT_HW_DOWNGRADE_PREVENTION) and a written risk assessment that accepts the open port. The check names the
+counter check when it is off. It cannot see the version of MCUboot or the risk assessment.
 
 Sysbuild sets MCUboot's CONFIG_BOOT_SIGNATURE_KEY_FILE from SB_CONFIG_BOOT_SIGNATURE_KEY_FILE, so the MCUboot
 .config names the keys that the bootloader embeds. The option names and their sources are listed in
@@ -83,6 +84,8 @@ RECOVERY_REQUIRED = {
     "CONFIG_BOOT_SERIAL_UART": "a UART is the only transport that this check allows",
     "CONFIG_BOOT_SERIAL_BOOT_MODE": "without it no session has a time limit",
     "CONFIG_BOOT_SERIAL_NO_APPLICATION": "without it MCUboot can stop with no way to repair the unit",
+    "CONFIG_BOOT_SERIAL_IMG_GRP_IMAGE_STATE": "without it nobody can mark an uploaded image, and MCUboot with revert "
+                                              "erases an image without a mark",
     "CONFIG_CRUX_BOOT_RESTART_WITHOUT_IMAGE": "without it a session can check the image in the RAM and not the one "
                                               "in the slot, and a unit without an image waits without a limit",
 }
@@ -94,8 +97,16 @@ RECOVERY_FORBIDDEN = {
     "CONFIG_MCUBOOT_SERIAL_DIRECT_IMAGE_UPLOAD": "the sender chooses the slot that an upload replaces",
     "CONFIG_BOOT_MGMT_ECHO": "it adds a command that recovery does not need",
     "CONFIG_ENABLE_MGMT_PERUSER": "it adds commands that recovery does not need",
+    "CONFIG_BOOT_MGMT_MCUMGR_PARAMS": "it adds a command that recovery does not need",
+    "CONFIG_BOOT_SERIAL_IMG_GRP_SLOT_INFO": "it adds a command that recovery does not need",
+    **dict.fromkeys(("CONFIG_BOOT_USB_DFU", "CONFIG_BOOT_USB_DFU_WAIT", "CONFIG_BOOT_USB_DFU_GPIO",
+                     "CONFIG_BOOT_USB_DFU_NO_APPLICATION", "CONFIG_BOOT_USB_DFU_PERMANENT_DOWNLOAD"),
+                    "it is a second way to write an image, over USB (MCUboot boot/zephyr/Kconfig)"),
 }
 RECOVERY_LIMIT = "CONFIG_BOOT_SERIAL_INACTIVITY_TIMEOUT"
+# A choice of this project, as MCUboot sets no upper bound: the port has no login, so it stays open no longer than an
+# idle session of the management services does in the reference policy, 15 minutes (docs/management-in-a-product.md).
+RECOVERY_LIMIT_MAX_MS = 15 * 60 * 1000
 FLASH_DISK = "CONFIG_CRUX_FLASH_DISK"
 FLASH_DISK_REQUIRED = ("CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE", "CONFIG_CRUX_FLASH_DISK_ERASE_IN_RECOVERY")
 MCUBOOT_COUNTER = "CONFIG_MCUBOOT_HW_DOWNGRADE_PREVENTION"
@@ -146,6 +157,9 @@ def recovery_setting_problems(config):
     limit = config.get(RECOVERY_LIMIT, "")
     if not limit.isdecimal() or int(limit) == 0:
         problems.append(f"{RECOVERY_LIMIT} is not above 0: a session would wait for commands without a limit")
+    elif int(limit) > RECOVERY_LIMIT_MAX_MS:
+        problems.append(f"{RECOVERY_LIMIT} is above {RECOVERY_LIMIT_MAX_MS}: a port without a login would stay open "
+                        "for more than 15 minutes without a command")
     if config.get(FLASH_DISK) == "y":
         problems += [f"{option} is not y: the bootloader may erase a slot in a recovery session only"
                      for option in FLASH_DISK_REQUIRED if config.get(option) != "y"]

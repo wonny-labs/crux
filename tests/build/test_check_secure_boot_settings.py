@@ -23,7 +23,7 @@ Where the option names come from (read in the pinned sources for this change, MC
   says multi-key mode is mutually exclusive with BOOT_HW_KEY, BOOT_BUILTIN_KEY and BOOT_BYPASS_KEY_MATCH),
   BOOT_HW_KEY, BOOT_BUILTIN_KEY and BOOT_BYPASS_KEY_MATCH.
 * MCUboot boot/zephyr/Kconfig.serial_recovery: MCUBOOT_SERIAL ("MCUboot serial recovery"), its transports, the
-  ways to enter it (BOOT_SERIAL_*), its commands and BOOT_SERIAL_INACTIVITY_TIMEOUT.
+  ways to enter it (BOOT_SERIAL_*), its commands and BOOT_SERIAL_INACTIVITY_TIMEOUT, which has no upper bound.
 * MCUboot boot/zephyr/CMakeLists.txt: each comma-separated entry of BOOT_SIGNATURE_KEY_FILE becomes one embedded
   key (`imgtool.py getpub` writes the public half), and MCUBOOT_SIGN_KEY_COUNT is the number of entries; the
   same key twice is embedded twice.
@@ -162,10 +162,13 @@ class KeysCase(unittest.TestCase):
 
     # Serial recovery with safe settings (rule 3 with --allow-serial-recovery).
     REQUIRED = ("CONFIG_BOOT_SERIAL_UART", "CONFIG_BOOT_SERIAL_BOOT_MODE", "CONFIG_BOOT_SERIAL_NO_APPLICATION",
-                "CONFIG_CRUX_BOOT_RESTART_WITHOUT_IMAGE")
+                "CONFIG_BOOT_SERIAL_IMG_GRP_IMAGE_STATE", "CONFIG_CRUX_BOOT_RESTART_WITHOUT_IMAGE")
     FORBIDDEN = ("CONFIG_BOOT_SERIAL_CDC_ACM", "CONFIG_BOOT_SERIAL_ENTRANCE_GPIO", "CONFIG_BOOT_SERIAL_PIN_RESET",
                  "CONFIG_BOOT_SERIAL_WAIT_FOR_DFU", "CONFIG_MCUBOOT_SERIAL_DIRECT_IMAGE_UPLOAD",
-                 "CONFIG_BOOT_MGMT_ECHO", "CONFIG_ENABLE_MGMT_PERUSER")
+                 "CONFIG_BOOT_MGMT_ECHO", "CONFIG_ENABLE_MGMT_PERUSER", "CONFIG_BOOT_MGMT_MCUMGR_PARAMS",
+                 "CONFIG_BOOT_SERIAL_IMG_GRP_SLOT_INFO", "CONFIG_BOOT_USB_DFU", "CONFIG_BOOT_USB_DFU_WAIT",
+                 "CONFIG_BOOT_USB_DFU_GPIO", "CONFIG_BOOT_USB_DFU_NO_APPLICATION",
+                 "CONFIG_BOOT_USB_DFU_PERMANENT_DOWNLOAD")
     LIMIT = "CONFIG_BOOT_SERIAL_INACTIVITY_TIMEOUT"
     FLASH_DISK = ("CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE", "CONFIG_CRUX_FLASH_DISK_ERASE_IN_RECOVERY")
 
@@ -286,6 +289,14 @@ class AllowedSerialRecoveryTest(KeysCase):
 
     def test_a_session_without_a_limit_fails(self):
         for value in (None, NOT_SET, "0", "-1", "ten"):
+            with self.subTest(value=value):
+                self.assertRefused(self.allowed(self.recovery(**{self.LIMIT: value})), self.LIMIT)
+
+    def test_a_session_may_wait_for_15_minutes_at_most(self):
+        for value in ("1", "900000"):
+            with self.subTest(value=value):
+                self.assertEqual([], self.allowed(self.recovery(**{self.LIMIT: value})))
+        for value in ("900001", "2147483647"):
             with self.subTest(value=value):
                 self.assertRefused(self.allowed(self.recovery(**{self.LIMIT: value})), self.LIMIT)
 
