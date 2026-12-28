@@ -8,3 +8,6 @@ config MCUBOOT_SERIAL
 
 config MCUBOOT_ACTION_HOOKS
 	bool "Stand-in for MCUboot's symbol"
+
+config BOOT_SERIAL_UNALIGNED_BUFFER_SIZE
+	int "Stand-in for MCUboot's symbol"

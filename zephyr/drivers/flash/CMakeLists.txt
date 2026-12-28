@@ -39,6 +39,16 @@ if(CONFIG_CRUX_FLASH_DISK_ERASE_IN_RECOVERY)
             message(FATAL_ERROR "CONFIG_CRUX_FLASH_DISK_ERASE_IN_RECOVERY needs ${needed}=y.")
         endif()
     endforeach()
+    # MCUboot's upload writes pieces of this buffer's size, and refuses a write block that is larger than it
+    # (boot_serial.c, bs_upload). So 0 and every size below 512 fail too.
+    set(remainder 1)
+    if(CONFIG_BOOT_SERIAL_UNALIGNED_BUFFER_SIZE)
+        math(EXPR remainder "${CONFIG_BOOT_SERIAL_UNALIGNED_BUFFER_SIZE} % 512")
+    endif()
+    if(NOT remainder EQUAL 0)
+        message(FATAL_ERROR "CONFIG_CRUX_FLASH_DISK_ERASE_IN_RECOVERY needs "
+            "CONFIG_BOOT_SERIAL_UNALIGNED_BUFFER_SIZE to be a multiple of 512 and not 0.")
+    endif()
 endif()
 
 # The guards of the layout that need the whole devicetree: one device for a disk, and no volume that takes

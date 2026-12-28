@@ -78,6 +78,7 @@ class StatusStandInTest(unittest.TestCase):
 class BuildRefusalTest(unittest.TestCase):
     BASE = ("CONFIG_CRUX_MMC_CACHE_FLUSH", "CONFIG_IS_BOOTLOADER", OPTION)
     NEEDED = (REFUSE, "CONFIG_MCUBOOT_SERIAL", "CONFIG_MCUBOOT_ACTION_HOOKS")
+    BUFFER = "CONFIG_BOOT_SERIAL_UNALIGNED_BUFFER_SIZE"
 
     def configure(self, *settings):
         with tempfile.TemporaryDirectory() as folder:
@@ -86,18 +87,31 @@ class BuildRefusalTest(unittest.TestCase):
                               "function(zephyr_library_sources)\nendfunction()\n"
                               "function(dt_comp_path)\nendfunction()\n"
                               f'include("{DRIVER / "CMakeLists.txt"}")\n')
-            result = subprocess.run([neutral.CMAKE, *(f"-D{setting}=y" for setting in settings), "-P", str(script)],
+            defines = [f"-D{setting}" if "=" in setting else f"-D{setting}=y" for setting in settings]
+            result = subprocess.run([neutral.CMAKE, *defines, "-P", str(script)],
                                     capture_output=True, text=True, check=False)
         return result.returncode, " ".join((result.stdout + result.stderr).split())
 
     def test_the_option_configures_with_all_that_it_needs(self):
-        returncode, output = self.configure(*self.BASE, *self.NEEDED)
-        self.assertEqual(0, returncode, output)
+        for size in (512, 1024):
+            with self.subTest(size=size):
+                returncode, output = self.configure(*self.BASE, *self.NEEDED, f"{self.BUFFER}={size}")
+                self.assertEqual(0, returncode, output)
+
+    def test_an_upload_buffer_that_is_not_whole_blocks_stops_the_build(self):
+        """MCUboot writes pieces of this size, and refuses the upload when it is below the write block of 512."""
+        for size in (None, 0, 64, 768, 1000):
+            with self.subTest(size=size):
+                setting = () if size is None else (f"{self.BUFFER}={size}",)
+                returncode, output = self.configure(*self.BASE, *self.NEEDED, *setting)
+                self.assertNotEqual(0, returncode)
+                self.assertIn(f"{OPTION} needs {self.BUFFER} to be a multiple of 512 and not 0", output)
 
     def test_each_missing_need_stops_the_build(self):
         for missing in self.NEEDED:
             with self.subTest(missing=missing):
-                returncode, output = self.configure(*self.BASE, *(name for name in self.NEEDED if name != missing))
+                returncode, output = self.configure(*self.BASE, f"{self.BUFFER}=512",
+                                                    *(name for name in self.NEEDED if name != missing))
                 self.assertNotEqual(0, returncode)
                 self.assertIn(f"{OPTION} needs {missing}=y", output)
 

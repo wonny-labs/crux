@@ -144,14 +144,17 @@ the refusal.
 #### Erase in a serial recovery session
 
 `CONFIG_CRUX_FLASH_DISK_ERASE_IN_RECOVERY=y` lets MCUboot erase a slot in a serial recovery session only. The refusal
-protects the images from a read error in a start that runs an image. In a session a person has asked for the write.
+protects the images from a read error in a start that runs an image. In a session only a received command erases.
+The switch opens the whole device; MCUboot's upload reaches only image slots.
 
 - **How:** MCUboot reports `MCUBOOT_STATUS_SERIAL_DFU_ENTERED` when a session starts, and Crux's status hook
   (`zephyr/boot/hooks/boot_status.c`) then calls `crux_flash_disk_allow_erase()` for each `crux,flash-disk` device. No
   other status does. Nothing closes the erase again: a session ends in a restart, and never in the start of an image
   (`boot_serial_enter()`, `boot/zephyr/main.c` at the pinned MCUboot).
-- **Needs** `CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE`, `CONFIG_MCUBOOT_SERIAL` and `CONFIG_MCUBOOT_ACTION_HOOKS`; the build
-  stops otherwise. The image cannot have a `mcuboot_status_change()` of its own.
+- **Needs** `CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE`, `CONFIG_MCUBOOT_SERIAL`, `CONFIG_MCUBOOT_ACTION_HOOKS` and a
+  `CONFIG_BOOT_SERIAL_UNALIGNED_BUFFER_SIZE` that is a multiple of 512 and not 0; the build stops otherwise. MCUboot's
+  upload writes pieces of that size and refuses a write block larger than it (`bs_upload()`, pinned MCUboot
+  `d7a6b3d9`). The image cannot have a `mcuboot_status_change()` of its own.
 - **Not for `CONFIG_BOOT_SERIAL_WAIT_FOR_DFU`:** MCUboot can start an image after that window and does not report the
   status for it, so an upload in the window still fails.
 - **Open:** the pinned MCUboot does not compile with RAM load and serial recovery together

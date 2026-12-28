@@ -52,7 +52,10 @@ config CRUX_FLASH_DISK_ERASE_IN_RECOVERY
 	  starts (MCUBOOT_STATUS_SERIAL_DFU_ENTERED), and is then allowed until the next restart. A
 	  session ends in a restart, so a start that runs an image never erases.
 
-	  Needs CRUX_FLASH_DISK_REFUSE_ERASE, MCUBOOT_SERIAL and MCUBOOT_ACTION_HOOKS. The build stops
+	  The switch opens the whole device; MCUboot's upload reaches only image slots.
+
+	  Needs CRUX_FLASH_DISK_REFUSE_ERASE, MCUBOOT_SERIAL, MCUBOOT_ACTION_HOOKS and a
+	  BOOT_SERIAL_UNALIGNED_BUFFER_SIZE that is a multiple of 512 and not 0. The build stops
 	  otherwise. It adds the image's mcuboot_status_change(), so the image cannot have its own.
 
 	  MCUboot does not report this status for BOOT_SERIAL_WAIT_FOR_DFU, because that window can go
