@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /**
  * @file
  * @brief The IPv4 choice that an authorised user saves and the next boot applies: a static address,

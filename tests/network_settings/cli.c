@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* The network commands on the real registry, with the scripted access control of the command line
  * suites, the real Configuration service over the fake provider, and the real service. */
 #include "../support/child_exit/child_exit.h"

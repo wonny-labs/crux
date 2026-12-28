@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # The network settings service on the real Access core and the real Configuration service, over the
 # fake Configuration provider, a fake apply port and a recording event port. All of these exist only
 # when Crux builds its own tests. The Configuration service is compiled here, as its own suites do, so

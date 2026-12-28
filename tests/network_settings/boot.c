@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* What the boot decides and applies: every row of the decision on the loaded records, and the boot
  * itself on the fake Configuration provider and the fake apply port. */
 #include "net_test.h"

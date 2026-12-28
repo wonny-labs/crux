@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 #include <crux/network_settings.h>
 #include <crux/network_settings_dhcp_port.h>
 

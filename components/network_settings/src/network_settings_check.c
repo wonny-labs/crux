@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* The rules of the specification, the address text and the check key. Pure functions with no state,
  * so that the web routes, the command line and the boot all read one definition. */
 #include "network_settings_internal.h"

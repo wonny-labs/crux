@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Private to the service and its Host tests: the pure decision of the boot. */
 #ifndef CRUX_NETWORK_SETTINGS_INTERNAL_H
 #define CRUX_NETWORK_SETTINGS_INTERNAL_H
