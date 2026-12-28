@@ -155,6 +155,45 @@ class PlacementCheck(unittest.TestCase):
         self.edit(check.SSH_SETTINGS, "CRUX_SSH_WOLF_LISTENER_PRIORITY=${CONFIG_CRUX_SSH_LISTENER_PRIORITY}", "")
         self.assert_caught("CRUX_SSH_WOLF_LISTENER_PRIORITY must come from CONFIG_CRUX_SSH_LISTENER_PRIORITY")
 
+    def test_ssh_progress_that_is_never_reported(self):
+        self.edit(check.SSH_PROVIDER, "        crux_service_progress_report(CRUX_SERVICE_THREAD_SSH);\n", "")
+        self.assert_caught("must report CRUX_SERVICE_THREAD_SSH once")
+
+    def test_ssh_progress_reported_as_another_thread(self):
+        self.edit(check.SSH_PROVIDER, "crux_service_progress_report(CRUX_SERVICE_THREAD_SSH)",
+                  "crux_service_progress_report(CRUX_SERVICE_THREAD_UPDATE)")
+        self.assert_caught("must report CRUX_SERVICE_THREAD_SSH once")
+
+    def test_ssh_progress_reported_whatever_the_connections_do(self):
+        self.edit(check.SSH_PROVIDER, "if (crux_ssh_progress_due(server.progress, ARRAY_SIZE(server.progress))) {",
+                  "if (true) {")
+        self.assert_caught("must report CRUX_SERVICE_THREAD_SSH once")
+
+    def test_an_ssh_listener_that_does_not_report_in_its_loop(self):
+        self.edit(check.SSH_PROVIDER, "        report_progress();\n", "")
+        self.assert_caught("listener_thread must call report_progress() in its loop")
+
+    def test_an_ssh_connection_that_starts_uncounted(self):
+        self.edit(check.SSH_PROVIDER, "    count_pass(connection);\n    atomic_set(&connection->state, SLOT_RUNNING);",
+                  "    atomic_set(&connection->state, SLOT_RUNNING);")
+        self.assert_caught("start_connection must call count_pass(connection) before the slot runs")
+
+    def test_an_ssh_worker_loop_that_counts_no_pass(self):
+        text = (self.root / check.SSH_PROVIDER).read_text()
+        for name in check.SSH_WORKER_LOOPS:
+            with self.subTest(function=name):
+                start = check.body_start(check.strip_comments(text), name)
+                self.assertIsNotNone(start)
+                at = text.index("count_pass(connection);", start)
+                # The file is the original again in each round, without one call.
+                (self.root / check.SSH_PROVIDER).write_text(text[:at] + text[at + len("count_pass(connection);"):])
+                self.assert_caught(f"{name} must call count_pass(connection) at the head of its loop")
+
+    def test_the_ssh_provider_without_the_progress_hook(self):
+        self.edit(check.SSH_SETTINGS,
+                  "target_link_libraries(crux_ssh_wolf_provider PRIVATE crux_service_priority_placement)", "")
+        self.assert_caught("must link crux_service_priority_placement")
+
 
 if __name__ == "__main__":
     unittest.main()
