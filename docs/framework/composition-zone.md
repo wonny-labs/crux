@@ -213,7 +213,7 @@ calls. The link joins them; no include does.
 
 The adapter zone may include ISO C headers, public `<crux/NAME.h>` headers except the frozen three, its own tree,
 header files (`.h`) of `framework/src` and the Zephyr headers of `FRAMEWORK_OS_ZEPHYR_HEADERS` in
-`scripts/framework/check_boundary.py`, no wildcard: `zephyr/kernel.h`, `zephyr/net/sntp.h` and the five supervision headers of
+`scripts/framework/check_boundary.py`, no wildcard: `zephyr/kernel.h`, `zephyr/net/sntp.h` and the supervision headers of
 [the section below](#the-supervision-headers-of-frameworkportszephyr). It fails on the Sockets profile and other POSIX headers,
 on `<crux/file_zephyr.h>` and any other composition interface, on every other Zephyr header (`zephyr/sys/printk.h`,
 `zephyr/logging/log.h`, a driver header, any other network header, `zephyr/net/socket.h` included), on a vendor or
@@ -316,18 +316,20 @@ framework puts every OS call in an adapter zone: the portable core in `framework
 `framework/ports/zephyr` carries the decision out. Crux System gives the one hardware watchdog activation, the
 reset cause and the software reset; it has no task watchdog, no retained memory and no fatal error
 hook, so the public interface is not enough for these. `FRAMEWORK_OS_ZEPHYR_HEADERS` in
-`scripts/framework/check_boundary.py` holds `zephyr/kernel.h`, `zephyr/net/sntp.h` and these six headers, each with a reason:
+`scripts/framework/check_boundary.py` holds `zephyr/kernel.h`, `zephyr/net/sntp.h` and these headers, each with a reason:
 
 | Header | Why `framework/ports/zephyr` needs it |
 |---|---|
 | `zephyr/task_wdt/task_wdt.h` | One task watchdog channel per supervised framework thread, with no hardware fallback (`task_wdt_init(NULL)`); the supervisor feeds the Crux watchdog only while no channel has expired. Established mechanism: Zephyr's task watchdog. |
-| `zephyr/retention/retention.h` | The retained region of the boot counter and the last-fault record, with Zephyr's prefix and checksum over a retained memory device. The framework uses the retention API and not the retained memory driver header. Established mechanism: Zephyr's retention subsystem. |
+| `zephyr/retention/retention.h` | The retained region of the boot counter and the last-fault record, with Zephyr's prefix and checksum over a retained memory device. The region is small and read as a whole, so the framework uses this API for it and not the retained memory driver below. Established mechanism: Zephyr's retention subsystem. |
 | `zephyr/fatal.h` | The framework's `k_sys_fatal_error_handler()`, which writes a minimal record and resets the device; `k_fatal_halt()` serves a build with `CONFIG_CRUX_FRAMEWORK_FATAL_RESET=n`. Established mechanism: Zephyr documents the handler as the place of an application's fatal error policy (`include/zephyr/fatal.h`). |
 | `zephyr/sys/reboot.h` | `sys_reboot()` in the fatal error handler only. The public interface is not enough: `crux_system_reset()` takes a lock and refuses interrupt context, and on a Cortex-M the handler runs in the fault exception. Every other reset of the framework goes through Crux System. Established mechanism: Zephyr's default handler makes the same call with `CONFIG_RESET_ON_FATAL_ERROR` (`kernel/fatal.c`). |
-| `zephyr/device.h` | The device of the retained region, for the retention API. |
-| `zephyr/devicetree.h` | The lookup of the retained region by its node label `crux_framework_retained`, which the board overlay names. |
+| `zephyr/device.h` | The device of the retained region, for the retention API, and that of the crash record. |
+| `zephyr/devicetree.h` | The lookup of the retained region by its node label `crux_framework_retained`, which the board overlay names, and of the crash record's memory by `crux_framework_crash`. |
+| `zephyr/debug/coredump.h` | The core dump backend that puts Zephyr's core dump into the crash record. Established mechanism: Zephyr documents the backend interface for a backend of the image (`CONFIG_DEBUG_COREDUMP_BACKEND_OTHER`). |
+| `zephyr/drivers/retained_mem.h` | The memory of the crash record. The retention API is not enough: it has one checksum over all of its bytes, so a reset in the middle of a dump would make every part unreadable. Established mechanism: Zephyr's retained memory driver interface. |
 
-`tests/framework/fixture/image/src`, the composition zone, the core and `include` keep failing on each of the six, except
+`tests/framework/fixture/image/src`, the composition zone, the core and `include` keep failing on each of them, except
 `zephyr/devicetree.h`, which the composition zone already has. `tests/framework/tooling/test_boundary.py`
 (`FrameworkAdapterSupervision`) pins the set and checks both sides.
 
