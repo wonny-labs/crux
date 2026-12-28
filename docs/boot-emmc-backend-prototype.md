@@ -185,7 +185,8 @@ By itself, MCUboot stops when it finds no image that it can start, or waits in s
   application makes it with [`update recovery`](update-agent-contract.md#request-for-serial-recovery).
 - **Each session checks the slots.** After `boot_go()` MCUboot would check the copy in the RAM in every session that
   `boot_serial_start()` does not open: the boot mode with a time limit, and `CONFIG_BOOT_SERIAL_WAIT_FOR_DFU`. The hook
-  calls `boot_set_image_data_in_nvm()` before each of them.
+  calls `boot_set_image_data_in_nvm()` before each of them. A session that the request opens has no
+  `boot_go()` before it and needs the call too, because the patched initial value is "in RAM".
 - **Needs** `CONFIG_BOOT_RAM_LOAD` and `CONFIG_BOOT_GO_HOOKS`; with serial recovery also
   `CONFIG_BOOT_SERIAL_BOOT_MODE`, `CONFIG_BOOT_SERIAL_NO_APPLICATION`, an inactivity timeout above 0, and a retained
   boot mode in the devicetree. The build checks the options. The image cannot have a `boot_go_hook()` of its own.
