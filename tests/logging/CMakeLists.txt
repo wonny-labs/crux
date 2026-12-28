@@ -30,3 +30,17 @@ foreach(test IN ITEMS queue core)
     add_test(NAME Logging.File.${test} COMMAND crux_log_file_${test}_test)
     set_tests_properties(Logging.File.${test} PROPERTIES TIMEOUT 20)
 endforeach()
+
+# The remote syslog output: its frames, and the portable core over the real queue.
+foreach(test IN ITEMS format core)
+    add_executable(crux_syslog_${test}_test syslog/${test}_test.c
+        ../../components/logging/syslog/src/syslog_format.c
+        ../../components/logging/src/logging_console_queue.c)
+    target_include_directories(crux_syslog_${test}_test PRIVATE file
+        ../../components/logging/syslog/src ../../components/logging/src)
+    target_link_libraries(crux_syslog_${test}_test PRIVATE crux_logging_api crux_time_common)
+    target_compile_options(crux_syslog_${test}_test PRIVATE -Wall -Wextra -Wpedantic -Werror -UNDEBUG)
+    add_test(NAME Logging.Syslog.${test} COMMAND crux_syslog_${test}_test)
+    set_tests_properties(Logging.Syslog.${test} PROPERTIES TIMEOUT 20)
+endforeach()
+target_sources(crux_syslog_core_test PRIVATE ../../components/logging/syslog/src/syslog_core.c)
