@@ -27,6 +27,7 @@ The routes are in `components/web/management/web_management_network.c` and are d
 | Apply port: Host fake, and a no-op provider for a composition that applies nothing | **Built** | The fake is used by every other suite. The no-op is linked by `tests/network_settings/no_apply.c`, which shows that its boot report reads not applied. |
 | Apply port on Zephyr, over `net_if`, selected by `CONFIG_CRUX_NETWORK_SETTINGS_APPLY_ZEPHYR` | **Built, optional** | A `native_sim` suite on the loopback interface (`tests/network_settings/zephyr`). The framework selects it with `CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS`. |
 | DHCP as a choice, selected by `CONFIG_CRUX_NETWORK_SETTINGS_DHCP` | **Built, optional** | Host with a fake port, and Zephyr's client on `native_sim` with a small server in the test (`tests/framework/network_dhcp`). No real server and no board. |
+| A second interface, selected by `CONFIG_CRUX_NETWORK_SETTINGS_SECOND` | **Built, optional** | Host with fake ports, and Zephyr's IPv4 code and DHCP client on two dummy interfaces of `native_sim` (`tests/framework/network_second`). No board. |
 | A composition that serves the routes, links the service or owns the table | **Not in #213.** [The services image](native-management-services.md) of #242 does, with a no-op apply port, and so does the framework, without the routes and with the Zephyr port. | `native_sim` |
 | `native_sim` | **Not run by #213.** Run later in [the services image](native-management-services.md): the read, and a change that answers `501 not_supported` because nothing can be saved. | `native_sim` |
 | RT1060 compile | **Not run.** | |
@@ -57,7 +58,8 @@ flowchart TB
 `<crux/network_settings_apply_port.h>` (Experimental; ADR-0004 decision C3): two declarations,
 `crux_network_settings_port_apply` and `crux_network_settings_port_running`, that the product implements with its own
 native code. An image with DHCP also has the three functions of `<crux/network_settings_dhcp_port.h>`
-([DHCP](#dhcp)). The event port stays private in `components/network_settings/src/network_settings_port.h`.
+([DHCP](#dhcp)), and one with a second interface those of `<crux/network_settings_second_port.h>`
+([Second interface](#second-interface)). The event port stays private in `components/network_settings/src/network_settings_port.h`.
 
 ## The five parameters
 
@@ -283,7 +285,7 @@ without its record stored, on a store that then works again.
 
 | Item | Rule |
 | --- | --- |
-| Command | `network recover`, on the serial channel only, with `network.write`, no arguments. It exists in no form on SSH and is hidden from a session without the permission. |
+| Command | `network recover`, on the serial channel only, with `network.write`, no arguments, or `port2` for a [second interface](#second-interface). It exists in no form on SSH and is hidden from a session without the permission. |
 | Effect | Saves `net.use_saved` as false, alone, or after a check key of zero when the last save failed, and records `network.saved_ignored`. The saved values stay stored and unused. |
 | Undo | The next successful save sets the flag back to true as its last record. |
 | Failure | One fixed line, `not saved, run the command again`, `network.save_failed`, and the session goes on. The flag may or may not be stored. |
@@ -318,6 +320,50 @@ that the server gives, changes or takes back applies at once, because the client
 The web routes have no DHCP mode. `GET` shows the leased address as `running` and no `saved`, and `reboot_required` is true when
 the next boot changes between static and DHCP. `PUT` saves a static address, which ends DHCP at the next restart.
 
+## Second interface
+
+An image with `CONFIG_CRUX_NETWORK_SETTINGS_SECOND` (Experimental, off by default) gives a second network interface an
+address of its own, static or, in an image with [DHCP](#dhcp), by DHCP. Its functions are in
+`<crux/network_settings_second.h>`. An image without the option builds none of this, and the first interface keeps its
+commands, its five parameters and their meaning in both, so settings that are already saved load unchanged.
+
+| Item | Rule | Reason |
+| --- | --- | --- |
+| Gateway | Only the first interface has one. A router that a DHCP server names on the second is not used. | One default route: a second one would make the way out depend on the order of the interfaces |
+| Forwarding | None between the two. The option excludes `CONFIG_NET_IPV4_FORWARDING`. | The two networks stay apart |
+| Networks | The two must not overlap | A sender chooses its interface by the network ([RFC 1122](https://www.rfc-editor.org/rfc/rfc1122) section 3.3.1.1), so an overlap would send answers to the wrong one |
+| Default | A static address that the composition gives, in a network of its own | A known address without a server |
+| Save, recovery and events | One of its own, with the same permissions and worker. An event of it has the subject `port2`. | |
+| Web routes | None. `PUT /api/v1/network` for the first interface answers `rule_not_met` for `address` when the network is the second one's. | |
+
+**What is stored.** One text under the key `net.port2`, which takes one of the 32 places of the configuration table:
+`198.18.5.20/24`, `dhcp`, or empty after a recovery. One record is written whole or not at all, so the choice needs neither the
+check key nor the flag of the [five parameters](#the-five-parameters). The boot accepts only the exact text that a save writes; any
+other gives `VALUES_INVALID` and the defaults. When a write fails, the service writes the earlier text back, because
+the failed write may have landed. When that fails too, `network show` reads `saved: none` until the next save that succeeds.
+Firmware without the option ignores the record.
+
+**When the networks overlap:**
+
+| Where it is found | What happens |
+| --- | --- |
+| A request for either interface | Refused with `subnet_in_use`. It is compared with the static network that the other interface gets at the next boot: the one being saved, else the saved one, else the default. An interface with DHCP saved is not compared. |
+| The boot, with a static first interface | The first keeps its address. The second uses its default (`OVERLAP`), and has no address when that overlaps too. |
+| A lease, while the device runs | `crux_network_second_check_leases()`, which the composition calls periodically, stops the client of the interface with DHCP, of the second when both have it, and starts it again after 5 minutes. The lease reads `refused` in between. An overlap can last until the next call. |
+
+To give one interface the network of the other, move the other one first, by one request each; both apply at the same restart.
+
+**Zephyr's interfaces.** The [Zephyr apply port](#the-zephyr-apply-port) finds the second interface by the devicetree chosen node
+`crux,network-port2`. The first is Zephyr's default interface, which is the first one of the list that the link sorts by name, unless
+`CONFIG_NET_DEFAULT_IF_*` or `net_if_set_default()` says otherwise. When the two are the same interface, the first
+one gets no address and the boot reports it. A board with two Ethernet controllers therefore sets its default interface
+before the boot call. The build refuses `CONFIG_NET_IF_MAX_IPV4_COUNT` below 2.
+
+**Services on the second interface.** A listener on every address answers on both interfaces, and Zephyr also accepts a packet for the
+address of the other one. `CONFIG_CRUX_NETWORK_SETTINGS_SECOND_FILTER` adds `crux_network_second_refuse_tcp()`
+(`<crux/network_settings_second_filter.h>`), which drops the TCP packets for the ports that the composition names when they come in on the
+second interface. It is a rule of Zephyr's packet filter, a documented Zephyr option, and covers IPv4.
+
 ## Commands
 
 `network show` and `network set` are the command line's form of `GET` and `PUT /api/v1/network`, on serial and SSH. They
@@ -337,6 +383,10 @@ line is the `GET` member of the same name ([Routes](#routes)). `<values>` is `<a
 
 A saved choice of DHCP reads `saved: dhcp`. An image with DHCP adds `mode: static` or `mode: dhcp`, and with DHCP running one
 more line: `lease: held, <seconds> s left`, `lease: held, no end`, `lease: none, searching` or `lease: none, link down`.
+
+With a [second interface](#second-interface), `network set port2 <address>/<prefix length>`, `network set port2 dhcp` and
+`network recover port2` do for it what the commands without the word do for the first. `network show` then prints its lines
+too, each after `port2 `, and a lease can also read `lease: none, refused: in the network of the other port`.
 
 The answers of `network set`, in the order they are decided:
 

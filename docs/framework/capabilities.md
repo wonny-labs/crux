@@ -189,13 +189,41 @@ stays static, and the operator chooses with `network set dhcp`. After that resta
 - the application starts at once, without an address. The client keeps asking, and the device takes no other address by itself;
 - the log names each address that a server gives, and says once when it is gone. `network show` has the state of the lease;
 - HTTPS management listens on every address (`0.0.0.0`), because the address comes later and can change. In an image with more
-  than one interface it then also answers on the others;
+  than one interface it then also answers on the others, except on a [second network port](#second-network-port);
 - `network recover` on the serial console returns to the default address.
 
 The build refuses DHCP together with the network as a start prerequisite (`CONFIG_CRUX_FRAMEWORK_PREREQUISITE_NETWORK`): without a
 server the application would never start. It does not refuse time synchronisation as a start prerequisite, because DHCP changes
 nothing there: that service never reports healthy, so it holds the application with a static address too. Decisions, limits and what a server may set are in
 [the service's document](../network-settings-service.md#dhcp).
+
+### Second network port
+
+A product with a second network interface gives it an address of its own with `CONFIG_CRUX_NETWORK_SETTINGS_SECOND=y`,
+`CONFIG_CRUX_FRAMEWORK_NETWORK_SECOND_ADDRESS`, `_NETMASK` (default `255.255.255.0`) and a devicetree node:
+
+```dts
+/ {
+    chosen {
+        crux,network-port2 = &enet2;
+    };
+};
+```
+
+The operator changes it with `network set port2 <address>/<prefix length>`, `network set port2 dhcp` in an image with
+[DHCP](#dhcp), and `network recover port2`. The port has no gateway, the device forwards nothing between the two ports, and their networks must differ;
+the build refuses two defaults in one network. The rules are in [the service's document](../network-settings-service.md#second-interface).
+
+- **Management stays on the first port.** The device drops every connection to the ports of HTTPS management and SSH that comes in
+  on the second one, whatever address it names. `CONFIG_CRUX_FRAMEWORK_NETWORK_SECOND_MANAGEMENT=y` allows both there; HTTPS
+  management then listens on every address. The filter covers these two TCP ports only: a listener of the application answers on both
+  ports unless the application binds it to one address.
+- **The filter is a rule of Zephyr's packet filter** ([the service's document](../network-settings-service.md#second-interface)). An application with rules of its own
+  adds them with `npf_insert_local_in_recv_rule()`, not with the append call.
+- **Health and start.** The network's health is the first port's alone, so an unplugged second port never holds the application. The log names
+  the second port's address, its leases and its faults in lines that start with `port 2`.
+- **The first port must be Zephyr's default interface.** Otherwise it gets no address, and the log says so. See
+  [Zephyr's interfaces](../network-settings-service.md#second-interface).
 
 ### Listeners and limits
 
@@ -207,9 +235,9 @@ Limits:
 
 - The certificate of HTTPS management names the default address. After a change, or with DHCP, a client that connects by address reports a
   name that does not match.
-- There is no web route for the network settings, and one interface only, Zephyr's default one.
-- The five stored values take five of the 32 places of the parameter table, so the application has 27, or 25 with the
-  [log files](#log-files), whose settings take two.
+- There is no web route for the network settings, and they cover two interfaces at most.
+- The five stored values take five of the 32 places of the parameter table, so the application has 27. A
+  [second network port](#second-network-port) takes one more, and the [log files](#log-files) two.
 - A save that is asked for while a restart already stops the application is not waited for. The next start then uses the default
   address, or the old set, and never a mix of two.
 
