@@ -202,8 +202,8 @@ void net_store_text(const char *key, const char *text)
     const size_t length = strlen(text);
 
     CHECK(length <= 64u);
-    /* A record has a length and no terminator. NOLINTNEXTLINE(bugprone-not-null-terminated-result)
-     */
+    /* A record has a length and no terminator.
+     * NOLINTNEXTLINE(bugprone-not-null-terminated-result) */
     memcpy(&wire[4], text, length);
     config_fault_record(key, wire, 4u + length);
 }
