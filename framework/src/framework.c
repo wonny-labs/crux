@@ -139,8 +139,14 @@
 #include "app_port.h"
 #include "app_requests.h"
 #include "boot_record.h"
-#ifdef CONFIG_CRUX_FRAMEWORK_CRASH_DUMP
+#ifdef CONFIG_CRUX_FRAMEWORK_CRASH_RECORD
 #include "crash_port.h"
+#endif
+#ifdef CONFIG_CRUX_FRAMEWORK_CRASH_DUMP_STORE
+#include "crash_store.h"
+#define STORES_CRASHES true
+#else
+#define STORES_CRASHES false
 #endif
 #include "device_state.h"
 #include "fault_injection.h"
@@ -405,7 +411,7 @@ static void capture_reset_cause(void)
  * caller's, to save stack. The dump stays in RAM for a debug probe. */
 static void say_crash_record(const boot_fault_t *fault, char text[CRUX_LOG_TEXT_MAX])
 {
-#ifdef CONFIG_CRUX_FRAMEWORK_CRASH_DUMP
+#ifdef CONFIG_CRUX_FRAMEWORK_CRASH_RECORD
     static crash_report_t report; /* large for the stack of the start thread */
 
     crux_framework_crash_port_read(&report);
@@ -1213,6 +1219,11 @@ static management_port_config_t management_config(void)
     config.log_files = CONFIG_CRUX_LOG_FILE_FILES;
     config.log_file_bytes = CONFIG_CRUX_LOG_FILE_FILE_BYTES;
 #endif
+#ifdef CONFIG_CRUX_FRAMEWORK_CRASH_DUMP_STORE
+    config.crash_files = CRASH_STORE_RECORDS_MAX;
+    config.crash_file_bytes = crux_framework_crash_port_memory()->size;
+    config.crash_text_bytes = CRASH_TEXT_SIZE;
+#endif
 #ifdef SERVICE_PROGRESS_ON
     config.thread_started = management_thread_started;
 #endif
@@ -1225,10 +1236,9 @@ static management_port_config_t management_config(void)
 #define STORAGE_WORKER_PERIOD_MS 2000u
 #define STORAGE_WORKER_RELOAD_MS 30000u
 
-/* One pass of the storage worker: storage reads degraded while the application data root has
- * reached its limit, and healthy again when files are removed (section 4.7). A storage that failed
- * at the mount stays failed. */
-static void storage_tick(void)
+/* Storage reads degraded while the application data root has reached its limit, and healthy again
+ * when files are removed (section 4.7). A storage that failed at the mount stays failed. */
+static void check_data_root(void)
 {
     bool full = false;
 
@@ -1248,6 +1258,29 @@ static void storage_tick(void)
             full ? "storage degraded: the application data root reached its size limit"
                  : "storage healthy: the application data root is below its size limit");
     }
+}
+
+/* The ticks from the end of the startup to the store of a crash record. A fault that comes right
+ * after each start then does not use up the attempts of the store before the device is in safe
+ * mode, where the record can be stored. */
+#define CRASH_STORE_DELAY_TICKS 5u
+
+/* One pass of the storage worker. True when more is to do. */
+static bool storage_tick(void)
+{
+#ifdef CONFIG_CRUX_FRAMEWORK_CRASH_DUMP_STORE
+    static unsigned ticks;
+
+    if (ticks < CRASH_STORE_DELAY_TICKS) {
+        ticks += atomic_load(&fw.startup_done) ? 1u : 0u;
+    } else if (crux_framework_crash_store_work()) {
+        return true;
+    }
+#endif
+    if (application_present()) {
+        check_data_root();
+    }
+    return false;
 }
 #endif
 
@@ -1277,6 +1310,9 @@ static void start_log_file(void)
     }
 #ifdef CONFIG_CRUX_FRAMEWORK_FILE_AREA
     boot.other_max_bytes += CONFIG_CRUX_FRAMEWORK_SFTP_AREA_MAX_BYTES;
+#endif
+#ifdef CONFIG_CRUX_FRAMEWORK_CRASH_DUMP_STORE
+    boot.other_max_bytes += crux_framework_crashes_limit();
 #endif
     crux_framework_log_file_start(&boot, core_started);
 }
@@ -1338,6 +1374,8 @@ static int phase_storage_and_access(void)
     }
     if (core_started && application_present()) {
         atomic_store(&fw.data_root, STORAGE_PORT_APP_ROOT);
+    }
+    if (core_started && (application_present() || STORES_CRASHES)) {
         if (crux_framework_storage_worker_port_start(storage_tick, STORAGE_WORKER_PERIOD_MS,
                                                      STORAGE_WORKER_RELOAD_MS) != 0) {
             say(CRUX_LOG_ERROR, "storage worker not started");
@@ -1820,7 +1858,7 @@ static bool erase_kept_ram(void)
         erased = false;
     }
 #endif
-#ifdef CONFIG_CRUX_FRAMEWORK_CRASH_DUMP
+#ifdef CONFIG_CRUX_FRAMEWORK_CRASH_RECORD
     if (!crux_framework_crash_port_erase()) {
         say(CRUX_LOG_ERROR, "factory reset: crash record in RAM not erased, cut the power");
         erased = false;
@@ -1837,7 +1875,8 @@ static bool erase_kept_ram(void)
  * (specification section 5.3). With SSH the server stops next, which ends
  * every SSH and SFTP session, so that no session writes a file or a setting while the reset removes
  * it; a server that does not stop fails the reset before anything is removed. So does a file log
- * whose write does not end in time (LOG_FILE_CLOSE_MS). With the update commands a restart that
+ * whose write does not end in time (LOG_FILE_CLOSE_MS), and a crash record store
+ * (CRASH_STORE_CLOSE_MS). With the update commands a restart that
  * goes on over an update that hangs also fails it first, because the stop of SSH would wait for
  * that update's session. The kept RAM goes before the accounts, whose erase ends the factory
  * reset, so a reset in between leaves a device that still needs a login. */
@@ -1864,6 +1903,13 @@ static management_port_status_t factory_reset(void)
 #ifdef CONFIG_CRUX_FRAMEWORK_LOG_FILE
     if (!crux_framework_log_file_close()) {
         say(CRUX_LOG_ERROR, "factory reset: the file log did not stop, nothing was removed");
+        return MANAGEMENT_PORT_ERR_STEP_FAILED;
+    }
+#endif
+#ifdef CONFIG_CRUX_FRAMEWORK_CRASH_DUMP_STORE
+    /* Before the RAM is erased, which the store could still write to the volume. */
+    if (!crux_framework_crash_store_close()) {
+        say(CRUX_LOG_ERROR, "factory reset: crash record store not stopped, nothing was removed");
         return MANAGEMENT_PORT_ERR_STEP_FAILED;
     }
 #endif
@@ -1896,7 +1942,8 @@ void crux_framework_control_planned_reset(void)
     /* A factory reset runs here, once no application thread is left to write its data root
      * (factory_reset() refuses it otherwise), and before the marker: a power cut during it leaves
      * no marker, and the operator repeats it. Its time counts against the reboot thread's channel,
-     * whose reload has a part for the stops of SSH and the file log and the end of saving
+     * whose reload has a part for the stops of SSH, the file log and the crash record store and for
+     * the end of saving
      * (REBOOT_RELOAD_MS in reboot_zephyr.c); up to ROOT_CLEAR_ENTRIES_MAX removals from each
      * root and the writes have the 13 s that a Crux Reboot call leaves of REBOOT_CALL_MS. Not
      * measured; on FatFs each removal lists the directory again from its start, so about a thousand
@@ -1907,6 +1954,12 @@ void crux_framework_control_planned_reset(void)
      * a reset. */
     if (crux_framework_factory_reset_take()) {
         say_factory_reset(factory_reset());
+    }
+#endif
+#ifdef CONFIG_CRUX_FRAMEWORK_CRASH_DUMP_STORE
+    /* This reset is no fault of the record that is being stored, so it must not count as one. */
+    if (!crux_framework_crash_store_close()) {
+        say(CRUX_LOG_WARN, "crash record store not stopped");
     }
 #endif
 #ifdef CONFIG_CRUX_FRAMEWORK_LOG_FILE

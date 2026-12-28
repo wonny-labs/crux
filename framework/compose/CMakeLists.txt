@@ -99,6 +99,13 @@ if(CONFIG_CRUX_FRAMEWORK_SUPERVISION)
     endif()
 endif()
 
+# The commands of the crash records on the volume and their record, in the Zephyr library
+# crux_framework for the same reason as the record above.
+if(CONFIG_CRUX_FRAMEWORK_CRASH_DUMP_STORE AND CONFIG_CRUX_FRAMEWORK_SUPERVISION_CLI)
+    target_sources(crux_framework PRIVATE "${CMAKE_CURRENT_LIST_DIR}/crash_commands_record.c"
+        "${CMAKE_CURRENT_LIST_DIR}/../../framework/src/crash_commands.c")
+endif()
+
 # The commands of the log files and their record, in the Zephyr library crux_framework for the same
 # reason as the record above.
 if(CONFIG_CRUX_FRAMEWORK_LOG_FILE AND CONFIG_CRUX_FRAMEWORK_SUPERVISION_CLI)

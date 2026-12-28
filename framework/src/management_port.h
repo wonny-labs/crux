@@ -131,6 +131,13 @@ typedef struct {
      * directory in every image. */
     unsigned long log_files;
     unsigned long log_file_bytes;
+    /* The most crash records of the image (CRASH_STORE_RECORDS_MAX) and the most bytes of the two
+     * files of each, or 0 without them (crash_store.h). The core part binds their root
+     * (crux_framework_storage_port_crashes_bind()), whose failure turns only the store off. The
+     * factory reset empties the directory in every image. */
+    unsigned long crash_files;
+    unsigned long crash_file_bytes;
+    unsigned long crash_text_bytes;
     /* Permissions that the image adds to the roles of the policy, besides those of the file areas,
      * by what a role holds already: at most MANAGEMENT_PORT_GRANTS_MAX, or NULL with a count of
      * zero. Borrowed for the core part's call; the names are borrowed for the program's life. A
@@ -200,10 +207,10 @@ bool crux_framework_mgmt_port_presence_known(void);
  * image with SSH, after the framework has stopped SSH: end saving for this boot
  * (configuration_close.h), so that no open session or worker writes a setting back; then remove
  * every entry, of any type and any name, below the directories "app" (application data), "sftp"
- * (file area) and "logs" (log files, which the framework has stopped writing before this call), in
- * every image with Access and also when this image did not bind those roots
- * (root_clear.h, crux_framework_root_reset()), then the settings file (its temporary first), then
- * erase the accounts of the credential store and keep the device identity
+ * (file area), "logs" (log files) and "crashes" (crash records), in every image with Access and
+ * also when this image did not bind those roots; the framework has stopped writing the last two
+ * before this call (root_clear.h, crux_framework_root_reset()), then the settings file (its
+ * temporary first), then erase the accounts of the credential store and keep the device identity
  * (crux_credential_erase_accounts()). A directory that does not empty, such as one with an entry
  * the file system refuses to remove, or one that cannot be read, such as a file named "sftp", fails
  * the reset before the erase. No security event is persisted (gap C17), so none is removed. The

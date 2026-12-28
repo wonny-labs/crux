@@ -7,7 +7,7 @@ In short:
 
 - Unedited wolfSSH handlers call a Crux file port. The file service decides every session, permission, limit and name rule.
 - A refused `OPEN` reaches the client as a general failure.
-- It runs on the Host and on `native_sim`, also in [the integrated image](ssh-integrated-image.md), and compiles for RT1060. Physical verification: no board evidence exists, and this page authorises no hardware operation.
+- It runs on the Host and on `native_sim`, also in [the integrated image](ssh-integrated-image.md), and compiles for RT1060. In the [template board run](component-readiness.md#template-board-run), put, list, get, the read-only `logs` area and a refused write ran. This page authorises no hardware operation.
 - Know the [limits](#limits) before use: above all, a WinSCP upload past the per-file limit ends the session.
 
 Statements about wolfSSH and WinSCP internals are read from their source (wolfSSH v1.6.0 `8221e4e`, WinSCP `246bbd4`).
@@ -279,7 +279,7 @@ One real run of one client version, WinSCP 6.7, covers part of it: see [the firs
 ### The first run
 
 The [WinSCP evidence record](evidence/sftp-winscp-runs.md) holds two runs of WinSCP 6.7 (build 17845) on Windows 11 against the `native_sim` image, with test accounts, a RAM disk and test Access ports.
-Physical verification: no board evidence exists. No log or screenshot is published, because they hold the tester's account, host and path names, so a reader cannot check these statements against them.
+Physical verification: SFTP ran in the [template board run](component-readiness.md#template-board-run), whose log is not published; the WinSCP runs were not on a board. No log or screenshot is published, because they hold the tester's account, host and path names, so a reader cannot check these statements against them.
 
 - Connect, list, upload, download, rename and delete work as the administrator.
 - Every refusal, including a name outside the rule, shows WinSCP's generic error with code 4.
@@ -314,7 +314,7 @@ From the WinSCP runs. The server's own events are in [the table of refusals](#ea
 - **`declared_size` stays zero.** wolfSSH parses the size that WinSCP sends with `OPEN`, and hands it to no port. So an upload that cannot fit fails when it crosses the limit, not before the data. **With WinSCP that ends the session**: see [the next section](#an-upload-past-the-per-file-limit-with-winscp).
 - **Direct writes only.** A managed-only area refuses every SFTP write, as the mode table says.
 - **A client removal during the file service's stale rule gives one false `ERR_LIMIT`.** One write can then fail with "Write File Error". A retry resumes it.
-- **Not shown:** a target (compiled, never linked with the file service, never run), its stack (FatFs with `CONFIG_FS_FATFS_LFN_MODE_STACK` adds its own), heap and throughput, power loss (direct writes promise nothing across it), races between sessions, a leak check at the end of the Linux proof server, and the `crux_ssh_callbacks` table linked on the real operations on the Host.
+- **Not shown:** a target beyond put, list, get, read-only `logs` and a refused write in the [template board run](component-readiness.md#template-board-run), its stack (FatFs with `CONFIG_FS_FATFS_LFN_MODE_STACK` adds its own), heap and throughput, power loss (direct writes promise nothing across it), races between sessions, a leak check at the end of the Linux proof server, and the `crux_ssh_callbacks` table linked on the real operations on the Host.
 - **The Linux proof server is a test server only.** It accepts every key, takes the session from the user name and uses fake crypto.
 - **The stale rule's removal of a partial file is shown on the Host only.**
 - **Open:** why a write-only upload to an existing name is refused is consistent with an exclusive create, and is not recorded as a decision.

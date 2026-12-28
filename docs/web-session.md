@@ -1,6 +1,6 @@
 # Web login, sessions and request forgery protection
 
-Status: Nothing here has run on a board. #186's own test image uses plain HTTP. The sessions run over HTTPS on both TLS profiles in [the services image](native-management-services.md) and in the [browser runs of #220](web-e2e-native.md). Host and `native_sim` results are interim results, and physical evidence stays tracked apart.
+Status: Nothing here has a published board record. #186's own test image uses plain HTTP. The sessions run over HTTPS on both TLS profiles in [the services image](native-management-services.md) and in the [browser runs of #220](web-e2e-native.md). Host and `native_sim` results are interim results, and physical evidence stays tracked apart.
 
 Owner: `components/web`. The settings type, the start calls and the authentication function are public in `<crux/web_session.h>` (target `crux::web_session`, ADR-0004 phase 1a, Experimental). The rest, the counters and token sizes, is in the internal header `components/web/session/crux_web_session.h`, for a composition only, like
 `crux_web_adapter.h`. Sources in `components/web/session/`, listed by `sources.cmake`. Ports on PSA Crypto in
@@ -22,7 +22,7 @@ Owner: `components/web`. The settings type, the start calls and the authenticati
 | HTTPS | **Not in #186's own image**: plain HTTP on loopback. Over HTTPS: [HTTPS composition](https-composition.md) and [the services image](native-management-services.md). | |
 | Header capture on Safari | **Not run.** Safari cannot run unattended on this machine. The criterion stays open. A by-hand observation of the `Secure` cookie on the mock is under decision 14. | |
 | RT1060 | Compiled as objects in CI. Linked in the Mbed management image (`samples/boards/nxp/mimxrt1060_evk/web_management`), which `psa-crypto.yml` cross-builds on each pull request and push to `main` that changes more than documentation, and in the bench image (`tests/zephyr/management_rt1060_compile`, one local cross-build), which refuses to start. Neither has run on a board | |
-| Anything on a board | Not run. No hardware was operated. | |
+| Anything on a board | No published board record. | |
 
 ## How a login flows
 
