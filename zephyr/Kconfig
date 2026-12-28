@@ -405,11 +405,25 @@ config CRUX_SYSLOG
 	  thread sends them in the format of RFC 5424 over TLS 1.2 or 1.3. Logging never waits for the
 	  network: what does not fit the queue is dropped and counted.
 
-	  Crux has no TLS connection for it yet, so the build refuses it in any image but a test. The
-	  image also needs a random number generator. The messages hold whatever the image logs, also
-	  the account names and addresses of security events: see docs/logging-contract.md.
+	  The image also needs a random number generator and one TLS transport:
+	  CONFIG_CRUX_SYSLOG_TRANSPORT_WOLFSSL. The messages hold whatever the image logs, also the
+	  account names and addresses of security events: see docs/logging-contract.md.
 
 if CRUX_SYSLOG
+
+config CRUX_SYSLOG_TRANSPORT_WOLFSSL
+	bool "TLS by wolfSSL"
+	default y
+	depends on WOLFSSL && !WOLFSSL_HAS_SETTINGS_FILE
+	depends on CRUX_TIME && NET_SOCKETS && NET_IPV4 && NET_TCP
+	# The output compares the server's certificate in the callback, so it must always be called.
+	select WOLFSSL_ALWAYS_VERIFY_CB
+	select WOLFSSL_SNI
+	help
+	  The connection uses wolfSSL on a plain TCP socket. wolfSSL has the GPL or a commercial licence
+	  and comes with the crux-secure-management west group: see
+	  docs/dependency-review-wolfssl-5.9.6.md. From the first connection on, wolfSSL reads the time
+	  for certificate dates from Crux Time, for all its users in the image.
 
 config CRUX_SYSLOG_QUEUE_BYTES
 	int "Bytes of log text queued for the server"
