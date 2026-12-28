@@ -133,6 +133,10 @@ foreach(image keep ram_disk)
     target_compile_definitions(${target} PRIVATE _DEFAULT_SOURCE CONFIG_CRUX_LOG_TEXT_MAX=128
         CONFIG_CRUX_FRAMEWORK_CRASH_DUMP_FILES=3 CRUX_FILE_POOL_SIZE=4 CRUX_FILE_DIR_POOL_SIZE=2)
     target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    if(APPLE)
+        # child_exit.h names a function that only a coverage build has. Apple's linker needs to be told.
+        target_link_options(${target} PRIVATE -Wl,-U,___gcov_dump)
+    endif()
     add_test(NAME crash_store_${image} COMMAND ${target})
 endforeach()
 target_compile_definitions(crux_framework_crash_store_keep_test PRIVATE CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP=1)

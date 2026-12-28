@@ -16,6 +16,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include "../../support/child_exit/child_exit.h"
 #include "crash_port.h"
 #include "crash_store.h"
 #include "fake_file.h"
@@ -64,7 +65,7 @@ static struct {
 static void reset_now(void)
 {
     (void)fflush(stdout);
-    _exit(0);
+    crux_test_child_exit(0);
 }
 
 static bool ram_read(size_t offset, uint8_t *bytes, size_t size)
@@ -195,9 +196,10 @@ static void start(void (*what)(void))
         reset_now();
     }
     int status = -1;
+    /* Outside CHECK, which counts before it evaluates: the child counts in the same memory. */
+    const bool ended = child > 0 && waitpid(child, &status, 0) == child;
 
-    CHECK(child > 0 && waitpid(child, &status, 0) == child && WIFEXITED(status) &&
-          WEXITSTATUS(status) == 0);
+    CHECK(ended && WIFEXITED(status) && WEXITSTATUS(status) == 0);
     crux_file_fake_power_on();
     shared->ram_limit = NO_LIMIT;
 }
@@ -393,6 +395,7 @@ static void a_failed_write_costs_no_record(void)
         crux_file_result_t result;
         const char *line;
     } faults[] = {
+        {CRUX_FILE_FAKE_OPEN, KEPT, CRUX_FILE_ERR_IO, "result=-8"}, /* after the texts there are */
         {CRUX_FILE_FAKE_WRITE, 0u, CRUX_FILE_ERR_NO_SPACE, "volume full"},
         {CRUX_FILE_FAKE_WRITE, 1u, CRUX_FILE_ERR_IO, "result=-8"},
         {CRUX_FILE_FAKE_WRITE, 2u, CRUX_FILE_ERR_NO_SPACE, "volume full"}, /* the text */
@@ -455,6 +458,27 @@ static void a_file_that_differs_from_the_ram_is_not_stored(void)
     blank_device();
     crash((crash_t){0x1000u, 1u, 700u});
     start(work_with_a_difference);
+    CHECK(logged("crash record not stored, it stays in RAM: storage result=-8"));
+    CHECK(absent(1u) && !ram_is_blank());
+}
+
+static void lose_what_follows(void)
+{
+    crux_file_fake_drop_writes(true);
+}
+
+static void work_with_a_lost_text(void)
+{
+    crux_file_fake_on_call(CRUX_FILE_FAKE_WRITE, 3u, lose_what_follows); /* after three pieces */
+    work_to_the_end();
+}
+
+static void a_text_that_the_medium_lost_leaves_no_record(void)
+{
+    blank_device();
+    crash((crash_t){0x1000u, 1u, 700u});
+    start(work_with_a_lost_text);
+    crux_file_fake_drop_writes(false);
     CHECK(logged("crash record not stored, it stays in RAM: storage result=-8"));
     CHECK(absent(1u) && !ram_is_blank());
 }
@@ -580,27 +604,33 @@ static void what_cannot_be_counted_is_not_tried(void)
     CHECK(crux_file_fake_mutations() == 0u);
 }
 
-static void add_text(const char *name, const char *text)
+typedef struct {
+    const char *name;
+    const char *text;
+} strange_t;
+
+static void add_file(strange_t strange)
 {
     crux_file_t *file = NULL;
     size_t written = 0u;
 
-    CHECK(crux_file_open_at(ROOT, name, CRUX_FILE_CREATE_REPLACE, &file) == CRUX_FILE_OK);
-    CHECK(crux_file_write(file, text, strlen(text), &written) == CRUX_FILE_OK);
+    CHECK(crux_file_open_at(ROOT, strange.name, CRUX_FILE_CREATE_REPLACE, &file) ==
+          CRUX_FILE_OK);
+    CHECK(crux_file_write(file, strange.text, strlen(strange.text), &written) == CRUX_FILE_OK);
     CHECK(crux_file_close(&file) == CRUX_FILE_OK);
 }
 
 static void leave_strange_files(void)
 {
-    add_text("crash-3.bin", "no text");
-    add_text("crash-4.bin", "cut text");
-    add_text("crash-4.txt", "crux crash record 1\nreason=1");
-    add_text("crash-5.txt", "crux crash record 1\nend\n"); /* no record beside it */
-    add_text("notes.txt", "of someone");
-    add_text("crash-.bin", "no number");
-    add_text("crash-07.bin", "not a number of ours");
-    add_text("crash-6.bin.old", "another ending");
-    add_text("crash-1234567890.bin", "too large");
+    add_file((strange_t){"crash-3.bin", "no text"});
+    add_file((strange_t){"crash-4.bin", "cut text"});
+    add_file((strange_t){"crash-4.txt", "crux crash record 1\nreason=1"});
+    add_file((strange_t){"crash-5.txt", "crux crash record 1\nend\n"}); /* no record beside it */
+    add_file((strange_t){"notes.txt", "of someone"});
+    add_file((strange_t){"crash-.bin", "no number"});
+    add_file((strange_t){"crash-07.bin", "not a number of ours"});
+    add_file((strange_t){"crash-6.bin.old", "another ending"});
+    add_file((strange_t){"crash-1234567890.bin", "too large"});
 }
 
 static void only_unfinished_records_are_removed(void)
@@ -618,6 +648,25 @@ static void only_unfinished_records_are_removed(void)
     }
     /* The numbers go on from the highest one that is left. */
     EXPECT_STORED(1u, {0x1000u, 1u, 100u});
+}
+
+static void leave_the_last_number(void)
+{
+    add_file((strange_t){"crash-999999999.bin", "a record"});
+    add_file((strange_t){"crash-999999999.txt", "crux crash record 1\nend\n"});
+}
+
+static void after_the_last_number_nothing_is_stored(void)
+{
+    crash_report_t report;
+
+    blank_device();
+    start(leave_the_last_number);
+    crash((crash_t){0x1000u, 1u, 100u});
+    start(work_to_the_end);
+    CHECK(logged("crash record not stored, it stays in RAM: no number is left"));
+    CHECK(!absent(999999999u) && in_ram(&report) && report.dump_valid);
+    CHECK(crux_framework_crash_attempts(&memory) == 0u);
 }
 
 static void store_while_the_oldest_is_read(void)
@@ -841,11 +890,13 @@ int main(void)
     a_failed_write_costs_no_record();
     what_the_medium_lost_is_not_stored();
     a_file_that_differs_from_the_ram_is_not_stored();
+    a_text_that_the_medium_lost_leaves_no_record();
     without_the_volume_the_ram_keeps_it();
     a_reset_at_any_change_loses_nothing();
     a_store_that_crashes_ends();
     what_cannot_be_counted_is_not_tried();
     only_unfinished_records_are_removed();
+    after_the_last_number_nothing_is_stored();
     a_reader_delays_only_the_removal();
     a_clear_removes_the_files_and_the_ram();
     a_clear_says_what_it_left();
