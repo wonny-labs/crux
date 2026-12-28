@@ -408,11 +408,11 @@ Their reasons and the effect of changing them are in the [record](ssh-validation
 | 24 | **Replacing the host key is not built.** No command or route calls `crux_credential_key_replace()`. |
 | 26 | The stored host key image formats a blank disk only when the test passes `format`. A product composition sets its own medium policy. |
 | 27 | `Ssh.wire_mutations` uses the build's compiler, and GCC where that compiler lacks the sanitizer runtimes, and fails if neither has them |
-| 29 | **The provider reports the attempt limit** through the optional callback `auth_limit(context, peer)`, once on the worker, when `wolfSSH_accept()` fails with `WS_USER_AUTH_E` before a login and the provider is not stopping. See [the unverified parts](#the-attempt-limit-report-is-unverified-on-wolfssh) |
+| 29 | **The provider reports the attempt limit** through the optional callback `auth_limit(context, peer)`, once on the worker, when `wolfSSH_accept()` fails with `WS_USER_AUTH_E` before a login and the provider is not stopping. See [the unverified parts](#open-cases-of-the-attempt-limit-report-on-wolfssh) |
 
-### The attempt limit report is unverified on wolfSSH
+### Open cases of the attempt limit report on wolfSSH
 
-wolfSSH ends a connection at the limit inside `accept` and offers no hook, so decision 29 reads the error. It is read from the wolfSSH source and has not run.
+wolfSSH ends a connection at the limit inside `accept` and offers no hook, so decision 29 reads the error, as read from the wolfSSH source. `ssh.auth_limit` was seen in the [template board run](component-readiness.md#template-board-run), which has no published record. These cases stay open:
 
 - It would report a false limit if keyboard-interactive or `WOLFSSH_ALLOW_USERAUTH_NONE` were enabled and a callback returned the hard rejection. A change to those settings must revisit it.
 - A changed user name, and `user_auth_result` returning `WS_FATAL_ERROR` (as when `key_verified` refuses), also end a connection inside `wolfSSH_accept()`. Which error wolfSSH returns is not known. If it is `WS_USER_AUTH_E`, the provider reports a limit that was not reached.

@@ -32,7 +32,7 @@ application refuse, records the request, gives events and saves a bounded time, 
 | A composition that serves the routes, links the service or states a policy | **Not in this component.** The framework links the service and states a callback policy. The Mbed management image states the always-allow policy and serves the routes. | |
 | `native_sim` | **The service only**, through the framework's `reboot` command. No image there serves the routes. | `tests/framework/application` |
 | RT1060 compile | The Mbed management image links the service and the routes. Nothing ran. | `scripts/test-management-mbed-rt1060.sh build` |
-| A real reset on RT1060-EVKB | **Not run.** It needs separately approved physical evidence. | |
+| A real reset on RT1060-EVKB | The serial `reboot` command restarted the board in the [template board run](component-readiness.md#template-board-run), without a published record. The routes have not run on a board. | |
 | The mock and the TypeScript client | **Unchanged.** They already follow this behaviour: [Specification, mock and client](#specification-mock-and-client). | |
 
 ## Structure
@@ -552,11 +552,11 @@ results are in the pull request.
 | Host cases with a fake: permission, refusal, refusal at the second check, a failed reset, the order of steps, the bounded wait | `Reboot.service`, `Reboot.steps`, `Reboot.pending` |
 | A missing policy is rejected in a composition that includes the service, shown by a test | `Reboot.service`: `an unset policy fails the start` |
 | A composition without the service has no reboot route, shown by a test | `Web.reboot_no_service` |
-| A real reset on RT1060-EVKB shown with separately approved physical evidence | **Not met here.** No hardware was operated. |
+| A real reset on RT1060-EVKB shown with separately approved physical evidence | **Not met here.** No physical evidence is published; see the [template board run](component-readiness.md#template-board-run). |
 
 ## What is not verified
 
-- The routes in a `native_sim` image, the reset provider on any real target, and a board. A real reset has not happened.
+- The routes in a `native_sim` image and on a board. On a target, the reset provider has run only in the [template board run](component-readiness.md#template-board-run).
 - The worker's stack and time, the handlers' time on the server thread, and how long the wait takes on a target.
 - A browser against the real routes: the Preact screen was not run against them.
 - A real Configuration provider. The saves of `Reboot.pending` are the fake provider's.

@@ -564,7 +564,7 @@ They were taken without the owner, and apply until the owner changes them. Their
 
 ## What is not known
 
-- **Not shown:** the wolfSSH provider's report of the attempt limit and the SSH records in a running image ([details](ssh-wolf-provider.md#the-attempt-limit-report-is-unverified-on-wolfssh)); anything on a target; the native log queue dropping after `OK`; emit time on a real thread and loss under real management load; the drain's stack on Zephyr; and whether a pause of 100 ms after every 4 lines suits a real log buffer.
+- **Not shown:** `ssh.host_key_missing` in a running image; the open cases of the attempt limit report on wolfSSH ([details](ssh-wolf-provider.md#open-cases-of-the-attempt-limit-report-on-wolfssh)); anything on a target beyond the [template board run](component-readiness.md#template-board-run); the native log queue dropping after `OK`; emit time on a real thread and loss under real management load; the drain's stack on Zephyr; and whether a pause of 100 ms after every 4 lines suits a real log buffer.
 - **Emit time.** The ring lock wait is bounded and the rest is a memory copy, but Sync's unlock and give have no time bound.
   Nothing here measures it, so the HTTP thread's wait is unproven until target tests.
 - **Log buffer.** A full ring can come to about 8 KB of text, and configurations here use a log buffer of 1 or 4 KB. The default

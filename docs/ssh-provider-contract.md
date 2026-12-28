@@ -179,7 +179,7 @@ flowchart LR
 - **The callback is optional:** a table without `auth_limit` still works, and the connection ends all the same. The shared table always sets it.
 - **Which provider of the port:** `CONFIG_CRUX_SSH` selects `crux_ssh_security_events.c`, which needs the event core, so a missing core fails at link time. A test image that sets the variables itself links `crux_ssh_access_events_none.c`. Neither is in the Host library.
 - **Bound:** one `ssh.auth_limit` per connection. Reconnecting is not limited, so the bound is the ring's admission of class R records.
-- **Not shown:** the wolfSSH detection of the limit and the records in a running image: see [the unverified parts](ssh-wolf-provider.md#the-attempt-limit-report-is-unverified-on-wolfssh).
+- **Not shown:** `ssh.host_key_missing` in a running image, and the open cases of the limit's detection on wolfSSH: see [the unverified parts](ssh-wolf-provider.md#open-cases-of-the-attempt-limit-report-on-wolfssh). `ssh.auth_limit` was seen in the [template board run](component-readiness.md#template-board-run).
 - **Open, each needs an owner-approved change to a protected script:** `scripts/analyze-host.sh` does not list the event port sources, so `clang-tidy` does not cover them in CI. `scripts/check-composition-image.py` does not catch an SSH image that links the dropping provider; its `PORTS` table applies to every management image, so the check needs an SSH-only table.
 
 ### Which files a change touches
@@ -319,7 +319,7 @@ and it models a signature check by being told the outcome. So they cannot show c
 
 The Host tests above show the contract. Probe images compile and link; they are not run, and sizes are in the [record](ssh-validation.md).
 Run time on `native_sim` is in [the wolfSSH provider](ssh-wolf-provider.md#results).
-Not shown: stack use, timing, or any behaviour on a board.
+Not shown: stack use, timing, or any behaviour on a board beyond the [template board run](component-readiness.md#template-board-run).
 
 Compiling wolfSSH gives two warnings in `wolfsftp.c` from the vendor source (`maybe-uninitialized` and `unused-variable`).
 They do not stop the build, because the module's sources are not under the warning policy for owned code.
