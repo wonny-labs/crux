@@ -18,6 +18,10 @@
  * With CONFIG_CRUX_FRAMEWORK_FATAL_RESET=n the handler halts, for work with a debugger; an armed
  * hardware watchdog then resets the device within T, and with none armed the halt is final.
  *
+ * With CONFIG_CRUX_FRAMEWORK_CRASH_DUMP, Zephyr has called the core dump backend before this
+ * handler (crash_zephyr.c). The backend has then stored the fault record, and the one written here
+ * is dropped as the second of the boot. It counts when the dump itself failed at its start.
+ *
  * A fault before startup step 1 is counted here, because step 1 did not run
  * (crux_framework_recovery_load()): project-specific workaround, as Zephyr has no boot counter.
  *
@@ -33,10 +37,15 @@
 #include <zephyr/kernel.h>
 #include <zephyr/sys/reboot.h>
 
+#ifdef CONFIG_CRUX_FRAMEWORK_CRASH_DUMP
+#include "../../src/crash_port.h"
+#endif
+
 void k_sys_fatal_error_handler(unsigned int reason, const struct arch_esf *esf)
 {
-    ARG_UNUSED(esf);
-#ifdef CONFIG_THREAD_NAME
+#if defined(CONFIG_CRUX_FRAMEWORK_CRASH_DUMP)
+    const char *name = crux_framework_crash_port_thread_name();
+#elif defined(CONFIG_THREAD_NAME)
     const char *name = k_thread_name_get(k_current_get());
 #else
     const char *name = NULL;
@@ -46,6 +55,11 @@ void k_sys_fatal_error_handler(unsigned int reason, const struct arch_esf *esf)
                                  (uint8_t)CONFIG_CRUX_FRAMEWORK_SAFE_MODE_THRESHOLD,
                                  (uint8_t)CONFIG_CRUX_FRAMEWORK_APP_RESTART_LIMIT);
     crux_framework_recovery_fault(BOOT_FAULT_FATAL, name, k_uptime_get_32(), (uint32_t)reason);
+#ifdef CONFIG_CRUX_FRAMEWORK_CRASH_DUMP
+    crux_framework_crash_port_status(esf);
+#else
+    ARG_UNUSED(esf);
+#endif
     if (IS_ENABLED(CONFIG_CRUX_FRAMEWORK_FATAL_RESET)) {
         sys_reboot(SYS_REBOOT_WARM);
     }

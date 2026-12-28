@@ -133,6 +133,11 @@ if(CONFIG_CRUX_FRAMEWORK)
         if(CONFIG_CRUX_FRAMEWORK_ACCESS)
             zephyr_library_sources("${crux_framework_root}/framework/ports/zephyr/storage_worker_zephyr.c")
         endif()
+        if(CONFIG_CRUX_FRAMEWORK_CRASH_DUMP)
+            zephyr_library_sources(
+                "${crux_framework_root}/framework/src/crash_record.c"
+                "${crux_framework_root}/framework/ports/zephyr/crash_zephyr.c")
+        endif()
         zephyr_library_link_libraries(crux::system)
         # The network's health comes from Crux NetIf where the image has it (section 4.7).
         if(CONFIG_CRUX_NETIF)

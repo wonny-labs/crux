@@ -165,7 +165,7 @@ also in interrupt context and without a watchdog. It counts a fault that comes b
 ([specification section 5.1](design/framework-spec.md#51-retained-region-and-reset-classification-d4)). Consecutive fault
 resets lead to safe mode, which leaves out time synchronisation and the application, and the serial command
 `recovery exit` leaves it through Crux Reboot with the operator reset marker. The rules are portable C with host
-tests (`framework/src/boot_record.c`, `supervision.c`, `device_state.c`, `reboot_policy.c`), the threads, the
+tests (`framework/src/boot_record.c`, `supervision.c`, `device_state.c`, `reboot_policy.c`, `crash_record.c`), the threads, the
 task watchdog, the retained region and the fatal error handler are in `framework/ports/zephyr`, and the status items and
 commands are in `framework/compose/supervision_start.c`, and the record of the commands in `supervision_record.c`. The status service shows the device state, the boot
 counter, the watchdog state, the last-fault record and the thread with the least unused stack. Which reset cause
@@ -179,7 +179,7 @@ the board reports and whether the retained region survives its resets are board 
 | `framework/include/` | The interface headers `<crux/framework.h>`, `<crux/app.h>` and `<crux/app_management.h>`; the test-only `<crux/framework_test.h>` is in `framework/test/include/` |
 | `framework/src` | The portable core: startup sequence, start function, time synchronisation glue and policy, management policy, boot counter and reset rules, supervision decisions, device and application states, application contract and requests, image trial, port headers |
 | `framework/compose` | The composition zone of the module: storage mount, Access start, web management start, serial command line start, SSH start, the status items and commands of health supervision |
-| `framework/ports/zephyr` | The adapter zone of the module: the SNTP query and its thread, the supervisor thread, the task watchdog, the retained region, the fatal error handler, the reboot thread, the storage worker and the application thread |
+| `framework/ports/zephyr` | The adapter zone of the module: the SNTP query and its thread, the supervisor thread, the task watchdog, the retained region, the fatal error handler, the core dump backend of the [crash record](crash-dump.md), the reboot thread, the storage worker and the application thread |
 | `framework/management/` | The build files and data of the web route table: the packaged page, the reviewed route list, `management.cmake` and `entropy.cmake` |
 
 The framework has no version of its own: it is part of Crux and carries Crux's version, `<crux/version.h>`

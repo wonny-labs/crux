@@ -356,9 +356,15 @@ log_file_result_t crux_framework_log_file_clear(log_file_cleared_t *cleared)
     if (!gate_take(GATE_BUSY)) {
         return LOG_FILE_BUSY;
     }
-    log_file_result_t result =
-        crux_log_file_stop() == CRUX_OK ? remove_files(cleared) : LOG_FILE_FAILED;
+    log_file_result_t result = LOG_FILE_FAILED;
 
+    if (crux_log_file_stop() == CRUX_OK) {
+        /* The lines that a reset would keep too, or the next start writes them to a file. */
+        const bool erased = crux_log_file_erase_kept() == CRUX_OK;
+
+        result = remove_files(cleared);
+        result = erased ? result : LOG_FILE_FAILED;
+    }
     if (run() != CRUX_OK) {
         result = LOG_FILE_FAILED;
     }

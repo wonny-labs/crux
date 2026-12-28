@@ -34,12 +34,14 @@ CHECK = ROOT / "framework/cmake/update.cmake"
 
 @unittest.skipUnless(KCONFIGLIB, "Kconfiglib is not available (pip kconfiglib, or ZEPHYR_BASE)")
 class KconfigEvaluation(unittest.TestCase):
-    """framework/Kconfig itself, evaluated, with stand-ins of Zephyr's option and devicetree function."""
+    """framework/Kconfig itself, evaluated, with stand-ins of Zephyr's option and devicetree functions."""
 
     FUNCTIONS = """
 def address(kconf, name, chosen):
     return "0x80000000" if chosen == "zephyr,sram" else "0x0"
-functions = {"dt_chosen_reg_addr_hex": (address, 1, 1)}
+def no_node(kconf, name, label):
+    return "n"
+functions = {"dt_chosen_reg_addr_hex": (address, 1, 1), "dt_nodelabel_enabled": (no_node, 1, 1)}
 """
 
     def kconf(self, *enabled, **values):

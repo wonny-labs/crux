@@ -4,6 +4,8 @@
 
 #include <string.h>
 
+#include "record_bytes.h"
+
 /* The layout of the encoded region. A change of the layout changes the format byte, so a region
  * that an older layout wrote decodes as invalid. */
 #define FORMAT 1u
@@ -23,32 +25,10 @@
 
 _Static_assert(AT_CHECKSUM + 4u == BOOT_REGION_SIZE, "the checksum is the last word of the region");
 
-/* CRC-32 (IEEE 802.3, reflected, polynomial 0xEDB88320), bit by bit: the region is 36 bytes. */
-static uint32_t crc32(const uint8_t *data, size_t length)
+/* Over the bytes before the checksum word. */
+static uint32_t checksum(const uint8_t *bytes)
 {
-    uint32_t crc = 0xffffffffu;
-
-    for (size_t index = 0; index < length; index++) {
-        crc ^= data[index];
-        for (unsigned bit = 0; bit < 8u; bit++) {
-            crc = (crc & 1u) != 0u ? (crc >> 1) ^ 0xedb88320u : crc >> 1;
-        }
-    }
-    return ~crc;
-}
-
-static void put32(uint8_t *at, uint32_t value)
-{
-    at[0] = (uint8_t)value;
-    at[1] = (uint8_t)(value >> 8);
-    at[2] = (uint8_t)(value >> 16);
-    at[3] = (uint8_t)(value >> 24);
-}
-
-static uint32_t get32(const uint8_t *at)
-{
-    return (uint32_t)at[0] | ((uint32_t)at[1] << 8) | ((uint32_t)at[2] << 16) |
-           ((uint32_t)at[3] << 24);
+    return crc32_end(crc32_add(CRC32_START, bytes, AT_CHECKSUM));
 }
 
 static bool reason_known(uint32_t reason)
@@ -98,7 +78,7 @@ void crux_framework_boot_region_encode(const boot_region_t *region, uint8_t out[
     put32(&out[AT_UPTIME], region->fault.uptime_ms);
     put32(&out[AT_DETAIL], region->fault.detail);
     copy_name((char *)&out[AT_NAME], region->fault.name);
-    put32(&out[AT_CHECKSUM], crc32(out, AT_CHECKSUM));
+    put32(&out[AT_CHECKSUM], checksum(out));
 }
 
 bool crux_framework_boot_region_decode(const uint8_t in[BOOT_REGION_SIZE], boot_region_t *region)
@@ -106,7 +86,7 @@ bool crux_framework_boot_region_decode(const uint8_t in[BOOT_REGION_SIZE], boot_
     boot_region_t decoded;
 
     if (in == NULL || region == NULL || in[AT_FORMAT] != FORMAT ||
-        get32(&in[AT_CHECKSUM]) != crc32(in, AT_CHECKSUM) || (in[AT_FLAGS] & ~FLAGS_KNOWN) != 0u ||
+        get32(&in[AT_CHECKSUM]) != checksum(in) || (in[AT_FLAGS] & ~FLAGS_KNOWN) != 0u ||
         !reason_known(in[AT_REASON]) || in[AT_NAME + BOOT_NAME_SIZE - 1u] != 0u) {
         return false;
     }
