@@ -44,7 +44,8 @@ static bool put_time(const crux_syslog_message_t *message, crux_syslog_to_utc_t 
                      char out[TIME_BYTES])
 {
     crux_datetime_t utc;
-    (void)strcpy(out, "-");
+    out[0] = '-';
+    out[1] = '\0';
     if (!message->wall_set || message->wall_ms < 0 || to_utc == NULL) {
         return false;
     }
@@ -65,7 +66,10 @@ static void put_app_name(const char *source, char out[CRUX_SYSLOG_APP_NAME_MAX +
     size_t length = 0;
     for (; length < CRUX_SYSLOG_APP_NAME_MAX && source[length] != '\0'; ++length) {
         unsigned char byte = (unsigned char)source[length];
-        out[length] = byte > 0x20u && byte < 0x7Fu ? (char)byte : '?';
+        out[length] = '?';
+        if (byte > 0x20u && byte < 0x7Fu) {
+            out[length] = source[length];
+        }
     }
     if (length == 0u) {
         out[0] = '-';

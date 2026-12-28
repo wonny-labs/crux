@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* The syslog output's portable core, over the real queue, with a clock and a server that the test
- * sets. The thread and the locks are covered in tests/logging/zephyr/syslog, and TLS in
- * tests/logging/syslog_tls. */
+ * sets. The thread and the locks are covered in tests/logging/zephyr/syslog. */
 #include "check.h"
 #include "syslog_core.h"
 
@@ -184,11 +183,15 @@ static unsigned long number_of(const char *text)
     return strtoul(at + sizeof(name) - 1u, NULL, 10);
 }
 
+/* A refused configuration must leave the target as it is, also its bytes between the members. */
 static bool set(const crux_syslog_config_t *config)
 {
-    crux_syslog_target_t before = target;
+    unsigned char before[sizeof(target)];
+    unsigned char after[sizeof(target)];
+    memcpy(before, &target, sizeof(target));
     bool valid = crux_syslog_target_set(&target, config);
-    CHECK(valid || memcmp(&before, &target, sizeof(target)) == 0);
+    memcpy(after, &target, sizeof(target));
+    CHECK(valid || memcmp(before, after, sizeof(after)) == 0);
     return valid;
 }
 

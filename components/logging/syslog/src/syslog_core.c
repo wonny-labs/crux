@@ -97,7 +97,7 @@ static uint32_t fail(crux_syslog_core_t *core, crux_syslog_error_t error)
         core->retry_ms *= 2u;
     }
     uint32_t percent = 80u + (core->ports->random() % 41u);
-    core->next_ms = now + (core->retry_ms / 100u * percent);
+    core->next_ms = now + ((uint64_t)(core->retry_ms / 100u) * percent);
     core->state = CRUX_SYSLOG_FAILED;
     core->error = error;
     return wait_until_next(core, now);
