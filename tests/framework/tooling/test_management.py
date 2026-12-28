@@ -1200,9 +1200,10 @@ class ManagementFindings(unittest.TestCase):
         roadmap = (ROOT / "docs" / "framework" / "roadmap.md").read_text()
         row = re.search(r"^\|\s*`base`\s*\|.*$", roadmap, re.M)
         self.assertIsNotNone(row)
-        # Behaviour change (issue 138): the column names the boot log record; no service has run on a board.
+        # Behaviour change (issue 138): the column names the boot log record; the services have
+        # no published record, which does not mean that none has run.
         self.assertTrue(row.group(0).rstrip().endswith(
-            "| boot log lines across resets only ([finding](../evidence/framework/base-reset-buttons.md)); services not run |"),
+            "| boot log lines across resets only ([finding](../evidence/framework/base-reset-buttons.md)); no published board record of the services |"),
             row.group(0))
 
 
