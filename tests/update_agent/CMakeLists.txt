@@ -225,6 +225,18 @@ foreach(suite IN ITEMS counter_store attempt_store)
     set_tests_properties(UpdateAgent.${suite} PROPERTIES TIMEOUT 60)
 endforeach()
 
+# MCUboot's security counter functions over the same store (CONFIG_CRUX_BOOT_COUNTER_FROM_AGENT_STORE),
+# with stand-ins for the headers of MCUboot and Zephyr.
+add_executable(update_agent_boot_counter test_boot_counter.c fake_slot_medium.c harness.c
+    ${CMAKE_CURRENT_LIST_DIR}/../../zephyr/boot/counter/security_counter_agent_store.c)
+target_include_directories(update_agent_boot_counter PRIVATE ${CMAKE_CURRENT_LIST_DIR}
+    ${CMAKE_CURRENT_LIST_DIR}/boot_counter_stand_ins ${UPDATE_AGENT_DIR}/src)
+target_link_libraries(update_agent_boot_counter PRIVATE crux::update_agent)
+target_compile_options(update_agent_boot_counter PRIVATE -Wall -Wextra -Wpedantic -Werror
+    -Wno-ignored-qualifiers)
+add_test(NAME UpdateAgent.boot_counter COMMAND update_agent_boot_counter)
+set_tests_properties(UpdateAgent.boot_counter PROPERTIES TIMEOUT 20)
+
 # The trusted key rule of the PSA verify provider (active and standby key, fail closed), over a fake
 # verify function. A pure function of the core library.
 add_executable(update_agent_keys test_keys.c harness.c)

@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+
+config CRUX_BOOT_COUNTER_FROM_AGENT_STORE
+	bool "MCUboot refuses an image below the update agent's stored minimum [EXPERIMENTAL]"
+	help
+	  Experimental (docs/update-agent-contract.md, "MCUboot's own check"). For the MCUboot image
+	  only. Supplies MCUboot's security counter functions, which
+	  MCUBOOT_HW_DOWNGRADE_PREVENTION calls, from the update agent's store on the partition
+	  crux_update_counter_partition. The devicetree of the MCUboot image must describe that
+	  partition as the application's does. MCUboot only reads the store; the update agent
+	  raises the stored minimum after a confirmed trial boot.
+
+	  Every image then needs a security counter (imgtool --security-counter). After an update that
+	  raises the stored minimum, the previous image no longer starts.
+
+	  Security limit: without a valid copy of the stored minimum MCUboot logs a warning and
+	  refuses no image for its counter. Anyone who can write the partition can lower the stored
+	  minimum or erase it.
+
+	  The build refuses the option without MCUBOOT_HW_DOWNGRADE_PREVENTION, with
+	  MCUBOOT_HW_DOWNGRADE_PREVENTION_LOCK and with more than one updateable image. Off by default.
+
+# The same symbol as in the application (zephyr/Kconfig), for the store code in the MCUboot image.
+config CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH_NATIVE_UNIT
+	int "Largest unit a torn write may damage on the counter partition, in bytes"
+	depends on CRUX_BOOT_COUNTER_FROM_AGENT_STORE
+	default 4096
+	range 512 1048576
+	help
+	  Set it to the application's value.

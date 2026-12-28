@@ -136,6 +136,11 @@ if(CONFIG_CRUX_UPDATE_AGENT)
     add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/../components/update_agent/ports/zephyr"
         "${CMAKE_CURRENT_BINARY_DIR}/update_agent")
 endif()
+# MCUboot's security counter check over the update agent's counter store, in the MCUboot image only.
+if(CONFIG_CRUX_BOOT_COUNTER_FROM_AGENT_STORE)
+    add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/boot/counter"
+        "${CMAKE_CURRENT_BINARY_DIR}/boot_counter")
+endif()
 
 if(CONFIG_CRUX_FILE_SIMULATOR OR CONFIG_CRUX_FILE_FATFS_SIMULATOR OR
    CONFIG_CRUX_FILE_FATFS_SDMMC OR CONFIG_CRUX_FILE_FATFS_RAM_DISK OR
