@@ -113,7 +113,7 @@ A test-only fixture application under `tests/` exercises the application interfa
 
 ## Application states
 
-The framework calls the application's entries and tracks its state; a hang resets the device instead of ending in a state.
+The framework calls the application's entries and tracks its state; a hang resets the device instead of ending in a state, except as in [specification section 4.3](framework-spec.md#43-runtime-supervision).
 
 ```mermaid
 stateDiagram-v2
@@ -136,7 +136,7 @@ stateDiagram-v2
 
 ## Health and recovery
 
-A failure that is not a hang degrades the failing service, and the device when the service is required, and is reported; a hang ends in a reset.
+A failure that is not a hang degrades the failing service, and the device when the service is required, and is reported; a hang ends in a reset, except as in [specification section 4.3](framework-spec.md#43-runtime-supervision).
 Repeated fault resets lead to safe mode, a recovery-oriented service set from which an operator recovers the device.
 
 ```mermaid

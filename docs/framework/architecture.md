@@ -159,7 +159,7 @@ Health supervision follows specification sections 4 and 5 of the framework. The 
 watchdog only while the current step is within its deadline and no task watchdog channel of a framework thread (storage
 worker, reboot), of a Crux service thread or of the application has expired; a hang latches the fault, writes the
 last-fault record to the retained region and ends in a reset. A hang of time synchronisation, SSH or an application
-thread with a report-only channel raises an alarm only
+thread with a report-only channel that waits for ever raises an alarm only
 (`framework/src/service_alarm.c`, [specification section 4.3](design/framework-spec.md#43-runtime-supervision)). The framework's fatal error handler writes a minimal record and resets the device at once,
 also in interrupt context and without a watchdog. It counts a fault that comes before startup step 1
 ([specification section 5.1](design/framework-spec.md#51-retained-region-and-reset-classification-d4)). Consecutive fault

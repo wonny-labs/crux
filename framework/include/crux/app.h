@@ -78,6 +78,8 @@ typedef struct {
  * borrowed for the program's life, and a reload period above zero. No channel exists yet; the
  * framework activates it immediately before start, which feeds it once, and deletes it after a
  * successful stop. The capacity is CONFIG_TASK_WDT_CHANNELS less the framework's own channels.
+ * Lower-case words, digits, spaces and hyphens are safe in a name; use no control character, and
+ * not "none", which the status item device.late_channel shows when no channel is late.
  */
 crux_app_result_t crux_app_channel_register(crux_app_context_t *context, const char *name,
                                             uint32_t reload_ms, crux_app_channel_t *channel);
@@ -85,10 +87,12 @@ crux_app_result_t crux_app_channel_register(crux_app_context_t *context, const c
 /*
  * Register a channel, as above, whose hang raises an alarm and does not reset the device (section
  * 4.3): the log gets one warning, and the status item device.late_channel shows the name until the
- * thread feeds again. Only for a thread that the application can lose, and that holds no lock or
- * other resource that another thread waits for: the hung thread stays as it is, and stop still has
- * to end it. The alarm comes up to two supervisor periods after the reload period. Such a channel
- * counts towards the capacity. Experimental, as the rest of this interface.
+ * thread feeds again. This holds for a thread that waits. A thread that holds the CPU at a priority
+ * above the supervisor's (7) stops the supervisor too, so the watchdog resets the device, with no
+ * alarm and no record of the thread. Only for a thread that the application can lose, and that
+ * holds no lock or other resource that another thread waits for: the hung thread stays as it is,
+ * and stop still has to end it. The alarm comes up to two supervisor periods after the reload
+ * period. Such a channel counts towards the capacity. Experimental, as the rest of this interface.
  */
 crux_app_result_t crux_app_channel_register_report_only(crux_app_context_t *context,
                                                         const char *name, uint32_t reload_ms,

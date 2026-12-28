@@ -114,8 +114,9 @@ and cleared.
 ### Alarm without a reset
 
 A hang of time synchronisation, of the SSH server or one of its connections (SFTP included), or of an application
-thread with a [report-only channel](#report-only-channel-of-an-application) does not reset the device. It raises an alarm,
-which ends when progress returns, when an operator stops the application (its channels only) or when the device restarts:
+thread with a [report-only channel](#report-only-channel-of-an-application) that waits for ever does not reset the device.
+It raises an alarm, which ends when progress returns, when an operator stops the application or the application reports a
+fault and `stop` succeeds (its channels only), or when the device restarts:
 
 | Where | What it shows |
 |---|---|
@@ -142,10 +143,14 @@ An application chooses the alarm for one of its threads when it registers the ch
 `crux_app_channel_register_report_only()` of `<crux/app.h>` (Experimental) in place of `crux_app_channel_register()`.
 Every other channel still resets the device. Use it only for a thread that the application can lose:
 
+- The alarm is for a thread that waits. A thread that holds the CPU at a priority above the supervisor's (7) stops the
+  supervisor too, so the watchdog resets the device, with no alarm and no record of the thread, and the reset counts
+  towards safe mode.
 - The hung thread keeps its stack, locks and sockets. When another thread waits for it and that thread has a normal
   channel, the device resets.
 - `stop` must still end every thread. When it cannot end the hung one, an operator stop, a planned restart or a reported
-  fault of the application ends in a fault reset. `crux_app_restart()` does not call `stop`.
+  fault of the application ends in a fault reset. A [factory reset](#factory-reset) then removes nothing and also takes
+  a fault reset, so repeat it. `crux_app_restart()` does not call `stop`.
 - A new image can be confirmed while such a channel is late, because the device state does not change.
 - A thread that gets no processor time looks like one that hangs, and a thread that is often late writes a line each time.
 
