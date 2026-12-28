@@ -270,3 +270,24 @@ gives the reasons. The rest of this design still holds for `<crux/logging.h>`, w
 
 The target lives in `components/logging/file/`. The decisions are portable code in `src/`, tested on the Host with a
 clock that the test sets. The backend, the locks and the thread are in `ports/zephyr/`.
+
+## Remote syslog amendment
+
+A site with many devices reads their logs in one place. The remote syslog output (`crux::syslog`) sends them there. The
+[contract](../logging-contract.md#remote-syslog) says what it does; this section gives the reasons. The backend, the
+queue, the native thread and the drop rule are those of the [file log](#file-log-amendment), for the same reasons.
+
+| Choice | Reason | Main alternative rejected | Label and source |
+| --- | --- | --- | --- |
+| RFC 5424 messages over TLS, each behind its length | Any syslog server reads it, and nobody on the network can read or change it | Zephyr's `log_backend_net`: UDP in clear text, RFC 3164 or a fixed RFC 5424 header, and network calls on the log thread | Standard: [RFC 5424](https://www.rfc-editor.org/rfc/rfc5424), [RFC 5425](https://www.rfc-editor.org/rfc/rfc5425) section 4.3 |
+| No UDP | A log with account names must not cross a network in clear text by a wrong setting | A UDP option that is off | Project-specific |
+| The server is checked by a fingerprint, or by an authority with its name | A fingerprint needs no authority and no clock, and an authority lets a site change certificates | Accept any certificate at first and keep it: the first connection can be the attacker's | Standard: RFC 5425 sections 4.2.2 and 5.2. Two fingerprints at a time are project-specific, for a change of certificate |
+| ECDSA certificates only, no client certificate, and fingerprints with SHA-256 only | Crux's HTTPS server uses the same certificates. A client certificate needs a key and its renewal on every device. SHA-1 is broken | RSA, client certificates and SHA-1 fingerprints, which the standards ask for | Project-specific. It departs from RFC 5425 sections 4.2.1 and 4.2.2 and from [RFC 9662](https://www.rfc-editor.org/rfc/rfc9662) section 4 |
+| The TLS connection is behind three private functions: open, send and close | The rest is tested without a TLS library. The build refuses an image without a connection, so that no log leaves in clear text | Calls of one TLS library in the thread itself | Project-specific |
+| The numbers count messages when they enter the queue | A server sees how many messages the device dropped | Counting at the transport, as RFC 5424 section 7.3.1 describes: a full queue would leave no gap | `sequenceId` is documented but optional. The counting point is project-specific |
+| The message whose sending failed is sent again | A copy can be recognised by its number, and a loss cannot be undone | Drop it | Project-specific |
+| From 5 seconds up to 5 minutes between attempts, with a random part | A server that restarts is not hit by all its devices at once | A fixed time | Standard practice. The values are project-specific |
+| Nothing is sent after a panic | The network needs threads and locks that a fatal error may have stopped | A last message from the panic hook | As for the file log |
+
+The target lives in `components/logging/syslog/`. The format and the decisions are portable code in `src/`, tested on
+the Host. The backend and the thread are in `ports/zephyr/`. The TLS connection is not implemented yet.

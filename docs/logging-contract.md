@@ -178,3 +178,92 @@ The files outlive a restart, and whoever may read the root reads all of the log.
 [what never goes into a line](terms-names-and-messages.md#what-never-goes-into-a-line) count more here. Crux's own lines hold no
 password, key or token. They do hold account names, network addresses and the public fingerprints of the host key and
 the certificate. A product must check its own lines and those of the libraries it adds, above all at `DEBUG` level.
+
+## Remote syslog
+
+`crux::syslog` (`<crux/syslog.h>`, `CONFIG_CRUX_SYSLOG`, Experimental, off by default) sends the image's log to one
+syslog server over TLS. It is a further output next to the UART or console and the file log, with a queue and a thread
+of its own. It is Zephyr only. The reasons for its design are in
+[Remote syslog amendment](design/logging-design.md#remote-syslog-amendment).
+
+**No product image can use it yet.** Crux has no TLS connection for it, and the build refuses the option in any image but
+a test. What this section says about the connection is what the connection will have to do. The rest is implemented.
+
+It is not an audit log: messages can be lost, and syslog has no receipt.
+
+### Start, trust and stop
+
+`crux_syslog_start()` takes the server's IPv4 address and port (6514 is the standard one) and how the device knows the
+server. There is no connection without that check, and never one in clear text.
+
+| Trust | The server is accepted when | Not checked |
+| --- | --- | --- |
+| One or two fingerprints: the current certificate and the next one | The SHA-256 of its whole certificate is one of them, and it proves that it has the key | Name, dates and issuer |
+| One or two authorities, with the server name | Its certificate leads to one of them, is valid now and has the name | Whether the certificate was revoked |
+
+Authorities need a set clock ([Crux Time](time-contract.md)). Until then the state is `WAITING` with the error
+`NO_CLOCK`. Fingerprints work without a clock. The two kinds cannot be combined.
+
+The connection is TLS 1.3 or 1.2. It departs from [RFC 5425](https://www.rfc-editor.org/rfc/rfc5425) and
+[RFC 9662](https://www.rfc-editor.org/rfc/rfc9662), so it does not conform to them:
+
+| They require | This output |
+| --- | --- |
+| A cipher suite with an RSA certificate | Supports servers with an ECDSA P-256 certificate only |
+| A client certificate, which the device can make itself | Sends none. A server that demands one ends the connection |
+| Fingerprints with SHA-1 | SHA-256 only, because SHA-1 is broken |
+
+`crux_syslog_stop()` ends the connection. It can wait for about 10 seconds, the longest network step. Messages that were
+not sent stay in the queue for a later start.
+
+`crux_syslog_get_status()` gives the state, the error of the last attempt and the counts. `progress_age_ms` above about a
+minute means that a network call hangs.
+
+### What the server gets
+
+Each message is one [RFC 5424](https://www.rfc-editor.org/rfc/rfc5424) message behind its length in bytes:
+
+```text
+144 <134>1 2025-12-23T23:21:21.234Z 192.0.2.17 crux.network - - [timeQuality tzKnown="1" isSynced="1"][meta sequenceId="7" sysUpTime="8123"] link up
+```
+
+| Part | Meaning |
+| --- | --- |
+| `<134>` | Eight times the facility, plus the severity. Facility 10 for the source `crux.security`, else 16 (local0). Severity 3 for `ERROR`, 4 for `WARN`, 6 for `INFO`, 7 for `DEBUG` |
+| Time | The UTC time of the message, or `-` while the clock is not set |
+| Host | The device's IPv4 address on this connection |
+| Source | The Zephyr log source, at most 48 characters, or `printk` |
+| `isSynced` | `1` when the clock follows a time source |
+| `sequenceId` | 1 for the first message after the start of the system, then one more each time, and 1 again after 2147483647 |
+| `sysUpTime` | Hundredths of a second from the start of the system to the message |
+| Text | As in the [file log](#what-the-files-hold): at most 512 bytes, on one line |
+
+Dropped messages keep their numbers, so the server sees a gap of the right size. A warning `--- N log messages
+dropped ---` without a `sequenceId` stands in the gap. When Zephyr's own log buffer overflows, Zephyr reports the number
+only with a later message, in a flood minutes later, and the gap is there. A number that comes twice is a copy of one
+message: after a failure the output sends the last message again.
+
+The level is `CRUX_LOG_INFO` until `crux_syslog_set_level()` changes it. `crux_syslog_set_security_events(false)` keeps
+the lines of security events, with their account names and network addresses, away from the server.
+[What must not be logged](#what-must-not-be-logged) counts here too, because the messages leave the device.
+
+### What can be lost
+
+| Event | Effect |
+| --- | --- |
+| Server not reachable, or refused | The state is `FAILED`. The next attempt follows after 5 seconds, then after twice as long each time, up to 5 minutes, each with 20 % of random variation. Messages wait in the queue |
+| Server does not read | After 5 seconds the connection is closed and made again. Until then `progress_age_ms` grows |
+| Full queue | New messages are dropped and counted |
+| Connection or server lost | What was sent and did not arrive is lost, without a count |
+| Fatal error, `log_panic()` or restart | What was queued is lost, and nothing more is sent. The [file log](#file-log) keeps messages over a restart |
+
+Logging never waits for the network.
+
+### What the image must provide
+
+- Deferred logging and a random number generator. Crux Time, if messages are to have a time or authorities are used.
+- Later, with the TLS connection: its library, a socket, heap for one TLS session, and a stack that fits the handshake
+  (`CONFIG_CRUX_SYSLOG_STACK_BYTES`). None of these has been measured.
+- A thread for `crux_syslog_start()` and `crux_syslog_stop()` other than the log thread.
+- Its state messages follow `CONFIG_CRUX_SYSLOG_LOG_LEVEL`, which starts at `CONFIG_LOG_DEFAULT_LEVEL`. With that at 0
+  they are off, and only the status shows a failure.

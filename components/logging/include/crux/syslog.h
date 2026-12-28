@@ -11,9 +11,11 @@
  * own sends them in the format of RFC 5424 over one TLS connection, framed as RFC 5425 says.
  * Logging never waits for the network. Nothing is sent before crux_syslog_start().
  *
- * It does not conform to RFC 5425 and RFC 9662: it needs a server with an ECDSA P-256 certificate
- * and sends no client certificate. Messages can be lost, because syslog has no receipt. See
- * docs/logging-contract.md.
+ * Crux has no TLS connection for it yet, so the build refuses it in any image but a test.
+ *
+ * It does not conform to RFC 5425 and RFC 9662: it needs a server with an ECDSA P-256 certificate,
+ * sends no client certificate and knows no SHA-1 fingerprints. Messages can be lost, because syslog
+ * has no receipt. See docs/logging-contract.md.
  *
  * Every function is for thread context, and may be called from any thread but the log thread.
  */

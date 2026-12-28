@@ -389,6 +389,61 @@ source "subsys/logging/Kconfig.template.log_config"
 
 endif # CRUX_LOG_FILE
 
+config CRUX_SYSLOG
+	bool "Log messages sent to a syslog server over TLS [EXPERIMENTAL]"
+	depends on CRUX_LOGGING
+	# Zephyr's formatter, which the backend uses as Zephyr's own backends do.
+	select LOG_OUTPUT
+	select EXPERIMENTAL
+	help
+	  Experimental tier (ADR-0001 Decision 4): the symbol, and what it builds, may change in any
+	  release. Off by default, and nothing changes in an image that leaves it off.
+
+	  One more output of the image's log, next to the console or UART and the file log:
+	  crux::syslog. Messages wait in a queue from the start of the system. Once the image has called
+	  crux_syslog_start() with a server and the fingerprint or the authority of its certificate, a
+	  thread sends them in the format of RFC 5424 over TLS 1.2 or 1.3. Logging never waits for the
+	  network: what does not fit the queue is dropped and counted.
+
+	  Crux has no TLS connection for it yet, so the build refuses it in any image but a test. The
+	  image also needs a random number generator. The messages hold whatever the image logs, also
+	  the account names and addresses of security events: see docs/logging-contract.md.
+
+if CRUX_SYSLOG
+
+config CRUX_SYSLOG_QUEUE_BYTES
+	int "Bytes of log text queued for the server"
+	default 8192
+	range 1024 65536
+	help
+	  Static memory for the messages that wait to be sent. Each takes its text and 16 bytes, or 24
+	  on a 64-bit system. The default holds about 70 messages of 100 bytes.
+
+config CRUX_SYSLOG_PRIORITY
+	int "Zephyr priority of the syslog thread"
+	default 14
+	range 0 NUM_PREEMPT_PRIORITIES
+	help
+	  The Zephyr preemptive priority of the thread that sends the messages, 0 to
+	  CONFIG_NUM_PREEMPT_PRIORITIES - 1. A TLS handshake computes for a long time, so the default is
+	  the lowest one of the default configuration. The build refuses a value that is not a
+	  preemptive priority.
+
+config CRUX_SYSLOG_STACK_BYTES
+	int "Stack of the syslog thread"
+	default 16384
+	range 2048 131072
+	help
+	  The TLS handshake runs on it. The default is a starting value that nobody has measured on a
+	  target: measure it with the image's TLS library and the server's certificates
+	  (CONFIG_THREAD_STACK_INFO and CONFIG_INIT_STACKS).
+
+module = CRUX_SYSLOG
+module-str = the syslog output
+source "subsys/logging/Kconfig.template.log_config"
+
+endif # CRUX_SYSLOG
+
 config CRUX_GPIO
 	bool "Crux synchronous GPIO line"
 	depends on CRUX_MODULE && GPIO
