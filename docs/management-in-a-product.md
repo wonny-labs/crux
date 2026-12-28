@@ -10,7 +10,7 @@ This guide composes the services yourself (ADR-0004 Route A, which [ADR-0032](de
 
 To check a board on your own bench, use your own board test procedure: none exists in this repository.
 
-**Nothing in this guide has a published record of a run on a board.** Some parts it describes ran in the [template board run](component-readiness.md#template-board-run); web management did not.
+**Nothing in this guide has a published record of a run on a board.** Some parts it describes ran in the [template board run](component-readiness.md#template-board-run); web management has no published board record.
 What ran, and at which level (Host, `native_sim` or a compile for RT1060-EVKB), is in [what is verified, and where](secure-management-review.md#what-is-verified-and-where).
 
 The terms are in [the glossary](management-glossary.md). How to read the tables:

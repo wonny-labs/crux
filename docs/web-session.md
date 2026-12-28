@@ -1,6 +1,6 @@
 # Web login, sessions and request forgery protection
 
-Status: Nothing here has run on a board. #186's own test image uses plain HTTP. The sessions run over HTTPS on both TLS profiles in [the services image](native-management-services.md) and in the [browser runs of #220](web-e2e-native.md). Host and `native_sim` results are interim results, and physical evidence stays tracked apart.
+Status: Nothing here has a published board record. #186's own test image uses plain HTTP. The sessions run over HTTPS on both TLS profiles in [the services image](native-management-services.md) and in the [browser runs of #220](web-e2e-native.md). Host and `native_sim` results are interim results, and physical evidence stays tracked apart.
 
 Owner: `components/web`. The settings type, the start calls and the authentication function are public in `<crux/web_session.h>` (target `crux::web_session`, ADR-0004 phase 1a, Experimental). The rest, the counters and token sizes, is in the internal header `components/web/session/crux_web_session.h`, for a composition only, like
 `crux_web_adapter.h`. Sources in `components/web/session/`, listed by `sources.cmake`. Ports on PSA Crypto in

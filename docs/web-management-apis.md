@@ -1,6 +1,6 @@
 # Status, configuration and account web APIs
 
-Status: Nothing here has run on a board. #187's own suites are Host only, and
+Status: Nothing here has a published board record. #187's own suites are Host only, and
 [the services image](native-management-services.md) of #242 serves these routes over HTTPS on `native_sim`. Host and `native_sim` results are interim results, and physical evidence stays
 tracked apart.
 

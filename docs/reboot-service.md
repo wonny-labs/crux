@@ -556,7 +556,7 @@ results are in the pull request.
 
 ## What is not verified
 
-- The routes in a `native_sim` image and on a board. On a target, the reset provider has run only in the [template board run](component-readiness.md#template-board-run).
+- The routes in a `native_sim` image and on a board. On a target, the reset provider has no published board record; it ran in the [template board run](component-readiness.md#template-board-run).
 - The worker's stack and time, the handlers' time on the server thread, and how long the wait takes on a target.
 - A browser against the real routes: the Preact screen was not run against them.
 - A real Configuration provider. The saves of `Reboot.pending` are the fake provider's.
