@@ -280,6 +280,23 @@ static void integrity_gates(void)
     spec.signature = false;
     expect_refusal(build(&spec), CRUX_UPDATE_ERR_SIGNATURE);
 
+    CASE("G7: no key-hash entry, two, a short one and one after the signature are refused");
+    const medium_key_hash_entry_t entries[] = {
+        MEDIUM_KEY_HASH_ENTRY_NONE, MEDIUM_KEY_HASH_ENTRY_DUPLICATE, MEDIUM_KEY_HASH_ENTRY_SHORT,
+        MEDIUM_KEY_HASH_ENTRY_LAST};
+    for (size_t i = 0; i < sizeof(entries) / sizeof(entries[0]); i++) {
+        fresh();
+        spec = medium_image_default(1, 1, 0);
+        spec.key_hash_entry = entries[i];
+        expect_refusal(build(&spec), CRUX_UPDATE_ERR_SIGNATURE);
+    }
+
+    CASE("G7: a key-hash entry that does not name the key of the signature is refused");
+    fresh();
+    size = build_image(image, 1, 1, 0);
+    image[medium_image_tlv_value_offset(image, size, 0x01u)] ^= 0x01u;
+    expect_refusal(size, CRUX_UPDATE_ERR_SIGNATURE);
+
     CASE("G6: an image without a protected area is accepted");
     fresh();
     spec = medium_image_default(1, 1, 0);
