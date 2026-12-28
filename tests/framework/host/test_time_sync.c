@@ -105,6 +105,7 @@ crux_status_t crux_realtime_set_synchronized(bool actively_synchronized)
     return fake.clear;
 }
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the contract fixes this signature.
 crux_status_t crux_log_write(crux_log_level_t level, const char *tag, const char *text)
 {
     (void)level;
@@ -113,21 +114,38 @@ crux_status_t crux_log_write(crux_log_level_t level, const char *tag, const char
     return CRUX_OK;
 }
 
-/* One round after `seconds` more, the clock running with the uptime. */
-static bool healthy_after(int32_t seconds, time_sync_sample_result_t result)
+/* One round with fake.result after `seconds` more, the clock running with the uptime. */
+static bool healthy_after(int32_t seconds)
 {
     fake.uptime_s += seconds;
     fake.clock.timestamp.seconds += seconds;
-    fake.result = result;
     crux_framework_time_sync_poll();
     return crux_framework_time_sync_healthy();
+}
+
+static bool healthy_after_an_answer(int32_t seconds)
+{
+    fake.result = TIME_SYNC_SAMPLE_OK;
+    return healthy_after(seconds);
+}
+
+static bool healthy_after_a_timeout(int32_t seconds)
+{
+    fake.result = TIME_SYNC_SAMPLE_TIMEOUT;
+    return healthy_after(seconds);
+}
+
+static bool healthy_after_an_error(int32_t seconds)
+{
+    fake.result = TIME_SYNC_SAMPLE_ERROR;
+    return healthy_after(seconds);
 }
 
 static bool synchronised_again(void)
 {
     fake.sample_seconds = fake.clock.is_valid ? fake.clock.timestamp.seconds + 1 : T0;
     fake.set = CRUX_OK;
-    return healthy_after(1, TIME_SYNC_SAMPLE_OK);
+    return healthy_after_an_answer(1);
 }
 
 int main(void)
@@ -136,42 +154,42 @@ int main(void)
     CHECK(!crux_framework_time_sync_healthy());
     CHECK(crux_framework_time_sync_start() == 0);
     CHECK(!crux_framework_time_sync_healthy());
-    CHECK(!healthy_after(1, TIME_SYNC_SAMPLE_TIMEOUT));
+    CHECK(!healthy_after_a_timeout(1));
 
     /* The first answer sets the clock. */
     fake.sample_seconds = T0;
-    CHECK(healthy_after(1, TIME_SYNC_SAMPLE_OK));
+    CHECK(healthy_after_an_answer(1));
 
     /* A failed round alone changes nothing, until the last good answer is older than the stale age
      * (60 s in this build). */
-    CHECK(healthy_after(30, TIME_SYNC_SAMPLE_TIMEOUT));
-    CHECK(healthy_after(29, TIME_SYNC_SAMPLE_ERROR));
-    CHECK(!healthy_after(16, TIME_SYNC_SAMPLE_TIMEOUT));
-    CHECK(!healthy_after(16, TIME_SYNC_SAMPLE_TIMEOUT));
+    CHECK(healthy_after_a_timeout(30));
+    CHECK(healthy_after_an_error(29));
+    CHECK(!healthy_after_a_timeout(16));
+    CHECK(!healthy_after_a_timeout(16));
 
     /* The next answer makes it healthy again. */
     CHECK(synchronised_again());
 
     /* A step that is too large is refused, and the clock is no longer synchronised. */
     fake.sample_seconds = fake.clock.timestamp.seconds + 7200;
-    CHECK(!healthy_after(1, TIME_SYNC_SAMPLE_OK));
+    CHECK(!healthy_after_an_answer(1));
     CHECK(synchronised_again());
 
     /* A write that fails, which is reported on a path of its own. */
     fake.set = CRUX_ERR_IO;
     fake.sample_seconds = fake.clock.timestamp.seconds + 2; /* a correction of 1 s */
-    CHECK(!healthy_after(1, TIME_SYNC_SAMPLE_OK));
+    CHECK(!healthy_after_an_answer(1));
     CHECK(synchronised_again());
 
     /* A clock that cannot be read. */
     fake.snapshot = CRUX_ERR_IO;
-    CHECK(!healthy_after(1, TIME_SYNC_SAMPLE_TIMEOUT));
+    CHECK(!healthy_after_a_timeout(1));
     fake.snapshot = CRUX_OK;
-    CHECK(healthy_after(1, TIME_SYNC_SAMPLE_TIMEOUT));
+    CHECK(healthy_after_a_timeout(1));
 
     /* A stale clock whose mark cannot be written still says synchronised, and it is not. */
     fake.clear = CRUX_ERR_IO;
-    CHECK(!healthy_after(120, TIME_SYNC_SAMPLE_TIMEOUT));
+    CHECK(!healthy_after_a_timeout(120));
 
     printf("time synchronisation health: %d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

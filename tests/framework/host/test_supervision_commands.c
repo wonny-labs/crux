@@ -401,7 +401,7 @@ static void test_the_status_shows_ssh_only_in_an_image_with_it(void)
         }
     }
 #ifdef CONFIG_CRUX_FRAMEWORK_SSH
-    crux_mgmt_status_value_t value = {0};
+    crux_mgmt_status_value_t value = {.type = CRUX_MGMT_STATUS_BOOL};
 
     CHECK(ssh != NULL && strcmp(ssh->permission, CRUX_MGMT_STATUS_PERMISSION_READ) == 0);
     CHECK(ssh != NULL && ssh->read(ssh->context, &value) == CRUX_OK);
