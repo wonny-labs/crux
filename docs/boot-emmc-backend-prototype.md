@@ -157,9 +157,9 @@ The switch opens the whole device; MCUboot's upload reaches only image slots.
   `d7a6b3d9`). The image cannot have a `mcuboot_status_change()` of its own.
 - **Not for `CONFIG_BOOT_SERIAL_WAIT_FOR_DFU`:** MCUboot can start an image after that window and does not report the
   status for it, so an upload in the window still fails.
-- **Open:** the pinned MCUboot does not compile with RAM load and serial recovery together
-  (`boot/bootutil/src/ram_load.c` line 55 initialises a static variable from another variable). A bootloader with this
-  option therefore needs a corrected MCUboot first.
+- **With RAM load, MCUboot needs a patch:** the pinned revision does not compile with RAM load and serial recovery
+  together. [The patch](../zephyr/patches/README.md) is applied with `west patch`, for development builds only. No
+  bootloader with this option was built for a target.
 
 **Label:** *project-specific workaround*, on a hook that is *documented but optional* (`MCUBOOT_ACTION_HOOKS` in
 `boot/zephyr/Kconfig`). The erase during an upload is MCUboot's normal behaviour (`bs_upload()`,

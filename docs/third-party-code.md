@@ -139,12 +139,14 @@ Follow the `hal_nxp` revision that Zephyr's manifest pins. Do not mix in MCUXpre
 
 Use it for short-term development checks only. At Zephyr v4.4.2:
 
-- Applying leaves the checkout modified, and a second apply fails.
+- Applying leaves the checkout modified, and a second apply fails. At v4.5.0 a second apply skips the patch and succeeds.
 - The build record refuses the patched checkout.
 - After `git am`, `west update` exits 0 and drops the patch, with only a git warning.
 - The boot banner stays at the upstream version.
-- There is no `reverse` subcommand. The subcommands are `apply`, `clean`, `gh-fetch` and `list`.
+- There is no `reverse` subcommand. The subcommands are `apply`, `clean`, `gh-fetch` and `list`. v4.5.0 adds `reverse`.
 - With `git apply`, a pin move that does not touch the file carried the diff across, and one that touches it failed.
+
+This repository has one such patch, for an MCUboot with RAM load and serial recovery together: [zephyr/patches](../zephyr/patches/README.md).
 
 ## Sources replaced in this repository
 

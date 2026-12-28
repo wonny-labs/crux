@@ -1,0 +1,40 @@
+Build and run RAM load together with serial recovery
+
+With MCUBOOT_RAM_LOAD and MCUBOOT_SERIAL, ram_load.c does not compile: the
+static variable image_data_in_ram takes its initial value from the variable
+FIH_FAILURE. Use the constant that FIH_FAILURE holds.
+
+boot_image_data_in_ram() returns through FIH_RET, but its callers do not use
+FIH_CALL. With the fault injection hardening on, each call lowers the control
+flow counter with nothing to raise it, and MCUboot panics on a good image.
+Return the value directly.
+
+diff --git a/boot/bootutil/src/ram_load.c b/boot/bootutil/src/ram_load.c
+index 8f049d7..c1a6aef 100644
+--- a/boot/bootutil/src/ram_load.c
++++ b/boot/bootutil/src/ram_load.c
+@@ -52,7 +52,11 @@ BOOT_LOG_MODULE_DECLARE(mcuboot);
+ #endif
+ 
+ #ifdef MCUBOOT_SERIAL
+-static FIH_DECLARE(image_data_in_ram, FIH_FAILURE);
++/* The value of FIH_FAILURE, which is a variable and so cannot initialise a
++ * static one. Not zero: every value other than FIH_NEGATIVE_VALUE means that
++ * the image is in RAM.
++ */
++static fih_ret image_data_in_ram = FIH_NEGATIVE_VALUE;
+ #endif
+ 
+ /**
+@@ -451,7 +455,10 @@ void boot_init_image_data_in_ram(void)
+ 
+ fih_ret boot_image_data_in_ram(void)
+ {
+-	FIH_RET(image_data_in_ram);
++	/* Not FIH_RET: no caller uses FIH_CALL, so nothing raised the control flow
++	 * counter that FIH_RET lowers, and the next check of it would panic.
++	 */
++	return image_data_in_ram;
+ }
+ 
+ void boot_set_image_data_in_nvm(void)
