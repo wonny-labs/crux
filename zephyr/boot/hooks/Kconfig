@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+
+config CRUX_BOOT_RESTART_WITHOUT_IMAGE
+	bool "Bootloader image only: restart when no image starts"
+	depends on CRUX_MODULE
+	select REBOOT
+	select HWINFO if MCUBOOT_SERIAL
+	help
+	  By itself, MCUboot stops when it finds no image that it can start, or waits in serial
+	  recovery without a limit. A unit on site then needs a person, also when the cause was a
+	  read error that has gone. With this option the unit keeps trying:
+
+	  - Without MCUBOOT_SERIAL it waits 10 s and restarts, for as long as no image starts.
+	  - With MCUBOOT_SERIAL it waits 1 s and restarts once. If the next start fails too, it opens
+	    serial recovery. A session ends BOOT_SERIAL_INACTIVITY_TIMEOUT after the last command,
+	    and the unit restarts and tries the images again.
+
+	  With MCUBOOT_SERIAL it also keeps the trial of a new image when the boot mode requests
+	  recovery, and makes every session check the images in the slots, not the copy in the RAM.
+
+	  It adds the image's boot_go_hook(), so the image cannot have its own. It needs
+	  IS_BOOTLOADER, BOOT_RAM_LOAD and BOOT_GO_HOOKS, and with MCUBOOT_SERIAL also
+	  BOOT_SERIAL_BOOT_MODE, BOOT_SERIAL_NO_APPLICATION and a BOOT_SERIAL_INACTIVITY_TIMEOUT above
+	  0. The build stops otherwise.
+
+	  The reset cause tells the first failure from the next. Where the driver cannot report a
+	  restart by software, the unit opens recovery at the first failure.

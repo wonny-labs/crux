@@ -1,7 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
 # The hooks of MCUboot that Crux implements, for a bootloader image. The CMake file of the flash-disk
 # driver checks what CONFIG_CRUX_FLASH_DISK_ERASE_IN_RECOVERY needs.
+
+# Errors here and not Kconfig dependencies: an unmet dependency only warns, and the build would go on
+# with a bootloader that stops, or waits without a limit, when it finds no image.
+if(CONFIG_CRUX_BOOT_RESTART_WITHOUT_IMAGE)
+    set(needs CONFIG_IS_BOOTLOADER CONFIG_BOOT_RAM_LOAD CONFIG_BOOT_GO_HOOKS CONFIG_REBOOT)
+    if(CONFIG_MCUBOOT_SERIAL)
+        list(APPEND needs CONFIG_HWINFO CONFIG_BOOT_SERIAL_BOOT_MODE CONFIG_BOOT_SERIAL_NO_APPLICATION)
+        if(NOT CONFIG_BOOT_SERIAL_INACTIVITY_TIMEOUT GREATER 0)
+            message(FATAL_ERROR "CONFIG_CRUX_BOOT_RESTART_WITHOUT_IMAGE needs "
+                "CONFIG_BOOT_SERIAL_INACTIVITY_TIMEOUT above 0.")
+        endif()
+    endif()
+    foreach(needed IN LISTS needs)
+        if(NOT ${needed})
+            message(FATAL_ERROR "CONFIG_CRUX_BOOT_RESTART_WITHOUT_IMAGE needs ${needed}=y.")
+        endif()
+    endforeach()
+endif()
+
 zephyr_library_named(crux_boot_hooks)
-zephyr_library_sources(boot_status.c)
-zephyr_library_include_directories("${CMAKE_CURRENT_LIST_DIR}/../../drivers/flash")
+if(CONFIG_CRUX_FLASH_DISK_ERASE_IN_RECOVERY)
+    zephyr_library_sources(boot_status.c)
+    zephyr_library_include_directories("${CMAKE_CURRENT_LIST_DIR}/../../drivers/flash")
+endif()
+if(CONFIG_CRUX_BOOT_RESTART_WITHOUT_IMAGE)
+    zephyr_library_sources(boot_go.c)
+endif()
 zephyr_library_link_libraries(MCUBOOT_BOOTUTIL)
