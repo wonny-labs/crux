@@ -256,14 +256,14 @@ class SecondInterface(unittest.TestCase):
 
     def test_each_boot_call_follows_the_one_of_the_first_interface(self):
         phase = body(self.code, "static int phase_storage_and_access(void)")
-        second = phase.index("crux_framework_network_second_boot(&network_second_defaults)")
+        second = phase.index("crux_framework_port2_boot(&network_second_defaults)")
         self.assertLess(phase.index("crux_framework_network_boot_default(&network_defaults)"), second)
         self.assertRegex(phase[:second], r"#ifdef CONFIG_CRUX_NETWORK_SETTINGS_SECOND\s*if \(core_started\) \{\s*$")
-        self.assertRegex(phase, r"\} else \{\s*crux_framework_network_second_boot_default\(&network_second_defaults\);")
+        self.assertRegex(phase, r"\} else \{\s*crux_framework_port2_boot_default\(&network_second_defaults\);")
 
     def test_the_supervisor_checks_the_leases_before_it_reads_them(self):
         tick = body(self.code, "static void supervisor_tick(uint64_t now_ms)")
-        self.assertLess(tick.index("crux_framework_network_second_follow(now_ms)"),
+        self.assertLess(tick.index("crux_framework_port2_follow(now_ms)"),
                         tick.index("update_network_health()"))
 
     def test_management_on_it_is_off_by_default_and_the_filter_is_its_opposite(self):

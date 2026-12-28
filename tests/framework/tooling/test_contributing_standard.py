@@ -212,15 +212,15 @@ class StaticAnalysisSection(unittest.TestCase):
         # fatal_reset joined it. retained_zephyr.c left it when a host test built it.
         # The scenario network_dhcp added one, its server and the scenario without storage one each.
         # The scenario network_second added one.
-        self.assertEqual(55, len(missing))
+        self.assertEqual(56, len(missing))
         self.assertIn("clang-tidy 18", body)
         for family in ("bugprone", "clang-analyzer", "performance", "portability"):
             self.assertIn(f"`{family}`", body)
         self.assertIn("warnings are errors", body)
         self.assertIn("the 88 sources", body)
         self.assertIn("`scripts/framework/analyze_host.py`", body)
-        self.assertIn("did not analyse, 55:", body)
-        self.assertIn("of the 55 sources above", body)
+        self.assertIn("did not analyse, 56:", body)
+        self.assertIn("of the 56 sources above", body)
         # Criterion 41, delivery stage 3: the Zephyr sources from the native_sim compile database.
         self.assertIn("`scripts/framework/analyze_zephyr.py`", body)
         self.assertIn("`static-analysis-zephyr`", body)
@@ -254,7 +254,7 @@ class StaticAnalysisSection(unittest.TestCase):
         for path in scenario_cmake_files():
             self.assertNotRegex(path.read_text(), r"target_compile_options\(app", path.name)
         # The text says exactly that.
-        self.assertIn("16 of those 55 are product sources", body)
+        self.assertIn("16 of those 56 are product sources", body)
         self.assertIn("`-Wall -Wextra -Werror`", body)
         self.assertIn("The other 40 are the `native_sim` scenario sources", body)
         self.assertIn("not on the scenario source", body)

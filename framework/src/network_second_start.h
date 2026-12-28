@@ -22,14 +22,14 @@
 
 /* Decide between the saved and the default address, apply it to the interface and log it. Once. The
  * gateway text of the defaults is empty. */
-void crux_framework_network_second_boot(const network_defaults_t *texts);
+void crux_framework_port2_boot(const network_defaults_t *texts);
 
 /* The same after a failed core part, when no saved settings can be read: the default address. */
-void crux_framework_network_second_boot_default(const network_defaults_t *texts);
+void crux_framework_port2_boot_default(const network_defaults_t *texts);
 
 /* Refuse a lease of either interface whose network is the other one's, and log it, then log a lease
  * of the second interface that came, changed or went. Does nothing before a successful boot call.
  * The supervisor's thread only, before crux_framework_network_follow_lease(). */
-void crux_framework_network_second_follow(uint64_t now_ms);
+void crux_framework_port2_follow(uint64_t now_ms);
 
 #endif

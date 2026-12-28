@@ -591,7 +591,7 @@ static void supervisor_tick(uint64_t now_ms)
     };
 
 #if defined(CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS) && defined(CONFIG_CRUX_NETWORK_SETTINGS_SECOND)
-    crux_framework_network_second_follow(now_ms);
+    crux_framework_port2_follow(now_ms);
 #endif
     update_network_health();
     for (int service = 0; service < SERVICE_COUNT; service++) {
@@ -1281,9 +1281,9 @@ static int phase_storage_and_access(void)
     }
 #ifdef CONFIG_CRUX_NETWORK_SETTINGS_SECOND
     if (core_started) {
-        crux_framework_network_second_boot(&network_second_defaults);
+        crux_framework_port2_boot(&network_second_defaults);
     } else {
-        crux_framework_network_second_boot_default(&network_second_defaults);
+        crux_framework_port2_boot_default(&network_second_defaults);
     }
 #endif
 #endif

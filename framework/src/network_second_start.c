@@ -58,7 +58,7 @@ static void report_no_address(const char *why)
     say(CRUX_LOG_ERROR, text);
 }
 
-void crux_framework_network_second_boot(const network_defaults_t *texts)
+void crux_framework_port2_boot(const network_defaults_t *texts)
 {
     crux_network_settings_config_t config;
     crux_network_boot_report_t report;
@@ -102,7 +102,7 @@ void crux_framework_network_second_boot(const network_defaults_t *texts)
     say(CRUX_LOG_INFO, text);
 }
 
-void crux_framework_network_second_boot_default(const network_defaults_t *texts)
+void crux_framework_port2_boot_default(const network_defaults_t *texts)
 {
     crux_network_settings_t settings;
     char text[CRUX_LOG_TEXT_MAX];
@@ -148,7 +148,7 @@ static void follow_lease(void)
     }
 }
 
-void crux_framework_network_second_follow(uint64_t now_ms)
+void crux_framework_port2_follow(uint64_t now_ms)
 {
     if (!atomic_load(&booted)) {
         return;

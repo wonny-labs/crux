@@ -175,7 +175,7 @@ static void boot(crux_network_boot_reason_t reason, bool applied, uint32_t addre
     fake.report.applied = applied;
     fake.report.values.address = address;
     fake.report.values.prefix_length = 24u;
-    crux_framework_network_second_boot(&defaults);
+    crux_framework_port2_boot(&defaults);
     CHECK(fake.boots == 1 && fake.lines == 1 && logged("port 2"));
 }
 
@@ -184,7 +184,7 @@ static int follow(uint64_t now_ms)
 {
     const int before = fake.lines;
 
-    crux_framework_network_second_follow(now_ms);
+    crux_framework_port2_follow(now_ms);
     return fake.lines - before;
 }
 
@@ -224,14 +224,14 @@ static void test_a_refused_boot_call_says_so(void)
 {
     memset(&fake, 0, sizeof fake);
     fake.boot_result = CRUX_NETWORK_ERR_INVALID_ARGUMENT;
-    crux_framework_network_second_boot(&defaults);
+    crux_framework_port2_boot(&defaults);
     CHECK(fake.level == CRUX_LOG_ERROR && logged("port 2") && logged("no usable default"));
     CHECK(follow(1u) == 0 && fake.lease_checks == 0);
 
     const network_defaults_t broken = {"198.18.0.1", "255.0.255.0", ""};
 
     memset(&fake, 0, sizeof fake);
-    crux_framework_network_second_boot(&broken);
+    crux_framework_port2_boot(&broken);
     CHECK(fake.boots == 0 && fake.level == CRUX_LOG_ERROR && logged("no usable default"));
 }
 
@@ -244,13 +244,13 @@ static void test_it_never_changes_the_health_of_the_network(void)
 static void test_without_storage_the_default_address_applies(void)
 {
     memset(&fake, 0, sizeof fake);
-    crux_framework_network_second_boot_default(&defaults);
+    crux_framework_port2_boot_default(&defaults);
     CHECK(fake.boots == 0 && fake.applies == 1 && fake.defaults.address == 0xC6120001u);
     CHECK(fake.level == CRUX_LOG_WARN && logged("port 2: default address 198.18.0.1/24 applied"));
 
     memset(&fake, 0, sizeof fake);
     fake.refuses = true;
-    crux_framework_network_second_boot_default(&defaults);
+    crux_framework_port2_boot_default(&defaults);
     CHECK(fake.level == CRUX_LOG_ERROR && logged("port 2: no address applied"));
 }
 
@@ -325,7 +325,7 @@ static void test_who_reaches_the_management_ports(void)
     CHECK(fake.filters == 1 && fake.filters_first == 1);
     CHECK(strcmp(crux_framework_network_listen_address(), "192.0.2.1") == 0);
     memset(&fake, 0, sizeof fake);
-    crux_framework_network_second_boot_default(&defaults);
+    crux_framework_port2_boot_default(&defaults);
     CHECK(fake.filters == 1 && fake.filters_first == 1);
 #endif
 }
