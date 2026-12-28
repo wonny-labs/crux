@@ -21,8 +21,10 @@ static crux_cli_result_t recovery(crux_cli_call_t *call, size_t argc, const char
     }
     if (argc != 1u || strcmp(argv[0], "yes") != 0) {
         return fail(call, "nothing requested. In serial recovery the application does not run, and "
-                          "anyone at the serial port can install a signed image without a login, "
-                          "also an older one if the bootloader does not check the security counter\n"
+                          "anyone at the serial port can install a signed image "
+                          "without a login, "
+                          "also an older one if the bootloader does not check the "
+                          "security counter\n"
                           "to request it: update recovery yes\n");
     }
     crux_update_management_actor_t actor;

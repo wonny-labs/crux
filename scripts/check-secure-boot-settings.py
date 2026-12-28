@@ -22,7 +22,7 @@ It reads the resolved `.config` of the two images of a sysbuild product build, M
 
 --allow-serial-recovery is for development and qualification builds. A session then opens on a UART only, when no
 image starts or when the application requests it (CONFIG_BOOT_SERIAL_NO_APPLICATION, CONFIG_BOOT_SERIAL_BOOT_MODE),
-and it ends after at most 15 minutes without a command (CONFIG_CRUX_BOOT_RESTART_WITHOUT_IMAGE,
+and, if the boot mode can be stored, it ends after at most 15 minutes without a command (CONFIG_CRUX_BOOT_RESTART_WITHOUT_IMAGE,
 CONFIG_BOOT_SERIAL_INACTIVITY_TIMEOUT). An uploaded image can be marked (CONFIG_BOOT_SERIAL_IMG_GRP_IMAGE_STATE).
 Every other way in, USB DFU, an upload to a chosen slot and the extra commands are refused, and a bootloader on the
 flash-disk driver may erase in a session only. A pass does not clear a unit for shipping: recovery is off there by
