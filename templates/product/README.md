@@ -146,7 +146,7 @@ Crux's scenario covers the password login, `help`, SFTP upload, listing and down
 
 ### Try it on the RT1060-EVKB
 
-You need the owner's approval for this board task, a J-Link, an Ethernet cable and a USB cable for the board's debug USB connector. Set the switches and jumpers, connect the probe and know the recovery as [the board page](https://github.com/wonny-labs/crux/blob/main/docs/boards/mimxrt1060_evkb.md) says. Steps 16 to 18, which use `test fault`, have not run on a board. The expected results come from the source and the `native_sim` scenarios, not from a published board record.
+You need the owner's approval for this board task, a J-Link, an Ethernet cable and a USB cable for the board's debug USB connector. Set the switches and jumpers, connect the probe and know the recovery as [the board page](https://github.com/wonny-labs/crux/blob/main/docs/boards/mimxrt1060_evkb.md) says. Steps 16 to 18, which use `test fault`, have no board run yet. The expected results come from the source and the `native_sim` scenarios, not from a published board record.
 
 A reset or power cycle removes the account, the host key and all files. After each one, start again at step 5.
 
