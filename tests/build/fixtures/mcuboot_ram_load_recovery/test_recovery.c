@@ -203,15 +203,22 @@ static void damaged_copy(void)
 }
 
 /*
- * A session with an inactivity limit (boot_serial_start_inactivity()) does not tell bootutil where
- * the image is. If boot_go() did not run before it, the initial value decides.
+ * MCUboot's boot_serial_start_inactivity() and boot_serial_check_start() do not say that the image
+ * is in the slot. If boot_go() did not run before such a session, the initial value decides.
  */
-static void recovery_first(void)
+static void recovery_without_the_call(void)
 {
     write_image(0x22);
     CHECK(recovery_accepts_the_slot());
     slots[0][HEADER_SIZE + 1] ^= 1;
     CHECK(!recovery_accepts_the_slot());
+}
+
+/* The caller of such a session has to say it. boot_go() did not run before it. */
+static void recovery_first(void)
+{
+    boot_set_image_data_in_nvm();
+    recovery_without_the_call();
 }
 
 /* A session without a limit (boot_serial_start()) calls boot_set_image_data_in_nvm(). */
@@ -235,6 +242,7 @@ int main(int argc, char **argv)
         {"start", start},
         {"damaged copy", damaged_copy},
         {"recovery first", recovery_first},
+        {"recovery without the call", recovery_without_the_call},
         {"recovery after a start", recovery_after_a_start},
     };
 
