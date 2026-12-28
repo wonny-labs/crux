@@ -462,10 +462,10 @@ and `crux_app_report_fault()`.
 | The image is healthy | The framework confirms it: `update.confirmed`, with no user |
 | An operator uses `update confirm` first | The image is confirmed, and the check ends |
 | The image is not healthy `CONFIG_CRUX_FRAMEWORK_UPDATE_TRIAL_DEADLINE_S` after the start of the boot | The log names the first unmet condition, `update.failed` has the subject `not_healthy`, the application stops, and the device resets. The bootloader returns to the previous image |
-| The same, before the application stops | The framework reads the whole previous image and checks its SHA-256 and its signature, once in a boot |
+| The same, before the application stops | The framework reads the whole previous image and checks its SHA-256 and its signature. A check that fails is repeated once, about 10 s later, so there are at most two in a boot |
 | The same, and the image becomes healthy before the reset | It is too late: the image is not confirmed, and the reset follows |
 | The image is not healthy in time, but there is no confirmed previous image | The log and the event only: a reset could leave nothing to boot. The check goes on, and a later healthy image is still confirmed |
-| The image is not healthy in time, but the previous image cannot be read or does not verify | The same, with one more `update.failed`, subject `previous_image` |
+| The image is not healthy in time, but the previous image cannot be read or does not verify, twice | The same, with one more `update.failed`, subject `previous_image` |
 | The image is not healthy in time, but another operation holds the update agent | No reset and no confirmation. The framework tries again every 10 s |
 | The device resets before the confirmation, for any reason | The bootloader returns to the previous image, when that one is confirmed. Without one it can be left with nothing to boot |
 
