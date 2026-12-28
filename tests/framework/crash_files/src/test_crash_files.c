@@ -27,6 +27,7 @@
 #include <crux/access.h>
 #include <crux/app.h>
 #include <crux/file_service.h>
+#include <crux/security_event.h>
 #include <crux_access_adapter.h>
 
 #include <zephyr/device.h>
@@ -242,6 +243,21 @@ static void the_files_are_the_record(void)
             "the bytes of the record");
 }
 
+/* Wait until the drain has written every security event to the log. */
+static void drain_events(void)
+{
+    for (int poll = 0; poll < POLLS; poll++) {
+        crux_security_event_stats_t stats;
+
+        if (crux_security_event_get_stats(&stats) == CRUX_OK &&
+            (int32_t)(stats.delivered + stats.log_errors - stats.emitted) >= 0) {
+            return;
+        }
+        k_msleep(10);
+    }
+    fail("the security events to drain");
+}
+
 /* --- the boots --- */
 
 static void boot_1(void)
@@ -291,6 +307,7 @@ static void boot_2(void)
     command("crash clear", "crash files removed: 2");
     command("crash list", "no crash records");
     require(ram_is_blank(), "a record in RAM after the clear");
+    drain_events(); /* the fault below would lose the event of the clear */
     scenario_say("crash scenario: crash clear removed the files and the RAM");
 
     write_record(0x2000u, 2u);
