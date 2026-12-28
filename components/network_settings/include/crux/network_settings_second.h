@@ -16,9 +16,9 @@
  *   needs no check key and no flag.
  * - It has no gateway. Only the first interface has one, and a DHCP server's router is not used.
  * - The two networks must differ, because a sender chooses its interface by the network. A request
- *   for either interface is refused with CRUX_NETWORK_PROBLEM_SUBNET_IN_USE while the static network
- *   that the other one gets at the next boot overlaps it. If a boot still finds an overlap, the
- *   first interface keeps its address (CRUX_NETWORK_BOOT_OVERLAP). A lease is checked while the
+ *   for either interface is refused with CRUX_NETWORK_PROBLEM_SUBNET_IN_USE while the static
+ * network that the other one gets at the next boot overlaps it. If a boot still finds an overlap,
+ * the first interface keeps its address (CRUX_NETWORK_BOOT_OVERLAP). A lease is checked while the
  *   device runs, by crux_network_second_check_leases().
  *
  * Boot order: crux_network_settings_boot(), crux_network_second_boot(),

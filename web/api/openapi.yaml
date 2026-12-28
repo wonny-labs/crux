@@ -1543,8 +1543,9 @@ components:
         code:
           type: string
           description: |
-            Stable reason for this field. `rule_not_met` covers a password rule and a configuration value that
-            a validator, the character rule or the capacity refused. `gateway_outside_subnet` covers every
+            Stable reason for this field. `rule_not_met` covers a password rule, a configuration value that
+            a validator, the character rule or the capacity refused, and an address in the network of the
+            device's second interface. `gateway_outside_subnet` covers every
             refusal of a gateway of the network settings, and `prefix_not_usable` a prefix length outside 1 to 30,
             whatever its sign or size.
           enum:

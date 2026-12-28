@@ -108,8 +108,8 @@ void crux_network_settings_port_event(crux_network_settings_event_t event,
 /* Boots with a saved text for the second interface, or none. */
 static void boot_with(const char *text)
 {
-    static crux_config_service_entry_t entries[CRUX_NETWORK_SETTINGS_ENTRY_COUNT +
-                                               CRUX_NETWORK_SECOND_ENTRY_COUNT];
+    static crux_config_service_entry_t
+        entries[CRUX_NETWORK_SETTINGS_ENTRY_COUNT + CRUX_NETWORK_SECOND_ENTRY_COUNT];
     size_t count = 0;
     size_t commands = 0;
     const crux_cli_command_t *table = crux_network_settings_cli_commands(&commands);
@@ -119,6 +119,8 @@ static void boot_with(const char *text)
     if (text != NULL) {
         uint8_t wire[32] = {1, CRUX_CONFIG_STRING, 1, 0};
 
+        /* A record has a length and no terminator.
+         * NOLINTNEXTLINE(bugprone-not-null-terminated-result) */
         memcpy(&wire[4], text, strlen(text));
         config_fault_record(CRUX_NETWORK_SECOND_KEY, wire, 4u + strlen(text));
     }
@@ -169,8 +171,7 @@ static void set_port2_saves_only_the_second(void)
 {
     boot_with(NULL);
     CHECK(run("network set port2 198.18.5.20/24") == 0);
-    CHECK_TEXT(cli_test_output(),
-               "accepted: port2 198.18.5.20/24 applies at the next restart\n");
+    CHECK_TEXT(cli_test_output(), "accepted: port2 198.18.5.20/24 applies at the next restart\n");
     CHECK_TEXT(cli_fake_access.last_permission, "network.write");
     CHECK(run("network set port2 198.18.5.20/24") == 1);
     CHECK_TEXT(cli_test_output(), "busy, try again\ncommand failed\n");

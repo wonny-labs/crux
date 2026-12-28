@@ -93,8 +93,8 @@ typedef enum {
 
 /** Stable reasons, which are the field codes of web/api/openapi.yaml. */
 typedef enum {
-    CRUX_NETWORK_PROBLEM_NOT_UNICAST = 1,           /**< `not_unicast` */
-    CRUX_NETWORK_PROBLEM_PREFIX_NOT_USABLE = 2,     /**< `prefix_not_usable` */
+    CRUX_NETWORK_PROBLEM_NOT_UNICAST = 1,            /**< `not_unicast` */
+    CRUX_NETWORK_PROBLEM_PREFIX_NOT_USABLE = 2,      /**< `prefix_not_usable` */
     CRUX_NETWORK_PROBLEM_GATEWAY_OUTSIDE_SUBNET = 3, /**< `gateway_outside_subnet` */
     /** The network overlaps that of the device's other interface
      * (<crux/network_settings_second.h>). `rule_not_met` */

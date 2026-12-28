@@ -27,8 +27,9 @@ extern "C" {
 
 /**
  * Take the interface's IPv4 configuration from a DHCP server from now on, in place of every address
- * that the interface has. Only crux_network_settings_boot() calls it, at most once per boot and
- * before any management channel starts, when the saved choice is DHCP.
+ * that the interface has. crux_network_settings_boot() calls it, at most once per boot and before
+ * any management channel starts, when the saved choice is DHCP. In an image with a second interface
+ * crux_network_second_check_leases() calls it again, after it stopped the client.
  *
  * It starts the client and does not wait for a server. The client then asks until it gets a lease,
  * applies the lease, renews it and removes the address when the lease ends (RFC 2131). It adds no
@@ -41,8 +42,9 @@ bool crux_network_settings_port_dhcp_start(void);
 
 /**
  * Stop the client, also one that the system started by itself, and leave every static address as it
- * is. The service does not call it: crux_network_settings_port_apply() stops the client too. It is
- * for a composition that has no usable default to apply, before or in place of
+ * is. The address of the client's lease goes. crux_network_settings_port_apply() stops the client
+ * too, so the service calls this only to refuse a lease (crux_network_second_check_leases()). It is
+ * also for a composition that has no usable default to apply, before or in place of
  * crux_network_settings_boot(). Zephyr's network configuration (CONFIG_NET_CONFIG_SETTINGS) starts
  * the client before main(), and a lease would then replace the static address.
  */

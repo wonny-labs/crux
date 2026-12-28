@@ -24,10 +24,22 @@
  * dhcp_start clears the gateway and removes every IPv4 address, as apply does, and starts Zephyr's
  * DHCPv4 client, which sends its first message 1 to 10 s later. The gateway is cleared first
  * because the client puts the earlier one back when a lease ends. dhcp_lease reads the client's
- * state from the interface, as Zephyr's own shell does: Zephyr has no call for it. */
+ * state from the interface, as Zephyr's own shell does: Zephyr has no call for it.
+ *
+ * With CONFIG_CRUX_NETWORK_SETTINGS_SECOND it does the same for a second interface, the one of the
+ * chosen node crux,network-port2 (<crux/network_settings_second_port.h>). That interface never
+ * keeps a gateway. If it is also Zephyr's default interface, the first one has none: its functions
+ * then return false, so that the two never set the same interface. */
 #include <crux/network_settings_apply_port.h>
 #if defined(CRUX_NETWORK_SETTINGS_DHCP)
 #include <crux/network_settings_dhcp_port.h>
+#endif
+
+#if defined(CRUX_NETWORK_SETTINGS_SECOND)
+#include <crux/network_settings_second_port.h>
+
+#include <zephyr/device.h>
+#include <zephyr/devicetree.h>
 #endif
 
 #include <zephyr/kernel.h>
@@ -39,6 +51,28 @@
 
 #include <stddef.h>
 #include <stdint.h>
+
+#if defined(CRUX_NETWORK_SETTINGS_SECOND)
+BUILD_ASSERT(DT_HAS_CHOSEN(crux_network_port2),
+             "CONFIG_CRUX_NETWORK_SETTINGS_SECOND needs the chosen node crux,network-port2");
+
+static struct net_if *second_interface(void)
+{
+    return net_if_lookup_by_dev(DEVICE_DT_GET(DT_CHOSEN(crux_network_port2)));
+}
+
+static struct net_if *first_interface(void)
+{
+    struct net_if *iface = net_if_get_default();
+
+    return iface == second_interface() ? NULL : iface;
+}
+#else
+static struct net_if *first_interface(void)
+{
+    return net_if_get_default();
+}
+#endif
 
 static struct net_in_addr to_zephyr(uint32_t host_order)
 {
@@ -154,9 +188,8 @@ static void find_exact(struct net_if *iface, struct net_if_addr *if_addr, void *
     }
 }
 
-bool crux_network_settings_port_apply(const crux_network_settings_t *settings)
+static bool apply_to(struct net_if *iface, const crux_network_settings_t *settings)
 {
-    struct net_if *iface = net_if_get_default();
     struct net_in_addr none = to_zephyr(0u);
     struct net_in_addr netmask;
     struct net_in_addr gateway;
@@ -190,6 +223,11 @@ bool crux_network_settings_port_apply(const crux_network_settings_t *settings)
     return true;
 }
 
+bool crux_network_settings_port_apply(const crux_network_settings_t *settings)
+{
+    return apply_to(first_interface(), settings);
+}
+
 struct running_view {
     bool found;
     bool link_local;
@@ -220,9 +258,8 @@ static void find_running(struct net_if *iface, struct net_if_addr *if_addr, void
     *view = next;
 }
 
-bool crux_network_settings_port_running(crux_network_settings_t *settings)
+static bool running_on(struct net_if *iface, crux_network_settings_t *settings)
 {
-    struct net_if *iface = net_if_get_default();
     struct running_view view = {0};
     uint32_t prefix_length = 0u;
 
@@ -240,13 +277,17 @@ bool crux_network_settings_port_running(crux_network_settings_t *settings)
     return true;
 }
 
+bool crux_network_settings_port_running(crux_network_settings_t *settings)
+{
+    return running_on(first_interface(), settings);
+}
+
 #if defined(CRUX_NETWORK_SETTINGS_DHCP)
 
 #define LEASE_READS 3
 
-bool crux_network_settings_port_dhcp_start(void)
+static bool start_client(struct net_if *iface)
 {
-    struct net_if *iface = net_if_get_default();
     struct net_in_addr none = to_zephyr(0u);
 
     if (iface == NULL) {
@@ -263,13 +304,21 @@ bool crux_network_settings_port_dhcp_start(void)
     return iface->config.dhcpv4.state != NET_DHCPV4_DISABLED;
 }
 
-void crux_network_settings_port_dhcp_stop(void)
+static void stop_client(struct net_if *iface)
 {
-    struct net_if *iface = net_if_get_default();
-
     if (iface != NULL) {
         net_dhcpv4_stop(iface);
     }
+}
+
+bool crux_network_settings_port_dhcp_start(void)
+{
+    return start_client(first_interface());
+}
+
+void crux_network_settings_port_dhcp_stop(void)
+{
+    stop_client(first_interface());
 }
 
 /* What the client wrote about its lease. Its lock is private to Zephyr. */
@@ -314,10 +363,9 @@ static uint32_t remaining_of(const struct client_view *client)
     return left_ms > (int64_t)client->lease_s ? client->lease_s : (uint32_t)left_ms;
 }
 
-void crux_network_settings_port_dhcp_lease(crux_network_lease_t *lease)
+static void lease_on(struct net_if *iface, crux_network_lease_t *lease)
 {
     const crux_network_lease_t none = {0};
-    struct net_if *iface = net_if_get_default();
     struct client_view client;
     struct client_view again;
     bool has_values;
@@ -337,7 +385,7 @@ void crux_network_settings_port_dhcp_lease(crux_network_lease_t *lease)
     again = client_of(iface);
     for (int reads = 0; reads < LEASE_READS; ++reads) {
         client = again;
-        has_values = crux_network_settings_port_running(&lease->values);
+        has_values = running_on(iface, &lease->values);
         again = client_of(iface);
         if (same_client(&client, &again)) {
             if (client_holds(&client) && has_values) {
@@ -352,4 +400,54 @@ void crux_network_settings_port_dhcp_lease(crux_network_lease_t *lease)
     lease->state = CRUX_NETWORK_LEASE_SEARCHING;
 }
 
+void crux_network_settings_port_dhcp_lease(crux_network_lease_t *lease)
+{
+    lease_on(first_interface(), lease);
+}
+
+#endif
+
+#if defined(CRUX_NETWORK_SETTINGS_SECOND)
+
+bool crux_network_second_port_apply(const crux_network_settings_t *settings)
+{
+    return apply_to(second_interface(), settings);
+}
+
+/* A lease may have brought a router, which Zephyr's client sets as the gateway. */
+static void drop_gateway(void)
+{
+    struct net_if *iface = second_interface();
+    struct net_in_addr none = to_zephyr(0u);
+
+    if (iface != NULL && net_if_ipv4_get_gw(iface).s_addr != 0u) {
+        net_if_ipv4_set_gw(iface, &none);
+    }
+}
+
+bool crux_network_second_port_running(crux_network_settings_t *settings)
+{
+    drop_gateway();
+    return running_on(second_interface(), settings);
+}
+
+#if defined(CRUX_NETWORK_SETTINGS_DHCP)
+
+bool crux_network_second_port_dhcp_start(void)
+{
+    return start_client(second_interface());
+}
+
+void crux_network_second_port_dhcp_stop(void)
+{
+    stop_client(second_interface());
+}
+
+void crux_network_second_port_dhcp_lease(crux_network_lease_t *lease)
+{
+    drop_gateway();
+    lease_on(second_interface(), lease);
+}
+
+#endif
 #endif

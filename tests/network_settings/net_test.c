@@ -195,12 +195,15 @@ void net_store_u32(const char *key, uint32_t value)
     config_fault_record(key, wire, sizeof(wire));
 }
 
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the key comes first, as in the others */
 void net_store_text(const char *key, const char *text)
 {
     uint8_t wire[4u + 64u] = {1, CRUX_CONFIG_STRING, 1, 0};
     const size_t length = strlen(text);
 
     CHECK(length <= 64u);
+    /* A record has a length and no terminator. NOLINTNEXTLINE(bugprone-not-null-terminated-result)
+     */
     memcpy(&wire[4], text, length);
     config_fault_record(key, wire, 4u + length);
 }

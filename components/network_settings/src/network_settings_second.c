@@ -1,9 +1,10 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* The second network interface of the network settings service: its one parameter, its boot, its
- * state and its requests. See <crux/network_settings_second.h> and docs/network-settings-service.md.
+ * state and its requests. See <crux/network_settings_second.h> and
+ * docs/network-settings-service.md.
  *
- * What is stored is one text, so a save is one write, and a power cut leaves the old text or the new
- * one. A failed write may have landed, so a failed save puts the old text back and writes it.
+ * What is stored is one text, so a save is one write, and a power cut leaves the old text or the
+ * new one. A failed write may have landed, so a failed save puts the old text back and writes it.
  *
  * The state lock and the operation lock of network_settings.c cover this state as they cover that
  * of the first interface, so a request sees both. `refused` is written on the thread that calls
@@ -34,9 +35,9 @@ static const crux_config_spec_t spec = {
 static crux_config_param_t param;
 static char param_text[TEXT_SIZE];
 
-static const crux_config_service_entry_t entry = {
-    &param, CRUX_NETWORK_SETTINGS_PERMISSION_PRIVATE, CRUX_NETWORK_SETTINGS_PERMISSION_PRIVATE,
-    false, CRUX_CONFIG_ACTIVATION_RESTART};
+static const crux_config_service_entry_t entry = {&param, CRUX_NETWORK_SETTINGS_PERMISSION_PRIVATE,
+                                                  CRUX_NETWORK_SETTINGS_PERMISSION_PRIVATE, false,
+                                                  CRUX_CONFIG_ACTIVATION_RESTART};
 
 /* What a text asks for. */
 typedef enum { CHOICE_DEFAULT, CHOICE_STATIC, CHOICE_DHCP } choice_kind_t;
@@ -120,8 +121,7 @@ bool network_second_overlaps(const crux_network_settings_t *first)
     if (next->kind == CHOICE_DHCP) {
         return false;
     }
-    return network_overlap(first,
-                           next->kind == CHOICE_STATIC ? &next->values : &second.defaults);
+    return network_overlap(first, next->kind == CHOICE_STATIC ? &next->values : &second.defaults);
 }
 
 /* The text. */
@@ -161,8 +161,8 @@ static bool read_text(const char *text, choice_t *choice)
         return crux_network_settings_dhcp_supported();
     }
     choice->kind = CHOICE_STATIC;
-    if (slash == NULL || !crux_network_settings_parse_ipv4(text, (size_t)(slash - text),
-                                                           &choice->values.address)) {
+    if (slash == NULL ||
+        !crux_network_settings_parse_ipv4(text, (size_t)(slash - text), &choice->values.address)) {
         return false;
     }
     for (const char *digit = slash + 1; *digit >= '0' && *digit <= '9'; ++digit) {
@@ -542,8 +542,8 @@ crux_network_result_t crux_network_second_request_dhcp(crux_access_session_t ses
  * perhaps the store. */
 static crux_network_failure_t save_text(const char *text, bool *updated)
 {
-    const crux_config_value_t value = {
-        .type = CRUX_CONFIG_STRING, .data.string = {.text = text, .length = strlen(text)}};
+    const crux_config_value_t value = {.type = CRUX_CONFIG_STRING,
+                                       .data.string = {.text = text, .length = strlen(text)}};
     const crux_config_service_result_t result = network_update(spec.key, &value);
     crux_network_failure_t failure;
 

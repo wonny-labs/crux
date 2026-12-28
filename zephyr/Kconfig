@@ -1259,6 +1259,33 @@ config CRUX_NETWORK_SETTINGS_DHCP
 	  build refuses the options that take a time server, a name server or a log server from it, and
 	  an interface with one place for IPv4 addresses.
 
+config CRUX_NETWORK_SETTINGS_SECOND
+	bool "A second network interface with settings of its own [EXPERIMENTAL]"
+	depends on CRUX_NETWORK_SETTINGS && !CRUX_NETWORK_SETTINGS_NO_APPLY
+	depends on !NET_IPV4_FORWARDING
+	help
+	  Experimental. Adds <crux/network_settings_second.h>: a second interface with a static address
+	  of its own, or DHCP where the image has CONFIG_CRUX_NETWORK_SETTINGS_DHCP. The network
+	  commands take the word port2 for it. It has no gateway, its network must differ from the first
+	  one's, and the device forwards nothing between the two. Its choice is one parameter, net.port2,
+	  and takes one of the 32 places of the configuration table; the five of the first interface do
+	  not change.
+
+	  The service then also needs the functions of <crux/network_settings_second_port.h>
+	  (Experimental). CONFIG_CRUX_NETWORK_SETTINGS_APPLY_ZEPHYR builds them for the interface of the
+	  devicetree chosen node crux,network-port2, which must not be Zephyr's default interface; an
+	  application with its own apply port implements them.
+
+config CRUX_NETWORK_SETTINGS_SECOND_FILTER
+	bool "Keep TCP services off the second interface [EXPERIMENTAL]"
+	depends on CRUX_NETWORK_SETTINGS_SECOND
+	select NET_PKT_FILTER
+	select NET_PKT_FILTER_LOCAL_IN_HOOK
+	help
+	  Experimental. Adds crux_network_second_refuse_tcp() of <crux/network_settings_second_filter.h>:
+	  the device drops the connections to the TCP ports that the composition names when they come in
+	  on the second interface. It is a rule of Zephyr's packet filter.
+
 config CRUX_NETWORK_SETTINGS_CLI
 	bool "The network commands on the command line [EXPERIMENTAL]"
 	default y
@@ -1528,3 +1555,7 @@ configdefault NET_DHCPV4_OPTION_DNS_ADDRESS
 # A connection keeps the place of an address that a new lease has replaced.
 configdefault NET_IF_UNICAST_IPV4_ADDR_COUNT
 	default 2 if CRUX_NETWORK_SETTINGS_DHCP
+
+# Two interfaces with an IPv4 configuration.
+configdefault NET_IF_MAX_IPV4_COUNT
+	default 2 if CRUX_NETWORK_SETTINGS_SECOND

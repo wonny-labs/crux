@@ -163,10 +163,21 @@ static void a_recovered_record_is_the_default(void)
 static void a_text_that_is_no_choice_is_the_default(void)
 {
     static const char *const texts[] = {
-        "198.18.5.20",       "198.18.5.20/",    "198.18.5.20/0", "198.18.5.20/31",
-        "198.18.5.20/024",   "198.18.5.20/2a",  "198.18.5.0/24", "198.18.5.20/24 ",
-        "198.18.5.20/24/24", " 198.18.5.20/24", "DHCP",          "dhcp4",
-        "198.018.5.20/24",   "/24",             "none",
+        "198.18.5.20",
+        "198.18.5.20/",
+        "198.18.5.20/0",
+        "198.18.5.20/31",
+        "198.18.5.20/024",
+        "198.18.5.20/2a",
+        "198.18.5.0/24",
+        "198.18.5.20/24 ",
+        "198.18.5.20/24/24",
+        " 198.18.5.20/24",
+        "DHCP",
+        "dhcp4",
+        "198.018.5.20/24",
+        "/24",
+        "none",
 #ifndef CRUX_NETWORK_SETTINGS_DHCP
         "dhcp",
 #endif
@@ -196,8 +207,7 @@ static void a_refused_address_leaves_the_default(void)
     config_fault_reset();
     net_second_port.refuse_apply = true;
     start_on(SECOND_SET_TEXT);
-    CHECK(net_second_report.reason == CRUX_NETWORK_BOOT_APPLY_FAILED &&
-          !net_second_report.applied);
+    CHECK(net_second_report.reason == CRUX_NETWORK_BOOT_APPLY_FAILED && !net_second_report.applied);
     CHECK(net_second_port.applies == 2u &&
           net_same(&net_second_port.applied, &net_second_defaults));
 }
@@ -240,8 +250,7 @@ static void the_start_needs_the_entry(void)
 {
     net_second_no_entry = true;
     net_boot(NULL);
-    CHECK(crux_config_service_start(net_table(), NET_TABLE_ENTRIES - 1u) ==
-          CRUX_CONFIG_SERVICE_OK);
+    CHECK(crux_config_service_start(net_table(), NET_TABLE_ENTRIES - 1u) == CRUX_CONFIG_SERVICE_OK);
     CHECK(crux_network_settings_start() == CRUX_NETWORK_ERR_NOT_READY);
 }
 
@@ -295,8 +304,7 @@ static void a_request_in_the_other_network_is_refused(void)
     CHECK(crux_network_settings_request(s_writer, &over_second, &findings) ==
           CRUX_NETWORK_ERR_REJECTED);
     CHECK(only_in_use(&findings));
-    CHECK(crux_network_settings_request(s_writer, &over_second, NULL) ==
-          CRUX_NETWORK_ERR_REJECTED);
+    CHECK(crux_network_settings_request(s_writer, &over_second, NULL) == CRUX_NETWORK_ERR_REJECTED);
     CHECK(!crux_network_settings_save_pending() && config_fault_writes() == 0u);
     CHECK(net_events_count() == 0u);
 }
@@ -308,8 +316,7 @@ static void a_request_is_held_to_the_next_boot(void)
 
     net_start();
     CHECK(crux_network_settings_request(s_writer, &net_set_a, NULL) == CRUX_NETWORK_OK);
-    CHECK(crux_network_second_request(s_writer, &in_set_a, &findings) ==
-          CRUX_NETWORK_ERR_REJECTED);
+    CHECK(crux_network_second_request(s_writer, &in_set_a, &findings) == CRUX_NETWORK_ERR_REJECTED);
     CHECK(only_in_use(&findings));
     CHECK(crux_network_second_request(s_writer, &in_first_default, &findings) == CRUX_NETWORK_OK);
     CHECK(findings.count == 0u);
@@ -648,8 +655,7 @@ static void the_first_lease_yields_to_a_static_second(void)
     CHECK(second_state().has_running);
     CHECK(crux_network_second_check_leases(5u + CRUX_NETWORK_SECOND_RETRY_MS) ==
           CRUX_NETWORK_REFUSED_NONE);
-    CHECK(first_starts == 2u &&
-          first_state().lease.state == CRUX_NETWORK_LEASE_SEARCHING);
+    CHECK(first_starts == 2u && first_state().lease.state == CRUX_NETWORK_LEASE_SEARCHING);
 }
 
 static void of_two_leases_the_second_yields(void)
@@ -678,7 +684,7 @@ static void a_retry_that_fails_is_repeated(void)
     (void)crux_network_second_check_leases(CRUX_NETWORK_SECOND_RETRY_MS + 1u);
     CHECK(net_second_port.client_starts == 2u);
     net_second_port.refuse_client = false;
-    (void)crux_network_second_check_leases(2u * CRUX_NETWORK_SECOND_RETRY_MS);
+    (void)crux_network_second_check_leases(UINT64_C(2) * CRUX_NETWORK_SECOND_RETRY_MS);
     CHECK(net_second_port.client_starts == 3u);
     CHECK(second_state().lease.state == CRUX_NETWORK_LEASE_SEARCHING);
 }

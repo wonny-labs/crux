@@ -145,8 +145,8 @@ static crux_cli_result_t say_line(crux_cli_call_t *call, const char *prefix, con
     return say(call, line);
 }
 
-static crux_cli_result_t say_settings(crux_cli_call_t *call, const char *prefix, const char *label,
-                                      bool present, const crux_network_settings_t *settings)
+static crux_cli_result_t say_settings(crux_cli_call_t *call, const char *prefix, bool present,
+                                      const crux_network_settings_t *settings, const char *label)
 {
     char values[SETTINGS_TEXT_SIZE];
     char line[LINE_SIZE - PREFIX_SIZE];
@@ -165,8 +165,7 @@ static crux_cli_result_t say_mode(crux_cli_call_t *call, const char *prefix,
                                   const crux_network_state_t *state)
 {
     char line[LINE_SIZE - PREFIX_SIZE];
-    crux_cli_result_t result =
-        say_line(call, prefix, state->dhcp ? "mode: dhcp" : "mode: static");
+    crux_cli_result_t result = say_line(call, prefix, state->dhcp ? "mode: dhcp" : "mode: static");
 
     if (result != CRUX_CLI_OK || !state->dhcp) {
         return result;
@@ -201,11 +200,11 @@ static crux_cli_result_t say_state(crux_cli_call_t *call, const char *prefix,
     } else if (state->save == CRUX_NETWORK_SAVE_FAILED) {
         save = "last save: failed";
     }
-    result = say_settings(call, prefix, "running", state->has_running, &state->running);
+    result = say_settings(call, prefix, state->has_running, &state->running, "running");
     if (result == CRUX_CLI_OK) {
         result = state->saved_dhcp
                      ? say_line(call, prefix, "saved: dhcp")
-                     : say_settings(call, prefix, "saved", state->has_saved, &state->saved);
+                     : say_settings(call, prefix, state->has_saved, &state->saved, "saved");
     }
     if (result == CRUX_CLI_OK) {
         result = say_line(call, prefix,
@@ -389,9 +388,9 @@ static crux_cli_result_t set(crux_cli_call_t *call, size_t argc, const char *con
             return CRUX_CLI_ERR_USAGE;
         }
         format_settings(&settings, values);
-        result = second ? request_second(call, false, &settings, &findings)
-                        : crux_network_settings_request(crux_cli_session(call), &settings,
-                                                        &findings);
+        result = second
+                     ? request_second(call, false, &settings, &findings)
+                     : crux_network_settings_request(crux_cli_session(call), &settings, &findings);
     }
     switch (result) {
     case CRUX_NETWORK_OK:
@@ -433,8 +432,8 @@ static crux_cli_result_t set(crux_cli_call_t *call, size_t argc, const char *con
 
 const crux_cli_command_t crux_network_settings_commands[NETWORK_SETTINGS_COMMAND_COUNT] = {
     CRUX_CLI_COMMAND("network recover", RECOVER_SUMMARY,
-                     CRUX_CLI_PERMISSION(CRUX_NETWORK_SETTINGS_PERMISSION_WRITE), 0, RECOVER_ARGS_MAX,
-                     CRUX_CLI_CHANNEL_SERIAL, recover, NULL),
+                     CRUX_CLI_PERMISSION(CRUX_NETWORK_SETTINGS_PERMISSION_WRITE), 0,
+                     RECOVER_ARGS_MAX, CRUX_CLI_CHANNEL_SERIAL, recover, NULL),
     CRUX_CLI_COMMAND("network show",
                      "show the running and saved address, and whether a restart is needed",
                      CRUX_CLI_PERMISSION(CRUX_NETWORK_SETTINGS_PERMISSION_READ), 0, 0,
