@@ -11,8 +11,9 @@
  * files in a File root that the composition binds. Logging never waits for a file.
  *
  * It is not an audit log: messages can be dropped, which is counted, and the files are neither
- * signed nor encrypted. What was logged in the last 30 seconds before a power cut can be missing,
- * and so can what was logged just before a crash. See docs/logging-contract.md.
+ * signed nor encrypted. What was logged in the last 30 seconds before a power cut can be missing.
+ * So can what was logged just before a crash; with CONFIG_CRUX_LOG_FILE_KEEP that is at most what
+ * Zephyr's log thread had not handed over yet. See docs/logging-contract.md.
  *
  * Every function is for thread context, and may be called from any thread but the log thread.
  */
@@ -78,6 +79,23 @@ crux_status_t crux_log_file_start(crux_file_root_t root, const char *start_text)
  * @retval CRUX_ERR_NOT_SUPPORTED Not in thread context.
  */
 crux_status_t crux_log_file_stop(void);
+
+/**
+ * Erase the lines that a reset would keep, for example together with the files.
+ *
+ * With CONFIG_CRUX_LOG_FILE_KEEP the lines that no file holds yet are also in RAM that a reset does
+ * not clear, and the next start of the system writes them. This erases that RAM, forgets the lines
+ * of earlier starts that are not written yet, and keeps no line until the next
+ * crux_log_file_start(). It makes no File call and leaves the files and the waiting messages of
+ * this start alone. Without that option it does nothing.
+ *
+ * @retval CRUX_OK No line is kept now.
+ * @retval CRUX_ERR_INVALID_STATE Started: call crux_log_file_stop() first.
+ * @retval CRUX_ERR_IO The memory could not be written.
+ * @retval CRUX_ERR_NOT_READY After a fatal error.
+ * @retval CRUX_ERR_NOT_SUPPORTED Not in thread context.
+ */
+crux_status_t crux_log_file_erase_kept(void);
 
 /**
  * Write what was logged before this call now, for example before a planned restart.

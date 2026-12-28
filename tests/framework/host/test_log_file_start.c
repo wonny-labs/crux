@@ -52,6 +52,8 @@ static struct {
     bool running;
     int starts;
     int stops;
+    int erased;
+    crux_status_t erase;
     char start_text[CRUX_LOG_FILE_START_TEXT_MAX + 1];
     crux_file_root_t root;
     crux_log_level_t level;
@@ -164,6 +166,16 @@ crux_status_t crux_log_file_stop(void)
         fake.during_stop();
     }
     return CRUX_OK;
+}
+
+/* Refused while it runs, as the real one. */
+crux_status_t crux_log_file_erase_kept(void)
+{
+    if (fake.running) {
+        return CRUX_ERR_INVALID_STATE;
+    }
+    fake.erased++;
+    return fake.erase;
 }
 
 crux_status_t crux_log_file_sync(uint32_t timeout_ms)
@@ -487,6 +499,7 @@ static void a_clear_removes_every_file_and_goes_on(void)
     CHECK(crux_framework_log_file_clear(&cleared) == LOG_FILE_DONE);
     CHECK(cleared.removed == FILES_MAX && cleared.left == 0u);
     CHECK(fake.running && fake.stops == 1 && fake.starts == 2 && fake.removals_while_running == 0);
+    CHECK(fake.erased == 1); /* The lines in RAM go with the files. */
     CHECK(fake.saves == 0);
 }
 
@@ -514,6 +527,19 @@ static void a_clear_that_did_not_see_the_end_is_not_done(void)
     fake.endless = true;
     CHECK(crux_framework_log_file_clear(&cleared) == LOG_FILE_INCOMPLETE);
     CHECK(cleared.removed == 64u && cleared.left == 0u && fake.running);
+}
+
+/* The files go all the same. */
+static void a_clear_that_cannot_erase_the_kept_lines_says_so(void)
+{
+    log_file_cleared_t cleared = {0u, 0u};
+
+    blank();
+    start();
+    put_files();
+    fake.erase = CRUX_ERR_IO;
+    CHECK(crux_framework_log_file_clear(&cleared) == LOG_FILE_FAILED);
+    CHECK(cleared.removed == FILES_MAX && fake.running);
 }
 
 /* Also while it is off, which is when an operator wants the old files gone. */
@@ -597,11 +623,13 @@ static void after_a_close_nothing_starts_it_again(void)
     blank();
     start();
     CHECK(crux_framework_log_file_close());
-    CHECK(!fake.running);
+    CHECK(!fake.running && fake.erased == 1);
     CHECK(crux_framework_log_file_enable(true) == LOG_FILE_BUSY);
     CHECK(crux_framework_log_file_clear(&cleared) == LOG_FILE_BUSY);
     CHECK(!fake.running && fake.saves == 0);
     CHECK(crux_framework_log_file_close()); /* the operator repeats the factory reset */
+    fake.erase = CRUX_ERR_IO;
+    CHECK(!crux_framework_log_file_close()); /* a factory reset leaves nothing unsaid */
 }
 
 int main(void)
@@ -621,6 +649,7 @@ int main(void)
     a_clear_removes_every_file_and_goes_on();
     a_clear_leaves_the_file_of_a_reader_and_says_so();
     a_clear_that_did_not_see_the_end_is_not_done();
+    a_clear_that_cannot_erase_the_kept_lines_says_so();
     a_clear_works_while_it_is_off_and_does_not_turn_it_on();
     one_change_runs_at_a_time();
     a_planned_reset_waits_half_a_second_at_most();

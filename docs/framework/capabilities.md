@@ -223,7 +223,7 @@ The command answers `restart requested`. The reset then runs before the restart,
 `!setup` at the login prompt.
 
 It removes every entry below the application data root, below the [file area](#file-area) (after it stops SSH,
-which ends every SSH and SFTP session) and below the [log files](#log-files)' directory (after it stops the file log),
+which ends every SSH and SFTP session) and below the [log files](#log-files)' directory (after it stops the file log and erases the lines that a reset keeps),
 in every image with Access, then the settings file, and then erases the accounts.
 The address of the device goes back to [the default one](#network-address).
 Before it removes anything it waits for a save that is running, saves the changes that nobody had saved, and ends
@@ -322,6 +322,9 @@ says what a file holds, when lines are written and what can be lost. This sectio
   smaller than the sum, the file log stays off and the log says `file log off: volume too small`.
 - **First line of a start.** The boot counter, the image version, the start of the Crux and application commits, and the
   reset cause.
+- **Last lines before a reset.** With the devicetree node `crux_log_file_kept` the lines that were not in a file yet stay
+  in RAM, and the next start writes them first ([rules](../logging-contract.md#lines-that-a-reset-keeps)). No board has
+  run it.
 - **Safe mode.** The file log runs there too.
 - **Restart.** A planned restart waits up to 500 ms for the last lines. A reset by the watchdog or a fatal error does not.
 
@@ -330,7 +333,7 @@ says what a file holds, when lines are written and what can be lost. This sectio
 | `log status` | Shows the state, the last error, the level, the messages written and dropped, how full the queue is, and the limits of the files. It never waits for the volume, so it does not show what the files take now | the status read permission | serial, SSH |
 | `log file on`, `log file off` | Turns the file log on or off, and saves it | `access.manage` | serial, SSH |
 | `log file level <error\|warn\|info\|debug>` | Sets the least severe level for the files (default `info`), and saves it. The console keeps its own | `access.manage` | serial, SSH |
-| `log file clear` | Removes the log files. One that a reader holds open stays, and the answer counts it. One command removes 64 files at most and says when more are left | `access.manage` | serial, SSH |
+| `log file clear` | Removes the log files, and the lines kept in RAM. One that a reader holds open stays, and the answer counts it. One command removes 64 files at most and says when more are left | `access.manage` | serial, SSH |
 
 `log file on`, `off`, `level` and `clear` use the volume and wait for as long as it hangs.
 

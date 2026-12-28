@@ -382,6 +382,35 @@ static void a_stop_between_kept_lines_changes_nothing(void)
                      "up=0 inf app: meanwhile\n"));
 }
 
+static void erases_between_kept_lines(void)
+{
+    begin("boot 8");
+    crux_file_fake_fail(CRUX_FILE_FAKE_WRITE, 1u, CRUX_FILE_ERR_IO);
+    run_until(0u);
+    CHECK(core.state == CRUX_LOG_FILE_FAILED); /* It holds the line "last". */
+    crux_log_file_core_stop(&core);
+    CHECK(crux_log_file_ring_erase(&ring));
+    crux_log_file_core_forget_kept(&core);
+    CHECK(crux_log_file_core_due(&core, &inbox) == UINT64_MAX);
+    log_line(CRUX_LOG_INFO, "after");
+    begin("boot 8");
+    CHECK(crux_log_file_core_due(&core, &inbox) == CRUX_LOG_FILE_DELAY_MS);
+    run_until(CRUX_LOG_FILE_DELAY_MS);
+}
+
+/* The files stay here, only the lines in RAM go. */
+static void erased_lines_do_not_come_back(void)
+{
+    new_device();
+    start_that_does(fails_at_once);
+    start_that_does(erases_between_kept_lines);
+    CHECK(content_is("up=0 inf app: first\n"
+                     "up=30000 inf crux_log_file: start: boot 8\n"
+                     "up=0 inf app: after\n"));
+    start_that_does(only_starts);
+    CHECK(strstr(read_files(), "last") == NULL && strstr(content, "over a reset") == NULL);
+}
+
 /* A reset at every change of the storage, also inside a change to a new file, with the storage as
  * FatFs has it and as LittleFS does. Afterwards each line is in the files once. */
 static uint32_t cut;
@@ -446,6 +475,7 @@ int main(void)
     a_kept_line_has_the_time_when_it_was_logged();
     a_failed_write_is_no_reason_to_lose_or_repeat_a_line();
     a_stop_between_kept_lines_changes_nothing();
+    erased_lines_do_not_come_back();
     every_line_is_there_once_wherever_the_reset_comes();
     checks += shared->checks;
     failures += shared->failures;

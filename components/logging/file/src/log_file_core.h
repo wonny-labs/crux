@@ -136,6 +136,9 @@ void crux_log_file_core_start(crux_log_file_core_t *core, const crux_log_file_po
                               const crux_file_lines_config_t *config, crux_file_root_t root,
                               const char *start_text);
 void crux_log_file_core_stop(crux_log_file_core_t *core);
+
+/* Forgets the lines of earlier starts that are not written yet. Only while it is stopped. */
+void crux_log_file_core_forget_kept(crux_log_file_core_t *core);
 /* When the next pass starts, or UINT64_MAX when there is nothing to write. */
 uint64_t crux_log_file_core_due(const crux_log_file_core_t *core,
                                 const crux_log_file_inbox_t *inbox);

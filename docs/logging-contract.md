@@ -98,7 +98,7 @@ the only result that says so: check it, and give it time for Zephyr's log thread
 `CRUX_ERR_IO` when the call sees a loss of messages, even if it wrote others. While other threads
 log without a pause it can take longer, or end with `CRUX_ERR_TIMEOUT`.
 `crux_log_file_stop()` leaves no file open, for example before the root's files are erased. Remove the files with
-Crux File; the file log has no call for it.
+Crux File; the file log has no call for it. Erase the [lines that a reset keeps](#lines-that-a-reset-keeps) as well.
 
 `crux_log_file_get_status()` gives the state, the last File error and the counts. `progress_age_ms` above about a
 minute means that a File call hangs.
@@ -150,7 +150,7 @@ but not within 10 seconds of the last one. Each write opens the newest file, app
 | Event | Effect |
 | --- | --- |
 | Power cut | What was not written is lost: up to 30 seconds of messages, or more while writes fail. Lines from before the last sync stay |
-| Fatal error or `log_panic()` | What was queued is lost, and no other line is written until the restart. If threads still run, the File operation that had begun is finished: at most one line, with the change of files that it needs, or one sync and close. After `log_panic()` the UART or console still shows the messages, except security events on a [shared UART](cli-contract.md#console-and-logging-on-one-uart). The framework's fatal error handler resets without that call, so there they are lost too |
+| Fatal error or `log_panic()` | What was queued is lost, except [lines that a reset keeps](#lines-that-a-reset-keeps), and no other line is written until the restart. If threads still run, the File operation that had begun is finished: at most one line, with the change of files that it needs, or one sync and close. After `log_panic()` the UART or console still shows the messages, except security events on a [shared UART](cli-contract.md#console-and-logging-on-one-uart). The framework's fatal error handler resets without that call, so there they are lost too |
 | Full queue | New messages are dropped. Their number is written as a line and counted in the status |
 | File error | The state is `FAILED`, with a new attempt every minute. The line that failed is kept |
 | Root not bound, or a reader holds the file | The state is `WAITING`, with a new attempt every 10 seconds |
@@ -159,6 +159,36 @@ but not within 10 seconds of the last one. Each write opens the newest file, app
 Logging never waits for a file. The file log's own thread makes every File call, so a slow or hanging storage
 delays neither the callers nor the other outputs. It can delay other users of Crux File: File makes one call at a
 time, so each of them can wait for one File call of the file log, such as the write of a line or the sync.
+
+### Lines that a reset keeps
+
+With `CONFIG_CRUX_LOG_FILE_KEEP` each line for the files also goes into RAM that a reset does not clear. The next start
+writes the lines that no file holds yet, at once and before its own. So the files show what came just before a crash:
+
+```text
+up=81234 inf app: valve 3 opened
+up=81240 err app: valve 3 does not answer
+up=505 --- 2 lines above kept in RAM over a reset, start: boot 12 version 1.4.0 reset power-on ---
+up=505 inf crux_log_file: start: boot 13 version 1.4.0 reset software
+```
+
+The line with `---` ends the lines of each earlier start and repeats what that start said about itself. The lines above
+it have the times of their own start. When the oldest lines had to make room, a line `log messages dropped` stands
+first.
+
+| What | Rule |
+| --- | --- |
+| Memory | A `zephyr,retained-ram` node with the label `crux_log_file_kept`, of at least 2048 bytes, that nothing else uses. The option is on when the node is there and `CONFIG_RETAINED_MEM=y`. It takes the same size of normal RAM too |
+| Which resets | Those that leave this memory alone, which is a fact of the board: check it there. A power loss clears it |
+| Lost anyway | A line that Zephyr's log thread had not taken over yet. With Zephyr's defaults that is up to one second or nine messages. `CONFIG_LOG_PROCESS_TRIGGER_THRESHOLD=1` wakes the thread for each message |
+| Twice | A reset in the moment between the sync of a file and the note of it in RAM repeats the lines of that write. After a failed sync a line can also stand twice |
+| Damaged | Each line has a checksum. A damaged one is left out and counted as dropped |
+| Another image | Its lines are written too: after an update that failed they are the ones that matter |
+| File log not started | Lines are kept all the same, and the next start of the file log writes them |
+| Secrets | [The same rule](#what-must-not-be-logged) as for the files |
+
+`crux_log_file_erase_kept()` erases them, for example with the files. Call it after `crux_log_file_stop()`. No line is
+kept then until the next `crux_log_file_start()`.
 
 ### What the image must provide
 

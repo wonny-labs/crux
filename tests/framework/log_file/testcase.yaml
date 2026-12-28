@@ -48,6 +48,7 @@ tests:
         - "last fault channel storage"
         - "file log on level=warn"
         - "log scenario: the files kept what was written before the hang"
+        - "log scenario: the lines that the hang kept out of the files came from RAM"
         - "log scenario: log status answers while the medium hangs"
         - "log scenario: factory reset requested while the medium hangs"
         - "factory reset: the file log did not stop, nothing was removed"

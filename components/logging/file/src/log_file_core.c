@@ -472,6 +472,17 @@ void crux_log_file_core_stop(crux_log_file_core_t *core)
     core->error = CRUX_FILE_OK;
 }
 
+void crux_log_file_core_forget_kept(crux_log_file_core_t *core)
+{
+    if (kept_line_held(core)) {
+        core->line_held = false;
+    }
+    if (core->kept != NULL) {
+        core->kept->at = core->kept->used;
+    }
+    core->kept_lines = 0u;
+}
+
 uint64_t crux_log_file_core_due(const crux_log_file_core_t *core,
                                 const crux_log_file_inbox_t *inbox)
 {
