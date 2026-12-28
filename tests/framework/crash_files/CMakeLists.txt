@@ -22,7 +22,8 @@ endif()
 
 target_sources(app PRIVATE src/test_crash_files.c ../common/scenario.c ../common/retained_env.c)
 target_include_directories(app PRIVATE ../common)
-target_link_libraries(app PRIVATE crux::framework crux::access crux::file crux::file_service)
+target_link_libraries(app PRIVATE crux::framework crux::access crux::file crux::file_service
+    crux::security_event)
 # Test-only: the session creation of Crux Access for channel adapters, as in the storage scenario.
 target_include_directories(app PRIVATE "${ZEPHYR_CRUX_MODULE_DIR}/components/access/adapter")
 crux_framework_image()
