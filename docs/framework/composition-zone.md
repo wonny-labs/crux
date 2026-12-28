@@ -327,7 +327,7 @@ hook, so the public interface is not enough for these. `FRAMEWORK_OS_ZEPHYR_HEAD
 | `zephyr/device.h` | The device of the retained region, for the retention API, and that of the crash record. |
 | `zephyr/devicetree.h` | The lookup of the retained region by its node label `crux_framework_retained`, which the board overlay names, and of the crash record's memory by `crux_framework_crash`. |
 | `zephyr/debug/coredump.h` | The core dump backend that puts Zephyr's core dump into the crash record. Established mechanism: Zephyr documents the backend interface for a backend of the image (`CONFIG_DEBUG_COREDUMP_BACKEND_OTHER`). |
-| `zephyr/drivers/retained_mem.h` | The memory of the crash record. The retention API is not enough: it has one checksum over all of its bytes, so a reset in the middle of a dump would make every part unreadable. Established mechanism: Zephyr's retained memory driver interface. |
+| `zephyr/drivers/retained_mem.h` | The memory of the crash record. The retention API is not used for it, because it renews one checksum over the whole area at every write, and a half-written dump would look valid. Established mechanism: Zephyr's retained memory driver interface. |
 
 `tests/framework/fixture/image/src`, the composition zone, the core and `include` keep failing on each of them, except
 `zephyr/devicetree.h`, which the composition zone already has. `tests/framework/tooling/test_boundary.py`

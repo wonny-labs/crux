@@ -443,6 +443,8 @@ config CRUX_FRAMEWORK_FATAL_RESET
 config CRUX_FRAMEWORK_CRASH_DUMP
 	bool "Keep the registers and the stack of a fatal error over the reset"
 	depends on ARCH_SUPPORTS_COREDUMP
+	# The record has the registers in the order of Zephyr's dump of this architecture.
+	depends on CPU_CORTEX_M
 	depends on RETAINED_MEM
 	depends on $(dt_nodelabel_enabled,crux_framework_crash)
 	select DEBUG_COREDUMP

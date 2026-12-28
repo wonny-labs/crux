@@ -57,6 +57,9 @@ BUILD_ASSERT(!IS_ENABLED(CONFIG_DCACHE) || IS_ENABLED(CONFIG_CACHE_MANAGEMENT),
 BUILD_ASSERT(IS_ENABLED(CONFIG_DEBUG_COREDUMP_BACKEND_OTHER) &&
                  IS_ENABLED(CONFIG_DEBUG_COREDUMP_MEMORY_DUMP_MIN),
              "the crash record is the core dump backend of the image and holds one thread");
+BUILD_ASSERT(!IS_ENABLED(CONFIG_DEBUG_COREDUMP_THREADS_METADATA),
+             "scripts/crash_dump.py does not read a dump with a list of threads: set "
+             "CONFIG_DEBUG_COREDUMP_THREADS_METADATA=n");
 BUILD_ASSERT(!IS_ENABLED(CONFIG_DEBUG_COREDUMP_FATAL_UNLOCK_IRQS),
              "the dump runs with interrupts masked");
 /* Each of these reads the thread, walks its stack or logs registers before the dump. */
@@ -66,10 +69,8 @@ BUILD_ASSERT(!IS_ENABLED(CONFIG_EXCEPTION_DUMP) && !IS_ENABLED(CONFIG_EXCEPTION_
              "CONFIG_ARCH_STACKWALK=n: they run before the dump and can fault again");
 BUILD_ASSERT(!IS_ENABLED(CONFIG_SIMPLIFIED_EXCEPTION_CODES),
              "the crash record needs the exact reason: set CONFIG_SIMPLIFIED_EXCEPTION_CODES=n");
-#ifdef CONFIG_CPU_CORTEX_M
 BUILD_ASSERT(IS_ENABLED(CONFIG_EXTRA_EXCEPTION_INFO),
              "without CONFIG_EXTRA_EXCEPTION_INFO=y the dump has no r4 to r11");
-#endif
 
 static const struct device *const area = DEVICE_DT_GET(CRASH_NODE);
 

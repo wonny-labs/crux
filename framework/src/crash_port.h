@@ -7,7 +7,9 @@
  * (framework/ports/zephyr/crash_zephyr.c) in an image with CONFIG_CRUX_FRAMEWORK_CRASH_DUMP. It is
  * the backend of Zephyr's core dump, which Zephyr calls before the fatal error handler, and it
  * keeps the record in the retained memory that the devicetree node label crux_framework_crash
- * names. No call waits or takes a lock.
+ * names. No call waits. The only lock is the spinlock of the kernel's clock, for the uptime
+ * (k_uptime_get_32()): on one processor it only masks interrupts, but with CONFIG_SPIN_VALIDATE=y a
+ * fault in the clock's own code fails once more there.
  */
 
 #include <stdbool.h>

@@ -6,7 +6,8 @@ With `CONFIG_CRUX_FRAMEWORK_CRASH_DUMP` a fatal error leaves a **crash record** 
 start logs which code failed. For more, save the RAM with a debug probe and open it in GDB: the call stack and the local
 variables of the thread that failed.
 
-The record has run on an emulated Cortex-M7 (QEMU) only. No board has shown that its RAM keeps the record over a reset.
+It needs an Arm Cortex-M processor. The record has run on an emulated Cortex-M7 (QEMU) only. No board has shown that its
+RAM keeps the record over a reset.
 
 ## Turn it on
 
