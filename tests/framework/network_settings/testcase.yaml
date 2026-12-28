@@ -89,6 +89,7 @@ tests:
       - EXTRA_DTC_OVERLAY_FILE=second.overlay
     extra_configs:
       - CONFIG_CRUX_NETWORK_SETTINGS_SECOND=y
+      - CONFIG_NET_IPV4_NBR_CACHE=y
       - CONFIG_CRUX_FRAMEWORK_NETWORK_SECOND_ADDRESS="198.18.0.1"
     harness: console
     harness_config:

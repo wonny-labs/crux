@@ -329,8 +329,8 @@ commands, its five parameters and their meaning in both, so settings that are al
 
 | Item | Rule | Reason |
 | --- | --- | --- |
-| Gateway | Only the first interface has one. A router that a DHCP server names on the second is not used. | One default route: a second one would make the way out depend on the order of the interfaces |
-| Forwarding | None between the two. The option excludes `CONFIG_NET_IPV4_FORWARDING`. | The two networks stay apart |
+| Gateway | Only the first interface has one. A router that a DHCP server names on the second is not used. | One way out to a host outside both networks: [the default router](#second-interface-router) |
+| Forwarding | None between the two. The option excludes `CONFIG_NET_IPV4_FORWARDING` and `CONFIG_NET_IPV6_FORWARDING`. | The two networks stay apart |
 | Networks | The two must not overlap | A sender chooses its interface by the network ([RFC 1122](https://www.rfc-editor.org/rfc/rfc1122) section 3.3.1.1), so an overlap would send answers to the wrong one |
 | Default | A static address that the composition gives, in a network of its own | A known address without a server |
 | Save, recovery and events | One of its own, with the same permissions and worker. An event of it has the subject `port2`. | |
@@ -359,10 +359,26 @@ To give one interface the network of the other, move the other one first, by one
 one gets no address and the boot reports it. A board with two Ethernet controllers therefore sets its default interface
 before the boot call. The build refuses `CONFIG_NET_IF_MAX_IPV4_COUNT` below 2.
 
+<a id="second-interface-router"></a>
+**A host outside both networks.** Zephyr does not look at the gateway of an interface when it picks one for a new connection. It
+takes the interface of its default router, and without one the address with the most leading bits in common with the host, which
+can be the second interface's. The Zephyr apply port therefore registers the gateway of the first interface as Zephyr's default
+router. Zephyr uses it with `CONFIG_NET_IPV4_ROUTE`, which is on by default in an image with ARP, so with Ethernet, and which
+the build requires. Limits:
+
+- With DHCP on the first interface, Zephyr's client sets the gateway alone. The default router follows when the running values or the
+  lease are next read, as `crux_network_second_check_leases()` does. Until then the choice is the one by leading bits.
+- While the first interface has no gateway or no address, that choice remains too, and such a host cannot be reached.
+- With DHCP on the second interface, the router that its server names stays set as its gateway until the same next read.
+- The default router takes one place of `CONFIG_NET_MAX_ROUTERS`, which IPv6 routers share. Without a free place the port logs an error.
+- An application with its own apply port registers the router itself.
+
 **Services on the second interface.** A listener on every address answers on both interfaces, and Zephyr also accepts a packet for the
 address of the other one. `CONFIG_CRUX_NETWORK_SETTINGS_SECOND_FILTER` adds `crux_network_second_refuse_tcp()`
 (`<crux/network_settings_second_filter.h>`), which drops the TCP packets for the ports that the composition names when they come in on the
-second interface. It is a rule of Zephyr's packet filter, a documented Zephyr option, and covers IPv4.
+second interface. It is a rule of Zephyr's packet filter, a documented Zephyr option, and covers IPv4. It matches the network interface of the chosen
+node only: a VLAN on the same port is an interface of its own, and its packets are not covered. When the node has no network
+interface, the call logs an error and the rule matches nothing.
 
 ## Commands
 

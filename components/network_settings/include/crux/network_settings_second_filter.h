@@ -21,7 +21,8 @@ extern "C" {
  * ports, whatever address of the device it names.
  *
  * A listener's address alone does not do this: one that listens on every address answers on both
- * interfaces, and Zephyr also accepts a packet for the address of the other interface.
+ * interfaces, and Zephyr also accepts a packet for the address of the other interface. A VLAN on
+ * the same port is an interface of its own, and its packets are not dropped.
  *
  * @param ports Port numbers in host order. Not copied: the array must stay valid and unchanged.
  * @param count How many.
@@ -29,7 +30,8 @@ extern "C" {
  * Call it once, on one thread, before the interface gets an address; a later call does nothing. It
  * is a rule at the head of Zephyr's list for packets to this device. A rule that the application
  * adds goes in with npf_insert_local_in_recv_rule(), because Zephyr appends nothing behind the
- * default rule that this call puts in an empty list.
+ * default rule that this call puts in an empty list. When the chosen node has no network interface,
+ * it logs an error and drops nothing.
  */
 void crux_network_second_refuse_tcp(const uint16_t *ports, size_t count);
 

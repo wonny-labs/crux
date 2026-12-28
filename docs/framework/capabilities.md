@@ -215,12 +215,14 @@ A product with a second network interface gives it an address of its own with `C
 
 The operator changes it with `network set port2 <address>/<prefix length>`, `network set port2 dhcp` in an image with
 [DHCP](#dhcp), and `network recover port2`. The port has no gateway, the device forwards nothing between the two ports, and their networks must differ;
-the build refuses two defaults in one network. The rules are in [the service's document](../network-settings-service.md#second-interface).
+the build refuses two defaults in one network. A host outside both networks is reached through the gateway of the first port, with
+[limits](../network-settings-service.md#second-interface-router) while that port waits for a DHCP lease or has no gateway. The rules are in [the service's document](../network-settings-service.md#second-interface).
 
 - **Management stays on the first port.** The device drops every connection to the ports of HTTPS management and SSH that comes in
   on the second one, whatever address it names. `CONFIG_CRUX_FRAMEWORK_NETWORK_SECOND_MANAGEMENT=y` allows both there; HTTPS
   management then listens on every address. The filter covers these two TCP ports only: a listener of the application answers on both
-  ports unless the application binds it to one address.
+  ports unless the application binds it to one address. A VLAN on the second port is an interface of its own, which the filter does
+  not cover.
 - **The filter is a rule of Zephyr's packet filter** ([the service's document](../network-settings-service.md#second-interface)). An application with rules of its own
   adds them with `npf_insert_local_in_recv_rule()`, not with the append call.
 - **Health and start.** The network's health is the first port's alone, so an unplugged second port never holds the application. The log names

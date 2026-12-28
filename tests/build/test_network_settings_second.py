@@ -81,7 +81,8 @@ class Module(unittest.TestCase):
         self.assertNotRegex(text, r"(?m)^\s+default\s+y\b")
         self.assertRegex(text, r"(?m)^\s+bool\s+\"[^\"]*\[EXPERIMENTAL\]\"")
         needed = " ".join(re.findall(r"^\tdepends on (.*)$", text, flags=re.MULTILINE)).split()
-        for symbol in ("CRUX_NETWORK_SETTINGS", "!CRUX_NETWORK_SETTINGS_NO_APPLY", "!NET_IPV4_FORWARDING"):
+        for symbol in ("CRUX_NETWORK_SETTINGS", "!CRUX_NETWORK_SETTINGS_NO_APPLY", "!NET_IPV4_FORWARDING",
+                       "!NET_IPV6_FORWARDING"):
             self.assertIn(symbol, needed)
 
     def test_two_interfaces_get_an_ipv4_configuration_by_default(self):
@@ -112,12 +113,13 @@ class Module(unittest.TestCase):
 class Refusal(unittest.TestCase):
     """second_check.cmake, run by CMake itself."""
 
-    def run_check(self, count):
+    def run_check(self, count, route="y"):
         if shutil.which("cmake") is None:
             self.skipTest("cmake is not installed")
         with tempfile.TemporaryDirectory() as folder:
             script = pathlib.Path(folder) / "check.cmake"
             script.write_text(f'set(CONFIG_NET_IF_MAX_IPV4_COUNT "{count}")\n'
+                              f'set(CONFIG_NET_IPV4_ROUTE "{route}")\n'
                               f'include("{(PORT / "second_check.cmake").as_posix()}")\n'
                               "crux_network_settings_second_check()\n")
             done = subprocess.run(["cmake", "-P", str(script)], capture_output=True, text=True, check=False)
@@ -128,6 +130,11 @@ class Refusal(unittest.TestCase):
         self.assertNotEqual(0, code)
         self.assertIn("CONFIG_NET_IF_MAX_IPV4_COUNT", text)
         self.assertEqual((0, ""), self.run_check(2))
+
+    def test_an_image_that_ignores_the_default_router_is_refused(self):
+        code, text = self.run_check(2, route="")
+        self.assertNotEqual(0, code)
+        self.assertIn("CONFIG_NET_IPV4_ROUTE", text)
 
 
 if __name__ == "__main__":

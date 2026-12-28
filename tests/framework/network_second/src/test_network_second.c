@@ -20,6 +20,7 @@
 #include <zephyr/device.h>
 #include <zephyr/devicetree.h>
 #include <zephyr/kernel.h>
+#include <zephyr/net/net_context.h>
 #include <zephyr/net/net_if.h>
 #include <zephyr/net/net_ip.h>
 #include <zephyr/net/net_pkt.h>
@@ -146,6 +147,81 @@ ZTEST(network_second, test_one_interface_for_both_is_refused)
     crux_network_settings_port_dhcp_lease(&lease);
     zassert_equal(lease.state, CRUX_NETWORK_LEASE_NONE);
     check_values(crux_network_second_port_running, &second_static);
+}
+
+/* --- the way out: the first interface has the gateway, the second one its own network only --- */
+
+/* 198.51.100.9 has ten leading bits in common with the network of the second interface and five
+ * with the one of the first, and is in neither. */
+#define DISTANT ADDRESS(198, 51, 100, 9)
+
+/* The interface that Zephyr picks for a host, checked with a datagram that is really sent. */
+static struct net_if *way_to(uint32_t host)
+{
+    struct net_sockaddr_in to = {.sin_family = NET_AF_INET, .sin_port = net_htons(9u)};
+    const struct net_in_addr *source = NULL;
+    struct net_context *context;
+    struct net_if *iface;
+    struct net_if *owner = NULL;
+    const char byte = 0;
+
+    to.sin_addr.s_addr = net_htonl(host);
+    iface = net_if_ipv4_select_src_iface_addr(&to.sin_addr, &source);
+    zassert_not_null(source);
+    zassert_not_null(net_if_ipv4_addr_lookup(source, &owner));
+    zassert_equal(owner, iface, "the source address is another interface's");
+
+    atomic_set(&dhcp_server_others[0], 0);
+    atomic_set(&dhcp_server_others[1], 0);
+    zassert_ok(net_context_get(NET_AF_INET, NET_SOCK_DGRAM, NET_IPPROTO_UDP, &context));
+    zassert_ok(
+        net_context_connect(context, (struct net_sockaddr *)&to, sizeof to, NULL, K_NO_WAIT, NULL));
+    zassert_equal(net_context_send(context, &byte, sizeof byte, NULL, K_NO_WAIT, NULL),
+                  (int)sizeof byte);
+    k_sleep(K_MSEC(200));
+    zassert_ok(net_context_put(context));
+    zassert_equal(atomic_get(&dhcp_server_others[0]), iface == second_iface() ? 0 : 1);
+    zassert_equal(atomic_get(&dhcp_server_others[1]), iface == second_iface() ? 1 : 0);
+    return iface;
+}
+
+ZTEST(network_second, test_a_distant_host_is_reached_through_the_gateway)
+{
+    static const crux_network_settings_t other_gateway = {ADDRESS(192, 0, 2, 10), 24u, true,
+                                                          ADDRESS(192, 0, 2, 254)};
+    static const crux_network_settings_t no_gateway = {ADDRESS(192, 0, 2, 10), 24u, false, 0u};
+    struct net_if_router *router;
+
+    zassert_equal(way_to(DISTANT), default_iface);
+    zassert_equal(way_to(ADDRESS(192, 0, 2, 77)), default_iface);
+    zassert_equal(way_to(ADDRESS(198, 18, 9, 9)), second_iface());
+
+    /* One router, which follows the settings. */
+    zassert_true(crux_network_settings_port_apply(&other_gateway));
+    router = net_if_ipv4_router_find_default(NULL, NULL);
+    zassert_not_null(router);
+    zassert_equal(net_ntohl(net_if_router_ipv4(router)->s_addr), other_gateway.gateway);
+    zassert_equal(way_to(DISTANT), default_iface);
+    zassert_true(crux_network_settings_port_apply(&no_gateway));
+    zassert_is_null(net_if_ipv4_router_find_default(NULL, NULL));
+}
+
+ZTEST(network_second, test_the_gateway_of_a_lease_is_the_way_out_too)
+{
+    crux_network_settings_t running;
+
+    zassert_true(crux_network_settings_port_dhcp_start());
+    zassert_is_null(net_if_ipv4_router_find_default(NULL, NULL));
+    zassert_true(crux_network_second_port_dhcp_start());
+    k_sleep(K_SECONDS(FIRST_LEASE_S));
+    /* The composition reads both periodically (crux_network_second_check_leases()). */
+    zassert_true(crux_network_settings_port_running(&running));
+    zassert_true(crux_network_second_port_running(&running));
+    /* The lease of the second interface is 198.51.100.60, so this host is distant to both and
+     * nearer to it. */
+    zassert_equal(way_to(ADDRESS(198, 51, 200, 9)), default_iface);
+    crux_network_settings_port_dhcp_stop();
+    zassert_is_null(net_if_ipv4_router_find_default(NULL, NULL));
 }
 
 /* --- the filter, which no test can take out again: the names set the order --- */

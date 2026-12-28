@@ -1283,13 +1283,15 @@ config CRUX_NETWORK_SETTINGS_SECOND
 	bool "A second network interface with settings of its own [EXPERIMENTAL]"
 	depends on CRUX_NETWORK_SETTINGS && !CRUX_NETWORK_SETTINGS_NO_APPLY
 	depends on !NET_IPV4_FORWARDING
+	depends on !NET_IPV6_FORWARDING
 	help
 	  Experimental. Adds <crux/network_settings_second.h>: a second interface with a static address
 	  of its own, or DHCP where the image has CONFIG_CRUX_NETWORK_SETTINGS_DHCP. The network
 	  commands take the word port2 for it. It has no gateway, its network must differ from the first
-	  one's, and the device forwards nothing between the two. Its choice is one parameter, net.port2,
-	  and takes one of the 32 places of the configuration table; the five of the first interface do
-	  not change.
+	  one's, and the device forwards nothing between the two. A host outside both networks is reached
+	  through the first one's gateway, which needs CONFIG_NET_IPV4_ROUTE. Its choice is one
+	  parameter, net.port2, and takes one of the 32 places of the configuration table; the five of
+	  the first interface do not change.
 
 	  The service then also needs the functions of <crux/network_settings_second_port.h>
 	  (Experimental). CONFIG_CRUX_NETWORK_SETTINGS_APPLY_ZEPHYR builds them for the interface of the

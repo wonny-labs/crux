@@ -7,6 +7,7 @@
 
 #include <zephyr/device.h>
 #include <zephyr/devicetree.h>
+#include <zephyr/logging/log.h>
 #include <zephyr/net/net_if.h>
 #include <zephyr/net/net_ip.h>
 #include <zephyr/net/net_pkt.h>
@@ -19,6 +20,8 @@
 
 BUILD_ASSERT(DT_HAS_CHOSEN(crux_network_port2),
              "CONFIG_CRUX_NETWORK_SETTINGS_SECOND needs the chosen node crux,network-port2");
+
+LOG_MODULE_REGISTER(crux_network_filter, LOG_LEVEL_ERR);
 
 static struct {
     const uint16_t *ports;
@@ -72,6 +75,9 @@ void crux_network_second_refuse_tcp(const uint16_t *ports, size_t count)
     refused.ports = ports;
     refused.count = count;
     on_second.iface = net_if_lookup_by_dev(DEVICE_DT_GET(DT_CHOSEN(crux_network_port2)));
+    if (on_second.iface == NULL) {
+        LOG_ERR("the chosen node crux,network-port2 has no network interface: nothing is filtered");
+    }
     if (sys_slist_is_empty(&npf_local_in_recv_rules.rule_head)) {
         npf_insert_local_in_recv_rule(&npf_default_ok);
     }

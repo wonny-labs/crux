@@ -28,8 +28,11 @@
  *
  * With CONFIG_CRUX_NETWORK_SETTINGS_SECOND it does the same for a second interface, the one of the
  * chosen node crux,network-port2 (<crux/network_settings_second_port.h>). That interface never
- * keeps a gateway. If it is also Zephyr's default interface, the first one has none: its functions
- * then return false, so that the two never set the same interface. */
+ * keeps a gateway. The gateway of the first interface is then also registered as Zephyr's default
+ * router, because Zephyr picks the interface for a host outside both networks by its routers, and
+ * without one by the address with the most leading bits in common. If the second interface is also
+ * Zephyr's default interface, the first one has none: its functions then return false, so that the
+ * two never set the same interface. */
 #include <crux/network_settings_apply_port.h>
 #if defined(CRUX_NETWORK_SETTINGS_DHCP)
 #include <crux/network_settings_dhcp_port.h>
@@ -40,6 +43,7 @@
 
 #include <zephyr/device.h>
 #include <zephyr/devicetree.h>
+#include <zephyr/logging/log.h>
 #endif
 
 #include <zephyr/kernel.h>
@@ -56,6 +60,8 @@
 BUILD_ASSERT(DT_HAS_CHOSEN(crux_network_port2),
              "CONFIG_CRUX_NETWORK_SETTINGS_SECOND needs the chosen node crux,network-port2");
 
+LOG_MODULE_REGISTER(crux_network_apply, LOG_LEVEL_ERR);
+
 static struct net_if *second_interface(void)
 {
     return net_if_lookup_by_dev(DEVICE_DT_GET(DT_CHOSEN(crux_network_port2)));
@@ -71,6 +77,41 @@ static struct net_if *first_interface(void)
 static struct net_if *first_interface(void)
 {
     return net_if_get_default();
+}
+#endif
+
+#if defined(CRUX_NETWORK_SETTINGS_SECOND)
+static K_MUTEX_DEFINE(router_lock);
+
+/* Makes the gateway of the first interface Zephyr's default router. Zephyr's DHCP client sets the
+ * gateway alone, so the calls that read a lease come here too, on any thread. */
+static void follow_gateway(void)
+{
+    static bool reported;
+    struct net_if *iface = first_interface();
+    struct net_if_router *router;
+    struct net_in_addr gateway;
+
+    if (iface == NULL) {
+        return;
+    }
+    (void)k_mutex_lock(&router_lock, K_FOREVER);
+    gateway = net_if_ipv4_get_gw(iface);
+    router = net_if_ipv4_router_find_default(iface, NULL);
+    if (router != NULL && net_if_router_ipv4(router)->s_addr != gateway.s_addr) {
+        (void)net_if_ipv4_router_rm(router);
+        router = NULL;
+    }
+    if (router == NULL && gateway.s_addr != 0u &&
+        net_if_ipv4_router_add(iface, &gateway, true, 0u) == NULL && !reported) {
+        reported = true;
+        LOG_ERR("no place for the default router: see CONFIG_NET_MAX_ROUTERS");
+    }
+    (void)k_mutex_unlock(&router_lock);
+}
+#else
+static void follow_gateway(void)
+{
 }
 #endif
 
@@ -225,7 +266,10 @@ static bool apply_to(struct net_if *iface, const crux_network_settings_t *settin
 
 bool crux_network_settings_port_apply(const crux_network_settings_t *settings)
 {
-    return apply_to(first_interface(), settings);
+    bool applied = apply_to(first_interface(), settings);
+
+    follow_gateway();
+    return applied;
 }
 
 struct running_view {
@@ -279,6 +323,7 @@ static bool running_on(struct net_if *iface, crux_network_settings_t *settings)
 
 bool crux_network_settings_port_running(crux_network_settings_t *settings)
 {
+    follow_gateway();
     return running_on(first_interface(), settings);
 }
 
@@ -313,12 +358,16 @@ static void stop_client(struct net_if *iface)
 
 bool crux_network_settings_port_dhcp_start(void)
 {
-    return start_client(first_interface());
+    bool started = start_client(first_interface());
+
+    follow_gateway();
+    return started;
 }
 
 void crux_network_settings_port_dhcp_stop(void)
 {
     stop_client(first_interface());
+    follow_gateway();
 }
 
 /* What the client wrote about its lease. Its lock is private to Zephyr. */
@@ -402,6 +451,7 @@ static void lease_on(struct net_if *iface, crux_network_lease_t *lease)
 
 void crux_network_settings_port_dhcp_lease(crux_network_lease_t *lease)
 {
+    follow_gateway();
     lease_on(first_interface(), lease);
 }
 
