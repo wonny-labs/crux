@@ -74,7 +74,7 @@ How the earlier rows read after W13:
 | W4 | Stands. Sign-in and forced password change are core. |
 | W5 | Stands. The milestone keeps its title. |
 | W6 | Replaced. Two parts carry on: Crux ships no Angular components, and the Angular example runs in CI and is packaged on `native_sim` in #220. |
-| W7, W8, W10, W11 | Stand. |
+| W7, W8, W10, W11 | Stand. [DHCP in the network settings service](../network-settings-service.md#dhcp) later replaced W8 and narrowed W7. |
 | W9 | Stands for a composition that includes the reboot service. *Author's reading:* W13 classes reboot as Advanced, so a composition may leave the service out, and then it has no policy to state. |
 | W12 | Stands. *Author's reading of W16:* its per-asset generation applies to firmware-embedded assets, which is the only source W12 had in view. |
 

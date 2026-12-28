@@ -3,7 +3,7 @@
 Status: Host results, and the routes run over HTTPS on `native_sim` in [the services image](native-management-services.md) with a no-op apply port. The optional Zephyr apply port has a `native_sim` loopback suite. The framework composes the service with that port, and its scenario `tests/framework/network_settings` covers a change, a restart and a recovery on the loopback interface ([behaviour](framework/capabilities.md#network-address)). Nothing here has run on a board, and nothing has applied an address to a physical interface. Host and `native_sim` results are interim
 results, and physical evidence stays tracked apart. Decisions W5 to W8 and W14 of [the frontend foundation
 design](plans/web-frontend-foundation-design.md#network-settings) and [the owner's approval on #183](https://github.com/wonny-labs/crux/issues/183#issuecomment-6637976084)
-are the basis.
+are the basis. [DHCP](#dhcp) replaces W8 and narrows W7.
 
 Owner: `components/network_settings`. Public header `<crux/network_settings.h>`, usage target `crux::network_settings`.
 The routes are in `components/web/management/web_management_network.c` and are described in
@@ -26,6 +26,7 @@ The routes are in `components/web/management/web_management_network.c` and are d
 | The mock and the TypeScript client | **Changed, small** | Node.js unit tests, including the shared vectors |
 | Apply port: Host fake, and a no-op provider for a composition that applies nothing | **Built** | The fake is used by every other suite. The no-op is linked by `tests/network_settings/no_apply.c`, which shows that its boot report reads not applied. |
 | Apply port on Zephyr, over `net_if`, selected by `CONFIG_CRUX_NETWORK_SETTINGS_APPLY_ZEPHYR` | **Built, optional** | A `native_sim` suite on the loopback interface (`tests/network_settings/zephyr`). The framework selects it with `CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS`. |
+| DHCP as a choice, selected by `CONFIG_CRUX_NETWORK_SETTINGS_DHCP` | **Built, optional** | Host with a fake port, and Zephyr's client on `native_sim` with a small server in the test (`tests/framework/network_dhcp`). No real server and no board. |
 | A composition that serves the routes, links the service or owns the table | **Not in #213.** [The services image](native-management-services.md) of #242 does, with a no-op apply port, and so does the framework, without the routes and with the Zephyr port. | `native_sim` |
 | `native_sim` | **Not run by #213.** Run later in [the services image](native-management-services.md): the read, and a change that answers `501 not_supported` because nothing can be saved. | `native_sim` |
 | RT1060 compile | **Not run.** | |
@@ -55,7 +56,8 @@ flowchart TB
 `crux_netif` stays read-only and no native type reaches a public header. The apply port is the public
 `<crux/network_settings_apply_port.h>` (Experimental; ADR-0004 decision C3): two declarations,
 `crux_network_settings_port_apply` and `crux_network_settings_port_running`, that the product implements with its own
-native code. The event port stays private in `components/network_settings/src/network_settings_port.h`.
+native code. An image with DHCP also has the two functions of `<crux/network_settings_dhcp_port.h>`
+([DHCP](#dhcp)). The event port stays private in `components/network_settings/src/network_settings_port.h`.
 
 ## The five parameters
 
@@ -78,6 +80,9 @@ The check key is a 32-bit mix of a fixed tag and the three values: FNV-1a, then 
 made of parts of two sets from a whole one, but not always: two sets can share a 32-bit key, as 10.0.225.100/23 and
 10.243.205.41/17 do, both without a gateway. A save therefore [stores a key of zero](#save), which no set has, before it writes a
 value. The key is not a defence against anyone who can write the store, who can also write a matching key.
+
+A saved choice of DHCP uses the same five parameters: address, prefix length and gateway are 0, and the check key is that of
+a second tag. No static set can have these values, because 0.0.0.0 fails the [rules](#rules).
 
 ## Rules
 
@@ -120,7 +125,11 @@ flowchart TD
     flag -->|"yes"| r_dis["DISABLED: a recovery, or a save that failed at the flag"]
     flag -->|"no"| miss{"Any record missing?"}
     miss -->|"yes"| r_inc["INCOMPLETE: a mixed set"]
-    miss -->|"no"| val{"Values pass the rules?"}
+    miss -->|"no"| dhcp{"All three zero with the check key of DHCP, in an image with DHCP?"}
+    dhcp -->|"yes"| client{"Client starts?"}
+    client -->|"yes"| r_dhcp["SAVED_DHCP: source saved"]
+    client -->|"no"| r_apply
+    dhcp -->|"no"| val{"Values pass the rules?"}
     val -->|"no"| r_val["VALUES_INVALID"]
     val -->|"yes"| chk{"Check key matches?"}
     chk -->|"no"| r_chk["CHECK_MISMATCH"]
@@ -133,15 +142,16 @@ flowchart TD
 | Reason | What it means | What the device runs |
 | --- | --- | --- |
 | `SAVED` | Every check passed | The saved set |
+| `SAVED_DHCP` | DHCP was saved, and its client started | The address of a lease, and none until a server gives one |
 | `NOT_STORED` | Nothing was ever saved | Defaults |
 | `NOT_SUPPORTED` | The composition links no Configuration provider | Defaults |
 | `STORE_ERROR` | A record could not be read | Defaults |
 | `RECORD_INVALID` | A record is torn or of another type | Defaults |
 | `DISABLED` | The flag is false: `network recover` ran, or a save failed at the flag | Defaults |
 | `INCOMPLETE` | Some records exist and others do not | Defaults |
-| `VALUES_INVALID` | The values fail the rules, as another firmware's might | Defaults |
+| `VALUES_INVALID` | The values fail the rules, as another firmware's might. Also a saved DHCP in an image without it. | Defaults |
 | `CHECK_MISMATCH` | The check key is not that of the values | Defaults |
-| `APPLY_FAILED` | The port refused the saved set | Defaults, and the set stays saved |
+| `APPLY_FAILED` | The port refused the saved set, or could not start DHCP | Defaults, and the choice stays saved |
 
 If the port refuses the defaults too, nothing applies, the report says so (`applied` false), and `GET` shows no running
 values. `crux_network_settings_boot_report()` returns the decision for the composition to log. No security event is recorded at
@@ -284,6 +294,30 @@ without its record stored, on a store that then works again.
 It waits on storage, so it runs on the console's own thread and never on the server thread. A composition with no serial console
 needs another recovery path, or a wrong address needs service access.
 
+## DHCP
+
+An image with `CONFIG_CRUX_NETWORK_SETTINGS_DHCP` (Experimental, off by default) lets a user save DHCP in place of a static
+address, with `network set dhcp` or `crux_network_settings_request_dhcp()`. An image without it behaves as before.
+
+This replaces decision W8, which left DHCP for later. It narrows W7: a user's change still waits for a restart, but an address
+that the server gives, changes or takes back applies at once, because the client may not use an address after its lease ends
+([RFC 2131](https://www.rfc-editor.org/rfc/rfc2131) section 3.7).
+
+| Item | Rule |
+| --- | --- |
+| Default | Always the static address of the composition. `network recover` returns to it, so the serial console always gives a known address. |
+| No lease | No address. The client keeps asking, at most about 65 s apart, and the device never takes the default or a link-local address by itself: two devices on the same default address would disturb each other. |
+| Client | Zephyr's own DHCPv4 client. It renews the lease, removes the address when the lease ends, and asks again when the link returns. |
+| Taken from the server | Address, netmask and gateway. DHCP is not authenticated, so the build refuses the Zephyr options that take a time, name or log server from it. |
+| Switching | The choice of DHCP replaces the saved static set. `network set <address>` replaces the choice of DHCP. Both use the same [save](#save) and its guarantees: after a power cut the next boot has the old choice, the new one or the defaults. |
+| Older firmware | It finds an address of 0.0.0.0, reports `VALUES_INVALID` and uses its defaults. Settings that older firmware saved load unchanged. |
+
+`crux_network_settings_lease()` reports the lease: none, searching, held with the time left, or link down. The time left is
+`CRUX_NETWORK_LEASE_NO_END` for a lease without end.
+
+The web routes have no DHCP mode. `GET` shows the leased address as `running` and no `saved`, and `reboot_required` is true when
+the next boot changes between static and DHCP. `PUT` saves a static address, which ends DHCP at the next restart.
+
 ## Commands
 
 `network show` and `network set` are the command line's form of `GET` and `PUT /api/v1/network`, on serial and SSH. They
@@ -294,11 +328,15 @@ the same events. Neither waits on storage.
 | --- | --- | --- | --- |
 | `network show` | `network.read` | Five lines, status 0 | `busy, try again` and `command failed`, status 1; `service unavailable` |
 | `network set <address>/<prefix length> [<gateway>]` | `network.write` | `accepted: <values> applies at the next restart`, status 0 | Below |
+| `network set dhcp` | `network.write` | `accepted: dhcp applies at the next restart`, status 0 | `DHCP is not available in this image`, `command failed`, status 1; then rows 3 and 4 below |
 
 `network show` prints, in this order: `running: <values>` or `running: none`; `saved: <values>` or `saved: none`;
 `source: saved` or `source: default`; `restart needed: yes` or `no`; and `last save: none`, `pending` or `failed`. Each
 line is the `GET` member of the same name ([Routes](#routes)). `<values>` is `<address>/<prefix length>`, followed by
 ` gateway <address>` when there is one.
+
+A saved choice of DHCP reads `saved: dhcp`. An image with DHCP adds `mode: static` or `mode: dhcp`, and with DHCP running one
+more line: `lease: held, <seconds> s left`, `lease: held, no end`, `lease: none, searching` or `lease: none, link down`.
 
 The answers of `network set`, in the order they are decided:
 
@@ -316,8 +354,8 @@ with a sign or over 4294967295 is a usage error here and `prefix_not_usable` on 
 follows the prefix notation of [RFC 4632](https://www.rfc-editor.org/rfc/rfc4632) section 3.1, written with the interface's
 own address.
 
-**A session whose own address changes.** Nothing applies live (W7), so `network set` never cuts off the session that runs
-it, on SSH or on the web. The session goes on, and when the port reports a running address, `network show` reads
+**A session whose own address changes.** No saved change applies live (W7), so `network set` never cuts off the session that
+runs it, on SSH or on the web. With DHCP, a lease that ends or changes does. The session goes on, and when the port reports a running address, `network show` reads
 `restart needed: yes`; with the no-op port it reads `no`. The restart ends every session
 anyway, and a client then connects to the new address. Until the restart, the device answers at the running address.
 
@@ -357,9 +395,9 @@ secret, so nothing needs wiping.
 | Member | When | Meaning |
 | --- | --- | --- |
 | `running` | The port reports an IPv4 address | What the port reports, which is what the boot applied |
-| `saved` | The next boot would apply a saved set | The stored, checked set |
+| `saved` | The next boot would apply a saved static set | The stored, checked set |
 | `source` | Always | `saved` or `default`: what the boot applied. `default` also when nothing applied, as on the no-op apply port, whose boot report reads `applied` false. |
-| `reboot_required` | Always | The next boot would apply values other than the running ones. False while `running` is absent. |
+| `reboot_required` | Always | The next boot would apply values other than the running ones, or change between static and DHCP. Otherwise false while `running` is absent. |
 | `save` | Pending, or failed | `pending` from the request until the worker ends, `failed` until the next accepted request |
 
 ```mermaid
@@ -373,7 +411,7 @@ stateDiagram-v2
     Pending --> Pending: PUT gets 503 busy
 ```
 
-Applying nothing live is W7: a change cannot cut off the user's own session. `reboot_required` tells a client that the saved
+Applying no saved change live is W7: a change cannot cut off the user's own session. `reboot_required` tells a client that the saved
 values wait for a reset. This service does not reboot: the [reboot service](reboot-service.md) does, and its wait for pending saves asks `crux_network_settings_save_pending()`, which is true while a save or a recovery is queued or running.
 
 ## Security events
@@ -394,7 +432,11 @@ the worker ran leaves the event with no origin and no user, as the configuration
 | --- | --- |
 | **Saved values apply at any later reset**, a power cut included, and not only after the reboot that the user meant | `GET` and the network screen show the difference. An unintended reset can still apply a wrong address. |
 | A composition with no serial console | It needs another recovery path, or service access |
-| Nothing is applied live, and DHCP is not offered | W7 and W8 |
+| No saved change is applied live | W7 |
+| DHCP is not authenticated | Any device on the network can answer as a server and give a wrong address or gateway. Use DHCP only on a network that you trust. |
+| The client does not check that a leased address is free | RFC 2131 section 4.4.1 advises the check. A product can turn on `CONFIG_NET_IPV4_ACD`; that combination was not run. |
+| In a static start of an image with DHCP, one DHCP message may leave the port | Zephyr's network configuration can start its client before `crux_network_settings_boot()` stops it |
+| At Zephyr v4.5.0 a lease of more than about 49 days is renewed, and ends, earlier than the server said | `dhcpv4.c` computes the times in 32-bit milliseconds. Found by reading the source, not by a test. `network show` gives the server's time. |
 | An address change can invalidate a certificate that names the old address | #190 states how the certificate model behaves. In the framework the certificate keeps the default address. |
 | A listener bound to a fixed address does not follow a change | Leave `CONFIG_CRUX_SSH_BIND_ADDRESS` empty, and give the applied address to `crux_web_start()` in `bind_address` ([listen address](web-contract.md#where-the-server-listens)). The framework does both, and its build refuses another value. |
 | The records are overwritten in place | A save cut in the middle uses the defaults and not the old set |
@@ -428,6 +470,7 @@ A target saves only with the Settings File provider of Configuration. Its tier, 
 | --- | --- |
 | Boot order: Access, the Configuration provider, `crux_network_settings_boot()`, `crux_config_service_start()` on a table that holds `crux_network_settings_entries()`, `crux_network_settings_start()`, `crux_network_settings_start_worker()` | `crux/network_settings.h` |
 | A provider of the apply port: `crux_network_settings_port_apply` and `_port_running`. On Zephyr, `CONFIG_CRUX_NETWORK_SETTINGS_APPLY_ZEPHYR` builds Crux's port on the default interface ([below](#the-zephyr-apply-port)). `crux_network_settings_no_apply` for a composition that applies nothing: it returns false for every apply, so the boot report reads `applied` false, `source` default and, when saved values exist, reason `APPLY_FAILED`, and `GET` shows no running values. Exactly one of the three: the product's own port, the Zephyr port or the no-op port. | The public `<crux/network_settings_apply_port.h>` (the product defines both functions), and the private `network_settings_port.h` for the event port |
+| With DHCP: the DHCP port. The Zephyr apply port brings it; a product with its own apply port implements both functions. No start step may wait for an address without a limit. | The public `<crux/network_settings_dhcp_port.h>` |
 | A provider of the event port: `crux_network_settings_security_events` | The same |
 | `network.read` and `network.write` in the roles that may see and change the address, and no role with `network.private` | The product's policy |
 | The commands. `CONFIG_CRUX_NETWORK_SETTINGS_CLI`, on by default with a console, puts them in the image as the module record `crux_network_settings`; a composition that passes the module records to `crux_cli_init()` has them. One that passes `crux_network_settings_cli_commands()` itself sets the symbol to `n`, because the registry refuses a command that is there twice. | [Command line contract](cli-contract.md#registering-module-commands-at-build-time), `crux/network_settings_cli.h` |
@@ -447,6 +490,17 @@ type.
 | --- | --- |
 | `apply` | Stops DHCPv4 when the image has it, and clears the gateway. Removes every IPv4 address, link-local ones too. Adds the address as `NET_ADDR_MANUAL` with no lifetime, sets its netmask from the prefix length, reads the netmask back from the new address, and sets the gateway, or leaves 0.0.0.0 when there is none. Returns false when there is no default interface, when an address is still offered after its removal, when the add fails, or when the new address does not have the netmask. |
 | `running` | The first preferred IPv4 address, a link-local one only when there is no other, the prefix length of its netmask, and the gateway, read in one pass with the interface lock held. False when there is no preferred address, or the netmask is not contiguous. |
+
+With `CONFIG_CRUX_NETWORK_SETTINGS_DHCP` the same file implements the DHCP port:
+
+| Function | What it does |
+| --- | --- |
+| `dhcp_start` | Clears the gateway, removes every IPv4 address and starts Zephyr's DHCPv4 client. Returns false, with no client running, when there is no default interface, when an address stays, or when the client refuses. |
+| `dhcp_lease` | Reads the client's state and lease from the interface, as Zephyr's shell does, and the address through `running`. |
+
+The option needs `CONFIG_NET_DHCPV4`. It turns `CONFIG_NET_DHCPV4_OPTION_NTP_SERVER` and `CONFIG_NET_DHCPV4_OPTION_DNS_ADDRESS`
+off and gives the interface two places for addresses, because a connection keeps the place of an address that a new lease
+replaces. The build refuses an image that sets any of them otherwise.
 
 When `apply` returns false after a failed add or netmask, DHCPv4 is stopped, the gateway is 0.0.0.0 and the interface offers
 no IPv4 address for new connections, so the boot's second call, with the defaults, starts from that state. With no default
@@ -475,7 +529,8 @@ Limits:
 `tests/network_settings/zephyr` has eight cases for the `native_sim` loopback interface, which is the image's default. They
 include a saved link-local address, an add that fails because held addresses fill both slots, and a netmask that Zephyr
 gives to a held address in the same subnet, each followed by the fallback to the defaults, which the netmask case also
-applies while the old address is still held. CI runs the suite as `network-settings-native`. No board has run the port.
+applies while the old address is still held. CI runs the suite as `network-settings-native`. `tests/framework/network_dhcp`
+runs the DHCP port, with the framework's scenarios. No board has run the port.
 
 ### What the product owns
 
@@ -497,18 +552,22 @@ console, or service access, undoes it.
 | Suite | Cases | Covers |
 | --- | --- | --- |
 | `NetworkSettings.validation` | 7 | Every line of the shared vectors, the address text and its formatter, each rule at each edge, 200,000 random settings against an oracle written as arithmetic, 100,000 random strings, and every mix of 80 sets and of 250,000 random pairs against the check key |
-| `NetworkSettings.boot` | 6 | Every row of the decision, a first boot, saved values, each fault, a refused apply, bad arguments |
-| `NetworkSettings.service` | 22 | Not ready, start, both permissions with every kind of session, the state, validation, the save and its write order, each of six failed writes, a refused write, an ended session, other marks, recovery |
+| `NetworkSettings.boot` | 7 | Every row of the decision, a first boot, saved values, each fault, a refused apply, bad arguments |
+| `NetworkSettings.service` | 23 | Not ready, start, both permissions with every kind of session, the state, validation, the save and its write order, each of six failed writes, a refused write, an ended session, other marks, recovery |
 | `NetworkSettings.power_loss` | 92 | The table above, again with the table in the opposite order, one failed write on a store that then works, with and without its record stored, a failed flag on a recovered store in both table orders, a failed save at each write followed by the recovery cut after any write, a failed save at each write followed by another session's `config.save`, the check key written before and after the values whatever the table's order, a cut after each write between two sets whose mixture has the old check key, a torn record in each key at each length, and the 14 mixes of two stored sets |
 | `NetworkSettings.foreign_save` | 32 | A foreign `config.save` after each update, with and without a cut; one at each step between a failed check key or flag and the zero check key; a refused update of the zero, the new key and the flag; no save, no retry and no recovery that writes while the zero cannot be updated; another session's mark saved with the zero |
 | `NetworkSettings.busy` | 3 | A short hold waited out, a long hold failing the save with nothing half done, and a server thread that never waits |
 | `NetworkSettings.progress` | 4 | On a Zephyr-like build, the worker's progress reports during a wait and before each of its four saves, and none from another thread that saves |
 | `NetworkSettings.concurrency` | 1 | Three requesters, two readers and the worker, with consistent states and one event for each accepted request |
 | `NetworkSettings.lock_faults` | 2 | The state's lock, and the worker's lock, failing to come in time |
+| `NetworkSettings.dhcp` | 14 | The choice of DHCP with a fake port: save, load, permission, a client that does not start, the lease, `reboot_required`, `recover`, and each write of a change in both directions failed and cut |
+| `NetworkSettings.cli_dhcp` | 4 | `network set dhcp` and each `lease:` line of `network show` |
 | `NetworkSettings.no_provider` | 1 | The target's behaviour above |
 | `NetworkSettings.no_apply` | 2 | The no-op apply port: saved values and the defaults both read not applied, with `source` default, and `GET` shows the saved set and no running values |
-| `NetworkSettings.cli` | 16 | The table through the real registry. `network recover`: serial and not SSH, hidden without the permission, a failed save, a save in progress. `network show` and `network set`: both channels, each permission, the five lines, no running address, a set that saves for the next boot and applies nothing now, a remote session that goes on after a set, each rule's refusal with the names of `PUT`, 13 malformed lines, a busy service and a failed save |
+| `NetworkSettings.cli` | 17 | The table through the real registry. `network recover`: serial and not SSH, hidden without the permission, a failed save, a save in progress. `network show` and `network set`: both channels, each permission, the five lines, no running address, a set that saves for the next boot and applies nothing now, a remote session that goes on after a set, each rule's refusal with the names of `PUT`, 13 malformed lines, a busy service and a failed save |
 | `crux.network_settings.apply_zephyr` | 8 | `native_sim`, `scripts/test-network-settings-native.sh`: the Zephyr apply port on the loopback interface. The defaults replace the image's address; the saved set replaces the defaults, as the boot after a set does; a repeated apply; a saved link-local address read back and replaced; a failed add and a netmask set elsewhere, each leaving no address and no gateway, then the fallback, after a netmask failure also while the old address is held; no address, no running values; refused arguments |
+| `crux.framework.native_sim.network_dhcp` | 10 | `native_sim`: the DHCP port with Zephyr's client and a small server in the test. A lease, no server, a late server, renewal, the end of a lease, a changed address, also while a connection holds the old one, link down and up, a lease with no end, and a static address that ends the client |
+| `crux.framework.native_sim.network_settings.dhcp` | | `native_sim`: a framework image that changes to DHCP, starts without a server, serves HTTPS on an address that comes later, and recovers |
 | `Web.network_routes` | 18 | Both routes for success, no session, no permission, the forgery checks, each rule, 39 malformed bodies, content type, size, methods, one save at a time, a failed save, the closed connection, an ended session |
 | `Web.network_short_reads` | 1 | The same bodies, with the core handing them over 1, 2, 3, 7, 16, 255 and 256 bytes at a time through a wrapped `crux_web_read_body`, and the same answers |
 | `ManagementProviders.events` | | Now also the real event provider of this service: the three identifiers, their results, the user and channel of the session, no subject, and an ended session |
@@ -650,7 +709,8 @@ Local runs in container `crux-213`, image `crux-pilot-devcontainer:local` under 
 
 ## What is not verified
 
-- Conflict detection and DHCPv4 with the Zephyr port, and an address held by a connection at the moment of a boot.
+- Conflict detection with the Zephyr port, and an address held by a connection at the moment of a boot.
+- DHCP with a real server, on a physical interface or on a network with more than one server.
 - Two failure paths of the Zephyr port: no default interface, and a clean-up removal that itself fails after a netmask
   failure. Neither can be produced with real Zephyr state on `native_sim`.
 - The port on a physical interface, and a board.
