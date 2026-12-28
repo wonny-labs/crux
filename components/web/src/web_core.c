@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* The portable request flow: whole-path comparison, form checks, access enforcement, the body, the
  * whole-request deadline and the handler. One thread runs all of it. */
 #include "web_internal.h"
@@ -191,6 +192,7 @@ void crux_web_core_init(const crux_web_config_t *config)
     memset(web_exchanges, 0, sizeof(web_exchanges));
     memset(&web_stats, 0, sizeof(web_stats));
     web_config = *config;
+    web_config.bind_address = NULL; /* The transport has read it, and its text may go away. */
 }
 
 crux_web_exchange_t *crux_web_exchange_open(void)

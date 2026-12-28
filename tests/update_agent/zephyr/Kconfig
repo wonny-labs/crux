@@ -1,11 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 # The suite's own Kconfig: its fake security counter store (src/counter_store.c) is the counter
 # store provider, so the configuration with CONFIG_CRUX_UPDATE_AGENT_COUNTER can enable the check.
+# A configuration with the flash-area provider (CONFIG_CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH) uses
+# that instead.
 
 config UPDATE_AGENT_NATIVE_COUNTER_STORE
 	bool "The suite's fake security counter store"
 	default y
+	depends on !CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH
 	select CRUX_UPDATE_AGENT_COUNTER_STORE
+
+config UPDATE_AGENT_NATIVE_IMGTOOL_IMAGE
+	bool "A test image that imgtool signs at build time"
+	depends on CRUX_UPDATE_AGENT_COUNTER
+	help
+	  Signs a test image with MCUboot's imgtool and a security counter while the suite builds,
+	  with a throwaway key that imgtool generates in a temporary folder (imgtool_image.py), and
+	  adds the case that stages it. Needs imgtool's Python requirements in the build's Python.
 
 # The eMMC model, enabled only where emmc.overlay adds its node.
 rsource "../../support/emmc_sim/Kconfig"

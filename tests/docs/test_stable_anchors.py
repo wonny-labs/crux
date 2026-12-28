@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Keep the documentation targets that code, tests, headers and templates cite.
 
 Scripts, tests, public headers, templates and workflows name documentation pages, anchors,
@@ -65,8 +66,8 @@ TARGETS = (
     ("docs/ci.md", "anchor", "stage-switches", "tests/build/test_jenkins_pipeline.py"),
     ("docs/framework/contributing.md", "anchor", "build-and-test",
      "tests/framework/tooling/test_docs_quickstart.py, tests/framework/tooling/test_docs_navigation.py"),
-    ("docs/framework/design/controller-framework-spec.md", "prefix", "6.2", "scripts/framework/check_tls_policy.py"),
-    ("docs/framework/design/controller-framework-spec.md", "prefix", "7.2", "scripts/framework/check_board_names.py"),
+    ("docs/framework/design/framework-spec.md", "prefix", "6.2", "scripts/framework/check_tls_policy.py"),
+    ("docs/framework/design/framework-spec.md", "prefix", "7.2", "scripts/framework/check_board_names.py"),
     ("docs/credential-store.md", "anchor", "limits", "components/credential/ports/psa/credential_psa.h"),
     ("docs/file-contract.md", "anchor", "root-byte-limits",
      "components/file/ports/linux/file_linux.h, components/file/src/file_port.h, tests/native/credential_littlefs/main.c"),
@@ -75,6 +76,10 @@ TARGETS = (
      "scripts/bootstrap.sh, tests/build/test_bootstrap.py, tests/framework/tooling/test_docs_quickstart.py"),
     ("docs/getting-started.md", "anchor", "2-folder-layout",
      "scripts/bootstrap-zephyr.sh, README.md, tests/framework/tooling/test_docs_quickstart.py"),
+    ("docs/getting-started.md", "anchor", "4-network-and-proxy-prerequisites", "scripts/devcontainer-image.sh"),
+    ("docs/getting-started.md", "anchor", "prebuilt-dev-container-image",
+     "scripts/devcontainer-image.sh, tests/build/test_devcontainer_image.py"),
+    ("docs/getting-started.md", "anchor", "seed-a-new-workspace", "tests/build/test_bootstrap_zephyr_update.py"),
     ("docs/framework/getting-started.md", "anchor", "prerequisites",
      "tests/framework/tooling/test_tutorial_and_board.py"),
     ("docs/framework/getting-started.md", "anchor", "set-up-the-dev-container",
@@ -101,6 +106,7 @@ TARGETS = (
     ("docs/psa-crypto-qualification.md", "anchor", "decisions", "cmake/CruxPsaCrypto.cmake"),
     ("tests/README.md", "anchor", "board-input", "scripts/ci/checks.toml, scripts/lib/board.sh, .github/workflows/zephyr.yml"),
     ("patches/zephyr/README.md", "anchor", "tcp-initial-sequence-number-that-fails-closed", "scripts/prepare-tcp-isn.py"),
+    ("patches/zephyr/README.md", "anchor", "imx-rt-trng-driver-lock", "zephyr/prepare_entropy_mcux_trng.py"),
     ("docs/framework/repository-readme.md", "anchor", "supported-boards",
      "tests/framework/tooling/test_tutorial_and_board.py, tests/framework/tooling/test_board_support.py"),
     ("docs/rt1060-bench-freeze-and-capture-design.md", "prefix", "Part 1",
@@ -117,6 +123,8 @@ TARGETS = (
      "components/ssh/ports/zephyr/provider_sources.cmake, tests/native/management_composition/composition/ssh.cmake"),
     ("docs/ssh-wolf-provider.md", "anchor", "resource-use",
      "tests/native/management_composition/composition/crux_native_management_ssh.h"),
+    ("docs/ssh-wolf-provider.md", "anchor", "room-for-a-new-client", "components/ssh/src/crux_ssh_admission.h"),
+    ("docs/ssh-wolf-provider.md", "anchor", "waiting-for-a-client", "components/ssh/src/crux_ssh_wait.h"),
     ("docs/ssh-wolf-provider.md", "anchor", "wire-checks", "components/ssh/src/crux_ssh_wire.h"),
     ("tests/suites.md", "anchor", "test-coverage",
      "scripts/coverage-host.sh, scripts/coverage-summary.py, tests/framework/host/CMakeLists.txt, "

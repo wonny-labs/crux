@@ -55,7 +55,7 @@ The assembler sits outside the checker. There is no generic product assembler in
 | `identity_algorithm` | Yes | A lower-case name that ends in `-v` and a number | No in the field, **yes in the one known value** | `crux-firmware-identity-v2` is the Zephyr and Kconfig algorithm that `scripts/record-build-provenance.py` records (a test holds the name equal; [definition](product-composition.md#identity)). A bundle that names `crux-firmware-identity-v1` holds a value of the earlier definition. A product that does not build with Zephyr names its own, such as `acme-image-v2`. The checker does not recompute the identity, so it loses no check by not knowing the algorithm |
 | `product_version` | Yes | SemVer 2.0 in form, pre-release and build metadata allowed (see [heuristics](#what-is-faked-or-heuristic)) | No | `+N` is allowed and not required |
 | `release_tag` | Yes | Letters, digits, `.`, `_`, `-` | No | Not tied to `vX.Y.Z`: the guide's own example tag is `product-x-1.2.3` |
-| `toolchain_version` | Yes | Letters, digits, `.`, `_`, `-` (the form of `release_tag`) | No | The SDK or toolchain release that built the image, such as a Zephyr SDK version. The controller's manifest still calls this `sdk_version` with an `X.Y.Z` form, and it migrates when it adopts this schema |
+| `toolchain_version` | Yes | Letters, digits, `.`, `_`, `-` (the form of `release_tag`) | No | The SDK or toolchain release that built the image, such as a Zephyr SDK version. The former framework repository's manifest still calls this `sdk_version` with an `X.Y.Z` form, and it migrates when it adopts this schema |
 | `build_image` | Yes | A container or runner image, or build host, as a name, tag or digest | No | Never a path. |
 | `target` | Yes | The build target the product names | No in the field, **yes in the example** | The Zephyr form is a board target, for example `board@rev//variant`. **No default** |
 | `bundle_hashes` | Yes | Path inside the bundle to SHA-256 | No | Every item except the manifest |
@@ -92,23 +92,23 @@ The default and only mode is **hashes only**: the bundle never holds an image.
 | With `--spdx-dir`: an SPDX file that differs from `spdx_hashes`, one missing on either side, or no `spdx_hashes` | Hashes of the `.spdx` files of the folder | From the framework's copy |
 | With `--identity-algorithm`: another `identity_algorithm` | Equality | **New**, replaces the framework copy's fixed value in its schema |
 
-The private-string list is optional. Without it the checker prints a warning on standard error and still exits 0, as the controller's does.
+The private-string list is optional. Without it the checker prints a warning on standard error and still exits 0, as the former repository's does.
 
-## What changed from the controller's checker
+## What changed from the former repository's checker
 
-| Point | Controller (`f03dc79`) | Here |
+| Point | Former repository (`f03dc79`) | Here |
 | --- | --- | --- |
 | Required fields | 9, including `security_counter` and a `+N` version | 10, none product-specific |
 | Schema version, algorithm name | None | `schema_version` and `identity_algorithm` (any `-vN` name; `crux-firmware-identity-v2` is the Zephyr one) |
-| SDK field | `sdk_version`, `X.Y.Z` | `toolchain_version`, the form of `release_tag`. The controller migrates when it adopts this schema |
+| SDK field | `sdk_version`, `X.Y.Z` | `toolchain_version`, the form of `release_tag`. The former repository migrates when it adopts this schema |
 | Default target | `mimxrt1060_evk@B//qspi` in the assembler and the comparison script | None: `target` is required |
 | Unknown top-level field | Refused | Refused, and product fields have `extensions` |
 | Schema location | Fixed next to the script | `--schema`, default `docs/schemas/` |
 | Schema keywords | Unknown keywords skipped without notice | Unknown keywords, untyped nodes and keywords of the wrong type refused. `const`, `enum`, `items` and the `array` type added |
-| Compiler-flag form of the path scan | `(?<=-[A-Za-z])` matched the end of a name such as `product-x/build/app` | Must start a word. `product-x/build/app` passes. This is a false positive that the controller's pattern has, found by a test here. It was **not** reported or changed there |
+| Compiler-flag form of the path scan | `(?<=-[A-Za-z])` matched the end of a name such as `product-x/build/app` | Must start a word. `product-x/build/app` passes. This is a false positive that the former repository's pattern has, found by a test here. It was **not** reported or changed there |
 | Symbolic links | Followed | Refused |
 
-Not ported: the assembler (`assemble_bundle.py`, which imports a budget collector and defaults the target), the rebuild comparison (`rebuild_compare.py`) and the controller's workflow. The controller's manifests do **not** pass this schema as they are (no `schema_version` or `identity_algorithm`, product fields at the top level, other names). That follows from reading both schemas. It was not run, and nothing was changed in the controller.
+Not ported: the assembler (`assemble_bundle.py`, which imports a budget collector and defaults the target), the rebuild comparison (`rebuild_compare.py`) and the former repository's workflow. Its manifests do **not** pass this schema as they are (no `schema_version` or `identity_algorithm`, product fields at the top level, other names). That follows from reading both schemas. It was not run, and nothing was changed in the former repository.
 
 ## Decisions
 
@@ -117,9 +117,9 @@ Not ported: the assembler (`assemble_bundle.py`, which imports a budget collecto
 | Hashes only is the default, and there is no flag for an "included" mode | Owner, public repositories carry no image, `.elf` or `.map` | A mode that allows images is added when a private product needs it, with its own review |
 | No support-period field | Owner | The wording is open |
 | `security_counter` and the `+N` suffix are product extensions | Owner | A product, not the platform, decides them |
-| The private-string list stays optional, with a warning | Owner | As in the controller |
+| The private-string list stays optional, with a warning | Owner | As in the former repository |
 | Schema and checker are provisional | Owner | Not frozen before a product's first real release |
-| `release_tag`, `product_version` and `build_image` are looser than the controller's | Author | The guide's example tag is not `vX.Y.Z`, and a container image is not a runner name. Recorded for review |
+| `release_tag`, `product_version` and `build_image` are looser than the former repository's | Author | The guide's example tag is not `vX.Y.Z`, and a container image is not a runner name. Recorded for review |
 | `extensions` is an open object; only `security_counter` is typed, when present | Author | The smallest way to keep the top level strict. Its other content is not validated |
 | `schema_version` is a fixed value. `identity_algorithm` is a pattern, not a list | Author, after an independent review | One schema version exists, and a checker that does not know it refuses it. A product without Zephyr must be able to name its own algorithm, and the checker never recomputes an identity, so a pattern loses no check |
 | `sdk_version` becomes `toolchain_version`, and `target` and `build_image` are described without Zephyr | Author, after an independent review | So that a product with no west or Zephyr can reuse the format. Strictness is unchanged: unknown fields are refused |
@@ -135,7 +135,7 @@ Not ported: the assembler (`assemble_bundle.py`, which imports a budget collecto
 
 - **The path scan is a pattern, not a proof.** It looks for a fixed list of system roots after a slash at the start of a word or after a compiler flag, for Windows drive and UNC paths and for `file://`. Measured on this checker, these forms **pass**: `/Applications/x/y`, `/Library/x/y`, `/System/x/y`, `/lib/x/y`, `/bin/x/y`, `/work/app/src`, `/workspace/app/x`, `/runner/work/x`, `/sdk/zephyr/x`, `~/work/app/x`, `C:Users\x`, `//Users/x/y`, `/Users\x\y`, a lower-case `/users/x/y` and a percent-encoded path. A path with only the root and no further part, such as `/home`, passes too.
 - **Hashes show integrity, not origin.** The manifest is not signed. Anyone who can edit the folder can edit the manifest and the hashes together. Signing is not part of the checker.
-- **The identity is not recomputed.** The image is not in the bundle, so the checker only checks that `firmware_identity` has the form of a SHA-256. Recomputing it needs the build directory, as the controller's comparison script does.
+- **The identity is not recomputed.** The image is not in the bundle, so the checker only checks that `firmware_identity` has the form of a SHA-256. Recomputing it needs the build directory, as the former repository's comparison script does.
 - **The "no image" rules are structural.** An image that is valid UTF-8 without a NUL byte, is not byte-equal to `image_sha256`, and has no listed suffix passes. So does an image that is encoded as text, for example in base64. The path and private-string scans read text only.
 - **The schema validator is a subset.** It applies `type` (object, string, integer, array), `required`, `properties`, `additionalProperties`, `minProperties`, `propertyNames`, `pattern`, `minimum`, `const`, `enum` and `items`. It is not a JSON Schema implementation. `pattern` uses Python regular expressions. The SemVer pattern accepts leading zeros and empty identifiers, such as `1.2.3-rc..1`, which SemVer does not.
 - **A custom `--schema` is checked for keywords, not for their values.** A non-string `pattern`, an invalid regular expression or a non-list `required` ends in a traceback (exit 1, never a pass), and a string-valued `enum` is read as a substring test. The shipped schema is not affected.

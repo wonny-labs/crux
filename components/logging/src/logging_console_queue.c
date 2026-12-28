@@ -1,17 +1,31 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 #include "logging_console_queue.h"
 
 #include <string.h>
 
-/* Each entry is a two-byte length, least significant byte first, and its text. */
+/* Each text entry is a two-byte length, least significant byte first, and its text. The top bit of
+ * the length marks a session_only entry. */
 #define ENTRY_HEADER 2u
+#define ENTRY_SESSION_ONLY 0x8000u
+/* Each record is this header and its text. A header without a source is a count of dropped
+ * messages, in up_ms, and has no text. */
+typedef struct {
+    uint64_t up_ms;
+    const char *source;
+    uint16_t length;
+    uint8_t level;
+} record_header_t;
 #define CUT_MARK "...\n"
 #define CUT_MARK_LENGTH 4u
 /* "--- 4294967295 log messages dropped ---\n" and a spare byte. */
 #define DROP_LINE_MAX 48u
 
-_Static_assert(CRUX_LOG_QUEUE_ENTRY_MAX <= 0xFFFFu, "an entry's length must fit its header");
+_Static_assert(CRUX_LOG_QUEUE_ENTRY_MAX < ENTRY_SESSION_ONLY,
+               "an entry's length must fit its header beside the mark");
 _Static_assert(CRUX_LOG_QUEUE_MIN >= 2u * ENTRY_HEADER + DROP_LINE_MAX + CRUX_LOG_QUEUE_ENTRY_MAX,
                "the smallest queue must hold the drop line and a longest entry");
+_Static_assert(CRUX_LOG_QUEUE_MIN >= 2u * sizeof(record_header_t) + CRUX_LOG_QUEUE_ENTRY_MAX,
+               "the smallest queue must hold a count and a longest record");
 
 void crux_log_stage_begin(crux_log_stage_t *stage)
 {
@@ -57,6 +71,23 @@ size_t crux_log_stage_finish(crux_log_stage_t *stage)
     return stage->length;
 }
 
+size_t crux_log_stage_finish_line(crux_log_stage_t *stage)
+{
+    while (!stage->truncated && stage->length > 0 && stage->bytes[stage->length - 1u] == '\n') {
+        stage->length -= 1;
+    }
+    for (size_t index = 0; index < stage->length; ++index) {
+        if (stage->bytes[index] == '\n' || stage->bytes[index] == '\t') {
+            stage->bytes[index] = ' ';
+        }
+    }
+    if (stage->truncated) {
+        memcpy(&stage->bytes[stage->length], CUT_MARK, CUT_MARK_LENGTH - 1u);
+        stage->length += CUT_MARK_LENGTH - 1u;
+    }
+    return stage->length;
+}
+
 bool crux_log_queue_init(crux_log_queue_t *queue, void *storage, size_t capacity)
 {
     if (queue == NULL || storage == NULL || capacity < CRUX_LOG_QUEUE_MIN) {
@@ -84,18 +115,24 @@ static void ring_write(crux_log_queue_t *queue, const void *data, size_t length)
     queue->used += length;
 }
 
+static void skip(crux_log_queue_t *queue, size_t length)
+{
+    queue->head = (queue->head + length) % queue->capacity;
+    queue->used -= length;
+}
+
 static void ring_read(crux_log_queue_t *queue, void *data, size_t length)
 {
     size_t first = queue->capacity - queue->head < length ? queue->capacity - queue->head : length;
     memcpy(data, &queue->storage[queue->head], first);
     memcpy((uint8_t *)data + first, queue->storage, length - first);
-    queue->head = (queue->head + length) % queue->capacity;
-    queue->used -= length;
+    skip(queue, length);
 }
 
-static void write_entry(crux_log_queue_t *queue, const char *text, size_t length)
+static void write_entry(crux_log_queue_t *queue, const char *text, size_t length, bool session_only)
 {
-    const uint8_t header[ENTRY_HEADER] = {(uint8_t)(length & 0xFFu), (uint8_t)(length >> 8u)};
+    size_t marked = length | (session_only ? ENTRY_SESSION_ONLY : 0u);
+    const uint8_t header[ENTRY_HEADER] = {(uint8_t)(marked & 0xFFu), (uint8_t)(marked >> 8u)};
     ring_write(queue, header, sizeof(header));
     ring_write(queue, text, length);
 }
@@ -127,7 +164,7 @@ void crux_log_queue_add_dropped(crux_log_queue_t *queue, uint32_t count)
     queue->dropped = count > UINT32_MAX - queue->dropped ? UINT32_MAX : queue->dropped + count;
 }
 
-bool crux_log_queue_put(crux_log_queue_t *queue, const char *text, size_t length)
+bool crux_log_queue_put(crux_log_queue_t *queue, const char *text, size_t length, bool session_only)
 {
     if (length == 0 || length > CRUX_LOG_QUEUE_ENTRY_MAX) {
         crux_log_queue_add_dropped(queue, 1u);
@@ -145,24 +182,28 @@ bool crux_log_queue_put(crux_log_queue_t *queue, const char *text, size_t length
         return false;
     }
     if (drop_length > 0) {
-        write_entry(queue, drop_line, drop_length);
+        write_entry(queue, drop_line, drop_length, false);
         queue->dropped = 0;
     }
-    write_entry(queue, text, length);
+    write_entry(queue, text, length, session_only);
     return true;
 }
 
-size_t crux_log_queue_get(crux_log_queue_t *queue, char *text, size_t capacity)
+size_t crux_log_queue_get(crux_log_queue_t *queue, char *text, size_t capacity, bool in_session)
 {
     if (capacity < CRUX_LOG_QUEUE_ENTRY_MAX) {
         return 0;
     }
-    if (queue->used >= ENTRY_HEADER) {
+    while (queue->used >= ENTRY_HEADER) {
         uint8_t header[ENTRY_HEADER];
         ring_read(queue, header, sizeof(header));
-        size_t length = (size_t)header[0] | ((size_t)header[1] << 8u);
-        ring_read(queue, text, length);
-        return length;
+        size_t marked = (size_t)header[0] | ((size_t)header[1] << 8u);
+        size_t length = marked & ~(size_t)ENTRY_SESSION_ONLY;
+        if (length == marked || in_session) {
+            ring_read(queue, text, length);
+            return length;
+        }
+        skip(queue, length);
     }
     if (queue->dropped > 0) {
         size_t length = format_drop_line(text, queue->dropped);
@@ -170,4 +211,56 @@ size_t crux_log_queue_get(crux_log_queue_t *queue, char *text, size_t capacity)
         return length;
     }
     return 0;
+}
+
+bool crux_log_queue_put_record(crux_log_queue_t *queue, const crux_log_record_t *record,
+                               const char *text, size_t length)
+{
+    record_header_t header;
+    size_t needed = sizeof(header) + length;
+    if (queue->dropped > 0) {
+        needed += sizeof(header);
+    }
+    if (record->source == NULL || length > CRUX_LOG_QUEUE_ENTRY_MAX || free_bytes(queue) < needed) {
+        crux_log_queue_add_dropped(queue, 1u);
+        return false;
+    }
+    memset(&header, 0, sizeof(header));
+    if (queue->dropped > 0) {
+        header.up_ms = queue->dropped;
+        ring_write(queue, &header, sizeof(header));
+        queue->dropped = 0;
+    }
+    header.up_ms = record->up_ms;
+    header.source = record->source;
+    header.length = (uint16_t)length;
+    header.level = record->level;
+    ring_write(queue, &header, sizeof(header));
+    ring_write(queue, text, length);
+    return true;
+}
+
+bool crux_log_queue_get_record(crux_log_queue_t *queue, crux_log_record_t *record, char *text,
+                               size_t capacity, size_t *length)
+{
+    record_header_t header = {0};
+    *length = 0;
+    if (capacity < CRUX_LOG_QUEUE_ENTRY_MAX || (queue->used == 0 && queue->dropped == 0)) {
+        return false;
+    }
+    if (queue->used > 0) {
+        ring_read(queue, &header, sizeof(header));
+    } else {
+        header.up_ms = queue->dropped;
+        queue->dropped = 0;
+    }
+    if (header.source == NULL) {
+        *record = (crux_log_record_t){.dropped = (uint32_t)header.up_ms};
+        return true;
+    }
+    ring_read(queue, text, header.length);
+    *record =
+        (crux_log_record_t){.up_ms = header.up_ms, .source = header.source, .level = header.level};
+    *length = header.length;
+    return true;
 }

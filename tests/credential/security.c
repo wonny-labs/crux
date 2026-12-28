@@ -1,7 +1,7 @@
 /*
  * What the store does with secrets and with slots it did not write, on the File fake. The fake's
  * cipher is not encryption. These cases show the store's handling only: confidentiality and forgery
- * resistance belong to the real provider, under Issue #142.
+ * resistance belong to the real provider.
  */
 #include "credential_test.h"
 #include "fake_file.h"

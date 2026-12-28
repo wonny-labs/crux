@@ -43,6 +43,13 @@ endfunction()
 # The selections are keyed on generic disk and devicetree facts, the same as their Kconfig
 # dependencies, never on a SoC or board name. Kconfig only warns about an unmet dependency, so each
 # fact is checked again here.
+if(CONFIG_CRUX_FILE_LITTLEFS_FLASH_DISK AND
+   (CONFIG_CRUX_FILE_SIMULATOR OR CONFIG_CRUX_FILE_FATFS_SIMULATOR OR CONFIG_CRUX_FILE_FATFS_SDMMC OR
+    CONFIG_CRUX_FILE_FATFS_SDMMC_COMPILE_CHECK OR CONFIG_CRUX_FILE_FATFS_RAM_DISK OR
+    CONFIG_CRUX_FILE_RELIANCE_EDGE OR CONFIG_CRUX_FILE_LITTLEFS_BLK_DEV))
+  message(FATAL_ERROR "The LittleFS flash disk File provider cannot be combined with another File "
+                      "selection")
+endif()
 if(CONFIG_CRUX_FILE_LITTLEFS_BLK_DEV AND
    (CONFIG_CRUX_FILE_SIMULATOR OR CONFIG_CRUX_FILE_FATFS_SIMULATOR OR CONFIG_CRUX_FILE_FATFS_SDMMC OR
     CONFIG_CRUX_FILE_FATFS_SDMMC_COMPILE_CHECK OR CONFIG_CRUX_FILE_FATFS_RAM_DISK OR
@@ -137,6 +144,28 @@ if(CONFIG_CRUX_FILE_LITTLEFS_BLK_DEV)
     # Names are stored as they are, and FatFs ignores case and trailing dots.
     message(FATAL_ERROR "The LittleFS block device File provider refuses FatFs "
                         "(CONFIG_FAT_FILESYSTEM_ELM): it stores names as they are")
+  endif()
+  crux_file_zephyr_provider()
+  return()
+endif()
+
+if(CONFIG_CRUX_FILE_LITTLEFS_FLASH_DISK)
+  # LittleFS on a partition of a crux,flash-disk device, on any board. The driver refuses partitions that
+  # overlap, and an MMC disk without the cache flush correction.
+  if(NOT CONFIG_FILE_SYSTEM OR NOT CONFIG_FILE_SYSTEM_LITTLEFS OR NOT CONFIG_FS_LITTLEFS_FMP_DEV OR
+     NOT CONFIG_CRUX_FLASH_DISK)
+    message(FATAL_ERROR "The LittleFS flash disk File provider requires LittleFS over the flash map and "
+                        "the crux,flash-disk driver")
+  endif()
+  if(CONFIG_FAT_FILESYSTEM_ELM OR CONFIG_FS_LITTLEFS_BLK_DEV)
+    # Both take a whole disk, which may be the one that holds the image slots. FatFs also ignores the case
+    # and the trailing dots of a name, and this provider stores names as they are.
+    message(FATAL_ERROR "The LittleFS flash disk File provider refuses FatFs (CONFIG_FAT_FILESYSTEM_ELM) "
+                        "and LittleFS on a block device (CONFIG_FS_LITTLEFS_BLK_DEV): they take a whole disk")
+  endif()
+  if(CONFIG_CRUX_FLASH_DISK_READ_ONLY OR CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE)
+    message(FATAL_ERROR "The LittleFS flash disk File provider refuses a flash disk that does not write or "
+                        "erase (CONFIG_CRUX_FLASH_DISK_READ_ONLY, CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE)")
   endif()
   crux_file_zephyr_provider()
   return()

@@ -1,0 +1,12 @@
+common:
+  platform_allow:
+    - native_sim/native/64
+  integration_platforms:
+    - native_sim/native/64
+  tags:
+    - framework
+tests:
+  # Without CONFIG_NET_CONFIG_INIT_TIMEOUT=0 the start waits 30 s of simulated time, which ztest runs
+  # as fast as possible.
+  crux.framework.native_sim.link_down:
+    timeout: 120

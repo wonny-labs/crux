@@ -6,7 +6,7 @@
 Zephyr composition's `crux-i2c0` alias. The target address is supplied per call and must be a
 7-bit address. The portable API has no Zephyr or NXP types.
 
-The current Crux controller sample consumes only a GPIO input and has no SPI/I2C call site. The
+The removed reference sample consumed only a GPIO input and had no SPI/I2C call site. The
 pinned RT1060 EVKB board tree exposes an LPI2C controller but does not define a Crux I2C target
 consumer. There is therefore no application consumer or physical bus route to drive this API
 shape today. The only consumer is a test fixture, `tests/i2c/consumer/tmp117.c`, a TMP117
@@ -45,7 +45,7 @@ and makes no concurrency guarantee; separate calls are not an atomic application
 The Host provider is a deterministic loopback fixture: received bytes echo transmitted bytes, and
 read-only transfers return zero bytes. It is for portable consumer tests, not a bus model: it ignores the target address
 (`components/i2c/host/i2c_port_host.c`), so a transfer to any address succeeds, and a Zephyr build
-cannot select it (`zephyr/CMakeLists.txt:95-98` adds only `ports/zephyr`).
+cannot select it (`zephyr/CMakeLists.txt:96-99` adds only `ports/zephyr`).
 The `native_sim` test uses Zephyr's I2C emulation controller and a register-backed emulated target to
 exercise writes and combined repeated-start reads. No physical bus is selected by this increment,
 and these results do not qualify hardware.

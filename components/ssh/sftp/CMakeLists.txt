@@ -1,4 +1,5 @@
-# Owned by #194. The port in port/ needs wolfSSH headers, so the Host build leaves it out.
+# Owned by the SSH SFTP adapter. The port in port/ needs wolfSSH headers, so the Host build leaves
+# it out.
 
 # What the callback table links on the Host: the refusing entry points, which need no file service.
 include(sources.cmake)

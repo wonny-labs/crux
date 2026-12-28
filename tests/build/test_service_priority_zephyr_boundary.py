@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The native-free consumer check rejects a consumer that links the service thread progress composition target.
 
 `crux::service_priority_zephyr` is a composition interface (Experimental): it publishes the identifiers of the
@@ -132,10 +133,65 @@ class PublicHeader(unittest.TestCase):
         self.assertNotRegex(re.sub(r"/\*.*?\*/", "", text, flags=re.S), r"\bk_\w+|struct device|zephyr/")
 
     def test_the_identifiers_match_the_placement_map(self):
+        # An update runs on its caller's thread: it reports progress and has no priority setting.
         names = re.findall(r"^\s*(CRUX_SERVICE_THREAD_\w+)\b", HEADER.read_text(), re.M)
         placement = (COMPONENT / "ports/zephyr/service_priority_zephyr.c").read_text()
         mapped = re.findall(r"\[(CRUX_SERVICE_THREAD_\w+)\]\s*=", placement)
-        self.assertEqual(names, mapped + ["CRUX_SERVICE_THREAD_COUNT"])
+        self.assertEqual(names, mapped + ["CRUX_SERVICE_THREAD_UPDATE", "CRUX_SERVICE_THREAD_COUNT"])
+
+
+# The targets and the function that Zephyr and Base supply to the component.
+SELECTION = f"""cmake_minimum_required(VERSION 3.28)
+project(selection LANGUAGES C)
+foreach(name IN ITEMS crux_base zephyr_interface)
+    add_library(${{name}} INTERFACE)
+endforeach()
+add_library(crux::base ALIAS crux_base)
+function(zephyr_append_cmake_library)
+endfunction()
+@SYMBOLS@
+add_subdirectory("{COMPONENT}" service_priority)
+if(TARGET crux_service_priority)
+    get_target_property(sources crux_service_priority SOURCES)
+    message(STATUS "provider: ${{sources}}")
+endif()
+if(TARGET crux::service_priority_zephyr)
+    message(STATUS "composition target")
+endif()
+"""
+
+
+@unittest.skipUnless(CMAKE, "cmake is not installed")
+class Selection(unittest.TestCase):
+    def configure(self, *symbols):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "CMakeLists.txt").write_text(SELECTION.replace(
+                "@SYMBOLS@", "\n".join(f"set(CONFIG_{name} y)" for name in symbols)))
+            result = subprocess.run([CMAKE, "-S", str(root), "-B", str(root / "build")],
+                                    capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout
+
+    def test_without_threads_and_update_agent_nothing_is_built(self):
+        output = self.configure()
+        self.assertNotIn("provider:", output)
+        self.assertNotIn("composition target", output)
+
+    def test_threads_bring_the_placement_and_the_progress_reports(self):
+        for symbols in (("CRUX_THREAD",), ("CRUX_THREAD", "CRUX_UPDATE_AGENT")):
+            with self.subTest(symbols=symbols):
+                output = self.configure(*symbols)
+                self.assertRegex(output, r"provider: .*service_progress\.c")
+                self.assertRegex(output, r"provider: .*service_priority_zephyr\.c")
+                self.assertIn("composition target", output)
+
+    def test_the_update_agent_alone_brings_only_the_progress_reports(self):
+        # The placement needs the priorities that CRUX_THREAD's Kconfig defines.
+        output = self.configure("CRUX_UPDATE_AGENT")
+        self.assertRegex(output, r"provider: .*service_progress\.c")
+        self.assertNotIn("service_priority_zephyr.c", output)
+        self.assertIn("composition target", output)
 
 
 if __name__ == "__main__":

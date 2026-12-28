@@ -48,6 +48,10 @@
 #if __has_include(<update_agent_zephyr.h>)
 #error "update_agent_zephyr.h is reachable"
 #endif
+/* The key port is public, but only through its own target (src/key_port_probe.c). */
+#if __has_include(<crux/update_agent_key_port.h>)
+#error "crux/update_agent_key_port.h is reachable without crux::update_agent_key_port"
+#endif
 
 /* The probe uses a public definition, so that the public header is needed and not only found. */
 int header_probe_slots(void);

@@ -1,4 +1,4 @@
-/* The acceptance item of Issue #182, shared with #177: each rejection path of access control leaves
+/* Each rejection path of access control leaves
  * its record, through the real provider and the real core, in the ring and in the log line. It also
  * covers each row of the contract's result table and each port event. */
 #include "joined.h"

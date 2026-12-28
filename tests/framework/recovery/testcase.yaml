@@ -8,7 +8,7 @@ common:
 tests:
   crux.framework.native_sim.recovery:
     timeout: 600
-    # Boot 2 injects a fatal error on purpose, and Zephyr prints its fatal error line.
+    # Boots 2 and 13 raise a fatal error on purpose, and Zephyr prints its fatal error line.
     ignore_faults: true
     harness: console
     harness_config:
@@ -53,4 +53,32 @@ tests:
         - "recovery scenario boot 7"
         - "boot class=fault counter=1 threshold=3 safe mode=no retained region"
         - "last fault channel web session"
+        # Boots 7 to 13: restarts that the program asks for, with a limit of one (criterion 18).
+        - "recovery scenario: restart refused in an interrupt"
+        - "recovery scenario boot 8"
+        - "boot class=restart counter=1 threshold=3 safe mode=no retained region"
+        - "last restart supply [0-9]+ in a row=1 limit=1"
+        - "recovery scenario boot 9"
+        - "boot class=fault counter=2 threshold=3 safe mode=no retained region"
+        - "last restart supply [0-9]+ in a row=2 limit=1"
+        - "recovery scenario boot 10"
+        - "boot class=fault counter=3 threshold=3 safe mode=yes retained region"
+        - "last restart supply [0-9]+ in a row=3 limit=1"
+        - "recovery scenario boot 11"
+        - "boot class=fault counter=3 threshold=3 safe mode=yes retained region"
+        - "last restart application [0-9]+ in a row=4 limit=1"
+        - "recovery scenario: latch a failed stop"
+        - "recovery scenario boot 12"
+        - "boot class=fault counter=3 threshold=3 safe mode=yes retained region"
+        - "last fault stop app stop"
+        - "recovery scenario boot 13"
+        - "boot class=fault counter=3 threshold=3 safe mode=yes retained region"
+        - "last fault stop in the reset"
+        # Boots 13 and 14: the fault command of a development image.
+        - "recovery scenario: test fault refused without a login"
+        - "recovery scenario: an operator types test fault"
+        - "recovery scenario boot 14"
+        - "boot class=fault counter=3 threshold=3 safe mode=yes retained region"
+        - "last fault fatal reason-3 [0-9]+ "
+        - "recovery scenario: status shows the fatal error"
         - "recovery scenario done"

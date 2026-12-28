@@ -10,7 +10,8 @@
  * The agent is a table of resting states, events and transitions (row U1). It runs on the caller's
  * thread: crux_update_begin() goes from the checks to the request in one call and blocks for the
  * length of the erase and the writes. It owns no thread, never resets the device and never makes a
- * permanent request. A reset goes through the Reboot service.
+ * permanent request. A reset goes through the Reboot service. Code that resets the device calls
+ * crux_update_reset_prepare() first, so that the reset does not cut an attempt or a confirm.
  *
  * Before the first erase or write it checks the whole image: the header, the load address, the
  * length, the version (strictly newer than the running image on major, minor and revision, row U3),
@@ -21,15 +22,17 @@
  * asks the bootloader for a test boot (rows U4 and U5).
  *
  * The agent uses the image state contract (crux/image_state.h) for the slots' state and the
- * request. It reaches the staging slot, the attempt record, the digest and signature check and a
- * progress hook through providers that a composition links. A product links one provider of each;
- * the agent's core names no Zephyr, bootloader or board facility.
+ * request. It reaches the staging slot, the attempt record, the digest and signature check and the
+ * progress reports through private ports, for which a composition links one provider each; the
+ * agent's core names no Zephyr, bootloader or board facility. On Zephyr Crux has the providers, and
+ * the product supplies its public keys (crux/update_agent_key_port.h).
  *
- * Thread context only. crux_update_start(), crux_update_begin(), crux_update_confirm() and
- * crux_update_acknowledge() are serialised by one internal lock, and a caller that finds it taken
- * gets CRUX_UPDATE_ERR_BUSY at once. crux_update_status_get() and crux_update_cancel() may be
- * called from another thread while an attempt runs. None of the functions may be called from an
- * interrupt.
+ * Thread context only. crux_update_start(), crux_update_begin(), crux_update_confirm(),
+ * crux_update_acknowledge() and crux_update_previous_verify() are serialised by one internal lock,
+ * and a caller that finds it taken gets CRUX_UPDATE_ERR_BUSY at once. crux_update_reset_prepare()
+ * takes the same lock and keeps it for a restart. crux_update_status_get() and crux_update_cancel()
+ * may be called from another thread while an attempt runs. None of the functions may be called from
+ * an interrupt.
  *
  * The agent checks no permission. A management adapter checks access before it calls the agent.
  * The caller is trusted code.
@@ -93,7 +96,8 @@ typedef enum {
     CRUX_UPDATE_ERR_RECORD = -14,       /**< The attempt record could not be stored or cleared. */
     CRUX_UPDATE_ERR_ERASE = -15,        /**< The staging slot could not be erased. */
     CRUX_UPDATE_ERR_WRITE = -16,        /**< The staging slot could not be written. */
-    CRUX_UPDATE_ERR_VERIFY = -17,       /**< The read-back did not match the checked image. */
+    CRUX_UPDATE_ERR_VERIFY = -17,       /**< The read-back did not match the checked image, or the
+                                             previous image did not verify. */
     CRUX_UPDATE_ERR_REQUEST = -18,      /**< The test-boot request failed. */
     CRUX_UPDATE_ERR_CANCELLED = -19,    /**< crux_update_cancel() ended the attempt. */
     CRUX_UPDATE_ERR_IO = -20,           /**< The confirm write failed. */
@@ -145,7 +149,8 @@ typedef struct {
     bool attempt_present;         /**< The attempt record holds @c attempt. */
     crux_image_attempt_t attempt;
     bool record_lost; /**< The attempt record was unreadable at start: an outcome may be lost. */
-    bool slot_staged; /**< FAILED left a staged image that the bootloader erases at the reset. */
+    bool slot_staged; /**< FAILED left a staged image. The bootloader refuses it at the reset, and
+                           erases it or leaves it for the next update to erase. */
     uint32_t progress_done;  /**< Bytes erased, written or read back in the current phase. */
     uint32_t progress_total; /**< Bytes of the current phase. */
     /**
@@ -203,7 +208,8 @@ CRUX_UPDATE_NODISCARD crux_update_result_t crux_update_begin(const crux_update_s
 
 /**
  * Asks a running crux_update_begin() to stop at the next point between two sector operations,
- * before the request. A request that was made is never withdrawn.
+ * before the request. A request that was made is never withdrawn. The cancel applies to the attempt
+ * that runs when the call takes effect, and never to one that begins after the call returns.
  *
  * @return CRUX_UPDATE_OK when an attempt runs, CRUX_UPDATE_ERR_STATE otherwise.
  */
@@ -229,6 +235,52 @@ CRUX_UPDATE_NODISCARD crux_update_result_t crux_update_confirm(void);
  *         CRUX_UPDATE_ERR_RECORD or CRUX_UPDATE_ERR_BUSY.
  */
 CRUX_UPDATE_NODISCARD crux_update_result_t crux_update_acknowledge(void);
+
+/**
+ * Checks the content of the previous image while the running image is on trial, for a caller that
+ * is about to reset the device so that the bootloader returns to that image. It reads the whole
+ * image in the inactive slot and checks the SHA-256 and the signature with the agent's trusted
+ * keys, as crux_update_begin() checks a candidate. It also requires the key-hash entry by which
+ * MCUboot finds the key: one, before the signature entry, with the SHA-256 of the key that made the
+ * signature. It reads no security counter and changes nothing.
+ *
+ * It does not look at the state of the slot (crux_image_slot_get()), and it cannot know what the
+ * bootloader of the device checks beyond this: its own keys and, where it has one, its security
+ * counter. See docs/update-agent-contract.md.
+ *
+ * It blocks for the length of the read, reports progress at every step and holds the agent's lock,
+ * so a confirm is refused with CRUX_UPDATE_ERR_BUSY until it returns.
+ *
+ * @return CRUX_UPDATE_OK when the image verifies, CRUX_UPDATE_ERR_VERIFY when it does not or cannot
+ *         be read, CRUX_UPDATE_ERR_NOT_READY, CRUX_UPDATE_ERR_STATE when the running image is not
+ *         on trial, or CRUX_UPDATE_ERR_BUSY.
+ */
+CRUX_UPDATE_NODISCARD crux_update_result_t crux_update_previous_verify(void);
+
+/**
+ * Reserves the agent for a restart that follows at once. It takes the agent's lock without waiting
+ * and keeps it, in every state and also before crux_update_start(). Until the reset or
+ * crux_update_reset_abandon(), every call that takes the lock is refused: crux_update_start(),
+ * crux_update_begin(), crux_update_confirm(), crux_update_acknowledge(),
+ * crux_update_previous_verify(), this function and crux_update_counter_provision() return
+ * CRUX_UPDATE_ERR_BUSY, and the two recovery functions return
+ * CRUX_UPDATE_COUNTER_RECOVERY_NOT_READY. crux_update_status_get() and crux_update_cancel() still
+ * work.
+ *
+ * It decides nothing about the update: in TESTING the reset ends the trial, and in WAITING_RESET it
+ * starts one. The caller reads the state and decides. Thread context only.
+ *
+ * @return CRUX_UPDATE_OK, or CRUX_UPDATE_ERR_BUSY when a call of the agent runs or a restart has
+ *         already reserved it.
+ */
+CRUX_UPDATE_NODISCARD crux_update_result_t crux_update_reset_prepare(void);
+
+/**
+ * Gives the agent back when the restart does not happen. Any thread may call it. It does nothing
+ * unless a crux_update_reset_prepare() holds the agent, so a caller whose prepare was refused may
+ * call it too, as long as no other code reserves the agent. Thread context only.
+ */
+void crux_update_reset_abandon(void);
 
 /**
  * Copies a consistent snapshot of the agent's state. It does not wait for an attempt. If the

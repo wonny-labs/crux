@@ -6,6 +6,7 @@ set(crux_http_generated "${CMAKE_CURRENT_BINARY_DIR}/crux-http/http_server_core.
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     "${crux_http_original}"
     "${CRUX_ROOT_DIR}/patches/zephyr/http-header-deadline.patch"
+    "${CRUX_ROOT_DIR}/patches/zephyr/http-header-deadline-v4.4.2.patch"
     "${CMAKE_CURRENT_LIST_DIR}/prepare_header_deadline.py")
 execute_process(COMMAND ${PYTHON_EXECUTABLE}
     "${CMAKE_CURRENT_LIST_DIR}/prepare_header_deadline.py"

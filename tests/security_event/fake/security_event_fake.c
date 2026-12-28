@@ -182,6 +182,18 @@ crux_status_t crux_security_event_start(void)
     return status;
 }
 
+/* The fake has no drain, so it checks the call as the core does and never calls the sink. */
+crux_status_t crux_security_event_set_sink(const crux_security_event_sink_t *sink)
+{
+    if (sink == NULL || sink->write == NULL) {
+        return CRUX_ERR_INVALID_ARGUMENT;
+    }
+    pthread_mutex_lock(&fake_lock);
+    crux_status_t status = started ? CRUX_ERR_INVALID_STATE : CRUX_OK;
+    pthread_mutex_unlock(&fake_lock);
+    return status;
+}
+
 crux_status_t crux_security_event_get_stats(crux_security_event_stats_t *out)
 {
     if (out == NULL) {

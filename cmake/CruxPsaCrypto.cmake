@@ -1,4 +1,4 @@
-# How a Linux Host build obtains the PSA Crypto provider. Issue #142 decided this: see
+# How a Linux Host build obtains the PSA Crypto provider. The decision is in
 # docs/psa-crypto-qualification.md#decisions.
 #
 # Host builds have no west workspace, so TF-PSA-Crypto comes from a pinned archive through

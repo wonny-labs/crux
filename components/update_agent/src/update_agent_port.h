@@ -59,7 +59,10 @@ bool crux_update_port_record_clear(void);
 /*
  * Verify port: SHA-256 in two independent contexts and the signature check over a digest. The
  * public key is the provider's composition input. The signature is the value of the image's
- * ECDSA signature entry as the image carries it.
+ * ECDSA signature entry as the image carries it. @p key_hash is NULL, and then any trusted key may
+ * have made the signature, or it is the value of the image's key-hash entry: then the key that made
+ * the signature must also have this SHA-256, taken over its DER SubjectPublicKeyInfo as MCUboot
+ * does (bootutil_find_key()).
  */
 #define CRUX_UPDATE_DIGEST_SIZE 32u
 
@@ -74,7 +77,8 @@ bool crux_update_port_hash_update(crux_update_hash_context_t context, const void
 bool crux_update_port_hash_finish(crux_update_hash_context_t context,
                                   uint8_t digest[CRUX_UPDATE_DIGEST_SIZE]);
 bool crux_update_port_signature_verify(const uint8_t digest[CRUX_UPDATE_DIGEST_SIZE],
-                                       const uint8_t *signature, size_t signature_length);
+                                       const uint8_t *signature, size_t signature_length,
+                                       const uint8_t *key_hash);
 
 /*
  * Security counter ports, used only when the core is built with CRUX_UPDATE_AGENT_COUNTER
@@ -119,32 +123,24 @@ bool crux_update_port_running_read(uint32_t offset, void *data, uint32_t length)
  * during an update or after a confirm. @p recovered is true
  * when the stored minimum fell back to the running image's verified security counter @p value,
  * and false when no verified running counter exists and the update was refused (@p value is then
- * 0). The composition records a security event: crux_update_agent_security_events implements
- * this port over crux_security_event_emit(). It must not call any function of the agent.
+ * 0). It must not call any function of the agent. On Zephyr Crux supplies it: as a security event
+ * (update_agent_security_events.c), or as a log line (ports/zephyr/update_agent_counter_log.c) in
+ * an image without the security events.
  */
 void crux_update_port_counter_corrupt(bool recovered, uint32_t value);
 
 /*
- * Provisioning, for a composition built with CRUX_UPDATE_AGENT_COUNTER: writes the running image's
- * verified security counter as the first stored minimum. Manufacturing calls it once, after the
- * factory image is programmed and confirmed and after crux_update_start(), so that an image that
- * was never confirmed through the agent is covered before its first update. It is a private
- * function, not part of crux/update_agent.h.
+ * Progress port: shows that the call that holds the agent's lock goes on, so that a supervisor can
+ * feed a watchdog. A refused call does not report. The agent calls it
  *
- * Results: CRUX_UPDATE_OK after the write, or without a write when both copies already hold a
- * value at or above the running image's counter (it never lowers; a damaged or lower copy is
- * repaired); CRUX_UPDATE_ERR_NOT_READY (not started, or UNAVAILABLE);
- * CRUX_UPDATE_ERR_NOT_CONFIRMED (the running image is on trial); CRUX_UPDATE_ERR_COUNTER (the
- * running image cannot be read, does not verify or carries no security counter entry);
- * CRUX_UPDATE_ERR_COUNTER_IO (a copy could not be read or written, or no copy is valid and one
- * fails its integrity check: provisioning writes nothing then, and the next crux_update_begin()
- * applies the damaged-store rule); CRUX_UPDATE_ERR_BUSY.
- */
-crux_update_result_t crux_update_counter_provision(void);
-
-/*
- * Progress port: called between two sector operations, so that a composition can feed a watchdog.
- * It may call crux_update_cancel(). It must not call any other function of the agent.
+ * - once when a begin, a confirm, an acknowledge or a check of the previous image starts its work;
+ * - between two sector operations, with the bytes of the phase;
+ * - at every step of a read of a whole image, for the security counter check or of the previous
+ *   image.
+ *
+ * In the first and the last case @p total is 0, there is no byte count, and @p phase is the state
+ * before the call. It may call crux_update_cancel(). It must not call any other function of the
+ * agent. On Zephyr Crux supplies it, over the progress reports of the service threads.
  */
 void crux_update_port_progress(crux_update_state_t phase, uint32_t done, uint32_t total);
 

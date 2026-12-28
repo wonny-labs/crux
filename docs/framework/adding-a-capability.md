@@ -44,7 +44,7 @@ Answer these before writing any file. The answers of time synchronisation are in
 5. Is there logic that can be plain C? Put it in its own file in `framework/src` so that a host test can run it.
    (The decision what an answer may do to the clock: `framework/src/time_sync_policy.[ch]`.)
 6. Where does it start, and what happens when it fails? Startup is a table of steps
-   (`framework/src/startup.c`); a failure of a service step is logged and the controller runs without it. (Its own
+   (`framework/src/startup.c`); a failure of a service step is logged and the device runs without it. (Its own
    step after the command line; left out in safe mode; a task watchdog channel of its thread.)
 
 ## 2. The order of work
@@ -113,7 +113,7 @@ the capability has no logic of its own.
       zephyr_library_sources(
           "${crux_framework_root}/framework/src/time_sync.c"
           "${crux_framework_root}/framework/src/time_sync_policy.c"
-          "${crux_framework_root}/framework/os/time_sync_zephyr.c")
+          "${crux_framework_root}/framework/ports/zephyr/time_sync_zephyr.c")
   endif()
   ```
 
@@ -173,8 +173,8 @@ if a framework workflow (`framework-*.yml`) uploads an artefact.
 - **`README.md`**: a new service in its "What it provides" list.
 - **`docs/framework/roadmap.md`**: the status of the service, with `not run` on a board until a board record
   shows a board run.
-- **The specification** (`docs/framework/design/controller-framework-spec.md`): the requirement or criterion the service meets.
-- **What using Crux taught**, when it taught something: in the pull request, label each statement Measured (you ran it
+- **The specification** (`docs/framework/design/framework-spec.md`): the requirement or criterion the service meets.
+- **What using Crux taught**, when it taught something: in a pull request comment, label each statement Measured (you ran it
   and name the command), Inferred (read from Crux source, not run) or Open. Results that only CI can produce are written
   as Open with the CI job named, and recorded once CI has run, with the revision and the label Recorded.
 - **The pull request**: a breaking change to a public interface carries a `BREAKING CHANGE:` footer; release notes per tag replace a change log ([CONTRIBUTING.md](../../CONTRIBUTING.md#versions-and-releases)).
@@ -185,8 +185,9 @@ if a framework workflow (`framework-*.yml`) uploads an artefact.
 ## 3. Checks before the pull request, and what to write in it
 
 Run the tooling tests and the boundary check locally, and the host tests if you have CMake and a C
-compiler. List each check in the pull request with the revision it ran on and who ran it (you, CI or a
-reviewer), and name what was not run. That list ends with: Zephyr builds, Twister scenarios and
+compiler. List under `Testing` in the pull request each check that you or a reviewer ran, with who ran it and its
+result, and name what was not run; record the revision that each check ran on in a pull request comment
+([CONTRIBUTING.md](../../CONTRIBUTING.md#pull-requests-and-review)). The `Not run:` list ends with: Zephyr builds, Twister scenarios and
 the Budget numbers come from CI (a local Twister run is optional); nothing ran on a board. Two cautions:
 
 - A local compile with the host compiler is necessary and not sufficient. Once, GCC in CI rejected a
@@ -207,7 +208,7 @@ Use this at the end. `<NAME>` is the name of the service, short and in capitals.
 - [ ] `framework/CMakeLists.txt` adds the sources inside the condition of the switch and no include path.
 - [ ] The portable logic is in `framework/src` with a host test in `tests/framework/host`; Zephyr calls are in `framework/ports/zephyr`,
       composition calls in `framework/compose`, behind port headers.
-- [ ] The startup step logs its result and the controller runs without the service when it fails.
+- [ ] The startup step logs its result and the device runs without the service when it fails.
 - [ ] `tests/framework/fixture/image/conf/base.conf` (or a board file) turns on what the service needs, with comments naming the Crux revision
       they were read at.
 - [ ] `tests/framework/<name>/` has a `testcase.yaml` with `platform_allow` and `integration_platforms` set to
@@ -219,13 +220,13 @@ Use this at the end. `<NAME>` is the name of the service, short and in capitals.
 - [ ] `scripts/check-format.sh` passes, with clang-format 18.1.8.
 - [ ] `CLANG_TIDY=clang-tidy-18 python3 scripts/framework/analyze_host.py` passes. A new plain-C source that the host tests
       build is analysed. A new source that needs Zephyr or Crux headers shows up in the list of sources that are not
-      analysed, without failing, and the counts in `CONTRIBUTING.md` change.
+      analysed, without failing, and the counts in [framework checks](contributing.md#static-analysis-and-coding-standard) change.
 - [ ] `scripts/check-patch.sh` (the `Patch style` job: Zephyr's checkpatch, rule BRACES, on the changed C lines)
       passes. It needs a prepared Zephyr checkout in `ZEPHYR_BASE`, so CI is the practical place to run it.
 - [ ] The documents of section 2.6 are updated.
 - [ ] `python -m unittest discover -s tests/framework/tooling` and `python scripts/framework/check_boundary.py` pass.
-- [ ] The pull request lists each check with its revision and who ran it, and says that CI builds are
-      not board runs.
+- [ ] The pull request lists under `Testing` each check that you or a reviewer ran, with who ran it, a pull request
+  comment records the revision, and the description says that CI builds are not board runs.
 
 ### 4.1 The licence line
 
@@ -238,7 +239,7 @@ at the top of each covered file. Put it on the first line, or on the second line
 | `CMakeLists.txt`, `Kconfig`, `.cmake`, `.py` and `.sh` | `# SPDX-License-Identifier: Apache-2.0` |
 
 `.conf` files, devicetree overlays, documents, JSON, YAML and the web assets of the management page are not covered.
-The script keeps a list of two older scripts that lack the line, and an entry that no longer applies is an error, so the
+The script keeps a list of one older script that lacks the line, and an entry that no longer applies is an error, so the
 list can only get shorter. Do not add to it.
 
 ### 4.2 Format, static analysis and patch style
@@ -281,7 +282,7 @@ existing components rather than introducing speculative abstraction layers. A po
 layer, and the repository does not have one.
 
 **Out of scope.** The roadmap records GPIO, I2C and SPI as out of scope, with direct use of Crux Thread, Sync, Queue
-and Serial (Crux has no Queue), Reliance Edge and any firmware image in public form ([roadmap.md](roadmap.md#what-is-not-yet-possible-and-why)).
+and Serial (Crux has no Queue), and any firmware image in public form ([roadmap.md](roadmap.md#what-is-not-yet-possible-and-why)).
 These are recorded positions, not commitments. A capability that needs one of them is a scope question: put the need and the
 alternatives in the pull request. CONTRIBUTING.md does not rule on it. A new Zephyr header in a zone is a reviewed
 change of `scripts/framework/check_boundary.py`, `tests/framework/tooling/test_boundary.py` and `docs/framework/composition-zone.md` together.

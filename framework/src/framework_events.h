@@ -10,11 +10,19 @@
  * Plain integers, so a source of the portable core needs no Crux type to name them.
  */
 
-/* An authorised operator requested a factory reset (section 5.3). */
+/* An authorised operator requested a factory reset (section 5.3). The result says whether the
+ * request was accepted. A request typed during a restart that resets the device before the answer
+ * erases nothing and leaves no event. */
 #define FRAMEWORK_EVENT_FACTORY_RESET 0x8000u
 /* The boot entered safe mode (section 5.2). */
 #define FRAMEWORK_EVENT_SAFE_MODE 0x8001u
 /* Time synchronisation set the wall time (section 6.2: a step of the wall time). */
 #define FRAMEWORK_EVENT_TIME_STEP 0x8002u
+/* An administrator changed a setting of the file log. The subject is the parameter and its new
+ * value, such as log.file.enabled:off. A failure means that it applies but was not saved, or that
+ * it did not apply. */
+#define FRAMEWORK_EVENT_LOG_CHANGED 0x8003u
+/* An administrator removed the log files. A failure means that files are left. */
+#define FRAMEWORK_EVENT_LOG_CLEARED 0x8004u
 
 #endif

@@ -6,7 +6,7 @@
 #include <zephyr/ztest.h>
 
 /* The store's contract on real Zephyr FatFs over a RAM disk. This is not a card and shows no power
- * loss, and the protection is the test-only fake, because PSA is not qualified (Issue #142). */
+ * loss, and the protection is the test-only fake, because PSA is not qualified. */
 static FATFS fat;
 static struct fs_mount_t mount = {
     .type = FS_FATFS,

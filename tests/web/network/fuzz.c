@@ -335,7 +335,7 @@ static void the_route_answers_only_what_the_specification_has(void)
         CHECK(config_fault_write_log_count() == writes);
         if (queued) {
             CHECK(crux_network_settings_work_once());
-            CHECK(config_fault_write_log_count() == writes + 5u);
+            CHECK(config_fault_write_log_count() == writes + 6u);
             crux_network_settings_t reboot;
             CHECK(net_reboot_decision(&reboot) == CRUX_NETWORK_BOOT_SAVED);
         }

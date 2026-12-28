@@ -1,12 +1,13 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /*
  * Test controls of the Host double of the image state contract. Kept apart from the public header,
  * as CONTRIBUTING.md requires of test controls, and exposed only to the targets that test the
  * contract. A product image never links the Host double.
  *
  * The double holds two slots and the bootloader's shared data, logs the writes of the contract,
- * injects failures, and carries a small hand model of the bootloader's select and erase rules as
- * the contract's record tabulates them. It is a test double and not a copy of MCUboot: whether the
- * real bootloader behaves like the model is Not verified and needs a board.
+ * injects failures, and carries a small hand model of the bootloader's rules for selecting a slot
+ * and refusing one, as the contract's record tabulates them. It is a test double and not a copy of
+ * MCUboot: whether the real bootloader behaves like the model is Not verified and needs a board.
  */
 #ifndef CRUX_IMAGE_STATE_HOST_H
 #define CRUX_IMAGE_STATE_HOST_H
@@ -53,15 +54,23 @@ void image_state_host_fail_slot_read(crux_image_slot_t slot, bool fails);
 void image_state_host_set_write_hook(void (*hook)(void));
 /** The bootloader's copy-done write fails (the bootloader only logs this) when set. */
 void image_state_host_set_copy_done_write_fails(bool fails);
+/**
+ * What the bootloader does with a slot that it refuses at selection: false, the default, erases
+ * the whole slot; true leaves every byte of it and only skips it for this boot, as a bootloader
+ * does whose flash driver refuses erase (CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE).
+ * image_state_host_init() does not change the setting, so a suite sets it once for all its cases.
+ */
+void image_state_host_set_refused_slot_kept(bool kept);
 
 /**
- * One reset of the board: the bootloader's select and erase rules, then new shared data. The
+ * One reset of the board: the bootloader selects a slot or refuses it, then new shared data. The
  * highest version that has a valid header wins, and the lower slot wins on equal versions. A slot
- * whose magic is not good, or whose copy-done flag is set without the confirm flag, is erased
- * whole. Otherwise copy-done is set, and an image that fails validation is skipped for this boot
- * and keeps its trailer. When no slot can boot, the shared data names no running slot. The model
- * does not read the swap information, so a slot left by a cut after the magic write boots as a
- * test, and it does not model the erase that the real loader does on a load failure.
+ * whose magic is not good, or whose copy-done flag is set without the confirm flag, is refused:
+ * erased whole or left as it is, see image_state_host_set_refused_slot_kept(). Otherwise copy-done
+ * is set, and an image that fails validation is skipped for this boot and keeps its trailer. When
+ * no slot can boot, the shared data names no running slot. The model does not read the swap
+ * information, so a slot left by a cut after the magic write boots as a test, and it does not
+ * model the erase that the real loader does on a load failure.
  * The core's cached start is not reset: a test calls crux_image_core_reset() after a reset.
  */
 void image_state_host_boot(void);

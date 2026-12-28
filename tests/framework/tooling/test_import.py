@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The framework is part of the crux module and stays optional (ADR-0032 M1, M7, F1).
 
-The controller repository's history is imported with a merge, so its last main commit is an
+The former framework repository's history is imported with a merge, so its last main commit is an
 ancestor of this tree. One Zephyr module, crux, carries the framework: the crux module's Kconfig
 and CMake reach framework/, and the framework is off unless a product turns it on, so a Core-only
 product builds what it built before the import.
@@ -13,7 +13,7 @@ import subprocess
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
-CONTROLLER_MAIN = "c1dbd2e6200ec09b6c9c6ef0c4ba9e6ef18efde8"
+IMPORTED_MAIN = "c1dbd2e6200ec09b6c9c6ef0c4ba9e6ef18efde8"
 
 
 def git(*args):
@@ -27,11 +27,11 @@ def kconfig_block(text, symbol):
 
 
 class HistoryImport(unittest.TestCase):
-    def test_the_last_controller_main_commit_is_an_ancestor(self):
+    def test_the_last_imported_main_commit_is_an_ancestor(self):
         if git("rev-parse", "--is-shallow-repository").stdout.strip() == "true":
             self.skipTest("shallow clone: the ancestry needs the full history (fetch-depth: 0)")
-        result = git("merge-base", "--is-ancestor", CONTROLLER_MAIN, "HEAD")
-        self.assertEqual(result.returncode, 0, f"{CONTROLLER_MAIN} is not an ancestor of HEAD")
+        result = git("merge-base", "--is-ancestor", IMPORTED_MAIN, "HEAD")
+        self.assertEqual(result.returncode, 0, f"{IMPORTED_MAIN} is not an ancestor of HEAD")
 
 
 class OneModule(unittest.TestCase):

@@ -6,23 +6,23 @@ and TDD outline. Hardware operation, merge and Issue closure remain excluded.
 
 ## Intent and baseline
 
-Issue #30 needs portable controller lifecycle mechanisms and an independent
+Issue #30 needs portable device lifecycle mechanisms and an independent
 runtime-shaped consumer. Start from main `bf048c1`, the squash of Logging #61;
 its Git tree equals the software-qualified `bf6706f` tree. Reuse the component
 architecture and the platform validation plan's allocation, which the current Goal
 explicitly adopts despite the historical plan's retained Proposed heading.
 
-Existing `controller_health_observe`, joint freshness and `controller_readiness`
+Existing `periodic_health_observe`, joint freshness and `periodic_readiness`
 are sample-owned policy. Preserve their 100 ms observation, 500 ms Time freshness,
 16 s network freshness and 2 s watchdog scenario when reusing that scenario. Do
 not move those rules, recovery thresholds or READY/DEGRADED decisions into Crux.
-controller probe physical evidence on `ec94fbe` observed watchdog native Zephyr cause 0x10 and reset envelopes;
+integration probe physical evidence on `ec94fbe` observed watchdog native Zephyr cause 0x10 and reset envelopes;
 it informs this design but does not qualify a new portable image or grant board
-permission. The existing controller probe native image and its approval/evidence remain intact.
+permission. The existing integration probe native image and its approval/evidence remain intact.
 
 ## Approaches and decision
 
-1. Keep watchdog/reset entirely native in composition. Suitable for existing controller probe,
+1. Keep watchdog/reset entirely native in composition. Suitable for existing integration probe,
    but cannot provide portable lifecycle/feed/reset operations to runtime logic.
 2. **Selected direction:** narrow Crux contract using native Zephyr facilities,
    one watchdog activation per boot, application-owned supervision. The user
@@ -102,7 +102,7 @@ neither an ordered history nor a disambiguated initiating-event diagnosis.
 availability, reset-request availability and reset-cause query availability. It
 is not application readiness, fault assessment, recovery eligibility or a vote
 on whether all required work is healthy. It does not inspect Time/network/Serial/
-Logging progress or replace the existing controller health/readiness helpers.
+Logging progress or replace the existing periodic health/readiness helpers.
 
 Return semantics are distinct from the contents of the report:
 
@@ -125,8 +125,8 @@ Return semantics are distinct from the contents of the report:
 | `reset_status` | OK if the selected reset-request mechanism is available; NOT_SUPPORTED if absent (including normal Linux Host). It does not promise successful completion or a reset duration |
 | `reset_cause_status` | Result of supported-mask/read probing, without clearing: OK on available, valid observation; NOT_SUPPORTED when unimplemented, NOT_READY if known unready, IO on provider/validation failure. It does not establish that a diagnostic consumer received the initial cause |
 
-`controller_health_observe`, `controller_health_joint_observe` and
-`controller_readiness` remain sample-owned. The application decides which
+`periodic_health_observe`, `periodic_health_joint_observe` and
+`periodic_readiness` remain sample-owned. The application decides which
 services/progress are required, when to report READY/DEGRADED, whether to arm/feed
 or withhold feed, and what recovery action is justified. There is no platform
 READY/HEALTHY setter, monitoring registry, automatic recovery or policy daemon.
@@ -312,11 +312,11 @@ for `CONFIG_WDT_MCUX_IMX_WDOG`.
   wdog0/WDOG1 at 0x400b8000, supported SRC, native HWINFO/REBOOT/WATCHDOG facilities.
   Reject missing/wrong resources. Exclusive ownership must be enforced before
   any token is issued: `CRUX_SYSTEM` together with `CONFIG_CRUX_INTEGRATION_PROBE`
-  (including its integrated variant) fails configuration, even if controller probe test commands
+  (including its integrated variant) fails configuration, even if integration probe test commands
   are off. That old main owns native arm/feed and unconditionally reads/clears
   reset cause at boot; the token cannot arbitrate or protect against those calls.
   Also reject WDT Shell, HWINFO Shell clear access and Task-WDT hardware fallback
-  in this initial composition. Existing controller probe images remain unchanged and separate.
+  in this initial composition. Existing integration probe images remain unchanged and separate.
   A HAL pre-armed observation is an extra runtime check, not a substitute for
   rejecting two statically selected owners. Unknown direct native clients remain
   outside this exclusive ownership contract; no generic reservation system added.
@@ -372,10 +372,10 @@ reports; no silent adoption or cleanup of uncertain irreversible hardware state.
    Keep the simulation free of a background worker and actual system operations.
 2. Focused Zephyr tests: native device mappings and passed timeout/flags/channel,
    unavailable/prearmed/failing native states, cause-bit combinations/clear error,
-   controller probe owner-conflict configuration rejection, ISR rejection and correctly
+   integration probe owner-conflict configuration rejection, ISR rejection and correctly
    nonreturning reset forwarding. Do not duplicate the
    entire Host table or pretend controlled driver mapping is physical expiry.
-3. Small Controller example reuses existing sample health policy and public APIs;
+3. Small consumer example reuses existing sample health policy and public APIs;
    independently authored C17/C++17 runtime consumer, native-free usage/source
    negative, selected revision-B cross-build/config/resource observation. Normal
    target bootstrap never automatically arms or requests reset.

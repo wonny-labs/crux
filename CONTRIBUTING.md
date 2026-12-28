@@ -87,7 +87,8 @@ page lists the commands, CI jobs and analysis scope.
   change to the base image, its configuration, overlays or `tests/framework` takes its evidence from CI, and the
   pull request says so.
 - A change that moves the base image, a Crux change included, states in the pull request the SHA-256 of
-  `zephyr.bin` and the `firmware_identity` from the release dry run, and the budget tables of the `Budget` jobs.
+  `zephyr.bin` and the `firmware_identity` from the release dry run, and in a pull request comment the budget tables of
+  the `Budget` jobs.
   Compare identities only under the same definition. A limit in `tests/framework/fixture/image/budgets/limits.json`
   is not changed in the same pull request to make a change pass.
 - picolibc's entry in `scripts/ci/west-framework.yml` stays equal to Crux's `west.yml`:
@@ -125,16 +126,17 @@ Use one of the following types.
 | `perf` | A performance improvement supported by evidence |
 | `test` | Adding or improving tests without changing product behaviour |
 | `docs` | Documentation-only changes |
+| `style` | Formatting-only changes with no behaviour change, such as whitespace or `clang-format` output |
 | `build` | Build definitions, toolchains and dependency configuration |
 | `ci` | Continuous-integration workflows and related automation |
 | `chore` | Repository maintenance that fits none of the above |
 | `revert` | Reverting an earlier commit or change |
 
-Write commit messages and pull requests in English. Begin the summary with a concise, lowercase imperative verb. Preserve the usual capitalisation of proper names and acronyms, and omit the final full stop. Aim for fewer than 72 characters, including the type. Describe the change rather than the work undertaken.
+Write commit messages and pull requests in English. Begin the summary with a concise, lowercase imperative verb. Preserve the usual capitalisation of proper names and acronyms, and omit the final full stop. Keep the title to at most 71 characters, including the type. The commit and title checks below enforce this limit. Describe the change rather than the work undertaken.
 
 **Scope policy.** Scopes are optional. Use an existing owning component name when it makes the subject clearer, such as `fix(serial)` or `test(thread)`. Omit scopes for cross-component or repository-wide changes and when they add no value. Do not invent scopes from filenames, issue numbers or incidental implementation details. Introducing new non-component scope conventions or enforcing scopes requires a separate decision.
 
-For substantial changes, use the commit body to explain **why** the change is needed, including significant behaviour changes or trade-offs. Put detailed test results in the PR rather than duplicating them. When reverting a change, identify the original commit and explain why.
+For substantial changes, use the commit body to explain **why** the change is needed, including significant behaviour changes or trade-offs. Put detailed test results in a PR comment rather than duplicating them. When reverting a change, identify the original commit and explain why.
 
 For intentional incompatible changes, include a `BREAKING CHANGE:` footer. An optional `!` may also appear after the type. These markers do not by themselves set a Crux release version.
 
@@ -168,15 +170,30 @@ feat!: change the queue creation contract
 BREAKING CHANGE: Consumers must use the revised queue options.
 ```
 
+**Check your messages.** Before you open or update a pull request, run `scripts/gitlint/check-commits.sh` for the commits of your branch (default range `origin/main..HEAD`) and `scripts/gitlint/check-pr-title.sh "<title>"` for its title. Both apply the rules in [.gitlint](.gitlint) with [gitlint](https://jorisroovers.com/gitlint/), which `scripts/bootstrap.sh` installs. They check the type, the form, the length and the lowercase first letter of the summary, not the imperative mood. The commit check skips merge commits and commits whose title starts with `Revert`, `fixup!`, `amend!` or `squash!`; the title check does not. CI does not run these checks yet.
+
 ## Pull requests and review
 
-A substantive PR must explain **what changed, why it is needed and how it was validated**. If a relevant check was not run, state why. Include the following details where they matter:
+Write the description for a reviewer who has not seen the work, starting from the [pull request template](.github/pull_request_template.md). It is an opening paragraph, which says what changes and why, and only these `###` headings, in this order. Omit a heading with nothing under it, except `Testing`.
 
-- **Impact:** affected capability contracts, modules, environments, compatibility and known limitations.
-- **Risks and dependencies:** outstanding uncertainty, follow-up work or changes required for integration.
-- **Validation context:** relevant toolchain, configuration or target details needed to interpret results.
+| Heading | Content |
+| --- | --- |
+| `Breaking changes` | Each incompatible change and the action a user of the code must take. The commit still needs the `BREAKING CHANGE:` footer. |
+| `Known limits` | Known limitations, outstanding uncertainty, follow-up work and changes required for integration. |
+| `Protected paths` | Only where the merge rules need it: each changed file on a protected path, and beside it the approval that covers it, as [AGENTS.md](AGENTS.md#protected-paths) asks. |
+| `Approvals` | An approval that [AGENTS.md](AGENTS.md#scope-and-authorisation) Gate 2 needs, other than for a protected path. |
+| `Testing` | Each check that you or a reviewer ran, who ran it and its result; CI shows its own results. Add the toolchain, configuration or target details needed to read a result. Put each check that did not run after `Not run:`, with the reason, and never report it as passed. Write `Not run: none` when nothing was skipped. |
 
-List each check with the revision it ran on and who ran it (CI, a reviewer or you), and name what was not run. Do not describe a CI build or a `native_sim` run as a run on a board.
+The opening paragraph also links the issue and, where they matter, names the affected capability contracts, modules, environments and compatibility. What other sections of this guide ask a pull request to state goes under these headings: the reason for a changed assertion or a wider framework boundary in the opening paragraph, and the CI evidence and hashes of a base image change under `Testing`. Its budget tables go in a pull request comment.
+
+Use at most 250 words, not counting `Breaking changes` and `Protected paths`. Leave out:
+
+- the machine a test ran on, dates except in an approval, counts per suite and session labels, such as the name of a chat or work session;
+- commit IDs, except in an approval or a dependency pin;
+- lists that the diff or the commits already show, apart from the changed protected files;
+- approval statements that the platform itself enforces.
+
+The approval record for a protected path keeps its quote, time and place, as [AGENTS.md](AGENTS.md#protected-paths) asks. Record the revision that each check ran on in a pull request comment, such as the review record. Do not describe a CI build or a `native_sim` run as a run on a board.
 
 A material change gets an independent review by someone who did not write it. The reviewer reads the actual files and checks, not the summary, and records `PASS`, `REVISE` or `ESCALATE` as [AGENTS.md](AGENTS.md#independent-review-and-historical-decisions) defines them. A `PASS` or a green CI result does not grant merge, scope, hardware or release authority: merging a pull request needs the owner's approval.
 

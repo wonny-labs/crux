@@ -7,9 +7,9 @@ include_guard(GLOBAL)
 #   crux_web_routes(<target> SOURCES <files> [REVIEWED <file>] [ZEPHYR_RESOURCES] [FAKE_MANIFEST])
 #
 # REVIEWED fails the build on a public or session-only route that is not on that list, or an entry with
-# no route. This is the check that sees generated sources, such as the asset routes of #189, and any
-# project layout, so an image with ZEPHYR_RESOURCES must give it. See scripts/check-web-routes.py for the
-# list's form.
+# no route. This is the check that sees generated sources, such as the asset routes of
+# crux_web_assets(), and any project layout, so an image with ZEPHYR_RESOURCES must give it. See
+# scripts/check-web-routes.py for the list's form.
 # ZEPHYR_RESOURCES also generates the registered resources. The function gives the Zephyr port's header to
 # that generated file alone, so the target needs only Zephyr's headers, as `app` has, and the product must not
 # add components/web/ports/zephyr to its target. Likewise a route source of a Crux component, one under the
@@ -27,7 +27,7 @@ function(crux_web_routes target)
     # Checks a packaged bundle against the form that web_assets.py writes, so an edit to it re-runs this.
     set(form "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../components/web/tools/web_assets_form.py")
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
-    # The packaged web folder of crux_web_assets() (Issue #189): its generated routes are scanned as a
+    # The packaged web folder of crux_web_assets(): its generated routes are scanned as a
     # bundle, which the reviewed list holds as the one entry `public GET @assets`.
     # Only the source that crux_web_assets() set and marked is a bundle. web_routes.py also holds each
     # route of a bundle to the asset handler, which is what the single review line relies on.

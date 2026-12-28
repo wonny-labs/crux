@@ -8,7 +8,7 @@ A dependency review is a short written decision, for one pinned dependency and o
 
 **Crypto first:** `mbedtls` and `tf-psa-crypto`, the three wolf projects (`wolfssl`, `wolfssh`, `wolfpsa`), Zephyr's `modules/mbedtls` glue, and Crux's entropy replacement (`scripts/prepare-mbedtls-entropy.py`), which depends on the pin.
 
-**Other dependencies that would need the same review.** FatFs (reviewed in the [second record](dependency-review-fatfs-r0.16.md), with a pin move waiting for the owner's decision), littlefs, Reliance Edge, and the wolf projects once the Wolf profile moves. `hal_nxp`, MCUboot and SEGGER RTT (`segger`, development images only) are candidates too. This guide decides none of them: each is the owner's decision, and the order recommended in ADR-0006 puts FatFs after the crypto pair.
+**Other dependencies that would need the same review.** FatFs (reviewed in the [second record](dependency-review-fatfs-r0.16.md); Zephyr v4.5.0 now pins the revision that it recommends), littlefs, Reliance Edge, and the wolf projects once the Wolf profile moves. `hal_nxp`, MCUboot and SEGGER RTT (`segger`, development images only) are candidates too. This guide decides none of them: each is the owner's decision, and the order recommended in ADR-0006 puts FatFs after the crypto pair.
 
 ## When to run it
 
@@ -77,7 +77,7 @@ gh api repos/zephyrproject-rtos/<module>/compare/<fix commit>...<revision> --jq 
 
 ## What a pin move runs
 
-[ADR-0006 option B item 4](decisions/0006-cryptographic-dependency-policy.md#3-policy-options): the pin consistency check, the Host and `native_sim` PSA conformance, and the Mbed-profile HTTPS composition on `native_sim`, with RT1060 compile steps. The `psa-crypto` workflow already runs these on every pull request (`.github/workflows/psa-crypto.yml`). It does **not** keep the resolved `.config`: its uploaded `config.txt` files are filtered, so reading the full `.config` of the HTTPS image needs a recorded build or a change to a check script or the workflow, which are protected paths (see the plan's step 7). A physical-board run is not required, and an earlier board result does not carry over to a new pin. [The first review](dependency-review-mbed-tls-4.1.1.md#plan-for-the-pin-move-evidence) has the step list.
+[ADR-0006 option B item 4](decisions/0006-cryptographic-dependency-policy.md#3-policy-options): the pin consistency check, the Host and `native_sim` PSA conformance, and the Mbed-profile HTTPS composition on `native_sim`, with RT1060 compile steps. The `psa-crypto` workflow already runs these on pull requests that change code or a review record (`.github/workflows/psa-crypto.yml`, scope `psa-crypto`). It does **not** keep the resolved `.config`: its uploaded `config.txt` files are filtered, so reading the full `.config` of the HTTPS image needs a recorded build or a change to a check script or the workflow, which are protected paths (see the plan's step 7). A physical-board run is not required, and an earlier board result does not carry over to a new pin. [The first review](dependency-review-mbed-tls-4.1.1.md#plan-for-the-pin-move-evidence) has the step list.
 
 ## What a consumer sees
 

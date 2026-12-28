@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /*
  * The transition table of row U1 (TR1 to TR19): every resting state against every event (START,
  * BEGIN, CANCEL, CONFIRM, ACK), the refused pairs included, and the states inside an attempt
@@ -12,6 +13,7 @@
 #include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 static uint8_t image[MEDIUM_IMAGE_MAX];
 static size_t image_size;
@@ -204,6 +206,77 @@ static void attempt_states(void)
     CHECK_INT(CRUX_UPDATE_STATE_VERIFIED, seen_phase[seen_count - 1u]);
 }
 
+/* ---- progress ---- */
+
+/* The most slot or running-image calls that a pass may make between two progress calls. */
+#define QUIET_LIMIT 4u
+
+static void progress_cases(void)
+{
+    CASE("PROGRESS: no pass over the slot goes without a report, the blank check included");
+    setup(SETUP_IDLE);
+    CHECK(MEDIUM_SECTOR_COUNT > QUIET_LIMIT);
+    CHECK_INT(CRUX_UPDATE_OK, crux_update_begin(&source));
+    CHECK(medium_quiet_most() <= QUIET_LIMIT);
+
+    CASE("PROGRESS: confirm and acknowledge each report once, before they write");
+    setup(SETUP_TESTING);
+    size_t before = medium_progress_count();
+    CHECK_INT(CRUX_UPDATE_OK, crux_update_confirm());
+    CHECK_INT(before + 1u, medium_progress_count());
+    CHECK_INT(CRUX_UPDATE_OK, crux_update_acknowledge());
+    CHECK_INT(before + 2u, medium_progress_count());
+
+    CASE("PROGRESS: a call that the agent refuses by its state reports nothing");
+    for (setup_t s = SETUP_NOT_STARTED; s < SETUP_COUNT; s++) {
+        setup(s);
+        before = medium_progress_count();
+        if (s != SETUP_IDLE && s != SETUP_OUTCOME && s != SETUP_FAILED) {
+            CHECK(crux_update_begin(&source) != CRUX_UPDATE_OK);
+        }
+        if (s != SETUP_TESTING) {
+            CHECK(crux_update_confirm() != CRUX_UPDATE_OK);
+        }
+        if (s != SETUP_OUTCOME && s != SETUP_FAILED) {
+            CHECK(crux_update_acknowledge() != CRUX_UPDATE_OK);
+        }
+        CHECK_INT(before, medium_progress_count());
+    }
+}
+
+static uint32_t first_done;
+static uint32_t first_total;
+static crux_update_state_t first_phase;
+static bool first_seen;
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the progress port fixes this signature
+static void first_report_hook(crux_update_state_t phase, uint32_t done, uint32_t total)
+{
+    if (!first_seen) {
+        first_seen = true;
+        first_phase = phase;
+        first_done = done;
+        first_total = total;
+    }
+}
+
+static void progress_without_bytes(void)
+{
+    CASE("PROGRESS: the report on entry names the resting state and leaves the status bytes");
+    setup(SETUP_FAILED); /* the failed attempt left its last byte count */
+    const crux_update_status_t before = status_now();
+    CHECK(before.progress_total > 0u);
+    first_seen = false;
+    medium_set_progress_hook(first_report_hook);
+    CHECK_INT(CRUX_UPDATE_OK, crux_update_acknowledge());
+    CHECK(first_seen);
+    CHECK_INT(CRUX_UPDATE_STATE_FAILED, first_phase);
+    CHECK_INT(0, first_done);
+    CHECK_INT(0, first_total);
+    CHECK_INT(before.progress_done, status_now().progress_done);
+    CHECK_INT(before.progress_total, status_now().progress_total);
+}
+
 /* ---- cancel ---- */
 
 static crux_update_state_t cancel_phase;
@@ -215,6 +288,13 @@ static void cancel_hook(crux_update_state_t phase, uint32_t done, uint32_t total
     if (phase == cancel_phase) {
         CHECK_INT(CRUX_UPDATE_OK, crux_update_cancel());
     }
+}
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the progress port fixes this signature
+static void cancel_twice_hook(crux_update_state_t phase, uint32_t done, uint32_t total)
+{
+    cancel_hook(phase, done, total);
+    cancel_hook(phase, done, total);
 }
 
 static void cancel_cases(void)
@@ -234,6 +314,17 @@ static void cancel_cases(void)
     CHECK_INT(CRUX_IMAGE_SLOT_EMPTY, medium_slot_state(1));
     CHECK_INT(0, medium_op_find(MEDIUM_OP_CONTRACT_WRITE, UINT32_MAX));
 
+    CASE("TR19: a second cancel of the same attempt is accepted as the first was");
+    setup(SETUP_IDLE);
+    cancel_phase = CRUX_UPDATE_STATE_ERASED;
+    medium_set_progress_hook(cancel_twice_hook);
+    CHECK_INT(CRUX_UPDATE_ERR_CANCELLED, crux_update_begin(&source));
+
+    CASE("CANCEL: a refused cancel leaves nothing behind that stops the next attempt");
+    setup(SETUP_IDLE);
+    CHECK_INT(CRUX_UPDATE_ERR_STATE, crux_update_cancel());
+    CHECK_INT(CRUX_UPDATE_OK, crux_update_begin(&source));
+
     CASE("TR19: a cancel during the body write ends FAILED, no header written");
     setup(SETUP_IDLE);
     cancel_phase = CRUX_UPDATE_STATE_BODY_WRITTEN;
@@ -241,6 +332,17 @@ static void cancel_cases(void)
     CHECK_INT(CRUX_UPDATE_ERR_CANCELLED, crux_update_begin(&source));
     CHECK_INT(0, medium_op_find(MEDIUM_OP_SLOT_WRITE, 0));
     CHECK_INT(CRUX_IMAGE_SLOT_EMPTY, medium_slot_state(1));
+
+    CASE("TR16: a cancel during the header write invalidates the slot once the magic is written");
+    setup(SETUP_IDLE);
+    cancel_phase = CRUX_UPDATE_STATE_STAGED;
+    medium_set_progress_hook(cancel_hook);
+    CHECK_INT(CRUX_UPDATE_ERR_CANCELLED, crux_update_begin(&source));
+    CHECK_INT(CRUX_UPDATE_STATE_FAILED, state_now());
+    CHECK(medium_op_find(MEDIUM_OP_SLOT_WRITE, 0) != 0); /* the magic was written */
+    CHECK_INT(CRUX_IMAGE_SLOT_EMPTY, medium_slot_state(1));
+    CHECK(!status_now().slot_staged);
+    CHECK_INT(0, medium_op_find(MEDIUM_OP_CONTRACT_WRITE, UINT32_MAX));
 
     CASE("TR16: a cancel during the read-back invalidates the staged slot");
     setup(SETUP_IDLE);
@@ -458,6 +560,16 @@ static void *reader(void *unused)
     return NULL;
 }
 
+/* Waits until the reader has read once, so that a busy machine cannot end the rounds before its
+ * thread runs. Gives up after ten seconds; the check after the rounds then fails. */
+static void wait_for_the_first_read(void)
+{
+    static const struct timespec pause = {0, 1000000};
+    for (int waits = 0; waits < 10000 && atomic_load(&reader_reads) == 0u; waits++) {
+        (void)nanosleep(&pause, NULL);
+    }
+}
+
 static void snapshot_concurrency(void)
 {
     CASE("Status: a concurrent reader always sees a consistent snapshot during attempts");
@@ -465,7 +577,9 @@ static void snapshot_concurrency(void)
     atomic_store(&reader_stop, false);
     atomic_store(&reader_reads, 0u);
     atomic_store(&reader_bad, 0u);
+    setup(SETUP_IDLE);
     CHECK_INT(0, pthread_create(&thread, NULL, reader, NULL));
+    wait_for_the_first_read();
     for (int round = 0; round < 20; round++) {
         setup(SETUP_IDLE);
         CHECK_INT(CRUX_UPDATE_OK, crux_update_begin(&source));
@@ -480,6 +594,8 @@ int main(void)
 {
     every_pair();
     attempt_states();
+    progress_cases();
+    progress_without_bytes();
     cancel_cases();
     step_failures();
     start_cases();

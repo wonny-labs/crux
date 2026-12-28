@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # Test compositions. They exist only when Crux builds its own tests, and no public target or provider
 # setting can select them. Each instrumented core adds the test reset hook, and the provider of each
 # fake is chosen at link: a scripted access control, or the real core on its own fake ports.
@@ -22,13 +23,18 @@ add_library(cli_test_scripted STATIC fake_access.c cli_session_test.c)
 target_link_libraries(cli_test_scripted PUBLIC cli_test_core)
 target_compile_options(cli_test_scripted PRIVATE ${CRUX_CLI_TEST_WARNINGS})
 
-foreach(suite IN ITEMS parser registry rejection permissions login ssh_shape fuzz)
+foreach(suite IN ITEMS parser registry module guard vectors rejection permissions login ssh_shape fuzz)
     add_executable(cli_${suite} ${suite}.c)
     target_link_libraries(cli_${suite} PRIVATE cli_test_scripted)
     target_compile_options(cli_${suite} PRIVATE ${CRUX_CLI_TEST_WARNINGS} -UNDEBUG)
     add_test(NAME Cli.${suite} COMMAND cli_${suite})
     set_tests_properties(Cli.${suite} PROPERTIES TIMEOUT 120)
 endforeach()
+# The cases that the build's command check shares (tests/build/test_cli_commands.py).
+target_compile_definitions(cli_vectors PRIVATE
+    CLI_COMMAND_VECTORS="${CMAKE_CURRENT_LIST_DIR}/command_vectors.txt")
+# The three suites of the module records are built together: scripts/test-cli.sh names cli_module only.
+add_dependencies(cli_module cli_guard cli_vectors)
 
 # The serial cycle over a scripted crux_serial. The pause is wrapped, so that a test can read it.
 add_executable(cli_console console.c fake_serial.c ../../components/cli/console/cli_console_serial.c)

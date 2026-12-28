@@ -1,6 +1,6 @@
 # Reboot service
 
-Status: Host, and one `native_sim` test image. Nothing here has run on a board. [The services image](native-management-services.md) does not compose this service, and no image serves these routes. The only image that starts it is the module fixture `tests/native/management_module` (`CONFIG_CRUX_REBOOT`, ADR-0004 phase 0), which starts the service and its worker with the real providers and reads its state: it makes no request, so no real reset runs and nothing calls a real reset. Host results are interim results, and physical
+Status: Host and `native_sim`. Nothing here has run on a board. The framework starts this service (`CONFIG_CRUX_FRAMEWORK_REBOOT`), with its own reboot thread in place of the Crux worker, and offers it as the serial `reboot` command; the `native_sim` scenario `tests/framework/application` restarts with that command. The framework serves no reboot route. The routes are composed only by the [Mbed management image](rt1060-mbed-management-image.md), which has not run. [The services image](native-management-services.md) does not compose this service. The module fixture `tests/native/management_module` (`CONFIG_CRUX_REBOOT`, ADR-0004 phase 0) starts the service and its worker with the real providers, reads its state and makes no request. Host and `native_sim` results are interim results, and physical
 evidence stays tracked apart. Decision W9 and the reboot section of [the frontend foundation
 design](plans/web-frontend-foundation-design.md#reboot), and [the owner's approval on #183](https://github.com/wonny-labs/crux/issues/183#issuecomment-6637976084)
 (W13: reboot is Advanced and optional) are the basis.
@@ -28,10 +28,10 @@ application refuse, records the request, gives events and saves a bounded time, 
 | Event provider over the security events, and the pending-events question | **Built** | `ManagementProviders.events`, with the real mapping and the fake of the contract |
 | Probes of other components' saves | **Built, small** | `crux_network_settings_save_pending()` and `crux_web_management_save_pending()`: [decision 15](#decisions-taken-without-an-answer) |
 | A sleep that cannot sleep ends the request as failed, and `crux_reboot_start()` cannot be ignored | **Built** | `Reboot.steps`, `Reboot.nodiscard` |
-| Reset port over `crux_system_reset()`, and the sleep port over Sync | **Built, thin**, linked by no suite | The Host `crux_system_reset()` returns not supported |
-| A composition that serves the routes, links the service or states a policy | **Not here.** | |
-| `native_sim` | **Not run.** There is no composition, so there is nothing to run. | |
-| RT1060 compile | **Not run.** | |
+| Reset port over `crux_system_reset()`, and the sleep port over Sync | **Built, thin**, linked by no Host suite; the framework's `native_sim` images link them | The Host `crux_system_reset()` returns not supported |
+| A composition that serves the routes, links the service or states a policy | **Not in this component.** The framework links the service and states a callback policy. The Mbed management image states the always-allow policy and serves the routes. | |
+| `native_sim` | **The service only**, through the framework's `reboot` command. No image there serves the routes. | `tests/framework/application` |
+| RT1060 compile | The Mbed management image links the service and the routes. Nothing ran. | `scripts/test-management-mbed-rt1060.sh build` |
 | A real reset on RT1060-EVKB | **Not run.** It needs separately approved physical evidence. | |
 | The mock and the TypeScript client | **Unchanged.** They already follow this behaviour: [Specification, mock and client](#specification-mock-and-client). | |
 
@@ -198,7 +198,7 @@ get an answer at once, which `Reboot.concurrency` shows from inside each of the 
 | Constant | Value | Why | Measured |
 | --- | --- | --- | --- |
 | `CRUX_REBOOT_DELAY_MS` | 1,000 | The answer of the request has to leave the device, on a server that answers one request at a time | No |
-| `CRUX_REBOOT_SETTLE_WAIT_MS` | 15,000 | Longer than one Configuration save, which waits up to 5 s for its own lock and then writes. A network save is up to three of those in a row, so a slow one can be cut: it then stops the reset. | No |
+| `CRUX_REBOOT_SETTLE_WAIT_MS` | 15,000 | Longer than one Configuration save, which waits up to 5 s for its own lock and then writes. A network save is four of those in a row, and a failed one can add a fifth, so a slow one can be cut: it then stops the reset. | No |
 | `CRUX_REBOOT_POLL_MS` | 50 | A save ends in milliseconds, and a poll is a few lock reads | No |
 | `CRUX_REBOOT_LOCK_WAIT_MS` | 20 | The longest a server-thread call waits for the state's lock, which is held only to copy. The same as the other management routes. | No |
 | `CRUX_REBOOT_WORKER_WAIT_MS` | 1,000 | The worker's wait for its signal. A request also signals, so this is only a missed-signal bound. | No |
@@ -341,7 +341,7 @@ reads has its record behind it. A session that ended before the worker ran leave
 | --- | --- |
 | A save that is accepted after the last poll is not waited for | The second policy check, a callback, runs after the last poll, and the reset follows at once. A save queued in that gap is cut, or stays queued and is lost with the RAM. Nothing blocks new saves while a reboot is pending. `Reboot.pending` pins this. |
 | The wait is a bound and not a guarantee about events | The counts say that Logging was handed the lines, not that a backend wrote them. A lost-records report counts as a line and can make the count read low. On Zephyr the reset itself then calls `log_panic()` when logging is enabled and not in minimal mode, which writes out the records that still wait for the deferred logging thread before `sys_reboot`. A record that the native queue dropped is not brought back, and a backend that keeps its own buffer past its panic handler is not seen. |
-| A save that outlives 15 s stops the reset | A slow Configuration save can be waited out and a slower one cannot. The request fails, says so, and can be made again. No timing was measured on a target. **A save that hangs for ever leaves only a power cycle or the watchdog.** There is no override, and no CLI `reboot` command ([decision 16](#decisions-taken-without-an-answer)), so every later request fails the same way. This is the price of decision 7, which the owner should weigh with it. |
+| A save that outlives 15 s stops the reset | A slow Configuration save can be waited out and a slower one cannot. The request fails, says so, and can be made again. No timing was measured on a target. **A save that hangs for ever leaves only a power cycle or the watchdog.** There is no override: the framework's serial `reboot` command goes through this same service, so every later request fails the same way. This is the price of decision 7, which the owner should weigh with it. |
 | A source that does not block lets the reset cut its work | The composition's choice, in `blocks_reset`. The application's own save needs its own entry, or it is not seen. |
 | `crux_system_reset()` does not flush storage or run safe-state actions | Besides releasing its own metadata, it only writes out pending deferred log records on Zephyr (`log_panic()`, `tests/system/zephyr` scenario `crux.system.log_panic` on `native_sim`); panic mode makes the remaining output blocking, so a large backlog on a slow UART lengthens the time to the reset. This service only gives events and the named saves a bounded time. Anything else is the application's, in its policy callback. |
 | A `POST` can join a job whose outcome is already decided | The state stays `pending` until after the end event is recorded. A `POST` in that time gets `202` and records `system.reboot_requested`, possibly after the end event, but starts nothing. A refused or failed job then shows as such in `GET`, and the restart has to be requested again. |
@@ -377,9 +377,8 @@ reads has its record behind it. A session that ended before the worker ran leave
 | `system.reboot` in the roles that may restart the device, and no other role | The product's policy |
 | `CRUX_WEB_MANAGEMENT_REBOOT_ROUTES` named to `crux_web_routes(... SOURCES ...)`, and `crux::reboot` linked. Leave both out for no reboot route. | `components/web/management/sources.cmake` |
 
-No `native_sim` composition is built here. A composition that wants the web flow to run without restarting a simulator links the
-Host reset provider, and then every request ends in `failed`, which is the documented no-op. Whether `sys_reboot()` restarts or
-exits a `native_sim` image was not checked.
+No `native_sim` composition is built in this component; the framework builds one (`tests/framework/application`, which restarts with the `reboot` command). A composition that wants the web flow to run without restarting a simulator links the
+Host reset provider, and then every request ends in `failed`, which is the documented no-op.
 
 ## Tests
 
@@ -557,10 +556,10 @@ results are in the pull request.
 
 ## What is not verified
 
-- `native_sim`, a composition, the reset provider on any real target, and a board. A real reset has not happened.
+- The routes in a `native_sim` image, the reset provider on any real target, and a board. A real reset has not happened.
 - The worker's stack and time, the handlers' time on the server thread, and how long the wait takes on a target.
 - A browser against the real routes: the Preact screen was not run against them.
 - A real Configuration provider. The saves of `Reboot.pending` are the fake provider's.
 - Whether the security events reach a log before a reset: the pending-events answer is a count.
 - `host-sanitize` with clang: the local clang has no sanitizer runtime, so the local sanitizer run is on GCC.
-- The Zephyr build of any of this.
+- A run of a Zephyr image that serves the routes.

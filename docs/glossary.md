@@ -41,7 +41,7 @@ The split is close to the "functional core, imperative shell" pattern (documente
    implementations and bind hardware resources, such as Kconfig, providers and device bindings
    ([architecture](architecture.md#architecture-model)).
 2. The [composition zone](#boundary-and-zones), the directory `framework/compose`, where the framework holds the
-   code that does that for File, for HTTPS management and for the serial command line.
+   code that does that for File, for HTTPS management, for SSH and for the serial command line.
 3. A [composition interface](#boundary-and-zones), a Crux header such as `<crux/file_zephyr.h>` that only
    composition code may include.
 4. `tests/framework/fixture/image/src/composition.c`, with `composition_start()`: the clock check of `minimal`. It is not the composition zone
@@ -81,21 +81,23 @@ Its public headers form the framework interface category ([ADR-0032](decisions/0
 **Area words `framework` and `app`.** The framework's names inside the Crux namespace. A public function whose
 first parameter is the application context (`crux_app_context_t *`) and a type that exists only for the hosted
 application start with `crux_app_` (macros and enumerators `CRUX_APP_`), in `<crux/app.h>` and
-`<crux/app_management.h>`. Every other name, internal names included, starts with `crux_framework_` or
+`<crux/app_management.h>`; the [naming registry](naming-registry.md#registered-exceptions) lists the one exception, `crux_app_restart()`. Every other name, internal names included, starts with `crux_framework_` or
 `CRUX_FRAMEWORK_`: the start function `crux_framework_start()` of `<crux/framework.h>`, the Kconfig symbols
 (`CRUX_FRAMEWORK`), the CMake alias target `crux::framework` (a CMake target name, not a C++ namespace) and the
 Twister ids `crux.framework.*`. Static functions need no prefix. The names that the former separate framework repository used, with the
 prefix that check B-4 refuses, map to these in `scripts/framework/rename-map.tsv`.
 
 **Service.** One part of the framework that a product can leave out with its Kconfig switch: health supervision, web
-management over HTTPS, the serial command line, time synchronisation over SNTP and the operator reboot
-(`CRUX_FRAMEWORK_*` in `framework/Kconfig`). A service composes one or more Crux components.
+management over HTTPS, the serial command line, SSH and SFTP, time synchronisation over SNTP, network settings and the
+operator reboot (`CRUX_FRAMEWORK_*` in `framework/Kconfig`). A service composes one or more Crux components.
 
 **Build configuration.** A named set of Kconfig fragments and devicetree overlays that builds one image of `tests/framework/fixture/image/`.
 The framework has two, each with a CI build job named after it, its own row in the `Budget` matrix and in
 `tests/framework/fixture/image/budgets/limits.json`, and a row in the [capabilities](framework/capabilities.md#build-configurations) table:
 
-- `base`: the controller image with every framework service and no application; the image that products build on and testers run.
+- `base`: the image with web management, the serial command line, time synchronisation and health supervision, and no
+  application. It has no SSH, which cannot share an image with web management at the pinned Zephyr. Products build on it
+  and testers run it.
 - `minimal`: a build check of Crux and Zephyr alone, with no framework service, and the first build a new board must pass (specification 8.1, D13).
 
 `base` is built from `tests/framework/fixture/image/prj.conf` with the fragment `tests/framework/fixture/image/conf/base.conf`, which turns on the framework's symbol,
@@ -116,7 +118,7 @@ also use step ids for the build configurations of that time: S2 is `net` and S3 
 **Stage.** A planning label that earlier records use for phases of the repository's own work. It is not a property of the code, and no current
 document defines it. The board record of the `net` image (`docs/evidence/framework/s2-first-board-run.md`) says "an earlier platform stage", which means a phase
 of Crux. The delivery stages of
-the framework are a different thing, defined in the [specification](framework/design/controller-framework-spec.md#82-delivery-stages).
+the framework are a different thing, defined in the [specification](framework/design/framework-spec.md#82-delivery-stages).
 
 ## Boundary and zones
 
@@ -139,8 +141,8 @@ the SNTP header. See [composition-zone.md](framework/composition-zone.md#the-ada
 
 **Composition zone.** The directory `framework/compose`. The one place that mounts a file system and binds it
 to Crux File with the composition interface `<crux/file_zephyr.h>`, the place that starts HTTPS management with
-the Web composition interface `<crux/web_zephyr.h>`, and the place that starts the serial command line with
-`<crux/cli_zephyr.h>`. It may include three Zephyr headers, `zephyr/fs/fs.h`, `zephyr/devicetree.h` and
+the Web composition interface `<crux/web_zephyr.h>`, the place that starts SSH and SFTP with
+`<crux/ssh_zephyr.h>`, and the place that starts the serial command line with `<crux/cli_zephyr.h>`. It may include three Zephyr headers, `zephyr/fs/fs.h`, `zephyr/devicetree.h` and
 `zephyr/net/tls_credentials.h`. It implements port headers such as `framework/src/storage_port.h`,
 `framework/src/management_port.h` and `framework/src/cli_port.h`.
 "Composition" has [four meanings](#product-platform-and-composition). Here the composition zone holds the
@@ -323,7 +325,7 @@ A human contributor reads [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 **Operator.** The person who runs a board procedure on a bench, under the owner's approval for that task. The
 `net` board-run note uses the word for the person who ran the reviewed driver.
-The [framework specification](framework/design/controller-framework-spec.md#10-terms) uses the word in another sense: a person who uses device management after an Access login.
+The [framework specification](framework/design/framework-spec.md#10-terms) uses the word in another sense: a person who uses device management after an Access login.
 
 **Bench.** The physical setup of a board run: the board, its probe and UART adapter, the Ethernet cable and the
 host peer. "Two runs on one bench" means the same board and the same setup both times.

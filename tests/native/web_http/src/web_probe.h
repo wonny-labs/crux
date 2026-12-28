@@ -12,6 +12,8 @@ void web_probe_fill_large_body(void);
 void web_probe_serve_second_start(const crux_web_config_t *config);
 /* The socket shim, on the server thread. After @p skip more sends, one send returns -EAGAIN. */
 void web_probe_fail_send_after(unsigned skip);
+/* Makes the next `count` sends of the server fail with -EAGAIN, whatever they carry. 0 stops it. */
+void web_probe_fail_sends(unsigned count);
 void web_probe_set_next_send_buffer(int size);
 unsigned web_probe_eagain_count(void);
 /* Sends the server made, and over TLS, those the TLS layer made beneath them. */

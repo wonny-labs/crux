@@ -1,5 +1,5 @@
-# The public and session-only routes of the browser image (Issue #220), the same as the services
-# image of Issue #242: exactly those of components/web/reviewed-routes.txt, which
+# The public and session-only routes of the browser image, the same as the services
+# image: exactly those of components/web/reviewed-routes.txt, which
 # tests/build/test_composition_image.py compares line for line, and the packaged folder. The network
 # routes and the save carry a permission as their access class, so neither list names them.
 public POST /api/v1/session

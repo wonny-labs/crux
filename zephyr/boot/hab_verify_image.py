@@ -2,36 +2,50 @@
 # SPDX-License-Identifier: Apache-2.0
 """Verify the HAB signature of a signed image independently of the tool that signed it.
 
-  hab_verify_image.py <signed image> --medium {nor,emmc} --srk-hash <64 hex digits>
+  hab_verify_image.py <signed image> --medium {nor,emmc} --srk-hash <64 hex digits> [--srk-index {0,1,2,3}]
+                      [--unlock-srk-revocation]
 
-A release step runs this on the HAB-signed first-stage image with the expected SRK hash.
+A release step runs this on the HAB-signed first-stage image with the expected SRK hash and the SRK of the
+table that the release signs with (default 0).
 docs/boot-hab-signing.md (step 5) is the procedure. It uses no SPSDK and does not import or call the
 signing tool: it reads the CSF itself and checks the signatures with the `cryptography` package. Three
 small helpers come from the signing tool: _covered is an exact copy, and _header and _record are adapted
 copies of its helpers of the same names (another exception class and wording; _header has a `where` parameter).
 
 It passes only if all of these hold, in this order:
-1. the IVT sits at the medium's offset and its csf pointer names a CSF header inside the file;
+1. the IVT sits at the medium's offset, the boot data start is the address of file offset 0 (the self pointer
+   minus that offset), and the csf pointer names a CSF header inside the file;
 2. the CSF holds exactly the five commands of the signing step: Install SRK (SHA-256, slot 0), Install
    CSFK (slot 1 from slot 0), Authenticate CSF (slot 1), Install Key (an image slot from slot 0) and
-   Authenticate Data (that slot, with blocks);
+   Authenticate Data (that slot, with blocks). With --unlock-srk-revocation it holds exactly one more, last:
+   an Unlock of the OCOTP engine with the SRK-revocation feature alone and no UID;
 3. the image signature covers the IVT, the boot data, the DCD and the entry address, and every byte
    from the IVT to the CSF that it does not cover is 0x00 or 0xFF fill;
 4. the SHA-256 over the SHA-256 of each SRK table entry equals --srk-hash;
-5. the CSFK certificate and the IMG certificate are signed by the SRK that Install SRK selects, and
-   every key is RSA of at least 2048 bits;
-6. the CMS signature of the Authenticate CSF command verifies with the CSFK over the CSF header and
+5. Install SRK selects the SRK that --srk-index names (default 0), and the table holds it;
+6. the CSFK certificate and the IMG certificate are signed by that SRK, and every key is RSA of at
+   least 2048 bits;
+7. the CMS signature of the Authenticate CSF command verifies with the CSFK over the CSF header and
    commands, and the image signature verifies with the IMG key over its blocks (RFC 5652, section 5.4
-   and 5.6: signed attributes, content type id-data, message digest SHA-256, RSA PKCS #1 v1.5).
+   and 5.6: signed attributes, content type id-data, message digest SHA-256, RSA PKCS #1 v1.5). Each
+   signature has only the fields that the signing step writes, names the certificate that verifies it, and is
+   followed by nothing but fill in its record;
+8. every byte from the CSF to the end of the file is a CSF command, part of one of the five records that the
+   commands name, covered by the image signature, or 0x00 or 0xFF fill, and the commands and records do not
+   overlap. So a file with a second copy behind the first, such as a boot-partition image, fails: check each
+   copy on its own (make_boot_partition_image.py extract).
 
-It fails closed: a missing or unreadable part of the CSF, or an unknown command, is a failure. It does not
-read the hash-algorithm bytes of Install CSFK and Install Key, the engine and engine-configuration bytes
-of Authenticate Data or the CSF header parameter byte, and does not require SRK index 0 or IMG slot 2,
-which the signing step writes; the CSF signature covers those bytes. A pass does not show
-that a boot ROM accepts the image: the ROM's own rules (certificate fields it reads, SRK revocation,
-engine settings) are not public and are not checked, the bytes before the IVT and after the CSF records
-are not signed by HAB, any image signed with the same key set passes (compare the SHA-256 to identify
-the build), and no board ran the image.
+It fails closed: a missing or unreadable part of the CSF, or an unknown command, is a failure. Any Unlock
+command in the CSF is a failure without --unlock-srk-revocation, and a missing one is a failure with it, so
+neither a release image nor a revocation image passes as the other. It does not read the hash-algorithm bytes
+of Install CSFK and Install Key, the engine and engine-configuration bytes of Authenticate Data or the CSF
+header parameter byte, and does not require IMG slot 2, which the signing step writes; the CSF signature covers
+those bytes. It does not check the boot data length, the plugin flag or the commands of the DCD.
+
+A pass does not show that a boot ROM accepts the image: the ROM's own rules (certificate fields it reads, SRK
+revocation, engine settings) are not public and are not checked, the bytes before the IVT are not signed by HAB
+and not checked, any image signed with the expected SRK of the same key set passes (compare the SHA-256 to
+identify the build), and no board ran the image.
 
 Exit status: 0 pass, 1 fail, 2 a usage error, an unreadable file or a missing `cryptography` package.
 `-h` prints the usage and exits 0 without verifying, so a wrapper must require the `PASS:` line.
@@ -53,9 +67,17 @@ MEDIA = {"nor": 0x1000, "emmc": 0x400}
 # commands/cmd_auth_data.py (key index, format, engine, configuration, location, then the blocks).
 IVT_TAG, CSF_TAG, CERT_TAG, SIG_TAG, SRK_RSA_TAG = 0xD1, 0xD4, 0xD7, 0xD8, 0xE1
 INSTALL_KEY, AUTHENTICATE = 0xBE, 0xCA
+# The Unlock command and the one form accepted here: header (tag, length, engine) and a 32-bit big-endian
+# feature word, without a UID. From SPSDK 3.14.1 commands/cmd_unlock.py and constants.py, and the public source
+# of the NXP Code Signing Tool (BSD-3-Clause; hab_types.h, csf_cmd_misc.c), both read. How a boot ROM acts on
+# it is not verified.
+UNLOCK, UNLOCK_SIZE = 0xB2, 8
+ENGINE_OCOTP, FEATURE_SRK_REVOKE = 0x21, 0x00000002
 FORMAT_SRK, FORMAT_X509, FORMAT_CMS, HASH_SHA256 = 0x03, 0x09, 0xC5, 0x17
 FLAG_CLEAR, FLAG_CSF = 0x00, 0x02
 SRK_SLOT, CSFK_SLOT, IMAGE_SLOTS = 0, 1, range(2, 6)
+# The index that Install SRK may select in a HABv4 SRK table of up to four keys.
+SRK_INDICES = (0, 1, 2, 3)
 IVT_SIZE, BOOT_DATA_SIZE = 32, 12
 FILL = (0x00, 0xFF)
 MIN_RSA_BITS = 2048
@@ -66,7 +88,12 @@ OID_CONTENT_TYPE = bytes.fromhex("2a864886f70d010903")
 OID_MESSAGE_DIGEST = bytes.fromhex("2a864886f70d010904")
 OID_SHA256 = bytes.fromhex("608648016503040201")
 OIDS_RSA_PKCS1 = (bytes.fromhex("2a864886f70d010101"), bytes.fromhex("2a864886f70d01010b"))
+COMMAND_NAMES = {INSTALL_KEY: "Install Key", AUTHENTICATE: "Authenticate Data", UNLOCK: "Unlock"}
 RESIGN = "do not release this image; sign the unsigned image again with the release key set and rerun this check"
+NO_UNLOCK = ("do not release this image; only a dedicated revocation image may carry an Unlock command "
+             "(docs/boot-hab-signing.md)")
+ONE_COPY = ("do not release this file; check one signed image at a time, as the signing step wrote it, and take the "
+            "two copies out of a boot-partition image first (make_boot_partition_image.py extract)")
 
 
 class Refused(Exception):
@@ -139,8 +166,40 @@ def srk_key_numbers(entry, index):
 
 # --- Image and CSF reading ------------------------------------------------------------------------
 
-def read_image(data, medium):
-    """The IVT fields, the CSF offset and the parsed CSF commands of a signed device image."""
+def check_unlock(csf, offset, size, engine, allowed):
+    """An Unlock command is refused unless allowed, and then it must unlock SRK revocation and nothing else."""
+    what = f"Unlock command at CSF offset {_hex(offset)}"
+    if not allowed:
+        raise Refused(f"an {what}: a release image carries none", NO_UNLOCK)
+    if size != UNLOCK_SIZE:
+        raise Refused(f"the {what} has length {size}, not {UNLOCK_SIZE}", NO_UNLOCK)
+    if engine != ENGINE_OCOTP:
+        raise Refused(f"the {what} unlocks engine {_hex(engine)}, not OCOTP ({_hex(ENGINE_OCOTP)})", NO_UNLOCK)
+    features = struct.unpack_from(">I", csf, offset + 4)[0]
+    if features != FEATURE_SRK_REVOKE:
+        raise Refused(f"the {what} has the feature word {_hex(features)}, not SRK revocation alone "
+                      f"({_hex(FEATURE_SRK_REVOKE)})", NO_UNLOCK)
+
+
+def check_boot_data_start(data, start, pointer):
+    """The boot data start must be the address of file offset 0 (the IVT self pointer minus the IVT offset).
+
+    For SD and eMMC, the boot ROM loads the image to the boot data start
+    (docs/evidence/boot-emmc/vendor-documents.md, R3), but this check finds the CSF and the signed blocks from the
+    self pointer. With another start, an eMMC boot would put other bytes at the signed addresses than the ones
+    checked here."""
+    offset = pointer - start
+    if not 0 <= offset <= len(data) - BOOT_DATA_SIZE:
+        raise Refused(f"the boot data pointer {_hex(pointer)} lies outside the file")
+    found = struct.unpack_from("<I", data, offset)[0]
+    if found != start:
+        raise Refused(f"the boot data start {_hex(found)} is not {_hex(start)}, the IVT self pointer minus the IVT "
+                      "offset")
+
+
+def read_image(data, medium, unlock_srk_revocation=False):
+    """The IVT fields, the CSF offset and the parsed CSF commands of a signed device image. An Unlock command is
+    refused unless unlock_srk_revocation is set (check_unlock)."""
     ivt_offset = MEDIA[medium]
     if len(data) < ivt_offset + IVT_SIZE or data[ivt_offset] != IVT_TAG:
         raise Refused(f"no IVT at file offset {_hex(ivt_offset)}: not a signed {medium} image",
@@ -151,6 +210,7 @@ def read_image(data, medium):
         raise Refused("no CSF: the csf pointer of the IVT is zero, so the image is not HAB-signed",
                       "do not release this image; release only the image that the signing step wrote")
     start = self_ptr - ivt_offset
+    check_boot_data_start(data, start, boot_data)
     csf_offset = csf_ptr - start
     if not ivt_offset + IVT_SIZE <= csf_offset < len(data):
         raise Refused(f"the CSF pointer {_hex(csf_ptr)} lies outside the file")
@@ -161,9 +221,16 @@ def read_image(data, medium):
     parsed, offset = [], 4
     while offset < length:
         command, size, flags = _header(csf[:length], offset, "CSF command")
+        if command == UNLOCK:
+            check_unlock(csf, offset, size, flags, unlock_srk_revocation)
+            parsed.append({"tag": command, "blocks": [], "offset": offset})
+            offset += size
+            continue
         if command not in (INSTALL_KEY, AUTHENTICATE):
-            raise Refused(f"unexpected CSF command {_hex(command)} at CSF offset {_hex(offset)}; only Install "
-                          "Key and Authenticate Data are accepted")
+            accepted = ("Install Key, Authenticate Data and the SRK-revocation Unlock" if unlock_srk_revocation
+                        else "Install Key and Authenticate Data")
+            raise Refused(f"unexpected CSF command {_hex(command)} at CSF offset {_hex(offset)}; only {accepted} "
+                          "are accepted")
         if size < 12 or (command == INSTALL_KEY and size != 12) or (command == AUTHENTICATE and (size - 12) % 8):
             raise Refused(f"CSF command {_hex(command)} at CSF offset {_hex(offset)} has length {size}")
         first, second, third, fourth, location = struct.unpack_from(">4BI", csf, offset + 4)
@@ -175,18 +242,23 @@ def read_image(data, medium):
             "csf_offset": csf_offset, "csf": csf, "signed_csf": bytes(csf[:length]), "commands": parsed}
 
 
-def check_order(commands):
+def check_order(commands, unlock_srk_revocation=False):
     """Exactly the five commands of the signing step: Install SRK, Install CSFK, Authenticate CSF, Install Key,
-    Authenticate Data."""
+    Authenticate Data. With unlock_srk_revocation, exactly one Unlock follows them."""
     tags = [command["tag"] for command in commands]
-    if tags != [INSTALL_KEY, INSTALL_KEY, AUTHENTICATE, INSTALL_KEY, AUTHENTICATE]:
-        names = {INSTALL_KEY: "Install Key", AUTHENTICATE: "Authenticate Data"}
-        raise Refused("the CSF commands are not exactly Install SRK, Install CSFK, Authenticate CSF, Install Key "
-                      "and Authenticate Data in this order: found " + ", ".join(names[tag] for tag in tags))
+    if unlock_srk_revocation and UNLOCK not in tags:
+        raise Refused("the CSF holds no Unlock command, so this is not a revocation image",
+                      "do not release this image as one; check a release image without --unlock-srk-revocation")
+    expected = [INSTALL_KEY, INSTALL_KEY, AUTHENTICATE, INSTALL_KEY, AUTHENTICATE]
+    if tags != expected + ([UNLOCK] if unlock_srk_revocation else []):
+        last = "Install Key, Authenticate Data and Unlock" if unlock_srk_revocation else \
+            "Install Key and Authenticate Data"
+        raise Refused(f"the CSF commands are not exactly Install SRK, Install CSFK, Authenticate CSF, {last} "
+                      "in this order: found " + (", ".join(COMMAND_NAMES[tag] for tag in tags) or "none"))
 
 
 def check_fields(commands):
-    """The key slots, formats and flags of the five commands: the SRK into slot 0 with SHA-256, the CSFK into
+    """The key slots, formats and flags of the five signing commands: the SRK into slot 0 with SHA-256, the CSFK into
     slot 1 from slot 0, the CSF signed with slot 1, the IMG key into slots 2 to 5 from slot 0 (an SRK-signed
     certificate), and the image signed with that slot over one or more blocks. Hash-algorithm, engine and
     engine-configuration bytes are not read."""
@@ -226,9 +298,23 @@ def _covered(blocks, low, high):
     return position >= high
 
 
+def _image_blocks(image):
+    """The (address, length) blocks of the image signature."""
+    return image["commands"][4]["blocks"]
+
+
+def _signed_map(data, image):
+    """One byte per file byte: 1 where the image signature covers it. The blocks must lie inside the file."""
+    covered = bytearray(len(data))
+    for address, length in _image_blocks(image):
+        offset = address - image["start"]
+        covered[offset:offset + length] = b"\x01" * length
+    return covered
+
+
 def check_coverage(data, image, medium):
     """The image signature must cover the IVT, boot data, DCD and entry; other bytes up to the CSF are fill."""
-    start, blocks = image["start"], [block for command in image["commands"][3:] for block in command["blocks"]]
+    start, blocks = image["start"], _image_blocks(image)
     for address, length in blocks:
         if length == 0 or address < start or address - start + length > len(data):
             raise Refused(f"an image signature block [{_hex(address)}, {_hex(address + length)}) lies outside "
@@ -243,13 +329,34 @@ def check_coverage(data, image, medium):
     for name, low, high in required:
         if not _covered(blocks, low, high):
             raise Refused(f"{name} [{_hex(low)}, {_hex(high)}) is not covered by the image signature")
-    covered = bytearray(len(data))
-    for address, length in blocks:
-        covered[address - start:address - start + length] = b"\x01" * length
+    covered = _signed_map(data, image)
     for offset in range(MEDIA[medium], image["csf_offset"]):
         if not covered[offset] and data[offset] not in FILL:
             raise Refused(f"the byte at offset {_hex(offset)} is {_hex(data[offset])} and is not covered by the image "
                           "signature; only 0x00 or 0xFF fill may stay unsigned")
+
+
+def check_after_csf(data, image):
+    """From the CSF to the end of the file, every byte is a CSF command, part of a record that a command names,
+    covered by the image signature, or fill, and the commands and records do not overlap. So this part of the
+    file holds one image: the boot ROM can be told to start a second copy behind the first one
+    (docs/boot-emmc-boot-path.md, "Secondary copy"), which no check here reads."""
+    known, csf = _signed_map(data, image), image["csf_offset"]
+    ranges = [(csf, len(image["signed_csf"]))]
+    for command in image["commands"][:5]:
+        record = csf + command["location"]
+        ranges.append((record, _header(data, record, "CSF record")[1]))
+    ranges.sort()
+    for (offset, length), (following, _) in zip(ranges, ranges[1:]):
+        if following < offset + length:
+            raise Refused(f"the CSF record at offset {_hex(following)} overlaps the part of the CSF at "
+                          f"[{_hex(offset)}, {_hex(offset + length)})")
+    for offset, length in ranges:
+        known[offset:offset + length] = b"\x01" * length
+    for offset in range(csf, len(data)):
+        if not known[offset] and data[offset] not in FILL:
+            raise Refused(f"the byte at offset {_hex(offset)} is {_hex(data[offset])} and is neither signed nor part "
+                          "of the CSF; only 0x00 or 0xFF fill may follow the CSF, up to the end of the file", ONE_COPY)
 
 
 # --- DER and CMS ----------------------------------------------------------------------------------
@@ -301,29 +408,48 @@ def _algorithm(data, item, what):
     return _content(data, parts[0])
 
 
+def _is_version_1(data, item):
+    return item[0] == 0x02 and _content(data, item) == b"\x01"
+
+
 def parse_cms(der):
-    """The signed attributes (DER, with the SET OF tag), the message digest and the signature of a
-    detached CMS SignedData with one RSA signer and SHA-256 (RFC 5652 sections 5.1 to 5.4)."""
-    outer = _children(der, _expect(_der(der, 0), 0x30, "CMS content info"))
+    """The signer identifier, the signed attributes (DER, with the SET OF tag), the message digest and the
+    signature of a detached CMS SignedData with one RSA signer and SHA-256 (RFC 5652 sections 5.1 to 5.4).
+
+    Only the fields that the signing step writes are accepted. No signature covers the optional ones
+    (certificates, revocation lists, unsigned attributes), so a record could carry other data in them."""
+    content_info = _expect(_der(der, 0), 0x30, "CMS content info")
+    if any(byte not in FILL for byte in der[content_info[3]:]):
+        raise Refused("there are bytes after the CMS signature in its record that are not 0x00 or 0xFF fill")
+    outer = _children(der, content_info)
     if len(outer) != 2 or outer[0][0] != 0x06 or _content(der, outer[0]) != OID_SIGNED_DATA:
         raise Refused("the signature is not a CMS SignedData")
     explicit = _children(der, _expect(outer[1], 0xA0, "CMS content"))
     if len(explicit) != 1:
         raise Refused("the CMS content is malformed")
     signed = _children(der, _expect(explicit[0], 0x30, "SignedData"))
-    if len(signed) < 4:
-        raise Refused("the SignedData is incomplete")
+    if len(signed) != 4:
+        raise Refused(f"the SignedData has {len(signed)} fields, not 4")
+    if not _is_version_1(der, signed[0]):
+        raise Refused("the SignedData version is not 1")
+    digests = _children(der, _expect(signed[1], 0x31, "digest algorithms"))
+    if len(digests) != 1 or _algorithm(der, digests[0], "digest algorithm") != OID_SHA256:
+        raise Refused("the CMS digest algorithms are not SHA-256 alone")
     encapsulated = _children(der, _expect(signed[2], 0x30, "encapsulated content"))
-    if not encapsulated or _content(der, encapsulated[0]) != OID_DATA:
+    if not encapsulated or encapsulated[0][0] != 0x06 or _content(der, encapsulated[0]) != OID_DATA:
         raise Refused("the signed content type is not id-data")
     if len(encapsulated) != 1:
         raise Refused("the CMS signature carries its content; HAB signatures are detached")
-    signers = _children(der, _expect(signed[-1], 0x31, "signer infos"))
+    signers = _children(der, _expect(signed[3], 0x31, "signer infos"))
     if len(signers) != 1:
         raise Refused(f"the CMS signature has {len(signers)} signers, not one")
     info = _children(der, _expect(signers[0], 0x30, "signer info"))
-    if len(info) < 6 or info[3][0] != 0xA0:
+    if len(info) != 6:
+        raise Refused(f"the CMS signer has {len(info)} fields, not 6")
+    if info[3][0] != 0xA0:
         raise Refused("the CMS signer has no signed attributes")
+    if not _is_version_1(der, info[0]):
+        raise Refused("the CMS signer version is not 1")
     if _algorithm(der, info[2], "digest algorithm") != OID_SHA256:
         raise Refused("the CMS digest algorithm is not SHA-256")
     if _algorithm(der, info[4], "signature algorithm") not in OIDS_RSA_PKCS1:
@@ -347,7 +473,23 @@ def parse_cms(der):
     digest = _content(der, _expect(digest, 0x04, "message digest"))
     # RFC 5652 section 5.4: the signature covers the DER of the attributes with the SET OF tag, not [0].
     signed_attributes = b"\x31" + bytes(der[info[3][1] + 1:info[3][3]])
-    return {"signed_attributes": signed_attributes, "digest": digest, "signature": signature}
+    return {"signer": bytes(der[info[1][1]:info[1][3]]), "signed_attributes": signed_attributes, "digest": digest,
+            "signature": signature}
+
+
+def check_signer(cms, certificate, what):
+    """The signer identifier must be the issuer and serial number of the certificate whose key checks the
+    signature (RFC 5652 section 5.3), byte for byte, because no signature covers the identifier."""
+    fields = _children(certificate, _expect(_der(certificate, 0), 0x30, "certificate"))
+    tbs = _children(certificate, _expect(fields[0], 0x30, "certificate body")) if fields else []
+    if tbs and tbs[0][0] == 0xA0:  # the optional version
+        tbs = tbs[1:]
+    if len(tbs) < 3:
+        raise Refused(f"the {what} certificate has no issuer and serial number")
+    serial, issuer = (bytes(certificate[item[1]:item[3]]) for item in (tbs[0], tbs[2]))
+    signer = _der(cms["signer"], 0)
+    if signer[0] != 0x30 or _content(cms["signer"], signer) != issuer + serial:
+        raise Refused(f"the {what} signature names another signer than the certificate that verifies it")
 
 
 # --- Signature checks ----------------------------------------------------------------------------
@@ -392,7 +534,7 @@ def verify_certificate(der, issuer, what, issuer_name):
         algorithm = certificate.signature_hash_algorithm
         parameters = certificate.signature_algorithm_parameters
         public_key = certificate.public_key()
-    except (ValueError, TypeError, unsupported) as error:
+    except (ValueError, TypeError, x509.InvalidVersion, unsupported) as error:
         raise Refused(f"the {what} certificate cannot be read ({error})") from error
     if not isinstance(algorithm, hashes.SHA256) or not isinstance(parameters, padding.PKCS1v15):
         raise Refused(f"the {what} certificate is not signed with SHA-256 and RSA PKCS #1 v1.5")
@@ -403,8 +545,8 @@ def verify_certificate(der, issuer, what, issuer_name):
     return _rsa_key(public_key, f"the key of the {what} certificate")
 
 
-def verify_cms(der, content, key, what):
-    """Check a detached CMS signature over content with key (RFC 5652 section 5.6)."""
+def verify_cms(der, content, certificate, key, what):
+    """Check a detached CMS signature over content with key, the key of certificate (RFC 5652 section 5.6)."""
     _, invalid, _, hashes, padding, _ = _crypto()
     cms = parse_cms(der)
     if cms["digest"] != hashlib.sha256(content).digest():
@@ -413,13 +555,16 @@ def verify_cms(der, content, key, what):
         key.verify(cms["signature"], cms["signed_attributes"], padding.PKCS1v15(), hashes.SHA256())
     except invalid as error:
         raise Refused(f"the {what} signature does not verify with its key") from error
+    check_signer(cms, certificate, what)
 
 
-def verify(data, medium, srk_hash):
-    """Check a signed device image. Returns a one-line summary; raises Refused on the first failure."""
-    image = read_image(data, medium)
-    commands, csf = image["commands"], image["csf"]
-    check_order(commands)
+def verify(data, medium, srk_hash, srk_index=0, unlock_srk_revocation=False):
+    """Check a signed device image whose Install SRK must select srk_index. With unlock_srk_revocation the image
+    must be a revocation image: its CSF ends with the one Unlock that check_unlock accepts. Returns a one-line
+    summary; raises Refused on the first failure."""
+    image = read_image(data, medium, unlock_srk_revocation)
+    check_order(image["commands"], unlock_srk_revocation)
+    commands, csf = image["commands"][:5], image["csf"]
     check_fields(commands)
     check_coverage(data, image, medium)
     srk, csfk, authenticate_csf, install_img, authenticate_image = commands
@@ -433,20 +578,29 @@ def verify(data, medium, srk_hash):
     entries = srk_entries(entries_body)
     if source >= len(entries):
         raise Refused(f"Install SRK selects SRK {source}, but the table holds {len(entries)}")
+    if source != srk_index:
+        raise Refused(f"Install SRK selects SRK {source}, not the expected SRK {srk_index}",
+                      f"do not release this image; sign it with SRK {srk_index}, or pass the --srk-index that the "
+                      "release plan names")
     srk_key = srk_public_key(entries[source], source)
     srk_name = f"SRK {source}"
-    csfk_key = verify_certificate(_record(csf, csfk["location"], CERT_TAG, "CSFK certificate"), srk_key, "CSFK",
-                                  srk_name)
-    verify_cms(_record(csf, authenticate_csf["location"], SIG_TAG, "CSF signature"), image["signed_csf"], csfk_key,
-               "CSF")
-    img_key = verify_certificate(_record(csf, install_img["location"], CERT_TAG, "IMG certificate"), srk_key, "IMG",
-                                 srk_name)
+    csfk_certificate = _record(csf, csfk["location"], CERT_TAG, "CSFK certificate")
+    csfk_key = verify_certificate(csfk_certificate, srk_key, "CSFK", srk_name)
+    verify_cms(_record(csf, authenticate_csf["location"], SIG_TAG, "CSF signature"), image["signed_csf"],
+               csfk_certificate, csfk_key, "CSF")
+    img_certificate = _record(csf, install_img["location"], CERT_TAG, "IMG certificate")
+    img_key = verify_certificate(img_certificate, srk_key, "IMG", srk_name)
     signed = b"".join(data[address - image["start"]:address - image["start"] + length]
                       for address, length in authenticate_image["blocks"])
-    verify_cms(_record(csf, authenticate_image["location"], SIG_TAG, "image signature"), signed, img_key, "image")
+    verify_cms(_record(csf, authenticate_image["location"], SIG_TAG, "image signature"), signed,
+               img_certificate, img_key, "image")
+    check_after_csf(data, image)
     blocks = ", ".join(f"[{_hex(a)}, {_hex(a + n)})" for a, n in authenticate_image["blocks"])
-    return (f"the SRK table hash matches, the CSFK and IMG certificates chain to {srk_name}, and the CSF signature "
-            f"and the image signature over {blocks} verify")
+    summary = (f"the SRK table hash matches, the CSFK and IMG certificates chain to {srk_name}, and the CSF "
+               f"signature and the image signature over {blocks} verify")
+    if unlock_srk_revocation:
+        summary += "; the CSF unlocks SRK revocation, so this is a revocation image and not a release image"
+    return summary
 
 
 def _srk_hash(text):
@@ -456,18 +610,24 @@ def _srk_hash(text):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog="hab_verify_image.py", description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(prog="hab_verify_image.py", description=__doc__.splitlines()[0],
+                                     allow_abbrev=False)
     parser.add_argument("image", help="the HAB-signed device image, as the signing step wrote it")
     parser.add_argument("--medium", required=True, choices=sorted(MEDIA), help="the boot medium of the image")
     parser.add_argument("--srk-hash", required=True, type=_srk_hash,
                         help="the expected SRK hash, the value the product fuses, as 64 hexadecimal digits")
+    parser.add_argument("--srk-index", type=int, choices=SRK_INDICES, default=0,
+                        help="the SRK of the table that the image must select in Install SRK (default 0)")
+    parser.add_argument("--unlock-srk-revocation", action="store_true",
+                        help="require a dedicated revocation image: exactly one Unlock command, for SRK revocation "
+                             "only; without this option any Unlock command fails")
     try:
         args = parser.parse_args(argv)
     except SystemExit as stop:
         return stop.code if isinstance(stop.code, int) else 2
     try:
         data = Path(args.image).read_bytes()
-        summary = verify(data, args.medium, args.srk_hash)
+        summary = verify(data, args.medium, args.srk_hash, args.srk_index, args.unlock_srk_revocation)
     except OSError as error:
         print(f"error: {error.filename}: {error.strerror}", file=sys.stderr)
         return 2

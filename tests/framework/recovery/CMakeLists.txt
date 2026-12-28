@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 
-# The recovery scenario of the controller framework on native_sim: the base composition with the
+# The recovery scenario of the framework on native_sim: the base composition with the
 # simulated watchdog of Crux System, a retained region that survives the restart of the simulated
 # process, and fault injection, over six boots of one run. The framework is the Zephyr module of
 # this repository, turned on by CONFIG_CRUX_FRAMEWORK in prj.conf; this file names no

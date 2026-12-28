@@ -28,7 +28,7 @@ enum { ROOT_SLOT_A = 1, ROOT_SLOT_B = 2, ROOT_FILES = 3 };
 #define PATH_FILES MOUNT_POINT "/files"
 
 /* network.* and app.pump.read are the web suite's routes, which tests/native/web_https runs here.
- * The services composition of Issue #242 adds the file area's and the TLS certificate's
+ * The services composition adds the file area's and the TLS certificate's
  * permissions, and nothing else: see services.cmake. */
 static const char *const viewer_permissions[] = {CRUX_MGMT_STATUS_PERMISSION_READ, "network.read",
                                                  "app.pump.read"

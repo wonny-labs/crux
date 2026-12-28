@@ -23,25 +23,35 @@ target_include_directories(update_agent_test_medium PUBLIC ${CMAKE_CURRENT_LIST_
 target_link_libraries(update_agent_test_medium PUBLIC crux::update_agent)
 target_compile_options(update_agent_test_medium PRIVATE -Wall -Wextra -Wpedantic -Werror)
 
-foreach(suite IN ITEMS gates table power_cut negative counter_off)
+foreach(suite IN ITEMS gates table power_cut negative counter_off reset_interlock previous)
     add_executable(update_agent_${suite} test_${suite}.c)
     target_link_libraries(update_agent_${suite} PRIVATE update_agent_test_medium Threads::Threads)
     target_compile_options(update_agent_${suite} PRIVATE -Wall -Wextra -Wpedantic -Werror)
     add_test(NAME UpdateAgent.${suite} COMMAND update_agent_${suite})
 endforeach()
+target_compile_definitions(update_agent_table PRIVATE _POSIX_C_SOURCE=200809L)
+# The power-cut suites run twice: as they are, over a bootloader model that erases a slot it
+# refuses, and with the argument "keep", over one that leaves the slot as it is.
+add_test(NAME UpdateAgent.power_cut.keep COMMAND update_agent_power_cut keep)
 set_tests_properties(UpdateAgent.gates UpdateAgent.table UpdateAgent.power_cut
-    UpdateAgent.negative UpdateAgent.counter_off PROPERTIES TIMEOUT 60)
+    UpdateAgent.power_cut.keep UpdateAgent.negative UpdateAgent.counter_off
+    UpdateAgent.reset_interlock UpdateAgent.previous PROPERTIES TIMEOUT 60)
 
-# The core with the security counter check built in (CRUX_UPDATE_AGENT_COUNTER), and the suites
-# that run over it: the counter suite, and the power-cut table with the check on. Each links its
-# own copy of the medium, because the medium library above links the default core.
+# The core with the security counter check and the service functions built in
+# (CRUX_UPDATE_AGENT_COUNTER, CRUX_UPDATE_AGENT_SERVICE), and the suites that run over it: the
+# counter suite, and the power-cut table and the reset interlock with the check on. Each links its own copy of the medium,
+# because the medium library above links the default core. The suites that call the service functions
+# get the definition of crux::update_agent_service here, because they link a core of their own. The
+# fuzz targets below build the check without the service functions, as an image for the field does,
+# and tests/build/test_update_agent_service.py checks the real target and both options.
 add_library(update_agent_core_counter STATIC ${CRUX_UPDATE_AGENT_CORE_SOURCES})
 target_include_directories(update_agent_core_counter PRIVATE ${UPDATE_AGENT_DIR}/src)
-target_compile_definitions(update_agent_core_counter PRIVATE CRUX_UPDATE_AGENT_COUNTER=1)
+target_compile_definitions(update_agent_core_counter PRIVATE CRUX_UPDATE_AGENT_COUNTER=1
+    CRUX_UPDATE_AGENT_SERVICE=1)
 target_link_libraries(update_agent_core_counter PUBLIC crux_update_agent_api crux_image_state_core)
 target_compile_options(update_agent_core_counter PRIVATE -Wall -Wextra -Wpedantic -Werror)
 
-foreach(suite IN ITEMS counter power_cut)
+foreach(suite IN ITEMS counter power_cut reset_interlock previous)
     set(target update_agent_${suite}_counter_on)
     add_executable(${target} test_${suite}.c harness.c medium.c
         $<TARGET_OBJECTS:crux_image_state_host>)
@@ -51,9 +61,102 @@ foreach(suite IN ITEMS counter power_cut)
     target_link_libraries(${target} PRIVATE update_agent_core_counter Threads::Threads)
     target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Werror)
 endforeach()
+target_compile_definitions(update_agent_counter_counter_on PRIVATE CRUX_UPDATE_AGENT_SERVICE=1)
+target_compile_definitions(update_agent_reset_interlock_counter_on PRIVATE
+    CRUX_UPDATE_AGENT_SERVICE=1)
 add_test(NAME UpdateAgent.counter COMMAND update_agent_counter_counter_on)
 add_test(NAME UpdateAgent.power_cut.counter_on COMMAND update_agent_power_cut_counter_on)
-set_tests_properties(UpdateAgent.counter UpdateAgent.power_cut.counter_on PROPERTIES TIMEOUT 60)
+add_test(NAME UpdateAgent.power_cut.counter_on.keep COMMAND update_agent_power_cut_counter_on keep)
+add_test(NAME UpdateAgent.reset_interlock.counter_on
+    COMMAND update_agent_reset_interlock_counter_on)
+add_test(NAME UpdateAgent.previous.counter_on COMMAND update_agent_previous_counter_on)
+set_tests_properties(UpdateAgent.counter UpdateAgent.power_cut.counter_on
+    UpdateAgent.power_cut.counter_on.keep UpdateAgent.reset_interlock.counter_on
+    UpdateAgent.previous.counter_on PROPERTIES TIMEOUT 60)
+
+# The core with the counter check and the provisioned-product option
+# (CRUX_UPDATE_AGENT_COUNTER_PROVISIONED): an empty or damaged store refuses every update, and
+# provisioning refuses an empty store. A second core adds the manufacturing build
+# (CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING), whose provisioning writes an empty store. The
+# provisioned suite runs over both; the counter recovery suite runs over every counter core.
+foreach(variant IN ITEMS provisioned manufacturing)
+    set(core update_agent_core_counter_${variant})
+    set(definitions CRUX_UPDATE_AGENT_COUNTER=1 CRUX_UPDATE_AGENT_COUNTER_PROVISIONED=1
+        CRUX_UPDATE_AGENT_SERVICE=1)
+    if(variant STREQUAL "manufacturing")
+        list(APPEND definitions CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING=1)
+    endif()
+    add_library(${core} STATIC ${CRUX_UPDATE_AGENT_CORE_SOURCES})
+    target_include_directories(${core} PRIVATE ${UPDATE_AGENT_DIR}/src)
+    target_compile_definitions(${core} PRIVATE ${definitions})
+    target_link_libraries(${core} PUBLIC crux_update_agent_api crux_image_state_core)
+    target_compile_options(${core} PRIVATE -Wall -Wextra -Wpedantic -Werror)
+endforeach()
+
+foreach(variant IN ITEMS counter_on provisioned manufacturing)
+    if(variant STREQUAL "counter_on")
+        set(core update_agent_core_counter)
+        set(suites counter_recovery)
+        set(definitions CRUX_UPDATE_AGENT_COUNTER=1 CRUX_UPDATE_AGENT_SERVICE=1)
+    else()
+        set(core update_agent_core_counter_${variant})
+        set(suites counter_provisioned counter_recovery)
+        set(definitions CRUX_UPDATE_AGENT_COUNTER=1 CRUX_UPDATE_AGENT_COUNTER_PROVISIONED=1
+            CRUX_UPDATE_AGENT_SERVICE=1)
+        if(variant STREQUAL "manufacturing")
+            list(APPEND definitions CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING=1)
+        endif()
+    endif()
+    foreach(suite IN LISTS suites)
+        set(target update_agent_${suite}_${variant})
+        add_executable(${target} test_${suite}.c harness.c medium.c
+            $<TARGET_OBJECTS:crux_image_state_host>)
+        target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_LIST_DIR}
+            ${UPDATE_AGENT_DIR}/src ${UPDATE_AGENT_IMAGE_STATE_DIR}/src
+            ${UPDATE_AGENT_IMAGE_STATE_DIR}/ports/host)
+        target_compile_definitions(${target} PRIVATE ${definitions})
+        target_link_libraries(${target} PRIVATE ${core} Threads::Threads)
+        target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    endforeach()
+endforeach()
+add_test(NAME UpdateAgent.counter_provisioned
+    COMMAND update_agent_counter_provisioned_provisioned)
+add_test(NAME UpdateAgent.counter_recovery COMMAND update_agent_counter_recovery_counter_on)
+add_test(NAME UpdateAgent.counter_recovery.provisioned
+    COMMAND update_agent_counter_recovery_provisioned)
+add_test(NAME UpdateAgent.counter_provisioned.manufacturing
+    COMMAND update_agent_counter_provisioned_manufacturing)
+add_test(NAME UpdateAgent.counter_recovery.manufacturing
+    COMMAND update_agent_counter_recovery_manufacturing)
+set_tests_properties(UpdateAgent.counter_provisioned UpdateAgent.counter_recovery
+    UpdateAgent.counter_recovery.provisioned UpdateAgent.counter_provisioned.manufacturing
+    UpdateAgent.counter_recovery.manufacturing PROPERTIES TIMEOUT 60)
+
+# A cancel against the end of its attempt and the begin of the next one, over the default core and
+# over the core with the security counter check. The core is compiled again with a hook after each
+# atomic load, so that the suite chooses the interleaving.
+foreach(variant IN ITEMS default counter_on)
+    set(target update_agent_cancel_race_${variant})
+    add_library(${target}_core STATIC ${CRUX_UPDATE_AGENT_CORE_SOURCES})
+    target_include_directories(${target}_core PRIVATE ${UPDATE_AGENT_DIR}/src)
+    target_link_libraries(${target}_core PUBLIC crux_update_agent_api crux_image_state_core)
+    target_compile_options(${target}_core PRIVATE -Wall -Wextra -Wpedantic -Werror
+        -include ${CMAKE_CURRENT_LIST_DIR}/atomic_load_hook.h)
+    if(variant STREQUAL "counter_on")
+        target_compile_definitions(${target}_core PRIVATE CRUX_UPDATE_AGENT_COUNTER=1)
+    endif()
+    add_executable(${target} test_cancel_race.c harness.c medium.c
+        $<TARGET_OBJECTS:crux_image_state_host>)
+    target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_LIST_DIR}
+        ${UPDATE_AGENT_DIR}/src ${UPDATE_AGENT_IMAGE_STATE_DIR}/src
+        ${UPDATE_AGENT_IMAGE_STATE_DIR}/ports/host)
+    target_link_libraries(${target} PRIVATE ${target}_core Threads::Threads)
+    target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Werror)
+endforeach()
+add_test(NAME UpdateAgent.cancel_race COMMAND update_agent_cancel_race_default)
+add_test(NAME UpdateAgent.cancel_race.counter_on COMMAND update_agent_cancel_race_counter_on)
+set_tests_properties(UpdateAgent.cancel_race UpdateAgent.cancel_race.counter_on
+    PROPERTIES TIMEOUT 20)
 
 # The power-cut replay, once per slot geometry, over the default core and over the core with the
 # security counter check. Each geometry builds its own copy of the medium, because the medium's
@@ -93,7 +196,8 @@ foreach(geometry IN LISTS UPDATE_AGENT_REPLAY_GEOMETRIES)
         target_link_libraries(${target} PRIVATE ${core} Threads::Threads)
         target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Werror)
         add_test(NAME ${test_name} COMMAND ${target})
-        set_tests_properties(${test_name} PROPERTIES TIMEOUT 120)
+        add_test(NAME ${test_name}.keep COMMAND ${target} keep)
+        set_tests_properties(${test_name} ${test_name}.keep PROPERTIES TIMEOUT 120)
     endforeach()
 endforeach()
 
@@ -107,6 +211,20 @@ target_compile_options(update_agent_encoding PRIVATE -Wall -Wextra -Wpedantic -W
 add_test(NAME UpdateAgent.encoding COMMAND update_agent_encoding)
 set_tests_properties(UpdateAgent.encoding PROPERTIES TIMEOUT 20)
 
+# The two-copy security counter store that the Zephyr flash-area provider uses, over a fake medium
+# that cuts the power at every write and erase. Pure functions of the core library.
+# The attempt record store over the same record slots, the record provider for a medium with a
+# 512-byte write block, where NVS cannot run. Both suites share the fake medium.
+foreach(suite IN ITEMS counter_store attempt_store)
+    add_executable(update_agent_${suite} test_${suite}.c fake_slot_medium.c harness.c)
+    target_include_directories(update_agent_${suite} PRIVATE ${CMAKE_CURRENT_LIST_DIR}
+        ${UPDATE_AGENT_DIR}/src)
+    target_link_libraries(update_agent_${suite} PRIVATE crux::update_agent)
+    target_compile_options(update_agent_${suite} PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    add_test(NAME UpdateAgent.${suite} COMMAND update_agent_${suite})
+    set_tests_properties(UpdateAgent.${suite} PROPERTIES TIMEOUT 60)
+endforeach()
+
 # The trusted key rule of the PSA verify provider (active and standby key, fail closed), over a fake
 # verify function. A pure function of the core library.
 add_executable(update_agent_keys test_keys.c harness.c)
@@ -116,6 +234,19 @@ target_link_libraries(update_agent_keys PRIVATE crux::update_agent)
 target_compile_options(update_agent_keys PRIVATE -Wall -Wextra -Wpedantic -Werror)
 add_test(NAME UpdateAgent.keys COMMAND update_agent_keys)
 set_tests_properties(UpdateAgent.keys PROPERTIES TIMEOUT 20)
+
+# The progress port that the module builds on Zephyr in an image without the update commands. The one
+# of an image with the commands runs in management/.
+add_executable(update_agent_progress test_progress.c harness.c
+    ${UPDATE_AGENT_DIR}/ports/zephyr/update_agent_progress.c
+    ${UPDATE_AGENT_DIR}/../service_priority/src/service_progress.c)
+target_include_directories(update_agent_progress PRIVATE ${CMAKE_CURRENT_LIST_DIR}
+    ${UPDATE_AGENT_DIR}/src ${UPDATE_AGENT_DIR}/../service_priority/src
+    ${UPDATE_AGENT_DIR}/../service_priority/ports/zephyr/include)
+target_link_libraries(update_agent_progress PRIVATE crux_update_agent_api crux::base)
+target_compile_options(update_agent_progress PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_test(NAME UpdateAgent.progress COMMAND update_agent_progress)
+set_tests_properties(UpdateAgent.progress PROPERTIES TIMEOUT 20)
 
 # Usage target: a C and a C++17 consumer name crux::update_agent alone, and the build asserts that
 # the target carries no native include directory, definition or link requirement.
@@ -137,7 +268,15 @@ add_test(NAME UpdateAgent.nodiscard
         -DIMAGE_STATE_INCLUDE_DIR=${UPDATE_AGENT_IMAGE_STATE_DIR}/include
         -DPROBE=${CMAKE_CURRENT_LIST_DIR}/probe/nodiscard_probe.c
         -P ${CMAKE_CURRENT_LIST_DIR}/check_nodiscard.cmake)
-set_tests_properties(UpdateAgent.nodiscard PROPERTIES TIMEOUT 60)
+add_test(NAME UpdateAgent.service_nodiscard
+    COMMAND ${CMAKE_COMMAND} -DC_COMPILER=${CMAKE_C_COMPILER}
+        -DINCLUDE_DIR=${UPDATE_AGENT_DIR}/include
+        -DIMAGE_STATE_INCLUDE_DIR=${UPDATE_AGENT_IMAGE_STATE_DIR}/include
+        -DPROBE=${CMAKE_CURRENT_LIST_DIR}/probe/service_nodiscard_probe.c
+        -DDEFINITION=CRUX_UPDATE_AGENT_SERVICE=1
+        -DFUNCTIONS=crux_update_counter_provision,crux_update_counter_recovery_check,crux_update_counter_recovery_finish
+        -P ${CMAKE_CURRENT_LIST_DIR}/check_nodiscard.cmake)
+set_tests_properties(UpdateAgent.nodiscard UpdateAgent.service_nodiscard PROPERTIES TIMEOUT 60)
 
 add_test(NAME UpdateAgent.boundary
     COMMAND ${CMAKE_COMMAND} -DCOMPONENT_DIR=${UPDATE_AGENT_DIR}
@@ -156,3 +295,9 @@ if(TARGET crux_update_agent_security_events AND TARGET crux_security_event_fake)
     add_test(NAME UpdateAgent.security_events COMMAND update_agent_security_events)
     set_tests_properties(UpdateAgent.security_events PROPERTIES TIMEOUT 20)
 endif()
+
+# The fuzz targets of the image parser, their corpus replay and the corpus check.
+add_subdirectory(fuzz)
+
+# The update commands of components/update_agent/management.
+add_subdirectory(management)

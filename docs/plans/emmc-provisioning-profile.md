@@ -105,9 +105,9 @@ Field numbers are EXT_CSD byte indices as the public sources name them (Linux `i
 | What it is | The replay-protected memory block (RPMB) is a third area of the card, accessed with an authenticated protocol after a key is programmed. `BOOT_CONFIG_PROT` is a protection register for the boot configuration. |
 | Field or command | RPMB: `RPMB_SIZE_MULT`, byte 168, read-only (Linux `mmc.h`); key programming with mmc-utils `rpmb write-key`, whose help text calls it one-time-programmable and unreversible (Verified on source). `BOOT_CONFIG_PROT`: byte 178, which mmc-utils only prints and Linux and U-Boot do not reference in the files read (E12). |
 | Reversible? | RPMB key: **no (OTP)** by the mmc-utils help text. `BOOT_CONFIG_PROT`: Not verified. A datasheet restatement lists it as R/W and R/W/C_P (E7), which would make part of it OTP and part cleared by power failure, but its bit assignment is not recorded (Not verified). |
-| Recommendation | Leave both out of the boot profile. Reason: the boot path does not use RPMB (the ROM reads partitions, #298 section 1), Zephyr's stack has no RPMB path (E19), and a key is irreversible. RPMB might be a source for a hardware anti-rollback counter (Inference; decision D4 says sources other than a fuse-backed counter are Not verified), so the question comes back with D4 and D1, not here. Do not set a boot configuration protection that freezes S1 or S2 until a board has shown that the values work. |
-| Alternative | Program an RPMB key at manufacturing if D4 later selects it as the counter source. Needs its own key custody decision (D6 covers HAB keys, not this one) and approval. |
-| Owner decision | **Deferred until product inputs (D8)** and D4. |
+| Recommendation | Leave both out of the boot profile. Reason: the boot path does not use RPMB (the ROM reads partitions, #298 section 1), Zephyr's stack has no RPMB path (E19), and a key is irreversible. Do not set a boot configuration protection that freezes S1 or S2 until a board has shown that the values work. |
+| Alternative | Program an RPMB key at manufacturing. Needs its own key custody decision (D6 covers HAB keys, not this one) and approval. |
+| Owner decision | **Deferred until product inputs (D8).** |
 
 ### S5. Reset pin function
 

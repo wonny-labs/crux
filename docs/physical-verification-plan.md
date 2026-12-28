@@ -35,7 +35,7 @@ comparison against real parts.
 
 ## Facts used from the board description
 
-Read from the board's Devicetree at the pinned Zephyr revision (`684c9e8f`); each item below
+Read from the board's Devicetree at the Zephyr revision pinned then (`684c9e8f`); each item below
 records them again as a precondition to confirm, not as an assumption.
 
 | Item | Pinned Devicetree |

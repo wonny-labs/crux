@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /*
  * Private SSH provider interface. Crux code only: a project never includes this header, and it is
  * not a stable interface. See docs/ssh-provider-contract.md for the ownership rules behind it.
@@ -26,13 +27,13 @@ extern "C" {
 typedef struct crux_ssh_channel crux_ssh_channel_t;
 
 /**
- * What ties a connection to the rest of Crux. Defined by the access adapter of Issue #192. The
+ * What ties a connection to the rest of Crux. Defined by the SSH access adapter. The
  * provider only stores the pointer and hands it back, so this header needs no access control type.
  */
 typedef struct crux_ssh_attachment crux_ssh_attachment_t;
 
 /**
- * The per-session file handle. Defined by the SFTP port of Issue #194. The provider gives it to the
+ * The per-session file handle. Defined by the SSH SFTP port. The provider gives it to the
  * SSH library, which passes it unchanged to every file operation of the session.
  */
 typedef struct crux_ssh_file_handle crux_ssh_file_handle_t;
@@ -57,8 +58,9 @@ typedef struct {
 } crux_ssh_peer_t;
 
 /**
- * Server configuration. start() copies this structure. The host key bytes stay borrowed until
- * stop() returns. All limits must be non-zero.
+ * Server configuration. start() copies this structure, and copies the host key bytes into memory
+ * of its own before it returns, so the caller may wipe them once start() has returned, whatever it
+ * returned. The provider wipes its own copy at stop(). All limits must be non-zero.
  */
 typedef struct {
     uint16_t port;
@@ -67,7 +69,7 @@ typedef struct {
     uint32_t auth_timeout_ms;  /**< A connection not authenticated by then is closed. */
     uint32_t io_timeout_ms;    /**< The longest that read() or write() waits. */
     crux_ssh_key_type_t host_key_type;
-    const uint8_t *host_key; /**< Private key in the form Issue #192 documents. Required. */
+    const uint8_t *host_key; /**< Private key as the SSH access adapter documents. Required. */
     size_t host_key_length;
     /** Dotted IPv4 text of the one local address to listen on, or NULL for every IPv4 address.
      * The address must already be on an interface, and a text that is not an IPv4 address makes
@@ -165,9 +167,10 @@ typedef struct {
                        crux_ssh_file_handle_t *handle);
 
     /**
-     * Polled each time SFTP has waited io_timeout_ms with no request, because SFTP has no session
-     * callback of its own to notice an expired session. False ends the connection, with sftp_close
-     * and connection_closed as usual. It must not wait on storage or derivation.
+     * Polled every io_timeout_ms while SFTP runs, whatever the client sends or does not read,
+     * because SFTP has no session callback of its own to notice an expired session. A request in
+     * progress finishes first. False ends the connection, with sftp_close and connection_closed as
+     * usual. It must not wait on storage or derivation, and it must not count as user activity.
      */
     bool (*session_alive)(void *context, crux_ssh_attachment_t *attachment);
 
@@ -218,9 +221,10 @@ typedef struct {
     crux_status_t (*stop)(void);
 
     /**
-     * Reads what has arrived, waiting up to io_timeout_ms for at least one byte. A slow or idle
-     * client holds only this thread. The wait is fixed for the server, and a caller cannot shorten
-     * it. *transferred is 0 after any failure, if it is not NULL.
+     * Reads what has arrived, waiting up to io_timeout_ms for at least one byte. Other messages of
+     * the client, such as a key exchange, do not extend the wait. A slow or idle client holds only
+     * this thread. The wait is fixed for the server, and a caller cannot shorten it. *transferred
+     * is 0 after any failure, if it is not NULL.
      *
      * @retval CRUX_OK *transferred is from 1 to length.
      * @retval CRUX_ERR_INVALID_ARGUMENT A pointer is NULL or length is zero.

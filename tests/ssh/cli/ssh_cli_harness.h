@@ -1,5 +1,5 @@
 /*
- * Runs the real entry points of Issue #193 through the fake provider and its scripted client. The
+ * Runs the real SSH entry points through the fake provider and its scripted client. The
  * fake runs each session on the calling thread, inside channel_request. A shim between the entry
  * points and the fake counts calls and injects what the fake cannot do on its own.
  *
@@ -30,6 +30,7 @@ typedef struct {
     /* Run on each timeout, seen from the fake or injected, from inside the read or write. */
     ssh_cli_hook_t on_read_timeout;
     ssh_cli_hook_t on_write_timeout;
+    ssh_cli_hook_t on_write; /* Run after a write that took bytes, from inside it. */
     void *hook_context;
 
     unsigned read_calls;

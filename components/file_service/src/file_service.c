@@ -321,7 +321,7 @@ static void release(size_t area, const char *name)
     state_unlock();
 }
 
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): named amounts of different things
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): named amounts of different things */
 static void counters_add(size_t area, uint64_t bytes, uint32_t entries)
 {
     state_lock();
@@ -330,7 +330,7 @@ static void counters_add(size_t area, uint64_t bytes, uint32_t entries)
     state_unlock();
 }
 
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): named amounts of different things
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): named amounts of different things */
 static void counters_remove(size_t area, uint64_t bytes, uint32_t entries)
 {
     state_lock();
@@ -476,7 +476,7 @@ static uint8_t sidecar_check(const uint8_t *bytes, size_t length)
     return sum;
 }
 
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): private, with one caller
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): private, with one caller */
 static crux_file_result_t sidecar_write(crux_file_root_t root, int slot, const char *target)
 {
     char name[NAME_CAPACITY];
@@ -484,7 +484,7 @@ static crux_file_result_t sidecar_write(crux_file_root_t root, int slot, const c
     size_t length = strlen(target);
     memcpy(record, sidecar_magic, SIDECAR_MAGIC_BYTES);
     record[SIDECAR_MAGIC_BYTES] = (uint8_t)length;
-    // NOLINTNEXTLINE(bugprone-not-null-terminated-result): a counted name in a binary record
+    /* NOLINTNEXTLINE(bugprone-not-null-terminated-result): a counted name in a binary record */
     memcpy(&record[SIDECAR_MAGIC_BYTES + 1], target, length);
     size_t body = SIDECAR_MAGIC_BYTES + 1 + length;
     record[body] = sidecar_check(record, body);
@@ -511,7 +511,7 @@ typedef enum { SIDECAR_VALID, SIDECAR_TORN, SIDECAR_UNREADABLE } sidecar_state_t
 
 /* A torn record means no removal or rename began. An unreadable one says nothing at all, and the
  * temporary may be the only copy of the file, so the two must stay apart. */
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): private, with one caller
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): private, with one caller */
 static sidecar_state_t sidecar_read(crux_file_root_t root, int slot, char *target)
 {
     char name[NAME_CAPACITY];
@@ -560,7 +560,7 @@ static bool recovery_remove(size_t area, const char *name)
 }
 
 /* The table of states in docs/file-service-contract.md. False stops the area until a reset. */
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): private, with one caller
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): private, with one caller */
 static bool recover_slot(size_t area, int slot, bool has_temp, bool has_sidecar)
 {
     const crux_access_session_t none = {0};
@@ -952,10 +952,10 @@ static crux_file_service_result_t check_name(crux_access_session_t session, size
     return CRUX_FILE_SERVICE_ERR_INVALID_ARGUMENT;
 }
 
-// NOLINTBEGIN(bugprone-easily-swappable-parameters): the accepted contract fixes these signatures
+/* NOLINTBEGIN(bugprone-easily-swappable-parameters): the contract fixes these signatures */
 crux_file_service_result_t crux_file_service_stat(crux_access_session_t session, const char *area,
                                                   const char *name, crux_file_info_t *out)
-// NOLINTEND(bugprone-easily-swappable-parameters)
+/* NOLINTEND(bugprone-easily-swappable-parameters) */
 {
     size_t index = 0;
     crux_file_service_result_t result = enter_area(session, area, NEED_READ, &index);
@@ -972,10 +972,10 @@ crux_file_service_result_t crux_file_service_stat(crux_access_session_t session,
     return storage_result(crux_file_stat(config->areas[index].root, name, out), session, index);
 }
 
-// NOLINTBEGIN(bugprone-easily-swappable-parameters): the accepted contract fixes these signatures
+/* NOLINTBEGIN(bugprone-easily-swappable-parameters): the contract fixes these signatures */
 crux_file_service_result_t crux_file_service_remove(crux_access_session_t session, const char *area,
                                                     const char *name)
-// NOLINTEND(bugprone-easily-swappable-parameters)
+/* NOLINTEND(bugprone-easily-swappable-parameters) */
 {
     size_t index = 0;
     crux_file_service_result_t result = enter_area(session, area, NEED_WRITE, &index);
@@ -1006,10 +1006,10 @@ crux_file_service_result_t crux_file_service_remove(crux_access_session_t sessio
     return storage_result(file_result, session, index);
 }
 
-// NOLINTBEGIN(bugprone-easily-swappable-parameters): the accepted contract fixes these signatures
+/* NOLINTBEGIN(bugprone-easily-swappable-parameters): the contract fixes these signatures */
 crux_file_service_result_t crux_file_service_rename(crux_access_session_t session, const char *area,
                                                     const char *from, const char *to)
-// NOLINTEND(bugprone-easily-swappable-parameters)
+/* NOLINTEND(bugprone-easily-swappable-parameters) */
 {
     size_t index = 0;
     crux_file_service_result_t result = enter_area(session, area, NEED_WRITE, &index);
@@ -1269,12 +1269,12 @@ static crux_file_result_t transfer_retire(struct crux_file_service_transfer *t, 
     return removed;
 }
 
-// NOLINTBEGIN(bugprone-easily-swappable-parameters): the accepted contract fixes these signatures
+/* NOLINTBEGIN(bugprone-easily-swappable-parameters): the contract fixes these signatures */
 crux_file_service_result_t crux_file_service_open(crux_access_session_t session, const char *area,
                                                   const char *name, crux_file_service_open_t mode,
                                                   uint64_t declared_size,
                                                   crux_file_service_transfer_t **out)
-// NOLINTEND(bugprone-easily-swappable-parameters)
+/* NOLINTEND(bugprone-easily-swappable-parameters) */
 {
     if (!config) {
         return CRUX_FILE_SERVICE_ERR_NOT_READY;

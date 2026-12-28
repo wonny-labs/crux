@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The plain HTTP suite of tests/native/web_http over TLS, and the TLS cases of Issue #185, on native_sim.
+"""The plain HTTP suite of tests/native/web_http over TLS, and the TLS cases, on native_sim.
 
 The image is the adapter on the management composition, with the declared test certificate, over the
 native socket offload. The suite's cases run unchanged with each client wrapped in TLS. The TLS cases
@@ -41,7 +41,7 @@ PORT = 18443
 CONNECT_TIMEOUT_S = 2.0
 SLACK_S = suite.SLACK_S
 # How long the next request may take after a refused handshake or a close. Mbed measured 0.12 to 0.13 s. Wolf
-# keeps a bound the size of W1 (issue #280), which reads a new connection's first request up to about 1 s late:
+# keeps a bound the size of W1, which reads a new connection's first request up to about 1 s late:
 # docs/https-composition.md declares it.
 NEXT_REQUEST_S = {"mbed": 0.5, "wolf": 1.0 + SLACK_S}
 VERSIONS = {"tls1": "TLSv1", "tls1_1": "TLSv1.1", "tls1_2": "TLSv1.2", "tls1_3": "TLSv1.3"}

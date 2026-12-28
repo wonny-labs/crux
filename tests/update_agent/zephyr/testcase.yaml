@@ -11,6 +11,8 @@ tests:
     extra_args: EXTRA_CONF_FILE=tf-psa-crypto.conf
     extra_configs:
       - CONFIG_CRUX_UPDATE_AGENT_COUNTER=y
+      - CONFIG_CRUX_UPDATE_AGENT_COUNTER_REPORT=n
+      - CONFIG_CRUX_UPDATE_AGENT_SERVICE=y
   # The slots on the eMMC model with a write block of 512 (emmc.overlay); the record stays on the
   # flash simulator.
   crux.update_agent.native.tf_psa_crypto.emmc:
@@ -18,3 +20,28 @@ tests:
     extra_args:
       - EXTRA_CONF_FILE="tf-psa-crypto.conf;emmc.conf"
       - EXTRA_DTC_OVERLAY_FILE=emmc.overlay
+  # The attempt record on record slots (CONFIG_CRUX_UPDATE_AGENT_RECORD_FLASH) in place of NVS, on
+  # a record partition of four pages (record_flash.overlay); the slots stay on the flash simulator.
+  crux.update_agent.native.tf_psa_crypto.record_flash:
+    tags: [crux, update_agent, psa-tf-psa-crypto, storage]
+    extra_args:
+      - EXTRA_CONF_FILE=tf-psa-crypto.conf
+      - EXTRA_DTC_OVERLAY_FILE=record_flash.overlay
+    extra_configs:
+      - CONFIG_CRUX_UPDATE_AGENT_RECORD_FLASH=y
+  # The slots, the counter store with its flash-area provider, the attempt record on record slots and
+  # a data partition with LittleFS and the settings file, all on the eMMC model
+  # (emmc_counter_store.overlay, emmc_counter_store.conf).
+  crux.update_agent.native.tf_psa_crypto.emmc_counter_store:
+    tags: [crux, update_agent, psa-tf-psa-crypto, storage]
+    extra_args:
+      - EXTRA_CONF_FILE="tf-psa-crypto.conf;emmc.conf;emmc_counter_store.conf"
+      - EXTRA_DTC_OVERLAY_FILE="emmc.overlay;emmc_counter_store.overlay"
+  # Every option of the update agent together: the emmc_counter_store configuration with the
+  # provisioned-product option (CONFIG_CRUX_UPDATE_AGENT_COUNTER_PROVISIONED) and an image that
+  # imgtool signs at build time with a security counter (all_options.conf).
+  crux.update_agent.native.tf_psa_crypto.all_options:
+    tags: [crux, update_agent, psa-tf-psa-crypto, storage]
+    extra_args:
+      - EXTRA_CONF_FILE="tf-psa-crypto.conf;emmc.conf;emmc_counter_store.conf;all_options.conf"
+      - EXTRA_DTC_OVERLAY_FILE="emmc.overlay;emmc_counter_store.overlay"

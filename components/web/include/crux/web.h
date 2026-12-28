@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /**
  * @file
  * @brief Project routes, requests and responses of the management web server.
@@ -88,6 +89,17 @@ typedef struct {
     void *authenticate_context;
     uint32_t request_deadline_ms; /**< From the first callback to the last body byte. */
     uint32_t handler_limit_ms;    /**< Declared time limit, counted when exceeded. */
+    /**
+     * Optional: the one local address to listen on, as text with a terminator: a dotted IPv4
+     * address, or an IPv6 address in an image with IPv6. NULL is the address of
+     * CONFIG_CRUX_WEB_BIND_ADDRESS. For an address that is known only at run time, such as one that
+     * a user saved. The start call copies the text, so it need not outlive the call. An empty text,
+     * or one that is not an address of an enabled family, makes the start call fail: the server
+     * then listens nowhere, and never on every address instead. The address must be on an interface
+     * by the time the server listens. The first successful start fixes it until the next restart
+     * of the device.
+     */
+    const char *bind_address;
 } crux_web_config_t;
 
 /**

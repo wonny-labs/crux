@@ -1,7 +1,7 @@
 /*
  * Fake credential ports with fault injection. TEST ONLY: the CRC stands in for a tag, the keystream
  * is not encryption, and the random source is deterministic. A real provider seals with AES-256-GCM
- * through PSA, which waits on Issue #142. The fake refuses to compile outside a test composition,
+ * through PSA. The fake refuses to compile outside a test composition,
  * and a product build of the store refuses its declaration at start.
  */
 #ifndef CRUX_CREDENTIAL_FAKE_PORTS_H

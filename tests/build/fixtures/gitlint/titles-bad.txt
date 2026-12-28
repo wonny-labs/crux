@@ -1,0 +1,20 @@
+# Titles that .gitlint refuses: the gitlint rule ID that must report it, a space, then the title.
+# A type that is not one of the eleven types of CONTRIBUTING.md.
+CT1 feature: add a portable queue interface
+# No type.
+CT1 add a portable queue interface
+# The summary must begin with a lowercase verb.
+T7 feat: Add a portable queue interface
+T7 docs: README covers the setup
+# No space after the colon.
+CT1 docs:clarify component ownership
+# No final full stop.
+T3 docs: clarify component ownership.
+T5 feat: WIP add a portable queue interface
+# Git's own titles are skipped as commits, but are not valid pull request titles.
+CT1 Merge pull request #1 from example/branch
+CT1 Merge branch 'main' into example
+CT1 Revert "feat: add a portable queue interface"
+CT1 fixup! feat: add a portable queue interface
+CT1 squash! feat: add a portable queue interface
+CT1 amend! feat: add a portable queue interface

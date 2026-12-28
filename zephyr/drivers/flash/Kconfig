@@ -25,6 +25,24 @@ config CRUX_FLASH_DISK_READ_ONLY
 	  scrambles a slot with an invalid image through erases whose result it ignores, so on this
 	  device such a slot stays and is validated again on every boot.
 
+config CRUX_FLASH_DISK_REFUSE_ERASE
+	bool "Bootloader image only: refuse erase, allow write"
+	help
+	  For a bootloader image only (IS_BOOTLOADER), never for the image with the update agent, which
+	  must erase, nor together with CRUX_FLASH_DISK_READ_ONLY. The build stops otherwise.
+	  The device reads and writes, and refuses flash_erase with -ENOTSUP and a warning. No byte
+	  changes. It keeps the images in place: MCUboot in RAM load skips a slot that it cannot start
+	  and goes on to the other one, and only the update agent erases a slot. With revert, an image
+	  that was tried and not confirmed stays in its slot, and only its trailer flags keep it from
+	  starting until the next update replaces it.
+
+	  Not for a mode of MCUboot that has to erase: swap, overwrite, serial recovery.
+
+	  MCUboot must support devices with erase (MCUBOOT_STORAGE_WITH_ERASE), or it overwrites the
+	  slot by writes instead; the build stops then too. With revert, asserts must be off in the
+	  whole image (NDEBUG), because bootutil asserts the result of the erase; the driver does not
+	  compile otherwise. The HAL module of NXP defines NDEBUG when CONFIG_ASSERT=n.
+
 config CRUX_FLASH_DISK_FLUSH_CONTROL
 	bool "Test fixtures only: do not flush after write and erase"
 	depends on BOARD_NATIVE_SIM && !CRUX_FLASH_DISK_READ_ONLY

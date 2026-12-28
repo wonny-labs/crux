@@ -212,6 +212,8 @@ class ExternalNameLength(unittest.TestCase):
 # Section 2a of the naming standard: framework or app. The registered application-only types.
 APP_TYPES = {"crux_app_t", "crux_app_context_t", "crux_app_channel_t", "crux_app_result_t",
              "crux_app_stop_reason_t"}
+# The registered exception to N3: a restart also runs before init, when the caller has no context.
+APP_WITHOUT_CONTEXT = {"crux_app_restart"}
 PUBLIC = ROOT / "framework" / "include" / "crux"
 PROTOTYPE = re.compile(r"\b(crux_\w+)\s*\(([^;{]*?)\)\s*;", re.S)
 TYPEDEF_NAME = re.compile(r"\}\s*(crux_\w+)\s*;|typedef\s+struct\s+\w+\s+(crux_\w+)\s*;")
@@ -249,9 +251,17 @@ class FrameworkOrApp(unittest.TestCase):
         wrong = []
         for header in self.headers("app") + self.headers("framework"):
             for name, first in prototypes(header_code(header)):
-                if name.startswith("crux_app_") != takes_context(first):
+                if name.startswith("crux_app_") != takes_context(first) and name not in APP_WITHOUT_CONTEXT:
                     wrong.append(f"{header.name}: {name}({first})")
         self.assertEqual([], wrong)
+
+    def test_every_app_function_without_the_context_is_a_registered_exception(self):
+        registry = (ROOT / "docs" / "naming-registry.md").read_text()
+        exceptions = registry.split("## Registered exceptions", 1)[1].split("\n## ", 1)[0]
+        functions = dict(pair for header in self.headers("app") for pair in prototypes(header_code(header)))
+        for name in sorted(APP_WITHOUT_CONTEXT):
+            self.assertIn(f"| `{name}()` | N3:", exceptions)
+            self.assertFalse(takes_context(functions[name]), name)
 
     def test_app_headers_declare_only_app_names(self):
         for header in self.headers("app"):

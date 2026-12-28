@@ -2,12 +2,13 @@
 
 Status: **approved for implementation** by the user on 24 October 2026, at
 proposal commit `ed6f3bd`. Approval includes the completed-text contract and
-TDD outline; hardware, merge and issue closure remain excluded.
+TDD outline; hardware, merge and issue closure remain excluded. The
+[file log amendment](#file-log-amendment) is approved too.
 
 ## Intent, baseline and scope
 
 Issue #29 needs one small, independently consumable diagnostic capability for a
-reference controller and a separate runtime-shaped consumer. Follow the merged
+periodic scenario and a separate runtime-shaped consumer. Follow the merged
 platform validation plan, current native-free boundary and component ownership rules.
 
 Starting `main`: `6a5814501197b995b96e2e2661ad3730270247b9`, the squash merge
@@ -15,15 +16,17 @@ of PR #58. Serial's approved public contract and static resource checks are part
 of this baseline; Issue #27 remains open. Zephyr is pinned at
 `684c9e8f32e4373a21098559f748f06915f950c9` (4.4.0).
 
-Keep existing controller probe compositions and their evidence intact. Existing native output
+Keep existing integration probe compositions and their evidence intact. Existing native output
 uses Zephyr deferred logging, UART output, a 2048-byte native logger stack and
-nonblocking drop-new buffering. The integrated controller probe profile reserves 16 KiB; its
+nonblocking drop-new buffering. The integrated probe profile reserves 16 KiB; its
 older diagnostic fixture uses 4 KiB. Neither establishes this new capability's
 physical qualification or production sizing.
 
 Do not add a second logging framework, Crux queue/worker, backend registry,
 instances, dynamic backend switching, file/network persistence, panic/fatal
 logging, hexdump, public flush/drain, per-module filter registry or timestamps.
+The [file log amendment](#file-log-amendment) lifts this for one output: persistence
+in files, with its own queue, thread, times and sync.
 The native logging worker and buffer remain owned by Zephyr. No dependency on
 `crux::serial`, `crux::thread`, `crux::sync` or `crux::queue` is needed.
 
@@ -166,7 +169,7 @@ new registry or runtime API. Initial Zephyr profile:
 - Native maximum level DEBUG and an explicit DEBUG-capable Crux source; native
   runtime filtering disabled so it cannot silently override the Crux threshold.
 - All other pinned native logging backends, including native_posix/RTT/file/network,
-  disabled. Reject additional/unsupported selections at build/configuration time.
+  disabled. The backend of the [file log](#file-log-amendment) is Crux's own and allowed. Reject additional/unsupported selections at build/configuration time.
 - Explicit `zephyr,log-uart` chosen list containing exactly one enabled UART;
   no implicit Console fallback in the initial Crux profile. Reject missing,
   disabled or unsupported bindings.
@@ -185,7 +188,7 @@ routed through native logging (`LOG_PRINTK=y`). Build checks enforce this
 exception only for the qualified revision-B EVKB LPUART1 profile. Native_sim keeps separate
 UARTs and does not gain a shared Console exception. No upstream patch or extra
 UART owner is introduced.
-This does not rewrite or requalify existing controller probe Console/Shell images. Native_sim
+This does not rewrite or requalify existing integration probe Console/Shell images. Native_sim
 keeps its test harness Console on a different UART with `LOG_PRINTK=n`, so native
 logging capture cannot swallow Twister/ztest control output. The actual native configuration must be inspected,
 not merely the requested flags. Missing dependencies must fail the enabled
@@ -215,7 +218,7 @@ outline is part of the present human review; no product code exists yet.
    unsupported provider/backend/resource/mode, Serial collision and other enabled
    native owner collisions; retain one successful dedicated-resource control.
    Reuse the existing Python/CMake/Zephyr runner style and intended-diagnostic checks.
-4. Small public-only controller example and independently authored C17/C++17
+4. Small public-only consumer example and independently authored C17/C++17
    runtime-shaped consumer. Application source stays unchanged when native
    composition selects providers. Add actual consumer, source/usage boundary
    checks, native_sim integration and one supported EVKB cross-build.
@@ -244,3 +247,26 @@ The user approved the two-function completed-text contract, global filter,
 best-effort success/loss semantics, task-only/context/blocking limits and the
 initial dedicated native-UART profile plus TDD outline. Implementation and software
 qualification may proceed within that scope. Hardware operation, PR merge and Issue #29 closure remain unauthorised.
+
+## File log amendment
+
+A device in the field has no reader on its UART, so the log from before a reset is lost. The file log
+(`crux::log_file`) keeps it in files. The [contract](../logging-contract.md#file-log) says what it does; this section
+gives the reasons. The rest of this design still holds for `<crux/logging.h>`, which does not change.
+
+| Choice | Reason | Main alternative rejected | Label and source |
+| --- | --- | --- | --- |
+| A log backend, registered with `LOG_BACKEND_DEFINE` | It gets every message of the image, with level, source and time, and needs no change in the callers | A copy of each `crux_log_write()` text: it misses Zephyr's own messages | Standard: Zephyr v4.5.0 `doc/services/logging/index.rst`, "Logging backends" |
+| Its own backend, not Zephyr's file system backend | Zephyr's (`subsys/logging/backends/log_backend_fs.c`) makes file system calls on the log thread, so slow storage stops the UART too, and one error ends it until a restart | `CONFIG_LOG_BACKEND_FS` | Project-specific workaround, on the standard mechanism above |
+| A queue and a thread of its own | Only this thread waits for storage. The queue also keeps messages from before the mount | Writes on the log thread | Project-specific workaround |
+| A native Zephyr thread | A log backend is Zephyr code anyway, and Crux Thread is frozen for new code | A Crux Thread | Standard: Zephyr `K_THREAD_DEFINE` |
+| Drop what is new when the queue is full, and count it | It is the rule of Logging above, and the messages before a fault often explain it | Overwrite the oldest | Documented but optional: the same choice as Zephyr's `CONFIG_LOG_MODE_OVERFLOW=n` |
+| One sync for each write, 30 seconds after the first message, at least 10 seconds apart | It limits flash wear in a flood. The cost is up to 30 seconds of messages at a power cut | A sync for each line, as the event store does | Project-specific workaround |
+| Numbered files, whose names never change | No rename that a power cut can interrupt, and a reader keeps a stable name. The event store uses the same code | `log.0`, renamed at each rotation | Project-specific workaround |
+| No other line is written after a panic; the File operation that is running is finished | A File call needs threads and locks that a fatal error may have stopped, and a damaged volume is worse than missing lines | A last write from the panic hook | Documented: the same Zephyr page has a backend stop using the scheduler and interrupts at a panic. Writing no other line is project-specific |
+| `up=` always, `wall=` when the clock is set | The clock can be unset or change, and the time since the start always sorts the lines of one start | Wall time only | Project-specific workaround |
+| `wall=` is a UTC date and time with milliseconds, such as `2026-12-23T23:21:21.234Z` | People read these files, also beside the logs of other devices, and RFC 3339 is the usual format there. A security event line keeps its seconds: it is the same number as `wall_s` in the web API, and 14 bytes more would take its bound of 245 past the 256 bytes of a log text | Seconds since 1970: nobody can read them without a tool. A setting for the format: two formats to read and test | Standard: [RFC 3339](https://www.rfc-editor.org/rfc/rfc3339#section-5.6) section 5.6, also within the limits of [RFC 5424](https://www.rfc-editor.org/rfc/rfc5424#section-6.2.3) section 6.2.3. The line around it is not syslog |
+| No `wall=` for a time outside the years 2000 to 2099 | Crux Time converts these years only. A replacement such as 1970 would be a false time | The nearest time that can be shown | Documented but optional: RFC 5424 section 6.2.3 has an empty value for a system without a time. Leaving out the field is project-specific |
+
+The target lives in `components/logging/file/`. The decisions are portable code in `src/`, tested on the Host with a
+clock that the test sets. The backend, the locks and the thread are in `ports/zephyr/`.

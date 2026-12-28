@@ -12,12 +12,12 @@ The figures and results of the runs are in the [validation record](web-e2e-nativ
 ## Before you start
 
 - The Dev Container with the west workspace, including the Mbed projects. The Wolf mode also needs the `crux-secure-management` project group and builds on a patched copy of Zephyr.
-- Node.js 24.22.2 and Chrome. `CRUX_CHROME` names another Chrome binary.
+- Node.js 24.24.0 and Chrome. `CRUX_CHROME` names another Chrome binary.
 
 ## Run
 
 1. For the Mbed TLS profile, run `scripts/test-native-composition.sh e2e-mbed`.
-2. For the Wolf profile, run `scripts/test-native-composition.sh e2e-wolf`.
+2. For the Wolf profile, run `scripts/test-native-composition.sh e2e-wolf`. On the pinned Zephyr v4.5.0 this mode fails closed, because the wolfSSL patch does not apply ([patches README](../patches/zephyr/README.md#wolfssl-tls-socket-backend)).
 
 Each mode builds both examples, packages and checks each image, runs `server_checks.py` and the browser cases, then runs the shared cases on the mock.
 It succeeds when it ends with `Native composition (<mode>) finished.`

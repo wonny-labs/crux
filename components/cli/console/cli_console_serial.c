@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* The console's connection to crux_serial. Portable: the Serial contract owns everything native,
  * and a composition selects the port, which on the EVKB is LPUART3 (rule L1).
  *
@@ -5,6 +6,7 @@
  * for input: it clears the input line, writes the text, and redraws the line from what it wrote
  * since the last line end. That record holds the prompt and the echo, and never a secret, which is
  * not echoed. Command output is never interleaved, because no read happens while a command prints.
+ * Log text that only a session may see, such as a security event, is left out while none is open.
  */
 #include "cli_console.h"
 
@@ -23,6 +25,7 @@ typedef struct {
     crux_serial_t serial;
     crux_cli_line_ends_t line_ends;
     const crux_cli_console_config_t *config;
+    const crux_cli_context_t *context; /* Says whether a session is open. */
     console_line_t line;
     char entry[CRUX_CLI_CONSOLE_LOG_TEXT_MAX];
 } console_transport_t;
@@ -36,7 +39,7 @@ static void report_progress(const crux_cli_console_config_t *config)
     }
 }
 
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): as crux_cli_io_t.read.
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): as crux_cli_io_t.read. */
 static int serial_read(console_transport_t *console, void *buffer, size_t length,
                        uint32_t timeout_ms)
 {
@@ -49,7 +52,7 @@ static int serial_read(console_transport_t *console, void *buffer, size_t length
     return status == CRUX_ERR_TIMEOUT || status == CRUX_ERR_BUSY ? 0 : -1;
 }
 
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): crux_cli_io_t fixes this signature.
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): crux_cli_io_t fixes this signature. */
 static int raw_write(void *transport, const void *buffer, size_t length, uint32_t timeout_ms)
 {
     console_transport_t *console = transport;
@@ -63,7 +66,7 @@ static int raw_write(void *transport, const void *buffer, size_t length, uint32_
 }
 
 /* Log text and redraws: the terminal's line ends, and no record of what was written. */
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): crux_cli_io_t fixes this signature.
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): crux_cli_io_t fixes this signature. */
 static int untracked_write(void *transport, const void *buffer, size_t length, uint32_t timeout_ms)
 {
     console_transport_t *console = transport;
@@ -95,7 +98,7 @@ static void track(console_line_t *line, const char *bytes, size_t length)
     }
 }
 
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): crux_cli_io_t fixes this signature.
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): crux_cli_io_t fixes this signature. */
 static int console_write(void *transport, const void *buffer, size_t length, uint32_t timeout_ms)
 {
     console_transport_t *console = transport;
@@ -106,11 +109,17 @@ static int console_write(void *transport, const void *buffer, size_t length, uin
     return sent;
 }
 
+static size_t next_log(console_transport_t *console)
+{
+    const crux_cli_console_log_t *log = console->config->log;
+    return log->next(log->source, console->entry, sizeof(console->entry),
+                     console->context->reserved.console_session);
+}
+
 /* Shows queued log text, if any, around the input line. Returns -1 when a write failed. */
 static int show_logs(console_transport_t *console)
 {
-    const crux_cli_console_log_t *log = console->config->log;
-    size_t length = log->next(log->source, console->entry, sizeof(console->entry));
+    size_t length = next_log(console);
     if (length == 0) {
         return 0;
     }
@@ -128,7 +137,7 @@ static int show_logs(console_transport_t *console)
         if (shown >= CRUX_CLI_CONSOLE_LOG_BURST_BYTES) {
             break;
         }
-        length = log->next(log->source, console->entry, sizeof(console->entry));
+        length = next_log(console);
         if (length == 0) {
             break;
         }
@@ -144,7 +153,7 @@ static int show_logs(console_transport_t *console)
     return result == CRUX_CLI_OK ? 1 : -1;
 }
 
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): crux_cli_io_t fixes this signature.
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): crux_cli_io_t fixes this signature. */
 static int console_read(void *transport, void *buffer, size_t length, uint32_t timeout_ms)
 {
     console_transport_t *console = transport;
@@ -226,7 +235,7 @@ crux_cli_result_t crux_cli_console_cycle(crux_cli_console_state_t *state,
         return CRUX_CLI_ERR_OUTPUT;
     }
     state->open = true;
-    console_transport_t transport = {state->serial, {false}, config, {{0}, 0, false}, {0}};
+    console_transport_t transport = {state->serial, {false}, config, context, {{0}, 0, false}, {0}};
     crux_cli_io_t io = {console_read, console_write, &transport, true};
     /* It returns only when the transport has failed, and any session is over by then. */
     crux_cli_result_t result = crux_cli_console_serve(context, &io, config->setup_role);

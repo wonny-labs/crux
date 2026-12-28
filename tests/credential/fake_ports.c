@@ -237,7 +237,7 @@ crux_credential_result_t crux_credential_port_seal(const uint8_t *aad, size_t aa
     return CRUX_CREDENTIAL_OK;
 }
 
-// The port's shape, which a provider implements, puts the nonce next to the tag.
+/* The port's shape, which a provider implements, puts the nonce next to the tag. */
 // NOLINTBEGIN(bugprone-easily-swappable-parameters)
 crux_credential_result_t crux_credential_port_open(const uint8_t *aad, size_t aad_length,
                                                    const uint8_t *sealed, size_t length,

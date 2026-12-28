@@ -10,6 +10,7 @@
 #include "common.h"
 #include "update_agent_port.h"
 
+#include <crux/update_agent_service.h>
 #include <string.h>
 
 static uint8_t image[MEDIUM_IMAGE_MAX];
@@ -475,6 +476,49 @@ static void raise_points(void)
     CHECK_INT(0, medium_running_read_calls());
     CHECK(!status_now().stored_minimum_behind); /* unknown until a load: reported as false */
     CHECK(!status_now().stored_minimum_reset);
+
+    CASE("stored_minimum_behind is false when the store equals the running counter");
+    fresh(5, 5, MEDIUM_COUNTER_OK, 5);
+    size = build_counter(image, 6, 4);
+    expect_refusal(size, CRUX_UPDATE_ERR_COUNTER);
+    CHECK(!status_now().stored_minimum_behind);
+
+    CASE("stored_minimum_behind is true for an empty store beside a running counter of 0");
+    fresh(5, 0, MEDIUM_COUNTER_EMPTY, 0);
+    size = build_counter(image, 5, 0);
+    expect_refusal(size, CRUX_UPDATE_ERR_NOT_NEWER);
+    CHECK(status_now().stored_minimum_behind);
+
+    CASE("An empty store and an unverified running image: the raise after confirm writes nothing");
+    fresh(5, 5, MEDIUM_COUNTER_OK, 5);
+    size = build_counter(image, 7, 7);
+    CHECK_INT(CRUX_UPDATE_OK, begin(image, size));
+    reboot_and_start();
+    CHECK_INT(CRUX_UPDATE_STATE_TESTING, state_now());
+    medium_counter_set(MEDIUM_COUNTER_EMPTY, 0);
+    medium_running_read_fails(true);
+    {
+        size_t stores = medium_counter_store_calls();
+        CHECK_INT(CRUX_UPDATE_OK, crux_update_confirm());
+        CHECK_INT(stores, medium_counter_store_calls());
+        uint32_t value = 0;
+        CHECK_INT(MEDIUM_COUNTER_EMPTY, medium_counter_get(&value));
+    }
+    medium_running_read_fails(false);
+
+    CASE("A damaged store at confirm is reported once, as recovered, before the raise repairs it");
+    fresh(5, 5, MEDIUM_COUNTER_OK, 5);
+    size = build_counter(image, 7, 7);
+    CHECK_INT(CRUX_UPDATE_OK, begin(image, size));
+    reboot_and_start();
+    CHECK_INT(CRUX_UPDATE_STATE_TESTING, state_now());
+    medium_counter_set(MEDIUM_COUNTER_CORRUPT, 0);
+    CHECK_INT(CRUX_UPDATE_OK, crux_update_confirm());
+    CHECK_INT(1, medium_counter_corrupt_calls());
+    CHECK(medium_counter_corrupt_recovered());
+    CHECK_INT(7, medium_counter_corrupt_value());
+    CHECK_INT(7, stored_value());
+    CHECK(status_now().stored_minimum_reset);
 }
 
 static void exceptions(void)
@@ -769,6 +813,13 @@ static void provisioning(void)
     CHECK_INT(0, medium_counter_store_calls());
     CHECK_INT(9, stored_value());
 
+    CASE("Provisioning raises the lower copy to the higher one, both above the running counter");
+    fresh(5, 5, MEDIUM_COUNTER_OK, 9);
+    medium_counter_copy_set(1, MEDIUM_COUNTER_OK, 7);
+    CHECK_INT(CRUX_UPDATE_OK, crux_update_counter_provision());
+    expect_copies(9, 9);
+    CHECK_INT(1, medium_counter_store_calls());
+
     CASE("Provisioning raises a store below the running counter");
     fresh(5, 5, MEDIUM_COUNTER_OK, 3);
     CHECK_INT(CRUX_UPDATE_OK, crux_update_counter_provision());
@@ -853,6 +904,53 @@ static void provisioning(void)
     CHECK(!status_now().stored_minimum_behind);
 }
 
+/* ---- progress during the check of an image that is not the candidate ---- */
+
+/* The most slot or running-image calls that a pass may make between two progress calls. */
+#define QUIET_LIMIT 4u
+
+static bool read_memory(void *context, size_t offset, void *buffer, size_t length)
+{
+    memcpy(buffer, (const uint8_t *)context + offset, length);
+    return true;
+}
+
+static void progress_during_the_image_check(void)
+{
+    size_t size;
+
+    CASE("PROGRESS: the running image's check reports as it reads, in begin");
+    fresh(5, 5, MEDIUM_COUNTER_OK, 5);
+    size = build_counter(image, 6, 4);
+    CHECK_INT(CRUX_UPDATE_ERR_COUNTER, begin(image, size));
+    CHECK(medium_running_read_calls() > QUIET_LIMIT);
+    CHECK(medium_quiet_most() <= QUIET_LIMIT);
+
+    CASE("PROGRESS: in confirm");
+    fresh(5, 5, MEDIUM_COUNTER_OK, 5);
+    stage_and_confirm(6, 6);
+    CHECK_INT(6, stored_value());
+    CHECK(medium_quiet_most() <= QUIET_LIMIT);
+
+    CASE("PROGRESS: in provisioning, which leaves the status bytes");
+    fresh(5, 5, MEDIUM_COUNTER_EMPTY, 0);
+    CHECK_INT(CRUX_UPDATE_OK, crux_update_counter_provision());
+    CHECK(medium_quiet_most() <= QUIET_LIMIT);
+    CHECK_INT(0, status_now().progress_total);
+
+    CASE("PROGRESS: in the check of a release image for the recovery");
+    fresh(5, 5, MEDIUM_COUNTER_CORRUPT, 0);
+    size = build_counter(image, 6, 9);
+    const size_t before = medium_progress_count();
+    const crux_update_counter_recovery_request_t request = {
+        .minimum_known = true, .authenticated = true, .minimum = 9};
+    const crux_update_source_t release = {size, read_memory, image};
+    CHECK_INT(CRUX_UPDATE_COUNTER_RECOVERY_OK,
+              crux_update_counter_recovery_check(&request, &release));
+    /* One report per 256 bytes of the running image and of the release image. */
+    CHECK(medium_progress_count() - before >= 2u * (size / 256u));
+}
+
 int main(void)
 {
     comparison();
@@ -865,5 +963,6 @@ int main(void)
     copies();
     durability();
     provisioning();
+    progress_during_the_image_check();
     return harness_finish("update_agent_counter");
 }

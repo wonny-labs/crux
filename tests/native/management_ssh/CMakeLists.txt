@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# One native_sim image with HTTPS web management, the command line over SSH and SFTP (Issue #197). It is the
+# One native_sim image with HTTPS web management, the command line over SSH and SFTP. It is the
 # services image of tests/native/management_services, with the wolfSSH provider beside the HTTPS listener,
 # all on the real PSA providers of the Wolf profile: wolfSSH needs wolfSSL, and the Mbed profile has no SSH
 # provider. It needs a ZEPHYR_BASE with the socket patch: scripts/prepare-wolf-tls-zephyr.sh, and the
@@ -43,7 +43,7 @@ crux_native_management_compose_services()
 crux_native_management_compose_ssh()
 include(${CRUX_ROOT}/cmake/CruxWebAssets.cmake)
 include(${CRUX_ROOT}/cmake/CruxWebRoutes.cmake)
-# The offload's FIN fix of #185, test image only, as in the services image.
+# The offload's FIN fix, test image only, as in the services image.
 include(${CRUX_ROOT}/tests/native/web_https/nsos_rdhup.cmake)
 
 set(route_sources ${CRUX_WEB_SESSION_ROUTES} ${CRUX_WEB_MANAGEMENT_ROUTES}

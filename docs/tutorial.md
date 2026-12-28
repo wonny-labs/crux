@@ -12,7 +12,7 @@ the command and what you should see; the [Build and Integration Guide](build.md)
 
 ## Prerequisites and the Dev Container
 
-Complete the prerequisites and the clone in [Getting started](getting-started.md), then open the repository folder in VS Code. If your network's proxy re-signs TLS (the symptom is in [network and proxy prerequisites](getting-started.md#4-network-and-proxy-prerequisites)), add your organisation's root CA to `.devcontainer/certs/` of the repository folder you opened, as the [folder README](../.devcontainer/certs/README.md) says. Then choose **Dev Containers: Reopen in Container** (read the [USB warning](getting-started.md#the-normal-path) first).
+Follow [the normal path](getting-started.md#the-normal-path) of Getting started up to the container's set-up: the clone, your organisation's root CA if a proxy re-signs TLS, the USB warning, and **Dev Containers: Reopen in Container**.
 
 All commands in this tutorial run from `/workspace/crux`, where the VS Code terminal opens.
 
@@ -20,13 +20,14 @@ All commands in this tutorial run from `/workspace/crux`, where the VS Code term
 
 ### 1. Check that the Linux build is ready
 
-The Dev Container builds and tests the Linux build when it is created ([The Dev Container sets itself up](getting-started.md#6-the-dev-container-sets-itself-up)):
+The Dev Container configures the Linux build when it is created ([The Dev Container sets itself up](getting-started.md#6-the-dev-container-sets-itself-up)). Check that its `host` step finished, then build and test:
 
 ```sh
 scripts/bootstrap.sh status
+scripts/check-host.sh
 ```
 
-It shows `host    ok`. Otherwise run the command it prints, `scripts/bootstrap.sh host`; its output shows the CTest summary, `100% tests passed`, and ends with `bootstrap: host ok`.
+`status` shows `host    ok`; otherwise run the command it prints, `scripts/bootstrap.sh host`. `scripts/check-host.sh` builds the preset `host-debug` without network access, runs its tests and shows the CTest summary, `100% tests passed`. The later steps of Part A use this build.
 
 ### 2. Run Hello Crux on Linux
 

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-# Every management service on native_sim, on real PSA providers (Issue #242): Access, the credential
+# Every management service on native_sim, on real PSA providers: Access, the credential
 # store, security events, status and configuration from tests/native/management_composition, and the
-# services of composition/services.cmake, behind the HTTPS adapter of #185. One image per provider
+# services of composition/services.cmake, behind the HTTPS adapter. One image per provider
 # profile, chosen with -DCRUX_WEB_PROFILE=mbed or wolf. The wolf profile needs a ZEPHYR_BASE with the
 # socket patch: scripts/prepare-wolf-tls-zephyr.sh. scripts/test-native-composition.sh builds and runs
 # it with driver.py. Test only: the entropy is test-only and the listener's certificate key is
@@ -36,7 +36,7 @@ crux_native_management_compose()
 crux_native_management_compose_services()
 include(${CRUX_ROOT}/cmake/CruxWebAssets.cmake)
 include(${CRUX_ROOT}/cmake/CruxWebRoutes.cmake)
-# The offload's FIN fix of #185, test image only: without it a client that closes TCP with no
+# The offload's FIN fix, test image only: without it a client that closes TCP with no
 # close_notify leaves the Mbed profile's server thread spinning. See docs/https-composition.md.
 include(${CRUX_ROOT}/tests/native/web_https/nsos_rdhup.cmake)
 

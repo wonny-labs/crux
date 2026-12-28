@@ -32,7 +32,21 @@ The user's current request and applicable prior approvals define authorised work
 
 **Publishing, assigning or scheduling an Issue, or creating a Goal, does not itself authorise investigation, implementation, hardware operation or integration.** A Goal tracks an approved objective and its completion criteria; it does not expand that approval or satisfy a technical decision gate. An issue description, proposed plan or AI recommendation alone is not evidence of user approval. Record or reference required user decisions explicitly.
 
-**Human gates are for decisions, not routine progress. Gate 1 — plan/design (conditional):** obtain human approval when the active workflow requires plan review or before adopting a material technical or scope decision. Do not invent approval gates for routine details or repeat an approved decision while its scope and assumptions remain valid. **Gate 2 — integration:** merge a PR only with explicit human authorisation. A standing authorisation covers a PR in this repository only after independent review: the `reviewer` agent, which did not author the change, has recorded `PASS` for the exact head commit being merged, and the full CI tier has passed on that same commit, reported as `ci-gate` ([merge gate](docs/ci.md#merge-gate)), not `ci-gate (fast)`. Then merge exactly that commit without asking, for example with `gh pr merge --match-head-commit <sha>`, and report the merge afterwards. Finished implementation, an author's self-check or a review inside a skill does not count. Any later commit needs a new independent `PASS` and a new full CI pass before the merge. Ask for each merge of a PR that adds, changes, renames or deletes any file on a protected path, changes a public API or the architecture, makes a security-sensitive design decision, goes beyond the approved scope, or involves board work, an upload or a tag. The reviewer's verdict states whether any of these applies; when that is unclear, ask. A review `PASS` or green CI on its own is not merge authorisation.
+**Human gates are for decisions, not routine progress. Gate 1 — plan/design (conditional):** obtain human approval when the active workflow requires plan review or before adopting a material technical or scope decision. Do not invent approval gates for routine details or repeat an approved decision while its scope and assumptions remain valid. **Gate 2 — integration:** merge a PR only with explicit human authorisation. The owner's standing authorisation of 22 December 2026 covers an ordinary PR, one that is not on the list below, after independent review: the `reviewer` agent, which did not author the change, has recorded `PASS` for the exact head commit being merged, and the full CI tier has passed on that same commit, reported as `ci-gate` ([merge gate](docs/ci.md#merge-gate)), not `ci-gate (fast)`. Then merge exactly that commit without asking, for example with `gh pr merge --match-head-commit <sha>`, and report the merge afterwards. Finished implementation, an author's self-check or a review inside a skill does not count. After a later commit, get a new independent `PASS` and a new full CI pass before the merge.
+
+Two exceptions apply to ordinary PRs. After a merge of `main` that leaves the PR's own diff identical, the `PASS` still counts and only the new full CI pass is needed. A PR that only corrects wording in documents without changing a rule, limit or technical claim, or only adds new tests, needs the full CI pass but no independent review, if it touches no protected path; the author records this in the PR.
+
+**Ask for each merge** of a PR that:
+
+- changes security, cryptography, login, boot or update behaviour, or makes a security-sensitive design decision;
+- changes concurrency, interrupts or memory handling;
+- changes a public API, the architecture or a stored data format;
+- is hard to undo on a device;
+- adds, changes, renames or deletes a file on a protected path, unless the PR quotes the human approval of that change and the reviewer confirms that the quote covers it;
+- had a disagreement between author and reviewer, or a defect that survived two fixes;
+- goes beyond the approved scope, or involves board work, an upload or a tag.
+
+For these, the owner approves the merge of the current head commit in their own words, and the review and CI conditions above still apply. The reviewer's verdict states whether any of these applies; when that is unclear, ask. A review `PASS` or green CI on its own is not merge authorisation.
 
 Respect technical decision gates and issue dependencies. When approval is needed, provide the evidence, options and recommendation before dependent implementation. Do not infer approval from silence or adopt a new public interface or architectural commitment solely because a prototype demonstrates feasibility.
 
@@ -89,12 +103,11 @@ that covers that change. A new check script or evidence record may be added
 within the task. An approved work package also covers edits to the test runner
 of a component that it changes, such as `scripts/test-spi.sh`, as long as no
 suite, board, build option or warning flag is removed. Keep accepted evidence
-unchanged. In the PR description, name each path of the list above that the
-change touches, with its number of changed files (for example `scripts/`,
-2 files), and the human approval that covers it: a link or, when it was given
-in a session, a quote with its time and place. The per-file list is the diff:
-`git diff --name-only --no-renames origin/main...HEAD`. Get a material
-independent review.
+unchanged. In the PR description, name each changed file on these paths, and
+beside it the human approval that covers it: a link or, when given in a
+session, a quote with its time and place.
+Find them with `git diff --name-only --no-renames origin/main...HEAD`. Get a
+material independent review.
 
 Tests change with behaviour under test-driven development and are not protected.
 Change an existing assertion only when the approved behaviour changes, and never
@@ -113,8 +126,8 @@ Use the existing repository checks as applicable:
 
 - `scripts/check-host.sh` and `CRUX_HOST_PRESET=host-sanitize scripts/check-host.sh` for host behaviour and sanitizers.
 - `scripts/check-format.sh`, `scripts/analyze-host.sh` and `scripts/check-dependencies.sh` for formatting, static analysis and architecture boundaries.
-- `scripts/check-zephyr-smoke.sh`, `scripts/test-zephyr-time.sh 'mimxrt1060_evk@B//qspi'`, `scripts/test-execution.sh` and `scripts/test-controller.sh` for applicable Zephyr builds, Twister/`native_sim` and execution/reference-controller checks.
-- `scripts/test-controller-integration.sh` for device, networking and integrated-controller software checks and EVKB cross-builds. It does not operate or qualify the physical board.
+- `scripts/check-zephyr-smoke.sh`, `scripts/test-zephyr-time.sh 'mimxrt1060_evk@B//qspi'`, `scripts/test-execution.sh` and `scripts/test-time-periodic.sh` for applicable Zephyr builds, Twister/`native_sim`, execution and periodic scenario checks.
+- `scripts/test-integration-probe.sh` for device, networking and integrated probe software checks and EVKB cross-builds. It does not operate or qualify the physical board.
 - [Test guide](tests/README.md) and the active issue/PR for additional suites and their actual validation status.
 
 Use the Linux Dev Container and documented west workspace configuration for supported commands. Choose tests appropriate to the change; do not rerun costly unrelated checks without a reason. Distinguish passing host tests, passing `native_sim` or Twister runs, passing GitHub Actions, successful EVKB compilation and **physical-board test evidence**. None implies the others. Record the tested revision, commands, configurations, failures, skipped checks and relevant artefacts in the issue/PR or applicable evidence document. Do not report unexecuted or blocked tests as passing.

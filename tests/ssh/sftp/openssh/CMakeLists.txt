@@ -1,5 +1,5 @@
 # A server on Linux that runs the wolfSSH SFTP handlers on the real port and the real file service, so
-# that OpenSSH can reach them before the provider of #192 exists. It is a test harness: its login and
+# that OpenSSH can reach them without the wolfSSH provider. It is a test harness: its login and
 # its loop stand in for the provider, and its results say nothing about Zephyr. Only
 # scripts/test-ssh-sftp-openssh.sh builds it, because no default workflow fetches wolfSSH.
 set(wolfssl "${CRUX_SSH_SFTP_WOLF_MODULES}/wolfssl")

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # Private implementation, like components/interrupt, except for one composition interface at the end. Zephyr
 # only: the Crux module adds this directory, and the Linux Host builds nothing here.
 #
@@ -16,10 +17,14 @@ target_include_directories(crux_service_priority_placement INTERFACE "${CMAKE_CU
 target_compile_definitions(crux_service_priority_placement INTERFACE CRUX_SERVICE_PRIORITY_PLACEMENT=1)
 target_link_libraries(crux_service_priority_placement INTERFACE crux::base)
 
-# The placement itself needs Crux Thread's Kconfig, as only Thread workers call it. A compile-only
-# check of the sources without Thread links the interface above and no implementation.
-if(CONFIG_CRUX_THREAD)
-    add_library(crux_service_priority STATIC ports/zephyr/service_priority_zephyr.c src/service_progress.c)
+# The placement itself needs Crux Thread's Kconfig, as only Thread workers call it. The progress
+# reports are also the update agent's (CONFIG_CRUX_UPDATE_AGENT), which needs no Crux Thread. A
+# compile-only check of the sources without either links the interface above and no implementation.
+if(CONFIG_CRUX_THREAD OR CONFIG_CRUX_UPDATE_AGENT)
+    add_library(crux_service_priority STATIC src/service_progress.c)
+    if(CONFIG_CRUX_THREAD)
+        target_sources(crux_service_priority PRIVATE ports/zephyr/service_priority_zephyr.c)
+    endif()
     target_include_directories(crux_service_priority PRIVATE src ports/zephyr/include)
     target_link_libraries(crux_service_priority PRIVATE crux::base zephyr_interface)
     zephyr_append_cmake_library(crux_service_priority)
@@ -38,7 +43,7 @@ function(crux_service_priority_zephyr_composition)
       "${CRUX_SERVICE_PRIORITY_COMPONENT_DIR}/ports/zephyr/include")
   target_link_libraries(crux_service_priority_zephyr_composition INTERFACE crux::base)
 endfunction()
-if(CONFIG_CRUX_THREAD)
+if(CONFIG_CRUX_THREAD OR CONFIG_CRUX_UPDATE_AGENT)
   set(CRUX_SERVICE_PRIORITY_COMPONENT_DIR "${CMAKE_CURRENT_LIST_DIR}")
   crux_service_priority_zephyr_composition()
 endif()

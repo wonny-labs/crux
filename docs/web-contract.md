@@ -100,6 +100,23 @@ The route scan reads the named sources, not preprocessed output.
 
 The session is passed by value and is zero on a public route; every `crux_access` call refuses zero.
 
+### Where the server listens
+
+`crux_web_start()` takes the listen address from `bind_address`, the optional last member of `crux_web_config_t`. It is for an address that is known only at run time, such as one that a user saved.
+
+| `bind_address` | The server listens on | If the text is not an address of an enabled family |
+| --- | --- | --- |
+| `NULL`, also when an initialiser leaves it out | `CONFIG_CRUX_WEB_BIND_ADDRESS`; every address if that is empty | `CRUX_WEB_ERR_FAILED` |
+| A local address as text: dotted IPv4, or IPv6 with `CONFIG_NET_IPV6` | That address | `CRUX_WEB_ERR_INVALID_ARGUMENT`, also for an empty text |
+
+- After a refusal the server does not listen at all. Zephyr's server alone would listen on every address for such a text.
+- `0.0.0.0` and `::` are addresses, and mean every address of their family.
+- The start copies the text, so it need not outlive the call. The first successful start fixes the address: a later start with another one returns `CRUX_WEB_ERR_FAILED`.
+- The address must be on an interface when the server listens. If it is not, Zephyr's server thread logs the error and tries again, and `crux_web_start()` has already returned `CRUX_WEB_OK`.
+- The address does not change the certificate. A client that uses an address which the certificate does not name gets a name error.
+
+`tests/web/bind.c` tests the choice on Host, and `tests/native/web_http` the refusals on Zephyr's server.
+
 **Sizes.** A copied response body is at most 4 KiB, `CRUX_WEB_RESPONSE_MAX`, in one buffer shared by all clients, because a response is sent before another callback runs.
 A request body is at most `CRUX_WEB_BODY_BUFFER`, 1 KiB, per client, and 512 bytes on a route unless `CRUX_WEB_ROUTE_BODY` says otherwise.
 A status document over 4 KiB is answered `503 not_ready` ([management APIs](web-management-apis.md)).
@@ -180,7 +197,7 @@ What a slow or silent client can do within these bounds:
 | Trickles a body to a route | Closed on the first chunk after the request deadline, with nothing sent and no handler. The deadline returns `-ECONNABORTED`, because `-EAGAIN` would not close. |
 | Sends part of a body, then silence | Closed by the inactivity timer. Until then the route is held and others get the plain `409`. **Anyone who can reach the port can do this, login included**, so network login can be kept busy by repeating it. The serial console is not affected. |
 | Disconnects mid-request | The route is free at once, and the body is cleared |
-| Trickles headers, or a body after the server's own answer | Closed at the [header deadline](#trickled-headers-the-header-phase-deadline); a client that reconnects holds a slot for up to that long per connection |
+| Trickles headers, or a body after the server's own answer, sent or timed out | Closed at the [header deadline](#trickled-headers-the-header-phase-deadline); a client that reconnects holds a slot for up to that long per connection, or [later after an answer that timed out](#a-body-after-the-servers-own-answer) |
 | Never reads the server's own answer | Holds the server thread for at most [one send timeout per answer](#a-client-that-never-reads-the-servers-own-answer) |
 | Holds idle keep-alive connections in all slots | Each holds its slot for one inactivity period; another client waits |
 | Runs a slow handler | A handler stalls every client for as long as it runs; an overrun of `handler_limit_ms` is counted |
@@ -245,16 +262,23 @@ The web adapter's build therefore applies `patches/zephyr/http-header-deadline.p
 
 - From a request's first byte until its headers are complete, received bytes do not extend the client's time. It is closed `CONFIG_CRUX_WEB_HEADER_DEADLINE_MS` after that byte, 10 s by default.
 - A client idle between requests keeps the inactivity timer, and the deadline starts again with each request on a kept connection.
-- **A client that reconnects still holds a slot for up to the deadline per connection**, so three clients in a loop can keep the interface busy, at the cost of a TCP connection, and over TLS a handshake, per period.
+- It applies to a request to a static resource too, body included, because no callback runs for one. Crux registers dynamic resources only.
+- **A client that reconnects still holds a slot for up to the deadline per connection**, or [later after an answer that timed out](#a-body-after-the-servers-own-answer), plus any time that other clients hold the server thread. So three clients in a loop can keep the interface busy, at the cost of a TCP connection, and over TLS a handshake, per period.
 
 Rejected: declaring the limit only, and raising the client limit, which only raises the number of clients needed and costs RAM per client.
 
 #### A body after the server's own answer
 
-The server answers some requests itself, such as a plain `404` or `405`, and then stays in its request state while the body is incomplete.
+The server answers some requests itself, with a plain `404` or `405`, or with a `426` whose send timed out, and then stays in its request state while the body is incomplete.
 No callback runs, so the request deadline cannot bound that body.
 The header-phase deadline therefore goes on through it ([Issue #529](https://github.com/wonny-labs/crux/issues/529)): the client is closed, silently, at the deadline from the request's first byte.
 A client that finishes the body in time keeps its connection, and the next request starts a new deadline.
+The deadline also goes on when that answer's send times out, because the client does not read, whether the request is complete or not.
+It goes on as well for a client whose earlier answer from a route timed out. That client still holds the route, but the server can answer its next request itself, with a `405`, or with a `426` that does not go out, for example. After a `426` that was sent, the server looks for the route as usual. The deadline ends only when a route's callback has run for the current request. Other clients get the plain `409` on the held route until the close.
+The close can then come later than the deadline from the first byte, by up to two [plain answers' bounds](#a-client-that-never-reads-the-servers-own-answer), plus any time that other clients hold the server thread.
+One is before the deadline starts, because the server starts it after it has handled the request's first read, the timed-out answer included. The other is at the end, because each piece the client sends makes the server try its answer again.
+When such an answer was lost, the server closes the client as soon as it starts another request, also when that request arrives in one read with the rest of the body of the unanswered one, or when its first bytes arrived in the read whose answer was lost. Without that, the server would add the path and the headers of the new request to the old ones. Serving the new request afresh is rejected: the client could take its answer for the lost one, and over TLS on the Mbed profile the session still holds the lost answer and takes the next send for a repeat of it, so the new answer arrives without its beginning. That session can still send the lost answer when it closes. Neither the rest of a body nor line ends start a request: the server then tries the lost answer again, and the connection goes on if it goes out. The exception is an upgrade: line ends in the same read as its head close the client when its answer was lost, because the parser stops at the end of that head and the server cannot tell what follows it.
+The server also closes the client when the answer did go out before the body was complete, or when none was tried yet in the middle of a trailer section, and the rest of the body and the next request arrive in one read. It cannot tell a lost `405` from one that went out, and it would join the two requests in each case. Requests that are read together before any answer is tried are still [joined](#answering-early).
 Rejected: closing straight after the plain answer, because closing with unread request bytes can make TCP reset the connection and lose the answer (RFC 9112, section 9.6).
 
 #### A client that never reads the server's own answer
@@ -266,6 +290,21 @@ The patched server sets `CONFIG_CRUX_WEB_SEND_TIMEOUT_MS` on every socket it acc
 **The bound: one plain answer is normally one send, so it holds the server thread for at most one send timeout, two on the native socket offload.**
 That is 0.25 s by default, or 0.5 s on the offload.
 The answer is not always one send, because `http_server_sendall` loops on partial sends ([the slow reader bound](#the-slow-reader-bound)).
+
+#### How a timed-out client is closed
+
+A client that the inactivity timer or the header deadline ends is closed with a TCP reset, and its network context is free at once.
+After an ordinary close, Zephyr would keep that context until the client closes its side too, or for [about 23 s](networking-contract.md#tuning-and-limits-for-products).
+A connection that never gets a client slot, because none is free or its send timeout cannot be set, is reset as well.
+
+- **Within one second of the server's last send, the close stays ordinary**, so that the end of an answer still arrives. A client that needs longer than that to receive an answer, and is then timed out, loses the rest of it.
+- Every other close is ordinary, for example after a response with `Connection: close` or at the request deadline.
+- A client that has closed its own side first, and does not acknowledge the server's FIN, is still waited for by Zephyr's TCP timers. So is one that does not complete the TCP handshake.
+- A TLS handshake that fails is closed inside Zephyr's TLS sockets, which this does not change.
+- On Zephyr v4.4.2, the line of the wolfSSL TLS sockets, every close stays ordinary, because that version ignores `SO_LINGER`.
+
+`CONFIG_CRUX_WEB` selects `CONFIG_NET_CONTEXT_LINGER`, the *documented but optional* Zephyr feature behind this. The one-second rule is a *project-specific workaround*, because Zephyr does not say through TLS whether sent data was acknowledged.
+Rejected: a linger time above 0, because `close` then blocks the one server thread, and a reset at every close, because it can lose responses.
 
 ### Flow control for large transfers
 

@@ -79,6 +79,15 @@ bool crux_framework_supervision_take_report(supervision_t *state, boot_fault_rea
                                             char name[BOOT_NAME_SIZE]);
 
 /*
+ * What another thread asks before it resets the device: whether a fault is latched, with its reason
+ * and name. A fault that the next poll would find is latched now, and reported to the supervisor
+ * as one from elsewhere.
+ */
+bool crux_framework_supervision_fault(supervision_t *state, uint64_t now_ms,
+                                      const supervision_channels_t *channels,
+                                      boot_fault_reason_t *reason, char name[BOOT_NAME_SIZE]);
+
+/*
  * Whether one watchdog timeout T covers the feed period with a margin: T at least twice the
  * period, both above zero (section 4.1: T covers the feed period plus a scheduling margin).
  */

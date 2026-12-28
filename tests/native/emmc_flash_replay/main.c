@@ -6,7 +6,10 @@
  *
  * It is not MCUboot. It issues the flash_area calls that MCUboot's functions issue (boot_set_next,
  * the bootloader's copy_done write and its scramble of a slot) in the order and with the sizes
- * that the trailer model of docs/evidence/boot-emmc/trailer-replay assumes, and nothing else.
+ * that the trailer model (tests/native/emmc_trailer/trailer_model.py) assumes, and nothing else:
+ * the revert variant of boot_set_next that MCUboot 2.5.2 builds for RAM load with revert, so a
+ * test request writes the magic only. The record of the earlier variant, with the swap information,
+ * is docs/evidence/boot-emmc/trailer-replay.
  *
  *   --workload=confirm | revert | confirm-pad | revert-pad
  *       erase slot 1, write the image, request (not for -pad: the padded image carries the magic),
@@ -32,7 +35,6 @@
 #define CHUNK 4096U
 #define ERASED 0xFFU
 #define MAGIC_SIZE 16U
-#define SWAP_TYPE_TEST 2U
 #define IMAGE_MAX 4096U
 
 static const char *workload;
@@ -147,11 +149,6 @@ static uint32_t copy_done_offset(const struct flash_area *fa)
     return fa->fa_size - 3U * SECTOR;
 }
 
-static uint32_t swap_info_offset(const struct flash_area *fa)
-{
-    return fa->fa_size - 4U * SECTOR;
-}
-
 /* The image in chunks of 4 KiB, ascending, as a copy of a signed image to a slot would be. The
  * padded form fills the slot with the erased value and puts the magic at its end. */
 static void write_image(const struct flash_area *fa, size_t length, bool padded)
@@ -200,8 +197,8 @@ int main(void)
     emmc_sim_trace_mark(2);
 
     if (!padded) {
+        /* The revert variant of boot_set_next (MCUboot 2.5.2): the magic only. */
         write_magic(fa, fa->fa_size);
-        write_flag(fa, swap_info_offset(fa), SWAP_TYPE_TEST);
     }
     emmc_sim_trace_mark(3);
 

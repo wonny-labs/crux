@@ -66,7 +66,7 @@ class FixtureProduct(unittest.TestCase):
         self.assertEqual("https://github.com/wonny-labs/crux",
                          f"{remotes[project['remote']]}/{project.get('repo-path', project['name'])}")
 
-    def test_the_cmake_file_names_no_path_of_crux_controller(self):
+    def test_the_cmake_file_names_no_path_of_the_former_repository(self):
         text = (FIXTURE / "CMakeLists.txt").read_text()
         code = "\n".join(line.split("#", 1)[0] for line in text.splitlines())
         for word in ("crux-controller", "ZEPHYR_EXTRA_MODULES", "EXTRA_ZEPHYR_MODULES", "include_directories",
@@ -105,7 +105,7 @@ class FixtureProduct(unittest.TestCase):
         # The build step checks it too, so a missing option fails before the SBOM step.
         self.assertIn("CONFIG_BUILD_OUTPUT_META=y", RUN.read_text())
 
-    def test_no_twister_run_of_crux_controller_picks_up_the_fixture(self):
+    def test_no_twister_run_of_the_former_repository_picks_up_the_fixture(self):
         # It builds only in its own workspace, so it has no testcase.yaml for the in-repository runs.
         self.assertFalse((FIXTURE / "testcase.yaml").exists())
         self.assertFalse((FIXTURE / "sample.yaml").exists())

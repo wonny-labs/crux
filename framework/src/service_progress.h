@@ -23,7 +23,7 @@
  *
  * Crux's reboot worker is never started (section 5.1), and its identifier, which Crux Reboot also
  * reports from the framework's own reboot thread (gap C14), has no entry here, so the composition
- * zone drops it. Crux's network settings worker is not started by the framework either.
+ * zone drops it.
  */
 
 #include <stdbool.h>
@@ -31,10 +31,11 @@
 
 /* The Crux service threads that the framework starts. */
 typedef enum {
-    SERVICE_THREAD_EVENT_DRAIN = 0, /* crux_security_event_start() */
-    SERVICE_THREAD_WEB_SESSION,     /* crux_web_session_start_worker() */
-    SERVICE_THREAD_WEB_MANAGEMENT,  /* crux_web_management_start_worker() */
-    SERVICE_THREAD_CONSOLE,         /* crux_cli_serial_start() */
+    SERVICE_THREAD_EVENT_DRAIN = 0,  /* crux_security_event_start() */
+    SERVICE_THREAD_WEB_SESSION,      /* crux_web_session_start_worker() */
+    SERVICE_THREAD_WEB_MANAGEMENT,   /* crux_web_management_start_worker() */
+    SERVICE_THREAD_CONSOLE,          /* crux_cli_serial_start() */
+    SERVICE_THREAD_NETWORK_SETTINGS, /* crux_network_settings_start_worker() */
     SERVICE_THREAD_COUNT,
 } service_thread_t;
 

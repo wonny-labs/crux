@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-# Login and sessions (Issue #186) on native_sim: the session module and the web adapter over plain HTTP
-# on loopback, on the management composition of #242 with the real Access core and its real PSA ports.
+# Login and sessions on native_sim: the session module and the web adapter over plain HTTP
+# on loopback, on the management composition with the real Access core and its real PSA ports.
 # The profile comes from EXTRA_CONF_FILE, as for the composition:
 #   ../tls_offload_probe/mbed.conf;../management_composition/profile-psa.conf;
 #   ../management_composition/mbed-threading.conf
-# scripts/test-web-session.sh builds and runs it. TLS is Issue #185, and this image has none in use.
+# scripts/test-web-session.sh builds and runs it. TLS is in tests/native/web_https, and this image has none in use.
 cmake_minimum_required(VERSION 3.20.0)
 get_filename_component(CRUX_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
 # The composition's file-backed disk.

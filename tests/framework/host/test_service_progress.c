@@ -199,6 +199,8 @@ static void test_names(void)
     CHECK(strcmp(crux_framework_progress_name(SERVICE_THREAD_WEB_MANAGEMENT), "web management") ==
           0);
     CHECK(strcmp(crux_framework_progress_name(SERVICE_THREAD_CONSOLE), "console") == 0);
+    CHECK(strcmp(crux_framework_progress_name(SERVICE_THREAD_NETWORK_SETTINGS),
+                 "network settings") == 0);
     CHECK(crux_framework_progress_name(SERVICE_THREAD_COUNT) == NULL);
 }
 
@@ -224,20 +226,23 @@ static void test_concurrent_reports(void)
 {
     static const service_thread_t threads[] = {
         SERVICE_THREAD_EVENT_DRAIN, SERVICE_THREAD_WEB_SESSION, SERVICE_THREAD_WEB_MANAGEMENT,
-        SERVICE_THREAD_CONSOLE};
-    pthread_t ids[4];
+        SERVICE_THREAD_CONSOLE, SERVICE_THREAD_NETWORK_SETTINGS};
+    enum { THREADS = sizeof threads / sizeof threads[0] };
+    pthread_t ids[THREADS];
+
+    _Static_assert(THREADS == (int)SERVICE_THREAD_COUNT, "every thread reports");
 
     reset();
     atomic_store(&go, false);
-    for (size_t index = 0; index < 4u; index++) {
+    for (size_t index = 0; index < (size_t)THREADS; index++) {
         CHECK(crux_framework_progress_activate(threads[index]) == (int)index);
         CHECK(pthread_create(&ids[index], NULL, reporter, (void *)&threads[index]) == 0);
     }
     atomic_store(&go, true);
-    for (size_t index = 0; index < 4u; index++) {
+    for (size_t index = 0; index < (size_t)THREADS; index++) {
         CHECK(pthread_join(ids[index], NULL) == 0);
     }
-    for (int handle = 0; handle < 4; handle++) {
+    for (int handle = 0; handle < THREADS; handle++) {
         CHECK(atomic_load(&fake.feeds[handle]) == REPORTS);
     }
 }

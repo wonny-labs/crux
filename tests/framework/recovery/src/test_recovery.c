@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
-/* The recovery scenario of the controller framework on native_sim. One run, seven boots: the
+/* The recovery scenario of the framework on native_sim. One run, fourteen boots: the
  * simulated watchdog of Crux System restarts the simulated process after a missed feed, which
  * then reads the reset cause SOFTWARE (gap C11), and the retained region over the test-only
  * retained memory of ../common survives the restart. Each boot arms one fault, starts the framework
@@ -21,7 +21,20 @@
  *   6. A normal boot: the marker makes the reset a planned one, and the counter is zero. The
  *      reports of the Crux web session worker stop feeding its channel: the expiry is recorded and
  *      the image restarts (criterion 33).
- *   7. The record names the web session worker's channel and the reset counts (counter 1).
+ *   7. The record names the web session worker's channel and the reset counts (counter 1). The
+ *      program asks for a restart with crux_app_restart(): in an interrupt it is refused, and then
+ *      it restarts the image (criterion 18).
+ *   8. The restart does not count (counter 1): it is the one that the limit of prj.conf allows. The
+ *      program asks again.
+ *   9. The second restart in a row counts (counter 2). The program asks again.
+ *  10. The third counts too: counter 3 = N, safe mode. The program asks once more, without a name.
+ *  11. A restart does not leave safe mode. The program latches a failed stop and asks for a restart
+ *      before the supervisor's next pass.
+ *  12. The record names the failed stop and not the restart. The program asks for a restart, and a
+ *      fault comes up while the reset writes out the log.
+ *  13. The record names that fault and not the restart. An operator types test fault, the command
+ *      of a development image, which raises a fatal error on the thread of the console.
+ *  14. The status command shows the record of that fatal error.
  *
  * The base image has no application, so "the application is not initialised" of criterion 11 shows
  * as "no application: safe mode"; the fixture application of delivery stage 3 shows the rest. */
@@ -32,7 +45,9 @@
 #include <crux/app.h>
 #include <crux/framework_test.h>
 #include <zephyr/kernel.h>
+#include <zephyr/logging/log_backend.h>
 
+#include "../../../../framework/src/supervisor_port.h"
 #include "scenario.h"
 
 #define USER "operator"
@@ -55,34 +70,41 @@ static bool expect(const char *text)
     return true;
 }
 
-/* Boot 5: set up the first account, log in, check the status and leave safe mode. */
-static void leave_safe_mode(void)
+/* Set up the first account, which each boot needs again because the disk is a RAM disk, and log in.
+ */
+static bool log_in(void)
 {
     if (!expect("login: ")) {
-        return;
+        return false;
     }
     scenario_console_type("!setup");
     if (!expect("new user: ")) {
-        return;
+        return false;
     }
     scenario_console_type(USER);
     if (!expect("password: ")) {
-        return;
+        return false;
     }
     scenario_console_type(PASSWORD);
     if (!expect("repeat: ")) {
-        return;
+        return false;
     }
     scenario_console_type(PASSWORD);
     if (!expect("account created") || !expect("login: ")) {
-        return;
+        return false;
     }
     scenario_console_type(USER);
     if (!expect("password: ")) {
-        return;
+        return false;
     }
     scenario_console_type(PASSWORD);
-    if (!expect("> ")) {
+    return expect("> ");
+}
+
+/* Boot 5: log in, check the status and leave safe mode. */
+static void leave_safe_mode(void)
+{
+    if (!log_in()) {
         return;
     }
     scenario_console_type("status");
@@ -101,6 +123,107 @@ static void leave_safe_mode(void)
         return;
     }
     scenario_say("recovery scenario: restart requested");
+}
+
+/* Boot 13: the command of a development image that raises a fatal error. At the login prompt it is
+ * only a wrong user name, and the device runs on. */
+static void type_the_fault_command(void)
+{
+    if (!expect("login: ")) {
+        return;
+    }
+    scenario_console_type("test fault");
+    if (!expect("password: ")) {
+        return;
+    }
+    scenario_console_type("not a password");
+    if (!expect("login failed")) {
+        return;
+    }
+    scenario_say("recovery scenario: test fault refused without a login");
+    if (!log_in()) {
+        return;
+    }
+    scenario_say("recovery scenario: an operator types test fault");
+    scenario_console_type("test fault");
+    /* The reset follows the answer at once, so this thread may not get to read it. */
+    if (scenario_console_expect("fatal error follows")) {
+        k_sleep(K_SECONDS(5));
+    }
+    fail("the fault command did not reset the device");
+}
+
+/* Boot 14: the status command shows the record. The thread of the console has no name, so the
+ * record shows Zephyr's reason instead: 3 is K_ERR_KERNEL_OOPS (zephyr/fatal_types.h). */
+static void show_the_fatal_error(void)
+{
+    if (!log_in()) {
+        return;
+    }
+    scenario_console_type("status");
+    if (!expect("{\"name\":\"device.boot\",\"status\":\"ok\",\"type\":\"text\","
+                "\"value\":\"fault\"}") ||
+        !expect("{\"name\":\"device.last_fault\",\"status\":\"ok\",\"type\":\"text\","
+                "\"value\":\"fatal reason-3 ")) {
+        return;
+    }
+    scenario_say("recovery scenario: status shows the fatal error");
+}
+
+static crux_app_result_t in_interrupt;
+
+/* The expiry of a kernel timer: it runs in the interrupt of the system clock. */
+static void restart_in_interrupt(struct k_timer *timer)
+{
+    ARG_UNUSED(timer);
+    in_interrupt = crux_app_restart("interrupt");
+}
+
+/* Boot 7: a restart that an interrupt handler asks for does not happen. */
+static void refuse_in_interrupt(void)
+{
+    static struct k_timer timer;
+
+    k_timer_init(&timer, restart_in_interrupt, NULL);
+    k_timer_start(&timer, K_MSEC(1), K_NO_WAIT);
+    (void)k_timer_status_sync(&timer);
+    if (in_interrupt != CRUX_APP_ERR_REFUSED) {
+        fail("a restart in an interrupt");
+        return;
+    }
+    scenario_say("recovery scenario: restart refused in an interrupt");
+}
+
+/* Boot 12: a log backend that a reset finds slow. A fault comes up while it writes, and the
+ * supervisor does not get the CPU before the reset. */
+static bool fault_in_panic;
+
+static void slow_process(const struct log_backend *const backend, union log_msg_generic *msg)
+{
+    ARG_UNUSED(backend);
+    ARG_UNUSED(msg);
+}
+
+static void slow_panic(const struct log_backend *const backend)
+{
+    ARG_UNUSED(backend);
+    if (fault_in_panic) {
+        k_sched_lock();
+        crux_framework_supv_port_latch(BOOT_FAULT_STOP, "in the reset");
+        k_busy_wait(50000);
+    }
+}
+
+static const struct log_backend_api slow_api = {.process = slow_process, .panic = slow_panic};
+LOG_BACKEND_DEFINE(recovery_slow_backend, slow_api, true);
+
+/* Ask for a restart; it returns only when no reset happened. The line before it also copies the log
+ * of this boot to the console, which the reset would otherwise cut. */
+static void restart(const char *reason)
+{
+    scenario_say("recovery scenario: ask for a restart");
+    (void)crux_app_restart(reason);
+    fail("the restart returned");
 }
 
 int main(void)
@@ -137,8 +260,27 @@ int main(void)
     if (boot == 5) {
         leave_safe_mode();
     } else if (boot == 7) {
+        refuse_in_interrupt();
+        restart("supply");
+    } else if (boot == 8 || boot == 9) {
+        restart("supply");
+    } else if (boot == 10) {
+        restart(NULL);
+    } else if (boot == 11) {
+        scenario_say("recovery scenario: latch a failed stop");
+        /* No time passes on native_sim between the two calls, so the supervisor cannot run. */
+        crux_framework_supv_port_latch(BOOT_FAULT_STOP, "app stop");
+        (void)crux_app_restart("supply");
+        fail("the restart returned");
+    } else if (boot == 12) {
+        fault_in_panic = true;
+        restart("supply");
+    } else if (boot == 13) {
+        type_the_fault_command();
+    } else if (boot == 14) {
+        show_the_fatal_error();
         scenario_say("recovery scenario done");
-    } else if (boot > 7) {
+    } else if (boot > 14) {
         fail("more boots than planned");
     }
     for (;;) {

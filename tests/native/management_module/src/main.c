@@ -1,13 +1,13 @@
 /*
  * ADR-0004 phase 0. Access, the credential store and the security events come from the Zephyr
- * module under CONFIG_CRUX_ACCESS, and the Configuration, status, network settings, TLS
- * certificate, file, reboot, web session and web management services under their own symbols, on
- * real PSA providers, a real FatFs on a simulated disk and the Crux Logging provider. The web
- * server is not started: the fixture serves nothing. This file is the application: it starts them
- * in the order of docs/management-in-a-product.md and checks that they work together. The last case
- * is a factory reset, so a second run on the same disk is the restart after it. With
- * "--testargs accounts" the last case is the account-only erase instead. Test only:
- * the entropy is test-only and the first account is a declared input.
+ * module under CONFIG_CRUX_ACCESS, with the security event file store on a root of its own, and the
+ * Configuration, status, network settings, TLS certificate, file, reboot, web session and web
+ * management services under their own symbols, on real PSA providers, a real FatFs on a simulated
+ * disk and the Crux Logging provider. The web server is not started: the fixture serves nothing.
+ * This file is the application: it starts them in the order of docs/management-in-a-product.md and
+ * checks that they work together. The last case is a factory reset, so a second run on the same
+ * disk is the restart after it. With "--testargs accounts" the last case is the account-only erase
+ * instead. Test only: the entropy is test-only and the first account is a declared input.
  */
 #include "crux_tf_psa_threading.h"
 
@@ -25,6 +25,7 @@
 #include <crux/network_settings.h>
 #include <crux/reboot.h>
 #include <crux/security_event.h>
+#include <crux/security_event_store.h>
 #include <crux/system.h>
 #include <crux/time.h>
 #include <crux_access_adapter.h>
@@ -36,12 +37,13 @@
 #include <zephyr/fs/fs.h>
 #include <zephyr/ztest.h>
 
-enum { ROOT_SLOT_A = 1, ROOT_SLOT_B = 2, ROOT_FILES = 3 };
+enum { ROOT_SLOT_A = 1, ROOT_SLOT_B = 2, ROOT_FILES = 3, ROOT_EVENTS = 4 };
 #define MOUNT_POINT "/SD:"
 #define DISK_NAME "SD:"
 #define PATH_SLOT_A MOUNT_POINT "/secure-a"
 #define PATH_SLOT_B MOUNT_POINT "/secure-b"
 #define PATH_FILES MOUNT_POINT "/files"
+#define PATH_EVENTS MOUNT_POINT "/events"
 #define FILE_AREA "files"
 #define FILE_READ "file.read"
 #define FILE_WRITE "file.write"
@@ -171,10 +173,47 @@ static bool medium_ready(void)
         TC_PRINT("management module: formatted the disk\n");
     }
     return directory_ready(PATH_SLOT_A) && directory_ready(PATH_SLOT_B) &&
-           directory_ready(PATH_FILES) &&
+           directory_ready(PATH_FILES) && directory_ready(PATH_EVENTS) &&
            crux_file_zephyr_bind_root(ROOT_SLOT_A, PATH_SLOT_A) == CRUX_FILE_OK &&
            crux_file_zephyr_bind_root(ROOT_SLOT_B, PATH_SLOT_B) == CRUX_FILE_OK &&
-           crux_file_zephyr_bind_root(ROOT_FILES, PATH_FILES) == CRUX_FILE_OK;
+           crux_file_zephyr_bind_root(ROOT_FILES, PATH_FILES) == CRUX_FILE_OK &&
+           crux_file_zephyr_bind_root(ROOT_EVENTS, PATH_EVENTS) == CRUX_FILE_OK;
+}
+
+/* Whether one event file of the store holds the text. The drain writes in the background, so a
+ * file it holds at this moment is refused and read on the next try. */
+static char event_file[CONFIG_CRUX_SECURITY_EVENT_STORE_FILE_BYTES + 1];
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): test helper, (name, text) in fixed order
+static bool event_file_holds(const char *name, const char *text)
+{
+    crux_file_t *file = NULL;
+    size_t count = 0;
+    if (crux_file_open_at(ROOT_EVENTS, name, CRUX_FILE_READ, &file) != CRUX_FILE_OK) {
+        return false;
+    }
+    bool read = crux_file_read(file, event_file, sizeof(event_file) - 1u, &count) == CRUX_FILE_OK;
+    (void)crux_file_close(&file);
+    event_file[read ? count : 0u] = '\0';
+    return read && strstr(event_file, text) != NULL;
+}
+
+static bool events_stored(const char *text)
+{
+    char name[64];
+    crux_file_info_t info;
+    crux_file_dir_t *dir = NULL;
+    bool end = false;
+    bool found = false;
+    if (crux_file_dir_open(ROOT_EVENTS, &dir) != CRUX_FILE_OK) {
+        return false;
+    }
+    while (!found && crux_file_dir_read(dir, name, sizeof(name), &info, &end) == CRUX_FILE_OK &&
+           !end) {
+        found = strncmp(name, "events-", 7) == 0 && event_file_holds(name, text);
+    }
+    (void)crux_file_dir_close(&dir);
+    return found;
 }
 
 static size_t count_events(crux_access_session_t session, crux_security_event_id_t id)
@@ -225,6 +264,8 @@ static void *start_services(void)
         .boot_reset_cause = cause,
     };
     zassert_equal(crux_mgmt_status_start(&status), CRUX_OK);
+    /* The event store on its own root, attached before the drain starts. */
+    zassert_equal(crux_security_event_store_attach(ROOT_EVENTS), CRUX_OK);
     zassert_equal(crux_security_event_start(), CRUX_OK);
 
     /* The services that need the store, Access and the events to be running. */
@@ -299,6 +340,15 @@ ZTEST(management_module, test_03_events_status_and_configuration_are_the_module_
     zassert_equal(count_events(admin, CRUX_SECURITY_EVENT_ID_ACCESS_PROVISIONED), 1u);
     zassert_true(count_events(admin, CRUX_SECURITY_EVENT_ID_ACCESS_LOGIN_FAILED) >= 1u);
     zassert_true(count_events(admin, CRUX_SECURITY_EVENT_ID_ACCESS_LOGIN_OK) >= 1u);
+    /* The event store: the provisioning line reaches an event file once the drain has passed it. */
+    bool stored = false;
+    for (unsigned wait = 0; !stored && wait < 500u; ++wait) {
+        stored = events_stored("evt=access.provisioned ");
+        if (!stored) {
+            k_msleep(10);
+        }
+    }
+    zassert_true(stored, "no event file holds the provisioning line");
 
     /* The status service, with its System, Time, network, credential and event sources. */
     zassert_equal(crux_mgmt_status_report_json(admin, document, sizeof(document), &length),

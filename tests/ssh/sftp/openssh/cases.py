@@ -1133,6 +1133,58 @@ def idle_session_ends_and_activity_does_not(config, idle_limit):
     other.finish()
 
 
+def limits_hold_whatever_the_client_does(config, idle_limit):
+    data = pattern(FILE_LIMIT, 11)
+    wire = Wire(config, "root")
+    handle = expect_handle(wire.open("/data/limits.bin", FXF_WRITE | FXF_CREAT | FXF_TRUNC))
+    upload(wire, handle, data)
+    expect_ok(wire.close(handle))
+    wire.finish()
+
+    # Requests that do not reach the port, without a pause between them.
+    wire = Wire(config, "vera")
+    start = time.monotonic()
+    try:
+        while time.monotonic() < start + idle_limit + 2:
+            wire.realpath("/")
+        raise AssertionError("the session outlived its idle limit behind its requests")
+    except ConnectionEnded:
+        pass
+    expect_true(time.monotonic() > start + idle_limit - 1, "the session ended before its idle limit")
+    wire.finish()
+
+    # A client that asks for more than OpenSSH's window of 2 MiB holds, and stops reading. Each request
+    # is activity until the window is full, so the wait has room for a slow host to fill it.
+    wire = Wire(config, "vera")
+    handle = expect_handle(wire.open("/data/limits.bin", FXF_READ))
+    requests = [wire.send(SSH_FXP_READ, wire.text(handle) + struct.pack(">QI", 0, BLOCK))
+                for _ in range(128)]
+    time.sleep(idle_limit + 15)
+    try:
+        for request in requests:
+            wire.receive(request)
+        raise AssertionError("the session outlived its idle limit behind a full window")
+    except ConnectionEnded:
+        pass
+    wire.finish()
+
+    # A slow download whose requests go on is activity. It outlasts the idle limit, and is complete.
+    wire = Wire(config, "vera")
+    handle = expect_handle(wire.open("/data/limits.bin", FXF_READ))
+    start = time.monotonic()
+    received = b""
+    while len(received) < len(data):
+        piece = wire.read(handle, len(received), BLOCK)
+        expect_true(not isinstance(piece, Status), f"the slow download stopped: {piece}")
+        received += piece
+        time.sleep(idle_limit * 1.5 * BLOCK / len(data))
+    expect_true(time.monotonic() > start + idle_limit, "the download was not slow")
+    expect_true(received == data, "the slow download is not the file")
+    expect_ok(wire.close(handle))
+    wire.finish()
+    drop(config, "/data/limits.bin")
+
+
 def wait_for_server(host, port):
     deadline = time.monotonic() + 20
     while time.monotonic() < deadline:
@@ -1153,13 +1205,15 @@ def main():
     parser.add_argument("--server-log", required=True)
     parser.add_argument("--only", help="run only the cases whose name holds this text")
     parser.add_argument("--idle-limit", type=int,
-                        help="only the idle case, on a server with this idle limit in seconds")
+                        help="only the cases of the limits, on a server with this idle limit in seconds")
     arguments = parser.parse_args()
     config = Config(arguments)
     wait_for_server(config.host, config.port)
     if arguments.idle_limit is not None:
         idle_session_ends_and_activity_does_not(config, arguments.idle_limit)
         print("PASS idle_session_ends_and_activity_does_not")
+        limits_hold_whatever_the_client_does(config, arguments.idle_limit)
+        print("PASS limits_hold_whatever_the_client_does")
         return 0
     failures = 0
     work = tempfile.mkdtemp(prefix="crux-sftp-")

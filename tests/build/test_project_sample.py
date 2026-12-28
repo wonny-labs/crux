@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The small example project of Issue #220 needs no native header and nothing outside the public contracts.
+"""The small example project needs no native header and nothing outside the public contracts.
 
 tests/web/project_sample/project adds a page and an API route. Its C sources may include Crux's public web
 header and the C standard library, and nothing from Zephyr, a board, a vendor or a component's private folders. Its page

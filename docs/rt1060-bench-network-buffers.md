@@ -2,7 +2,7 @@
 
 Status: dated record, first written on 2026-11-09.
 
-Status: **row C6 of stage 2** of [the RT1060-EVKB feasibility report](rt1060-management-image-feasibility.md), for review in a Draft PR. Refs #183. It authorises no hardware operation, and **nothing here ran on a board**: the sizes below are **paper rules** that a Zephyr source reading and the carried `native_sim` figures support, a configure and link for `mimxrt1060_evk@B//qspi`, and host scripts. The image still refuses to start (row C1's switch is untouched). The session sizes of D9 are not changed.
+Status: **row C6 of stage 2** of [the RT1060-EVKB feasibility report](rt1060-management-image-feasibility.md). Refs #183. It authorises no hardware operation, and **nothing here ran on a board**: the sizes below are **paper rules** that a Zephyr source reading and the carried `native_sim` figures support, a configure and link for `mimxrt1060_evk@B//qspi`, and host scripts. The image still refuses to start (row C1's switch is untouched). The session sizes of D9 are not changed.
 
 ## Result
 
@@ -216,7 +216,7 @@ This list feeds the plan of row C8. Each item names how, the figure that passes,
 | Whether the ring of 6 frames keeps up with 4 segment bursts from several connections | Paper: the receive thread and the network thread together are estimated at about the wire rate. Item 5 of the list reads the host's view. |
 | A 16 KiB TLS record's real cost on the arena | Declared from the source of `GrowInputBuffer` and an allowance |
 | Receive-queue behaviour with segments under about 365 B held unread by all 11 connections (packets) or under about 150 B (buffers) | Not covered by the pools: [the table](#the-load-and-the-arithmetic) |
-| The CI workflows | `.github/` is protected and not changed. The guard script and the unit tests are not wired into a workflow. |
+| The CI workflows | `.github/` is protected and not changed. The unit tests run in CI with the `tests/build` suite, and `test_management_bench_declaration.py` runs the guard script there when CMake and a C compiler are present. |
 
 ## Decisions taken in C6
 

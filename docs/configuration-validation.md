@@ -48,8 +48,8 @@ composition without exposing provider headers/types to consumers.
 
 ## Application activation example
 
-`tests/configuration/controller_scenario.c` uses the existing portable
-controller core and application-owned `report_every_cycles` (default 5, range
+`tests/configuration/consumer_scenario.c` uses the existing portable
+periodic core and application-owned `report_every_cycles` (default 5, range
 1–100) and `diagnostics_enabled` (default false). It demonstrates missing defaults,
 read/update/save/load, rejected updates, and a runtime snapshot captured at cycle
 4. Updating accepted values does not alter the previous snapshot. Across twenty
@@ -58,7 +58,7 @@ observations, the example checks reporting/diagnostic policy while the original
 saved values; later unsaved updates are not restored.
 
 This deterministic Host scenario uses an in-memory fault provider. It is not a
-new native controller loop, physical reboot or persistence test. The two separate
+new native periodic loop, physical reboot or persistence test. The two separate
 saves do not promise a multi-key transaction or consistent recovery snapshot. A
 separate deterministic fault case saves the new first key, fails the second save
 before changing it, reconstructs both objects and observes the valid mixed-version
@@ -113,7 +113,7 @@ changed or exercised here.
 | #16 criterion | Software evidence / status | Remaining gate |
 | --- | --- | --- |
 | 1. Reusable contract and independent consumer | Satisfied for approved BOOL/U32 profile: public header, C17/C++17 consumer fixtures with a second schema, source and CMake boundaries | Future types require a separate contract decision |
-| 2. Controller defaults/read/update/save/load and application timing | Satisfied in deterministic Host scenario using actual portable core and cycle-boundary snapshots | Native composition and actual deployment remain pending |
+| 2. Periodic scenario defaults/read/update/save/load and application timing | Satisfied in deterministic Host scenario using actual portable core and cycle-boundary snapshots | Native composition and actual deployment remain pending |
 | 3. Type/range rejection preserves active/persisted values | Satisfied in conformance tests: rejected update/save performs no write; accepted value preserved | Application owns cross-key/runtime validation |
 | 4. Missing defaults distinguished | Satisfied: explicit absence vs invalid record vs transport failure, no implicit save | Actual Settings/NVS absence reporting not qualified |
 | 5. Malformed/truncated/range data not activated | Satisfied in shared tests: complete invalid data defaults explicitly; short transport preserves prior state with IO | Actual backend record/read behavior pending |
@@ -129,7 +129,7 @@ physical acceptance criteria.
 ## Reproduction and evidence
 
 Use the documented Linux Dev Container. Standard Host debug/sanitizer CTest runs
-include conformance and the controller scenario. Host CI's existing build-tool
+include conformance and the consumer scenario. Host CI's existing build-tool
 unittest discovery also builds/runs the independent C/C++ fixtures; no new CI job
 or framework is added. Source/native usage boundaries remain mandatory.
 
@@ -142,7 +142,7 @@ scripts/check-dependencies.sh
 scripts/analyze-host.sh
 clang-tidy-18 -p build/linux/debug components/configuration/src/configuration.c \
   tests/configuration/conformance.c tests/configuration/fault_provider.c \
-  tests/configuration/controller_scenario.c
+  tests/configuration/consumer_scenario.c
 ```
 
 Additional focused manual gate for changes to this mechanism or pinned Settings
@@ -167,7 +167,7 @@ cases passed 2/2 in both builds and native_sim repeated all 163 assertions.
 Build-tool unittests passed 293/293, including independent consumers and maintained
 boundary fixtures. The initial environment-induced failure is retained with its
 cause and correction; it is not counted as a successful run. Initial inert stubs failed the behavioral
-checks; the controller stub and omitted consumer inventory likewise failed their
+checks; the consumer stub and omitted consumer inventory likewise failed their
 new checks before the corresponding implementation/registration.
 
 Validation limitation: a redundant full Host rerun later left an unchanged Netif

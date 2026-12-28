@@ -10,3 +10,21 @@ tests:
     extra_configs:
       - CONFIG_CRUX_FS_RELIANCE_EDGE_SECTOR_OFFSET=128
       - CONFIG_CRUX_FS_RELIANCE_EDGE_SECTOR_COUNT=4096
+  # The bytes of a volume, with its first sector added by the adapter and, as before that change, by the
+  # file system's own volume table. The runner compares the two digests.
+  crux.file.reliance.layout:
+    extra_args: CRUX_RELIANCE_CASES=layout
+    extra_configs:
+      - CONFIG_CRUX_FS_RELIANCE_EDGE_SECTOR_OFFSET=128
+      - CONFIG_CRUX_FS_RELIANCE_EDGE_SECTOR_COUNT=4096
+  crux.file.reliance.layout_volume_table:
+    extra_args: CRUX_RELIANCE_CASES=layout_volume_table
+  # Two files of 16 MiB on a volume of 64 MiB, which starts 4 MiB into the disk.
+  crux.file.reliance.large_file:
+    timeout: 300
+    extra_args:
+      - CRUX_RELIANCE_CASES=large_file
+      - EXTRA_DTC_OVERLAY_FILE=large_file.overlay
+    extra_configs:
+      - CONFIG_CRUX_FS_RELIANCE_EDGE_SECTOR_OFFSET=8192
+      - CONFIG_CRUX_FS_RELIANCE_EDGE_SECTOR_COUNT=131072

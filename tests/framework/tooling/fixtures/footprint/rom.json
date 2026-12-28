@@ -1,0 +1,166 @@
+{
+    "symbols": {
+        "name": "Root",
+        "size": 1000,
+        "identifier": "root",
+        "loc": [],
+        "children": [
+            {
+                "name": "(no paths)",
+                "size": 30,
+                "identifier": ":",
+                "loc": [],
+                "children": [
+                    {"name": "__aeabi_memcpy", "size": 30, "identifier": "__aeabi_memcpy", "loc": [], "address": 4096, "section": "text"}
+                ]
+            },
+            {
+                "name": "ZEPHYR_BASE",
+                "size": 400,
+                "identifier": "/ws/zephyr",
+                "loc": [],
+                "children": [
+                    {
+                        "name": "kernel", "size": 400, "identifier": "kernel", "loc": [],
+                        "children": [
+                            {
+                                "name": "sched.c", "size": 400, "identifier": "kernel/sched.c", "loc": [],
+                                "children": [
+                                    {"name": "z_swap", "size": 250, "identifier": "kernel/sched.c/z_swap", "loc": [], "address": 4200, "section": "text"},
+                                    {"name": "k_sched_lock", "size": 150, "identifier": "kernel/sched.c/k_sched_lock", "loc": [], "address": 4500, "section": "text"}
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "OUTPUT_DIR",
+                "size": 20,
+                "identifier": "/ws/crux/build/base",
+                "loc": [],
+                "children": [
+                    {
+                        "name": "zephyr", "size": 20, "identifier": "zephyr", "loc": [],
+                        "children": [
+                            {
+                                "name": "isr_tables.c", "size": 20, "identifier": "zephyr/isr_tables.c", "loc": [],
+                                "children": [
+                                    {"name": "_sw_isr_table", "size": 20, "identifier": "zephyr/isr_tables.c/_sw_isr_table", "loc": [], "address": 8192, "section": "sw_isr_table"}
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "/",
+                "size": 50,
+                "identifier": "/",
+                "loc": [],
+                "children": [
+                    {
+                        "name": "opt", "size": 50, "identifier": "/opt", "loc": [],
+                        "children": [
+                            {
+                                "name": "udivdi3.c", "size": 50, "identifier": "/opt/udivdi3.c", "loc": [],
+                                "children": [
+                                    {"name": "__udivdi3", "size": 50, "identifier": "/opt/udivdi3.c/__udivdi3", "loc": [], "address": 9000, "section": "text"}
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "WORKSPACE",
+                "size": 470,
+                "identifier": "/ws",
+                "loc": [],
+                "children": [
+                    {
+                        "name": "crux", "size": 300, "identifier": "crux", "loc": [],
+                        "children": [
+                            {
+                                "name": "components", "size": 180, "identifier": "crux/components", "loc": [],
+                                "children": [
+                                    {
+                                        "name": "time", "size": 100, "identifier": "crux/components/time", "loc": [],
+                                        "children": [
+                                            {"name": "time.c", "size": 100, "identifier": "crux/components/time/time.c", "loc": [],
+                                             "children": [
+                                                 {"name": "crux_time_now", "size": 100, "identifier": "crux/components/time/time.c/crux_time_now", "loc": [], "address": 10000, "section": "text"}
+                                             ]}
+                                        ]
+                                    },
+                                    {
+                                        "name": "system", "size": 80, "identifier": "crux/components/system", "loc": [],
+                                        "children": [
+                                            {"name": "system.c", "size": 80, "identifier": "crux/components/system/system.c", "loc": [],
+                                             "children": [
+                                                 {"name": "crux_system_reset", "size": 80, "identifier": "crux/components/system/system.c/crux_system_reset", "loc": [], "address": 10100, "section": "text"}
+                                             ]}
+                                        ]
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "framework", "size": 90, "identifier": "crux/framework", "loc": [],
+                                "children": [
+                                    {"name": "framework.c", "size": 90, "identifier": "crux/framework/framework.c", "loc": [],
+                                     "children": [
+                                         {"name": "crux_framework_start", "size": 90, "identifier": "crux/framework/framework.c/crux_framework_start", "loc": [], "address": 10200, "section": "text"}
+                                     ]}
+                                ]
+                            },
+                            {
+                                "name": "tests", "size": 30, "identifier": "crux/tests", "loc": [],
+                                "children": [
+                                    {"name": "main.c", "size": 30, "identifier": "crux/tests/main.c", "loc": [],
+                                     "children": [
+                                         {"name": "main", "size": 30, "identifier": "crux/tests/main.c/main", "loc": [], "address": 10300, "section": "text"}
+                                     ]}
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        "name": "modules", "size": 170, "identifier": "modules", "loc": [],
+                        "children": [
+                            {
+                                "name": "crypto", "size": 170, "identifier": "modules/crypto", "loc": [],
+                                "children": [
+                                    {
+                                        "name": "mbedtls", "size": 120, "identifier": "modules/crypto/mbedtls", "loc": [],
+                                        "children": [
+                                            {"name": "aes.c", "size": 120, "identifier": "modules/crypto/mbedtls/aes.c", "loc": [],
+                                             "children": [
+                                                 {"name": "mbedtls_aes_encrypt", "size": 120, "identifier": "modules/crypto/mbedtls/aes.c/mbedtls_aes_encrypt", "loc": [], "address": 11000, "section": "text"}
+                                             ]}
+                                        ]
+                                    },
+                                    {
+                                        "name": "tf-psa-crypto", "size": 50, "identifier": "modules/crypto/tf-psa-crypto", "loc": [],
+                                        "children": [
+                                            {"name": "psa.c", "size": 50, "identifier": "modules/crypto/tf-psa-crypto/psa.c", "loc": [],
+                                             "children": [
+                                                 {"name": "psa_crypto_init", "size": 50, "identifier": "modules/crypto/tf-psa-crypto/psa.c/psa_crypto_init", "loc": [], "address": 11200, "section": "text"}
+                                             ]}
+                                        ]
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "(hidden)",
+                "size": 30,
+                "identifier": "(hidden)",
+                "loc": []
+            }
+        ]
+    },
+    "total_size": 1000
+}

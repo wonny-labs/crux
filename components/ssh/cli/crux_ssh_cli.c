@@ -52,7 +52,7 @@ crux_status_t crux_ssh_cli_set_provider(const crux_ssh_provider_t *provider)
  * The table in docs/cli-contract.md. OK with a count outside what was asked is a provider against
  * its contract: it ends the session, because no byte count can be trusted after it.
  */
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): both are byte counts of one call.
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): both are byte counts of one call. */
 static int transport_result(crux_status_t status, size_t transferred, size_t length)
 {
     if (status == CRUX_OK) {
@@ -62,7 +62,7 @@ static int transport_result(crux_status_t status, size_t transferred, size_t len
 }
 
 /* The provider applies its own io_timeout_ms, so timeout_ms goes unused. */
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): crux_cli_io_t fixes this signature.
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): crux_cli_io_t fixes this signature. */
 static int ssh_read(void *transport, void *buffer, size_t length, uint32_t timeout_ms)
 {
     const ssh_transport_t *ssh = transport;
@@ -72,7 +72,7 @@ static int ssh_read(void *transport, void *buffer, size_t length, uint32_t timeo
     return transport_result(status, transferred, length);
 }
 
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): crux_cli_io_t fixes this signature.
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): crux_cli_io_t fixes this signature. */
 static int ssh_write(void *transport, const void *buffer, size_t length, uint32_t timeout_ms)
 {
     const ssh_transport_t *ssh = transport;
@@ -83,7 +83,7 @@ static int ssh_write(void *transport, const void *buffer, size_t length, uint32_
 }
 
 /* On a channel with a terminal, the same write goes through the line discipline. */
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): crux_cli_io_t fixes this signature.
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): crux_cli_io_t fixes this signature. */
 static int ssh_terminal_write(void *transport, const void *buffer, size_t length,
                               uint32_t timeout_ms)
 {

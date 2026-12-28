@@ -1,0 +1,232 @@
+# SPDX-License-Identifier: Apache-2.0
+# What the command line accepts in a command table. Two readers keep one rule set in step:
+#   tests/cli/vectors.c               crux_cli_check() and crux_cli_init(), on Host
+#   tests/build/test_cli_commands.py  the rules of scripts/check-cli-commands.py
+# Add a case here when a rule changes, not in one of the two. One rule belongs to the script alone and has no
+# case here: it also refuses a permission that is not printable ASCII, because its list could not show it.
+#
+# Fields are separated by one tab.
+#   case <name> accept            every command below, up to the next case, registers
+#   case <name> refuse <table>    refused, and <table> is the table at fault
+#   cmd <table> <name> <summary> <class> <permission> <min> <max> <flags> <handler>
+# Tables are numbered from 0, in order. <class>, <min>, <max> and <flags> are numbers. The class is that of
+# crux_cli_access_class_t: 1 session, 2 permission. Flags: 1 serial, 2 SSH, 4 interactive, 8 forced change.
+# <handler> is 1 when there is one. In a text field, (null) is a null pointer, (empty) is no byte, and \xHH
+# is one byte. A line holds 10 tokens at most (CRUX_CLI_TOKENS_MAX), and the built-in commands are always
+# there: help, logout, passwd and account list.
+
+case	a session command	accept
+cmd	0	cmd	s	1	(null)	0	0	3	1
+
+case	a permission command	accept
+cmd	0	cmd	s	2	app.write	0	0	3	1
+
+case	name a	accept
+cmd	0	a	s	1	(null)	0	0	3	1
+
+case	name a-b	accept
+cmd	0	a-b	s	1	(null)	0	0	3	1
+
+case	name a9	accept
+cmd	0	a9	s	1	(null)	0	0	3	1
+
+case	name 9	accept
+cmd	0	9	s	1	(null)	0	0	3	1
+
+case	name -	accept
+cmd	0	-	s	1	(null)	0	0	3	1
+
+case	name a b	accept
+cmd	0	a b	s	1	(null)	0	0	3	1
+
+case	name a-b c-d	accept
+cmd	0	a-b c-d	s	1	(null)	0	0	3	1
+
+case	name null	refuse	0
+cmd	0	(null)	s	1	(null)	0	0	3	1
+
+case	name empty	refuse	0
+cmd	0	(empty)	s	1	(null)	0	0	3	1
+
+case	name one space	refuse	0
+cmd	0	\x20	s	1	(null)	0	0	3	1
+
+case	name trailing space	refuse	0
+cmd	0	a\x20	s	1	(null)	0	0	3	1
+
+case	name leading space	refuse	0
+cmd	0	\x20a	s	1	(null)	0	0	3	1
+
+case	name two spaces	refuse	0
+cmd	0	a\x20\x20b	s	1	(null)	0	0	3	1
+
+case	name three words	refuse	0
+cmd	0	a b c	s	1	(null)	0	0	3	1
+
+case	name upper case	refuse	0
+cmd	0	A	s	1	(null)	0	0	3	1
+
+case	name underscore	refuse	0
+cmd	0	a_b	s	1	(null)	0	0	3	1
+
+case	name dot	refuse	0
+cmd	0	a.b	s	1	(null)	0	0	3	1
+
+case	name mark	refuse	0
+cmd	0	!setup	s	1	(null)	0	0	3	1
+
+case	name tab	refuse	0
+cmd	0	a\x09b	s	1	(null)	0	0	3	1
+
+case	name line feed	refuse	0
+cmd	0	a\x0Ab	s	1	(null)	0	0	3	1
+
+case	name not ASCII	refuse	0
+cmd	0	\xC3\xA9	s	1	(null)	0	0	3	1
+
+case	name trailing space after two words	refuse	0
+cmd	0	a b\x20	s	1	(null)	0	0	3	1
+
+case	name quotes	refuse	0
+cmd	0	"a"	s	1	(null)	0	0	3	1
+
+case	summary with the first and last printable byte	accept
+cmd	0	cmd	\x20 to ~	1	(null)	0	0	3	1
+
+case	summary empty	accept
+cmd	0	cmd	(empty)	1	(null)	0	0	3	1
+
+case	summary null	refuse	0
+cmd	0	cmd	(null)	1	(null)	0	0	3	1
+
+case	summary line feed	refuse	0
+cmd	0	cmd	a\x0Ab	1	(null)	0	0	3	1
+
+case	summary escape	refuse	0
+cmd	0	cmd	a\x1B[2J	1	(null)	0	0	3	1
+
+case	summary delete	refuse	0
+cmd	0	cmd	\x7F	1	(null)	0	0	3	1
+
+case	summary not ASCII	refuse	0
+cmd	0	cmd	\xC2\x9B	1	(null)	0	0	3	1
+
+case	class missing	refuse	0
+cmd	0	cmd	s	0	(null)	0	0	3	1
+
+case	class unknown	refuse	0
+cmd	0	cmd	s	3	(null)	0	0	3	1
+
+case	session class with a permission	refuse	0
+cmd	0	cmd	s	1	status.read	0	0	3	1
+
+case	permission class without a permission	refuse	0
+cmd	0	cmd	s	2	(null)	0	0	3	1
+
+case	permission empty	refuse	0
+cmd	0	cmd	s	2	(empty)	0	0	3	1
+
+case	permission of 63 bytes	accept
+cmd	0	cmd	s	2	ppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp	0	0	3	1
+
+case	permission of 64 bytes	refuse	0
+cmd	0	cmd	s	2	pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp	0	0	3	1
+
+case	minimum above maximum	refuse	0
+cmd	0	cmd	s	1	(null)	2	1	3	1
+
+case	one word and 9 arguments	accept
+cmd	0	cmd	s	1	(null)	0	9	3	1
+
+case	one word and 10 arguments	refuse	0
+cmd	0	cmd	s	1	(null)	0	10	3	1
+
+case	two words and 8 arguments	accept
+cmd	0	cmd x	s	1	(null)	0	8	3	1
+
+case	two words and 9 arguments	refuse	0
+cmd	0	cmd x	s	1	(null)	0	9	3	1
+
+case	flags 1	accept
+cmd	0	cmd	s	1	(null)	0	0	1	1
+
+case	flags 2	accept
+cmd	0	cmd	s	1	(null)	0	0	2	1
+
+case	flags 7	accept
+cmd	0	cmd	s	1	(null)	0	0	7	1
+
+case	flags 15	accept
+cmd	0	cmd	s	1	(null)	0	0	15	1
+
+case	flags 0	refuse	0
+cmd	0	cmd	s	1	(null)	0	0	0	1
+
+case	flags 4	refuse	0
+cmd	0	cmd	s	1	(null)	0	0	4	1
+
+case	flags 8	refuse	0
+cmd	0	cmd	s	1	(null)	0	0	8	1
+
+case	flags 19	refuse	0
+cmd	0	cmd	s	1	(null)	0	0	19	1
+
+case	flags 131	refuse	0
+cmd	0	cmd	s	1	(null)	0	0	131	1
+
+case	handler missing	refuse	0
+cmd	0	cmd	s	1	(null)	0	0	3	0
+
+case	duplicate in one table	refuse	0
+cmd	0	cmd	s	1	(null)	0	0	3	1
+cmd	0	cmd	t	1	(null)	0	0	3	1
+
+case	duplicate across tables	refuse	1
+cmd	0	cmd	s	1	(null)	0	0	3	1
+cmd	1	cmd	s	1	(null)	0	0	3	1
+
+case	word and its first word across tables	refuse	1
+cmd	0	cmd	s	1	(null)	0	0	3	1
+cmd	1	cmd sub	s	1	(null)	0	0	3	1
+
+case	first word after the two words	refuse	1
+cmd	0	cmd sub	s	1	(null)	0	0	3	1
+cmd	1	cmd	s	1	(null)	0	0	3	1
+
+case	two commands with one first word	accept
+cmd	0	cmd sub	s	1	(null)	0	0	3	1
+cmd	1	cmd other	s	1	(null)	0	0	3	1
+
+case	a longer word is another word	accept
+cmd	0	cmd	s	1	(null)	0	0	3	1
+cmd	1	cmds	s	1	(null)	0	0	3	1
+cmd	2	cmd-x	s	1	(null)	0	0	3	1
+
+case	the later of three tables	refuse	2
+cmd	0	one	s	1	(null)	0	0	3	1
+cmd	1	two	s	1	(null)	0	0	3	1
+cmd	2	one	s	1	(null)	0	0	3	1
+
+case	the first refused of two	refuse	1
+cmd	0	one	s	1	(null)	0	0	3	1
+cmd	1	two	s	1	(null)	0	0	3	0
+cmd	2	one	s	1	(null)	0	0	3	1
+
+case	built-in help	refuse	0
+cmd	0	help	s	1	(null)	0	0	3	1
+
+case	below built-in help	refuse	0
+cmd	0	help sub	s	1	(null)	0	0	3	1
+
+case	built-in account list	refuse	0
+cmd	0	account list	s	1	(null)	0	0	3	1
+
+case	first word of built-in account list	refuse	0
+cmd	0	account	s	1	(null)	0	0	3	1
+
+case	beside built-in account list	accept
+cmd	0	account show	s	1	(null)	0	0	3	1
+
+case	clash with a built-in in the second table	refuse	1
+cmd	0	cmd	s	1	(null)	0	0	3	1
+cmd	1	passwd	s	1	(null)	0	0	3	1

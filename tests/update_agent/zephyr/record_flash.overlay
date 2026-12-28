@@ -1,0 +1,9 @@
+/*
+ * The record_flash configuration: the record-slot provider (CONFIG_CRUX_UPDATE_AGENT_RECORD_FLASH)
+ * needs at least four erase pages of one size, each a whole number of native units (4 KiB by
+ * default). The partition of app.overlay grows from two to four of the flash simulator's 4 KiB
+ * pages, at the same start, as in tests/update_agent/zephyr_headers/app.overlay.
+ */
+&crux_update_record_partition {
+	reg = <0x00100000 0x00004000>;
+};

@@ -1,5 +1,5 @@
-# Standalone Linux Host composition of the PSA providers of the Access and credential ports (Issue
-# #242), on TF-PSA-Crypto, so that they run under sanitizers. It is not part of the root Crux build
+# Standalone Linux Host composition of the PSA providers of the Access and credential ports,
+# on TF-PSA-Crypto, so that they run under sanitizers. It is not part of the root Crux build
 # and adds no dependency to it. wolfPSA runs these cases on native_sim.
 #
 #   cmake -S tests/psa_ports/host -B build/psa-ports -G Ninja

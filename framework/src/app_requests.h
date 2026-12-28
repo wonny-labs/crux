@@ -69,4 +69,11 @@ bool crux_framework_requests_plan_reset(app_requests_t *requests);
 /* The planned reset did not happen: accept operator requests again. */
 void crux_framework_requests_plan_abandoned(app_requests_t *requests);
 
+/* Whether a factory reset may remove data, on the reboot thread after the planned stop: true only
+ * while a planned reset is under way, so that no start follows, and the application is not running
+ * (running: its contract state). A stop that returned an error leaves the application running, and
+ * a reset that could not be planned stopped nothing: both are false. The caller does not ask when
+ * the image has no application. */
+bool crux_framework_requests_quiet_for_reset(const app_requests_t *requests, bool running);
+
 #endif

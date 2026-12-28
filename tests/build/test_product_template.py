@@ -1311,12 +1311,13 @@ class ManifestTest(unittest.TestCase):
         # sees its pin, which -DEXTRA_ZEPHYR_MODULES would hide,
         # and reports a workspace whose checkout differs from it. For an explicit Crux entry
         # the contract is Crux's own west.yml, so crux-pins does not compare the revision with
-        # Zephyr's manifest. The literal below is the revision in Zephyr's west.yml at the
-        # pinned v4.5.0, copied by hand. Nothing checks it against Zephyr's manifest after a
-        # Zephyr bump; the same gap exists for mbedtls and tf-psa-crypto.
+        # Zephyr's manifest. The literal below is MCUboot 2.5.2, the revision in Zephyr's west.yml
+        # on v4.5-branch (a security move ahead of the pinned v4.5.0 tag, see west.yml), copied by
+        # hand. Nothing checks it against Zephyr's manifest after a Zephyr bump; the same gap
+        # exists for mbedtls and tf-psa-crypto.
         projects = {entry["name"]: entry for entry in self.crux["projects"]}
         self.assertEqual(["crux-boot"], projects["mcuboot"].get("groups"))
-        self.assertEqual("725d63c9d5bc1bb572d802e7a768daf504186daf", projects["mcuboot"]["revision"])
+        self.assertEqual("d7a6b3d9f4e3c3781c27bf7b6c401fff9c6d4b46", projects["mcuboot"]["revision"])
         self.assertIn("-crux-boot", self.crux["group-filter"])
         self.assertNotIn("mcuboot", projects["zephyr"]["import"]["name-allowlist"])
 

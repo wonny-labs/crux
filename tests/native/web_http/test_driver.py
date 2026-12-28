@@ -11,6 +11,7 @@ device evidence: they come from an emulated container on a loaded machine, with 
     test_driver.py <zephyr.exe> --expect-start-refused [--results file]
 """
 import argparse
+import contextlib
 import json
 import pathlib
 import socket
@@ -42,6 +43,8 @@ STALL_BOUND_S = RESPONSE_DEADLINE_S + SENDS_PER_RESPONSE * SEND_TIMEOUT_S + SLAC
 SENDS_OF_A_SMALL_RESPONSE = 2
 # Of the sizes tried, this one leaves room for a small send while free space stays too low for POLLOUT.
 SMALL_RESPONSE_SEND_BUFFER = 8192
+# Linux raises a smaller send buffer to its minimum, which a few plain answers fill.
+SMALLEST_SEND_BUFFER = 1
 # Pieces before the failing one in /probe/fail: the shim fails a body piece, one sendmsg() each from
 # Zephyr v4.5.0, so 1 lets the first piece (with the headers) through and stops the second.
 SENDS_BEFORE_SECOND_BODY_PIECE = 1
@@ -70,7 +73,7 @@ SECURITY_HEADERS = {
     "referrer-policy": "no-referrer",
     "cache-control": "no-store",
 }
-# 256 bits in base64url, the size Issue #186 specifies for each.
+# 256 bits in base64url, the size of each session token.
 TOKEN = "A" * 43
 # The value of CRUX_WEB_ERR_FAILED in <crux/web.h>.
 CRUX_WEB_ERR_FAILED = -5
@@ -569,6 +572,29 @@ def case_trickled_body_closed_by_deadline():
     results["trickled_body_closed_s"] = round(closed_at, 2)
 
 
+def case_slow_head_then_slow_body_to_a_route_is_served():
+    """A head and a body that each end in time, and together last longer than the header deadline. That deadline ends
+    with the head of a request that a route takes, and the request deadline starts there."""
+    data = encode("POST", "/probe/echo", {"Content-Length": "4"}, b"abcd")
+    head, body = data[:-4], data[-4:]
+    client = Client()
+    started = time.monotonic()
+    try:
+        client.send(head[:30])
+        time.sleep(0.65 * HEADER_DEADLINE_S)
+        client.send(head[30:])
+        for index in range(len(body)):
+            time.sleep(0.65 * DEADLINE_S / len(body))
+            client.send(body[index:index + 1])
+        lasted = time.monotonic() - started
+        response = client.read_response()
+    finally:
+        client.close()
+    check(response.status == 200, f"status {response.status}")
+    check(lasted > HEADER_DEADLINE_S, f"{lasted:.2f} s does not pass the header deadline, so this shows nothing")
+    results["slow_head_then_slow_body_s"] = round(lasted, 2)
+
+
 def case_deadline_then_silent_closes_before_inactivity():
     """The check runs on a chunk, and its error must close, which -EAGAIN would not."""
     holder = Client()
@@ -659,13 +685,13 @@ def three_tricklers_closed_by_header_deadline(first, piece):
 
 
 def case_trickled_headers_closed_by_deadline():
-    """Received bytes restart the inactivity timer but not the header-phase deadline (#268)."""
+    """Received bytes restart the inactivity timer but not the header-phase deadline."""
     prefix = b"GET /api/v1/status HTTP/1.1\r\nHost: padding-so-the-preface-passes\r\nX-Slow: "
     results["trickled_headers"], _ = three_tricklers_closed_by_header_deadline(prefix, b"a")
 
 
 def trickled_body_after_plain_answer(method, path, answer):
-    """A body to a request the server has already answered itself (#529).
+    """A body to a request the server has already answered itself.
 
     No route callback runs, so the request deadline does not apply, and every body byte restarts the
     inactivity timer. The header-phase deadline, kept running from the first byte, must bound it.
@@ -1015,7 +1041,7 @@ def tls_counters():
 
 
 def case_silent_reader_of_plain_answers_does_not_stall_others():
-    """A client that asks only for a path with no resource and never reads (#729).
+    """A client that asks only for a path with no resource and never reads.
 
     The server sends its plain 404 itself, before any route callback, so the adapter's request code never
     sees this client. Once the answers fill the client's window and the server's send buffer, each answer's
@@ -1028,7 +1054,7 @@ def case_silent_reader_of_plain_answers_does_not_stall_others():
     counters_before = tls_counters()
     wait_for_settled()
     # Linux doubles SO_RCVBUF into the receive memory limit. At 2048 (limit 4096), a full window of small
-    # segments, once Linux collapses it into one buffer, takes 4352 bytes. The counters in #732 and #759
+    # segments, once Linux collapses it into one buffer, takes 4352 bytes. The TCP counters
     # suggest that Linux then drops a segment inside the window, so the connection can stall before the answers
     # fill the socket. No packet trace was taken, and passing runs also exceeded the memory limit
     # without dropping. 4096 (limit 8192) leaves room, and the window still closes because the reader
@@ -1104,6 +1130,345 @@ def case_silent_reader_of_plain_answers_does_not_stall_others():
     check(not stalled and summary["unfinished"] == 0, f"the server thread stalled: {measured}")
     check(summary["max_ms"] <= PLAIN_ANSWER_STALL_BOUND_S * 1000, f"another client waited: {measured}")
     check(filled_at is not None, f"the answers never filled the socket, so this shows nothing: {measured}")
+
+
+def send_and_time_out(client, data):
+    """Send `data`, which the server answers itself, and wait until the send of that answer has timed out.
+
+    The statistics come from the server's only thread, so when this returns, the server has read the data on this
+    connection and has finished with it. If it closes a client for such an answer, it has closed this one.
+    """
+    before = stats()["real_eagain"]
+    client.send(data)
+    limit = time.monotonic() + PLAIN_ANSWER_STALL_BOUND_S
+    while stats()["real_eagain"] == before:
+        check(time.monotonic() < limit, f"no answer timed out after {data[:20]!r}")
+
+
+def server_has_closed(port):
+    """Whether the server has closed its socket for the client on `port`, seen in two reads of Linux's tables."""
+    for _ in range(2):
+        queues = tcp_queues(PORT, port)
+        check(queues is not None, "this case needs /proc/net/tcp")
+        if queues["state"] == "ESTABLISHED":
+            return False
+        time.sleep(0.01)
+    return True
+
+
+def reader_whose_answer_timed_out(request=None):
+    """A client that never reads, and whose first lost answer is the plain 404 to `request`, or to a GET.
+
+    It returns when the server has finished with that answer, with the number of requests sent. A GET before
+    `request` must not be the one whose answer times out. How many answers fit is known only from a connection on
+    which one did, so with a `request` this fills one connection to count them and then another.
+    """
+    fitting = None
+    for _ in range(6):
+        reader = Client(rcvbuf=4096, timeout=5.0, segment=SMALL_SEGMENT)
+        try:
+            # A route sets the server's send buffer, so that few answers fill it whatever the host's defaults are.
+            check(reader.request("GET", f"/probe/send-buffer/{SMALLEST_SEND_BUFFER}").status == 200, "arming")
+            before = stats()["real_eagain"]
+            sent = 0
+            limit = time.monotonic() + 45.0
+            # One request at a time: the statistics come back only after the server has handled it. Near the end each
+            # answer waits a send timeout before the offload finds room for it, so this takes about 15 s.
+            while stats()["real_eagain"] == before and sent != fitting:
+                check(time.monotonic() < limit, f"no answer timed out, so this shows nothing: {sent} requests")
+                reader.send(encode("GET", "/x"))
+                sent += 1
+                time.sleep(0.005)
+            if stats()["real_eagain"] != before:
+                if request is None:
+                    return reader, sent
+                fitting = sent - 1
+            else:
+                reader.send(request)
+                if stats()["real_eagain"] != before:
+                    return reader, sent + 1
+                fitting += 1
+        except BaseException:
+            reader.reset()
+            raise
+        reader.reset()
+        wait_for_settled()
+    raise AssertionError(f"the answer to {request[:20]!r} was never the first to time out")
+
+
+def closed_after_a_timed_out_plain_answer(request, piece):
+    """A client whose plain 404 to `request`, or to a GET, timed out, and which then trickles `piece`. It never reads.
+
+    No route callback runs for anything sent after the 404, so only the header-phase deadline bounds the client's
+    slot. The close is read from the server's own socket, so neither a failed nor a slow send of this client
+    counts as one. Returns the measurements.
+    """
+    interval = INACTIVITY_S / 3.0
+    reader, requests = reader_whose_answer_timed_out(request)
+    port = reader.sock.getsockname()[1]
+    try:
+        # The deadline of this connection runs from here.
+        started = time.monotonic()
+        # The server must read this and try to answer it, and must then leave the client open. The next piece goes
+        # out only after the deadline, so no other answer can end near the close and be taken for its cause.
+        send_and_time_out(reader, piece)
+        check(not server_has_closed(port), "closed with the timed-out answer, not at the deadline")
+        open_until = time.monotonic() - started
+        pieces = 0
+        next_piece = started + HEADER_DEADLINE_S + 0.25
+        closed_after = None
+        while closed_after is None and time.monotonic() - started < 4 * INACTIVITY_S:
+            if server_has_closed(port):
+                closed_after = time.monotonic() - started
+            elif time.monotonic() >= next_piece:
+                try:
+                    reader.send(piece)
+                    pieces += 1
+                except ConnectionError:
+                    # Closed since the last look, which the next one shows.
+                    pass
+                next_piece = time.monotonic() + interval
+            else:
+                time.sleep(0.02)
+    finally:
+        reader.reset()
+        wait_for_settled()
+    check(closed_after is not None, f"still open {4 * INACTIVITY_S} s and {pieces} pieces after the timed-out answer")
+    # The image's clock stands still while the host's send blocks, so the deadline starts on a clock that is up to
+    # one send timeout behind and then catches up. The close comes that much earlier on this clock.
+    earliest = HEADER_DEADLINE_S - SEND_TIMEOUT_S - 0.5
+    latest = HEADER_DEADLINE_S + PLAIN_ANSWER_STALL_BOUND_S
+    check(earliest <= closed_after <= latest, f"closed after {closed_after:.2f} s, not in {earliest} to {latest} s")
+    return {"requests_to_fill": requests, "pieces_sent": pieces, "open_after_last_answer_s": round(open_until, 2),
+            "closed_after_s": round(closed_after, 2), "header_deadline_s": HEADER_DEADLINE_S}
+
+
+def case_trickled_body_after_timed_out_plain_404_closed_by_deadline():
+    """The server's own 404 to a request times out, and the body of that request never ends."""
+    results["trickled_body_after_timed_out_plain_404"] = closed_after_a_timed_out_plain_answer(
+        encode("POST", "/nothing", {"Content-Length": "100000"}, b"x"), b"x")
+
+
+def case_trickled_line_ends_after_timed_out_plain_404_closed_by_deadline():
+    """The request is complete. The parser skips line ends before the next one, so no new request starts."""
+    results["trickled_line_ends_after_timed_out_plain_404"] = closed_after_a_timed_out_plain_answer(None, b"\r\n")
+
+
+# How the server closes a client whose time is up.
+
+def server_state(port):
+    """The server's side of the connection of the client on `port`, or "absent" when the host keeps nothing of it."""
+    queues = tcp_queues(PORT, port)
+    check(queues is not None, "this case needs /proc/net/tcp")
+    return queues["state"]
+
+
+def state_after_timed_close(port, started, limit):
+    """Wait until the server has closed the client on `port`, which sends nothing and keeps its own socket open.
+
+    Returns the state of the server's side 0.3 s later, and when the close came, counted from `started`.
+    """
+    while server_state(port) == "ESTABLISHED":
+        check(time.monotonic() - started < limit, f"still open after {limit} s")
+        time.sleep(0.02)
+    closed_after = time.monotonic() - started
+    time.sleep(0.3)
+    return server_state(port), closed_after
+
+
+def expect_released_by_timed_close(name, data, answers, period):
+    """The server closes this client after `period`. It keeps nothing of the connection, although the client
+    does not close its own socket."""
+    client = Client()
+    port = client.sock.getsockname()[1]
+    try:
+        if data:
+            client.send(data)
+        for _ in range(answers):
+            check(client.read_response().status == 200, "the request before the wait")
+        state, closed_after = state_after_timed_close(port, time.monotonic(), period + SLACK_S)
+    finally:
+        client.close()
+        wait_for_settled()
+    check(period - 0.5 <= closed_after, f"closed after {closed_after:.2f} s, before the period of {period} s ended")
+    check(state == "absent", f"the server's side of the closed connection is still in {state}")
+    results[name] = round(closed_after, 2)
+
+
+def case_silent_client_is_released_by_inactivity():
+    expect_released_by_timed_close("silent_client_released_s", b"", 0, INACTIVITY_S)
+
+
+def case_idle_client_is_released_by_inactivity():
+    """The client has its whole answer and sends no other request."""
+    expect_released_by_timed_close("idle_client_released_s", encode("GET", "/probe/stats"), 1, INACTIVITY_S)
+
+
+def case_unfinished_head_is_released_by_header_deadline():
+    expect_released_by_timed_close("unfinished_head_released_s", b"GET /probe/stats HTTP/1.1\r\nHost: x\r\n", 0,
+                                   HEADER_DEADLINE_S)
+
+
+def case_answer_just_before_header_deadline_is_delivered():
+    """The server answers this request itself shortly before the header deadline, and the body never ends. The answer
+    can still be on its way when the deadline closes the client, so that close is an ordinary one."""
+    data = encode("POST", "/nothing", {"Content-Length": "100"}, b"x")
+    client = Client()
+    port = client.sock.getsockname()[1]
+    try:
+        started = time.monotonic()
+        client.send(data[:30])
+        time.sleep(0.75 * HEADER_DEADLINE_S)
+        client.send(data[30:])
+        # Nothing is read before the close, so the answer has to come through it.
+        state, closed_after = state_after_timed_close(port, started, HEADER_DEADLINE_S + SLACK_S)
+        received = client.read_raw_until_close()
+    finally:
+        client.close()
+        wait_for_settled()
+    check(received == PLAIN_404, f"the answer: {received[:80]!r}")
+    check(state in ("FIN_WAIT1", "FIN_WAIT2"), f"not an ordinary close: {state}")
+    results["answer_before_header_deadline_closed_s"] = round(closed_after, 2)
+
+
+# The next request on a connection on which the server's own answer to the last one was lost.
+
+# It carries no cookie and no Host, so that neither a cookie kept from the last request nor the refusal of a second
+# Host can hide behind the answer.
+NEXT_REQUEST = b"GET /api/v1/status HTTP/1.1\r\nAccept: */*\r\n\r\n"
+
+
+def expect_closed_without_an_answer(client, data, handlers, held=b""):
+    """`data` starts another request. No byte may answer it, and no handler may run for it.
+
+    `held` is the lost answer where a TLS session may still hold it: the close can then send it, and nothing else.
+    """
+    client.send(data)
+    closed = client.is_closed_within(1.0)
+    check(client.buffer in (b"", held), f"the next request got an answer: {client.buffer[:80]!r}")
+    check(closed, "the connection must be closed, and not left to the header deadline")
+    after = stats()["handlers"]
+    check(after == handlers + 1, f"a handler ran for the next request: {handlers} {after}")
+
+
+def case_request_after_timed_out_plain_404_closes():
+    """The report of issue #834: the send of a 404 really times out, and the client then reads and goes on."""
+    reader, requests = reader_whose_answer_timed_out()
+    try:
+        answers = PLAIN_404 * (requests - 1)
+        check(reader.read_exact(len(answers)) == answers and reader.buffer == b"", "every answer but the last")
+        expect_closed_without_an_answer(reader, encode("GET", "/api/v1/status", {"Cookie": ADMIN}),
+                                        stats()["handlers"], b"" if TLS is None else PLAIN_404)
+    finally:
+        reader.close()
+    check(one("GET", "/api/v1/status", {"Cookie": ADMIN}).status == 200, "a new connection is served")
+
+
+def lose_plain_answer(client, request):
+    """The server's own answer to `request` fails with -EAGAIN before a byte of it goes out."""
+    before = stats()["send_eagain"]
+    other = Client()
+    # Two sends fail: this client's own answer, and then the one to `request`.
+    other.send(encode("GET", "/probe/fail-sends/2"))
+    time.sleep(0.2)
+    other.close()
+    client.send(request)
+    time.sleep(0.2)
+    counters = stats()
+    check(counters["send_eagain"] == before + 2, "the server's own answer must have been lost")
+    return counters["handlers"]
+
+
+def case_request_after_lost_plain_answer_closes():
+    """While a send waits for its timeout, the rest of the body and the next request can both arrive, and the server
+    then reads them together. The next request can also start in the read of the request whose answer is lost."""
+    cookie = {"Cookie": ADMIN}
+    length = {**cookie, "Content-Length": "2"}
+    chunked = {**cookie, "Transfer-Encoding": "chunked"}
+    bare = NEXT_REQUEST
+    failures = []
+    # The pieces between the lost request and the last one are read alone, and start no request.
+    for name, lost, *between, last in (
+            ("404", encode("GET", "/x", cookie), bare),
+            ("404, then line ends", encode("GET", "/x", cookie), b"\r\n" + bare),
+            ("404, in one read with the next method", encode("GET", "/x", cookie) + bare[:4], bare[4:]),
+            ("404, in one read with the next first byte", encode("GET", "/x", cookie) + bare[:1], bare[1:]),
+            ("404 to a whole body", encode("POST", "/x", cookie, b"{}"), bare),
+            ("404 to a whole body, in one read with the next method", encode("POST", "/x", cookie, b"{}") + bare[:4],
+             bare[4:]),
+            ("404 to a head, then its body", encode("POST", "/x", length), b"{}" + bare),
+            ("404 to a head, then its chunks", encode("POST", "/x", chunked), b"2\r\n{}\r\n0\r\n\r\n" + bare),
+            ("404 to a head, then its trailer section in two reads", encode("POST", "/x", chunked),
+             b"0\r\nX-T: a\r\n", b"\r\n" + bare),
+            ("404 to a head, then its trailer section cut in a name", encode("POST", "/x", chunked),
+             b"2\r\n{}\r\n0\r\nX-", b"T: a\r\n\r\n" + bare),
+            ("405 to a head, then its body", encode("PUT", "/api/v1/status", length), b"{}" + bare),
+            ("405", encode("PUT", "/api/v1/status", cookie), bare),
+            ("426", encode("GET", "/x", {**cookie, **UPGRADE}), bare),
+            ("426 to a head, then its body", encode("GET", "/x", {**length, **UPGRADE}), b"{}" + bare),
+            # The parser stops after an upgrade's head, so the next one waits in the buffer.
+            ("426, in one read with half the next head", encode("GET", "/x", {**cookie, **UPGRADE}) + bare[:-9],
+             bare[-9:])):
+        client = Client()
+        try:
+            handlers = lose_plain_answer(client, lost)
+            for piece in between:
+                client.send(piece)
+                time.sleep(0.2)
+            expect_closed_without_an_answer(client, last, handlers)
+        except AssertionError as error:
+            failures.append(f"after a lost {name}: {error}")
+        finally:
+            client.close()
+    check(not failures, "; ".join(failures))
+
+
+def case_request_behind_a_cut_trailer_section_closes():
+    """No answer was lost here: the 404 went out at the head, or none was tried yet, because the head and the start of
+    the trailer section share a read. The end of that section then comes in one read with the next request. The
+    server cannot tell this from a lost answer, and it would join the two requests."""
+    head = encode("POST", "/x", {"Cookie": ADMIN, "Transfer-Encoding": "chunked"})
+    trailer = b"0\r\nX-T: a\r\n"
+    failures = []
+    for name, pieces, answer in (("an answer at the head", (head, trailer), PLAIN_404),
+                                 ("no answer yet", (head + trailer,), b"")):
+        client = Client()
+        try:
+            for piece in pieces:
+                client.send(piece)
+                time.sleep(0.2)
+            check(client.read_exact(len(answer)) == answer, "what the server sends for the head")
+            expect_closed_without_an_answer(client, b"\r\n" + NEXT_REQUEST, stats()["handlers"])
+        except AssertionError as error:
+            failures.append(f"after {name}: {error}")
+        finally:
+            client.close()
+    check(not failures, "; ".join(failures))
+
+
+def case_lost_plain_answer_goes_out_without_another_request():
+    """Line ends and the rest of a body start no request. The server sends the lost answer again, and the
+    connection goes on. What arrived with the lost request must not be read twice, whatever it looks like."""
+    inner = b"{}GET /api/v1/status HTTP/1.1\r\n\r\n"
+    for lost, *between, rest in ((encode("GET", "/x"), b"\r\n"),
+                                 (encode("GET", "/x") + b"\r\n", b"\r\n"),
+                                 (encode("POST", "/x", body=b"{}"), b"\r\n"),
+                                 (encode("POST", "/x", {"Content-Length": "2"}), b"{}"),
+                                 (encode("POST", "/x", {"Content-Length": "4"}, b"{}"), b"{}"),
+                                 (encode("POST", "/x", {"Content-Length": str(len(inner) + 2)}, inner), b"{}"),
+                                 (encode("POST", "/x", {"Transfer-Encoding": "chunked"}),
+                                  b"0\r\nX-T: a\r\n", b"\r\n")):
+        client = Client()
+        lose_plain_answer(client, lost)
+        for piece in between:
+            client.send(piece)
+            time.sleep(0.2)
+        client.send(rest)
+        what = f"after {lost[-40:]!r}, then {rest!r}"
+        answer = client.read_exact(len(PLAIN_404))
+        check(answer == PLAIN_404, f"{answer!r} is not the lost answer {what}")
+        check(client.request("GET", "/api/v1/status", {"Cookie": ADMIN}).status == 200, f"kept {what}")
+        client.close()
 
 
 # A send that returns -EAGAIN: the server swallows it, and holder and slot stay.
@@ -1235,6 +1600,109 @@ def case_stalled_reader_byte_alone():
     client.send(b"\r\n")
     expect_closed_with_only_own_bytes(client)
     wait_for_settled()
+
+
+def closed_after_trickling(client, request, piece):
+    """Send `request`, trickle `piece`, and return when the server closed, or None."""
+    client.buffer = b""
+    started = time.monotonic()
+    client.send(request)
+    while time.monotonic() - started < 4 * INACTIVITY_S:
+        try:
+            if client.is_closed_within(HEADER_DEADLINE_S / 8.0):
+                return time.monotonic() - started
+            client.send(piece)
+        except ConnectionError:
+            return time.monotonic() - started
+    return None
+
+
+@contextlib.contextmanager
+def stalled_reader_with_failing_sends(after_headers):
+    """A client that still holds the route of a stopped response, while every send of the server fails.
+
+    The response stopped after its headers had gone out, or before, which is what http1_headers_sent then says.
+    """
+    before = stats()["send_eagain"]
+    arm = encode("GET", "/probe/fail-sends/1000")
+    if after_headers:
+        client = stalled_response()
+        # Take what went out before the failed send, the headers and one piece, so that anything read later is an
+        # answer that went out after it.
+        while not client.buffer.endswith(b"A\r\n"):
+            client.fill()
+        other = Client()
+        other.send(arm)
+        time.sleep(0.2)
+        other.close()
+    else:
+        client = Client()
+        client.send(arm)
+    time.sleep(0.2)
+    client.eagain_before = before
+    try:
+        yield client
+    finally:
+        client.close()
+        # The route is free only after the server has seen the close.
+        wait_for_settled()
+        # Its handler runs before its answer is sent, so this request ends the failures and is answered.
+        check(one("GET", "/probe/fail-sends/0").status == 200, "the failures must end")
+
+
+def expect_closed_at_the_header_deadline(closed_after):
+    check(closed_after is not None, f"still open after {4 * INACTIVITY_S} s")
+    check(HEADER_DEADLINE_S - 0.3 <= closed_after <= HEADER_DEADLINE_S + SLACK_S, f"closed after {closed_after:.2f} s")
+
+
+def case_stalled_reader_trickled_body_closed_by_deadline():
+    """The client still holds the route of its stopped response. The server answers its next request itself, so
+    no callback runs for that body, and the hold must not end the header deadline."""
+    client = stalled_response()
+    closed_after = closed_after_trickling(client, encode("POST", "/y", {"Content-Length": "100000"}, b"x"), b"x")
+    data = client.buffer
+    client.close()
+    wait_for_settled()
+    check(PLAIN_405 in data, f"the server must have answered this request itself: {data[-80:]!r}")
+    expect_closed_at_the_header_deadline(closed_after)
+    results["stalled_reader_trickled_body_closed_s"] = round(closed_after, 2)
+
+
+def stalled_reader_whose_next_request_gets_no_answer(name, request, piece):
+    """No callback runs for `request`, and no answer to it goes out. The client still holds a route."""
+    closed = {}
+    for after_headers in (True, False):
+        with stalled_reader_with_failing_sends(after_headers) as client:
+            closed_after = closed_after_trickling(client, request, piece)
+            sent = client.buffer
+        closed["after_headers" if after_headers else "before_headers"] = closed_after
+        check(sent == b"", f"no answer may have gone out: {sent[:80]!r}")
+        check(stats()["send_eagain"] >= client.eagain_before + 3, "the server must have tried its own answer")
+    for closed_after in closed.values():
+        expect_closed_at_the_header_deadline(closed_after)
+    results[name] = {when: round(closed_after, 2) for when, closed_after in closed.items()}
+
+
+def case_stalled_reader_trickled_body_with_no_answer_sent_closed_by_deadline():
+    """The server's own 405 never goes out, so nothing marks the request as answered."""
+    stalled_reader_whose_next_request_gets_no_answer(
+        "stalled_reader_405_not_sent_closed_s", encode("POST", "/y", {"Content-Length": "100000"}, b"x"), b"x")
+
+
+UPGRADE = {"Connection": "Upgrade", "Upgrade": "x"}
+
+
+def case_stalled_reader_upgrade_then_line_ends_closed_by_deadline():
+    """The server sends its own 426 before it looks for a route, so no callback runs, although the path is below
+    the held route and the route takes the method."""
+    stalled_reader_whose_next_request_gets_no_answer(
+        "stalled_reader_426_then_line_ends_closed_s", encode("GET", "/y", UPGRADE), b"\r\n")
+
+
+def case_stalled_reader_upgrade_then_body_closed_by_deadline():
+    stalled_reader_whose_next_request_gets_no_answer(
+        "stalled_reader_426_then_body_closed_s", encode("GET", "/y", {**UPGRADE, "Content-Length": "100000"}, b"x"),
+        b"x")
 
 
 def case_stalled_reader_silent_is_closed_by_timer():

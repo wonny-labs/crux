@@ -39,6 +39,16 @@ static crux_cli_result_t run_command(crux_cli_call_t *call, size_t argc, const c
     return crux_cli_write(call, "ran\n", 4);
 }
 
+/* Writes four times and succeeds, whatever a write says. */
+static crux_cli_result_t run_careless(crux_cli_call_t *call, size_t argc, const char *const *argv,
+                                      void *context)
+{
+    for (unsigned index = 0; index < 4u; ++index) {
+        (void)run_command(call, argc, argv, context);
+    }
+    return CRUX_CLI_OK;
+}
+
 #define BOTH (CRUX_CLI_CHANNEL_SERIAL | CRUX_CLI_CHANNEL_SSH)
 static const crux_cli_command_t commands[] = {
     CRUX_CLI_COMMAND("any", "any session", CRUX_CLI_SESSION_ONLY, 0, 0, BOTH, run_command, NULL),
@@ -46,6 +56,8 @@ static const crux_cli_command_t commands[] = {
                      BOTH, run_command, NULL),
     CRUX_CLI_COMMAND("manage", "administrators", CRUX_CLI_PERMISSION(CRUX_ACCESS_PERMISSION_MANAGE),
                      0, 0, BOTH, run_command, NULL),
+    CRUX_CLI_COMMAND("careless", "ignores a failed write", CRUX_CLI_SESSION_ONLY, 0, 0, BOTH,
+                     run_careless, NULL),
 };
 
 static const crux_access_policy_t *policy(void)
@@ -187,6 +199,21 @@ static void logout_stays_with_the_connection(void)
     CHECK(crux_access_session_user(session, name, sizeof(name)) == CRUX_ACCESS_OK);
 }
 
+static void a_command_that_ends_its_own_session(void)
+{
+    /* Its one answer still goes out whole, in a terminal too, where a line end is a write of its
+     * own. The session stops at the next key. */
+    crux_access_session_t admin = begin();
+    CHECK(crux_access_account_create(admin, "second", "administrator", PASSWORD,
+                                     strlen(PASSWORD)) == CRUX_ACCESS_OK);
+    crux_access_session_t second = access_test_session("second", PASSWORD, &access_test_ssh);
+    ssh_cli_result_t result = run_shell(second, "account remove second\rany\r", true);
+    CHECK_TEXT(result.text, "> account remove second\r\naccount removed\r\n"
+                            "> session ended\r\n");
+    CHECK(result.status == 1);
+    CHECK(handler_runs == 0);
+}
+
 static void a_forced_change(void)
 {
     crux_access_session_t admin = begin();
@@ -246,6 +273,41 @@ static void advance_half_idle(void *unused)
     access_fake_clock_advance((uint64_t)policy()->session_idle_limit_s * 500u);
 }
 
+static void log_the_session_out(void *context)
+{
+    crux_access_session_t ended = *(const crux_access_session_t *)context;
+    ssh_cli_shim.on_write = NULL;
+    crux_access_logout(&ended);
+}
+
+static void an_ended_session_is_reported_once(void)
+{
+    begin();
+    crux_access_session_t session = user_session();
+    ssh_cli_shim.on_write = log_the_session_out;
+    ssh_cli_shim.hook_context = &session;
+    ssh_cli_result_t result = run_exec(session, "careless");
+    CHECK_TEXT(result.text, "ran\nsession ended\n");
+    CHECK(result.status == 1);
+    CHECK(access_fake_event_count_of(CRUX_ACCESS_EVENT_SESSION_INVALID) == 1);
+}
+
+static void keys_are_no_activity(void)
+{
+    /* Ctrl-C again and again, with an echo that takes its time. Only a line is activity, so the
+     * idle limit ends the shell within the client's keys: here after two writes. */
+    static char input[200];
+    memset(input, 0x03, sizeof(input) - 1u);
+    for (unsigned echo = 0; echo < 2u; ++echo) {
+        begin();
+        crux_access_session_t session = user_session();
+        ssh_cli_shim.on_write = advance_half_idle;
+        ssh_cli_result_t result = run_shell(session, input, echo != 0);
+        CHECK_TEXT(result.text, echo != 0 ? "> ^C\r\n> session ended\r\n" : "> > session ended\n");
+        CHECK(result.status == 1);
+    }
+}
+
 static void limits_end_a_session(void)
 {
     /* A client that sends nothing: its wait ends at the idle limit, and only a line refreshes it.
@@ -253,6 +315,7 @@ static void limits_end_a_session(void)
     begin();
     crux_access_session_t session = user_session();
     int connection = -1;
+    uint64_t step = 0;
     ssh_cli_shim.on_read_timeout = advance_half_idle;
     CHECK(ssh_cli_connect(session, &connection));
     CHECK(ssh_cli_shell(connection, false));
@@ -286,6 +349,36 @@ static void limits_end_a_session(void)
     CHECK(result.status == 1);
     CHECK(handler_runs == 1);
 
+    /* A client that takes a byte at a time, each well inside the idle limit. Taking output is no
+     * activity, so the limit ends the command after the second byte. */
+    begin();
+    session = user_session();
+    ssh_cli_shim.write_limit = 1;
+    ssh_cli_shim.on_write = advance_half_idle;
+    CHECK(ssh_cli_connect(session, &connection));
+    CHECK(ssh_cli_exec(connection, "any", 3));
+    result = ssh_cli_result(connection);
+    CHECK_TEXT(result.text, "ra");
+    CHECK(result.status == 1);
+
+    /* The absolute limit ends one that types on while it reads: the line refreshed the idle time.
+     */
+    begin();
+    session = user_session();
+    step = (uint64_t)policy()->session_idle_limit_s * 500u;
+    for (uint64_t passed = step; passed < (uint64_t)policy()->session_absolute_limit_s * 1000u;
+         passed += step) {
+        CHECK(crux_access_touch(session) == CRUX_ACCESS_OK);
+        access_fake_clock_advance(step);
+    }
+    ssh_cli_shim.write_limit = 1;
+    ssh_cli_shim.on_write = advance_half_idle;
+    CHECK(ssh_cli_connect(session, &connection));
+    CHECK(ssh_cli_exec(connection, "any", 3));
+    result = ssh_cli_result(connection);
+    CHECK_TEXT(result.text, "r");
+    CHECK(result.status == 1);
+
     /* An exec on a session that has already expired runs nothing, and says so. */
     begin();
     session = user_session();
@@ -299,7 +392,7 @@ static void limits_end_a_session(void)
     /* After the absolute limit too, and activity does not extend it. */
     begin();
     session = user_session();
-    uint64_t step = (uint64_t)policy()->session_idle_limit_s * 500u;
+    step = (uint64_t)policy()->session_idle_limit_s * 500u;
     for (uint64_t passed = 0; passed < (uint64_t)policy()->session_absolute_limit_s * 1000u;
          passed += step) {
         CHECK(crux_access_touch(session) == CRUX_ACCESS_OK);
@@ -324,7 +417,10 @@ int main(void)
     permissions_as_on_serial();
     the_attachment_decides_the_session();
     logout_stays_with_the_connection();
+    a_command_that_ends_its_own_session();
     a_forced_change();
     limits_end_a_session();
+    an_ended_session_is_reported_once();
+    keys_are_no_activity();
     return access_test_finish("cli over the fake SSH provider, on the real access core");
 }

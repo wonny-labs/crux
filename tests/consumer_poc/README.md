@@ -15,7 +15,7 @@ building it. The application uses public Crux capabilities and owns all of its t
 | `native_sim` Ztest | `zephyr_test/` | `west twister` with `EXTRA_ZEPHYR_MODULES` |
 | Functional, console oracle | `zephyr/`, `functional/` | `west build`, then pytest with `pytest-twister-harness` and no Twister |
 
-The periodic policy follows `tests/messaging_consumer/scenario/controller.c`. That scenario keeps the policy
+The periodic policy follows `tests/messaging_consumer/scenario/consumer.c`. That scenario keeps the policy
 as a static function beside its `main()`, so this consumer restates it behind a clock port
 instead of compiling the scenario.
 

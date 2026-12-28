@@ -61,7 +61,7 @@ STATE_DESCRIPTIONS = {
     "STAGED": "image staged, trailer unset, no request written",
     "PENDING_TEST": "test request pending",
     "PENDING_PERMANENT": "permanent request pending",
-    "TRIED": "tried and not confirmed (the bootloader erases it at the next reset)",
+    "TRIED": "tried and not confirmed (the bootloader refuses it, and erases it or leaves it)",
     "STANDBY_CONFIRMED": "confirmed image, not the running slot",
     "RUNNING_CONFIRMED": "running slot, confirmed",
     "RUNNING_TESTING": "running slot on trial, not confirmed",

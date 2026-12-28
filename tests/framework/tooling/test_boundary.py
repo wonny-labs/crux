@@ -424,7 +424,8 @@ class CompositionZone(unittest.TestCase):
     def test_the_composition_allow_list_is_the_reviewed_set(self):
         self.assertEqual(
             {"crux/file_zephyr.h", "crux/web_zephyr.h", "crux/cli_zephyr.h",
-             "crux/service_priority_zephyr.h", "crux/credential_store_zephyr.h"},
+             "crux/service_priority_zephyr.h", "crux/credential_store_zephyr.h",
+             "crux/configuration_zephyr.h", "crux/ssh_zephyr.h"},
             set(check_boundary.COMPOSITION_CRUX_HEADERS),
         )
 
@@ -529,6 +530,64 @@ class CompositionZone(unittest.TestCase):
                                             "service_priority_zephyr.h"))
         files = {"framework/compose/reset.c": f"#include <{self.ERASE_ZEPHYR}>\n"}
         self.assertEqual([self.ERASE_ZEPHYR], reasons(run(files, crux_root=root)))
+
+    # Configuration saving (gap C22): <crux/configuration_zephyr.h>, which makes the Settings File
+    # provider of Crux Configuration ready. Crux publishes it under components/configuration/ports/
+    # zephyr.
+
+    SAVING_ZEPHYR = "crux/configuration_zephyr.h"
+
+    def saving_root(self, composition=("file_zephyr.h", "web_zephyr.h", "cli_zephyr.h",
+                                       "service_priority_zephyr.h", "credential_store_zephyr.h",
+                                       "configuration_zephyr.h")):
+        return self.crux_root(composition=composition,
+                              public=("file.h", "time.h", "configuration.h"))
+
+    def test_the_zones_may_include_the_saving_composition_interface(self):
+        files = {"framework/compose/saving.c": f"#include <{self.SAVING_ZEPHYR}>\n"}
+        for root in (None, self.saving_root()):
+            self.assertEqual([], run(files, crux_root=root), root)
+
+    def test_the_saving_interface_fails_outside_the_composition_zones(self):
+        for root in (None, self.saving_root()):
+            for tree in ("tests/framework/fixture/image/src", "framework/include", "framework/src",
+                         "framework/ports/zephyr"):
+                files = {f"{tree}/x.c": f"#include <{self.SAVING_ZEPHYR}>\n"}
+                self.assertEqual([self.SAVING_ZEPHYR], reasons(run(files, crux_root=root)),
+                                 (tree, root))
+
+    def test_the_zone_may_not_include_the_saving_interface_crux_does_not_publish(self):
+        root = self.saving_root(composition=("file_zephyr.h", "web_zephyr.h", "cli_zephyr.h",
+                                             "service_priority_zephyr.h",
+                                             "credential_store_zephyr.h"))
+        files = {"framework/compose/saving.c": f"#include <{self.SAVING_ZEPHYR}>\n"}
+        self.assertEqual([self.SAVING_ZEPHYR], reasons(run(files, crux_root=root)))
+
+    # SSH: <crux/ssh_zephyr.h>, which starts the Crux SSH server with the command line over SSH and
+    # SFTP. Crux publishes it under components/ssh/ports/zephyr.
+
+    SSH_ZEPHYR = "crux/ssh_zephyr.h"
+
+    def ssh_root(self, composition=("file_zephyr.h", "ssh_zephyr.h")):
+        return self.crux_root(composition=composition, public=("file.h", "file_service.h"))
+
+    def test_the_zone_may_include_the_ssh_composition_interface(self):
+        files = {"framework/compose/ssh_start.c": f"#include <{self.SSH_ZEPHYR}>\n"}
+        for root in (None, self.ssh_root()):
+            self.assertEqual([], run(files, crux_root=root), root)
+
+    def test_the_ssh_interface_fails_outside_the_composition_zones(self):
+        for root in (None, self.ssh_root()):
+            for tree in ("tests/framework/fixture/image/src", "framework/include", "framework/src",
+                         "framework/ports/zephyr"):
+                files = {f"{tree}/x.c": f"#include <{self.SSH_ZEPHYR}>\n"}
+                self.assertEqual([self.SSH_ZEPHYR], reasons(run(files, crux_root=root)),
+                                 (tree, root))
+
+    def test_the_zone_may_not_include_the_ssh_interface_crux_does_not_publish(self):
+        root = self.ssh_root(composition=("file_zephyr.h",))
+        files = {"framework/compose/ssh_start.c": f"#include <{self.SSH_ZEPHYR}>\n"}
+        self.assertEqual([self.SSH_ZEPHYR], reasons(run(files, crux_root=root)))
 
     # The HTTPS management composition: <crux/web_zephyr.h> and <zephyr/net/tls_credentials.h>.
 
@@ -935,7 +994,8 @@ class OsAdapterZone(unittest.TestCase):
         self.assertNotIn("zephyr/kernel.h", check_boundary.COMPOSITION_ZEPHYR_HEADERS)
         self.assertEqual(
             frozenset({"crux/file_zephyr.h", "crux/web_zephyr.h", "crux/cli_zephyr.h",
-                       "crux/service_priority_zephyr.h", "crux/credential_store_zephyr.h"}),
+                       "crux/service_priority_zephyr.h", "crux/credential_store_zephyr.h",
+                       "crux/configuration_zephyr.h", "crux/ssh_zephyr.h"}),
             compose.composition_crux,
         )
         self.assertEqual(
@@ -1282,7 +1342,7 @@ class RemovedCruxQueue(unittest.TestCase):
 
 
 class FrameworkTrees(unittest.TestCase):
-    """The trees of the controller framework module and of its interface header.
+    """The trees of the framework module and of its interface header.
 
     include/ holds the interface header that a product includes. framework/src is the portable
     core: ISO C, public Crux headers and the interface headers, with no Sockets profile.
@@ -1496,7 +1556,7 @@ class FrameworkAdapterSupervision(unittest.TestCase):
     """The adapter zone of the module, framework/ports/zephyr, holds the health supervision of the framework.
 
     Its list is the kernel and SNTP headers plus the Zephyr headers that the supervisor thread, the
-    task watchdog, the retained region and the fatal error handler need
+    task watchdog, the retained region and the fatal error handler with its reset need
     (FRAMEWORK_OS_ZEPHYR_HEADERS). No other tree may include the supervision headers.
     """
 
@@ -1504,6 +1564,7 @@ class FrameworkAdapterSupervision(unittest.TestCase):
         "zephyr/task_wdt/task_wdt.h",
         "zephyr/retention/retention.h",
         "zephyr/fatal.h",
+        "zephyr/sys/reboot.h",
         "zephyr/device.h",
         "zephyr/devicetree.h",
     }
@@ -1537,7 +1598,7 @@ class FrameworkAdapterSupervision(unittest.TestCase):
     def test_the_retained_memory_driver_header_stays_out(self):
         # The framework uses the retention API, not the retained memory driver underneath it.
         for name in ("zephyr/drivers/retained_mem.h", "zephyr/drivers/watchdog.h",
-                     "zephyr/drivers/hwinfo.h", "zephyr/sys/reboot.h", "zephyr/logging/log.h"):
+                     "zephyr/drivers/hwinfo.h", "zephyr/logging/log.h"):
             files = {"framework/ports/zephyr/supervisor.c": f"#include <{name}>\n"}
             self.assertEqual([name], reasons(run(files)), name)
 

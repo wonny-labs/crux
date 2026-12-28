@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+common:
+  platform_allow: [mps2/an385]
+  tags: [crux, net]
+  timeout: 300
+tests:
+  crux.net_rx_stack.mbedtls:
+    extra_args: EXTRA_CONF_FILE=mbedtls.conf
+  crux.net_rx_stack.wolfpsa:
+    extra_args: EXTRA_CONF_FILE=wolfpsa.conf

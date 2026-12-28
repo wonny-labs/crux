@@ -59,6 +59,12 @@ static void header_gates(void)
     build_image(image, 1, 1, 0);
     expect_refusal(16, CRUX_UPDATE_ERR_FORMAT);
 
+    CASE("G1: a header size that is not a whole number of write blocks is refused");
+    fresh();
+    medium_set_write_block(512); /* the configured header size is 256 */
+    size = build_image(image, 1, 1, 0);
+    expect_refusal(size, CRUX_UPDATE_ERR_FORMAT);
+
     CASE("G2: an image without the RAM-load flag is refused");
     fresh();
     spec = medium_image_default(1, 1, 0);
@@ -113,6 +119,19 @@ static void length_gates(void)
         CHECK_INT(CRUX_UPDATE_OK, crux_update_begin(&source));
         CHECK_INT(CRUX_UPDATE_STATE_WAITING_RESET, state_now());
     }
+
+    CASE("G4: the image padded to the write block must end before the trailer");
+    fresh();
+    medium_set_write_block(256);
+    /* A trailer that is not whole write blocks: the image fits, the padded image does not. */
+    medium_set_reported_geometry(MEDIUM_SLOT_SIZE, MEDIUM_SECTOR_SIZE, 100);
+    spec = medium_image_default(1, 1, 0);
+    spec.body_size = 0;
+    size = build(&spec);
+    spec.body_size = (uint32_t)(MEDIUM_SLOT_SIZE - 100u - 50u - size);
+    size = build(&spec);
+    CHECK_INT(MEDIUM_SLOT_SIZE - 150u, size);
+    expect_refusal(size, CRUX_UPDATE_ERR_TOO_LARGE);
 
     CASE("G3: a protected-area size that disagrees with its information header is refused");
     fresh();
@@ -169,6 +188,21 @@ static void version_gates(void)
         CHECK_INT(CRUX_UPDATE_OK, crux_update_begin(&source));
     }
 
+    CASE("G5: the attempt keeps the full 32-bit build number of the image");
+    fresh();
+    {
+        medium_image_spec_t spec = medium_image_default(1, 0, 1);
+        spec.version.build = 0x12345678u;
+        size = build(&spec);
+        medium_source_t state;
+        crux_update_source_t source = medium_source(&state, image, size);
+        CHECK_INT(CRUX_UPDATE_OK, crux_update_begin(&source));
+        CHECK_INT(0x12345678u, status_now().attempt.version.build);
+        crux_image_attempt_t attempt;
+        CHECK(medium_record_get(&attempt));
+        CHECK_INT(0x12345678u, attempt.version.build);
+    }
+
     CASE("G5: the version compares with the running image, not with a newer standby");
     fresh();
     {
@@ -210,6 +244,29 @@ static void integrity_gates(void)
     spec = medium_image_default(1, 1, 0);
     spec.sha256 = false;
     expect_refusal(build(&spec), CRUX_UPDATE_ERR_HASH);
+
+    CASE("G6: a SHA-256 entry longer than the digest is refused, even when it starts with it");
+    fresh();
+    size = build_image(image, 1, 1, 0);
+    {
+        /* Grow the SHA-256 entry by one byte after the digest; the signature entry moves up. */
+        size_t value = medium_image_tlv_value_offset(image, size, 0x10u);
+        CHECK(value != 0);
+        size_t info = (size_t)(image[8] | (image[9] << 8)) +
+                      ((size_t)image[12] | ((size_t)image[13] << 8) | ((size_t)image[14] << 16) |
+                       ((size_t)image[15] << 24)) +
+                      (size_t)(image[10] | (image[11] << 8));
+        const size_t digest_size = 32u; /* SHA-256 */
+        size_t after = value + digest_size;
+        memmove(&image[after + 1u], &image[after], size - after);
+        image[after] = 0;
+        image[value - 2u] = (uint8_t)(digest_size + 1u);
+        uint16_t total = (uint16_t)((image[info + 2u] | (image[info + 3u] << 8)) + 1u);
+        image[info + 2u] = (uint8_t)total;
+        image[info + 3u] = (uint8_t)(total >> 8);
+        size += 1u;
+    }
+    expect_refusal(size, CRUX_UPDATE_ERR_HASH);
 
     CASE("G7: a signature that does not verify is refused");
     fresh();

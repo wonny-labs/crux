@@ -5,8 +5,8 @@
  * type, a 16-bit length and the value. Little-endian. Pure functions, private to the core.
  *
  * The field order and the constants follow MCUboot's boot/bootutil/include/bootutil/image.h at the
- * revision that west.yml pins (725d63c9). They are restated here, not copied, so that the core
- * includes no bootloader header.
+ * revision that west.yml pins (d7a6b3d9; the file is unchanged since 725d63c9). They are restated
+ * here, not copied, so that the core includes no bootloader header.
  */
 #ifndef CRUX_UPDATE_AGENT_IMAGE_H
 #define CRUX_UPDATE_AGENT_IMAGE_H
@@ -24,6 +24,7 @@
 #define UPDATE_IMAGE_TLV_PROT_INFO_MAGIC 0x6908u
 #define UPDATE_IMAGE_TLV_INFO_SIZE 4u
 #define UPDATE_IMAGE_TLV_ENTRY_HEADER_SIZE 4u
+#define UPDATE_IMAGE_TLV_KEYHASH 0x01u /* the SHA-256 of the public key, which selects the key */
 #define UPDATE_IMAGE_TLV_SHA256 0x10u
 #define UPDATE_IMAGE_TLV_ECDSA_SIG 0x22u
 #define UPDATE_IMAGE_TLV_SEC_CNT 0x50u /* the security counter, a 4-byte value */

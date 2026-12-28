@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* See session_test.h. */
 #include "session_test.h"
 
@@ -129,7 +130,8 @@ static const crux_access_policy_t session_policy = {session_roles, 2, 900u, 2880
 
 void session_test_setup_web(void)
 {
-    static const crux_web_config_t config = {crux_web_session_authenticate, NULL, 5000u, 100u};
+    static const crux_web_config_t config = {crux_web_session_authenticate, NULL, 5000u, 100u,
+                                             NULL};
     static const crux_web_session_config_t session_config = {"https", NULL, 0u};
 
     web_clock_ms = 1000u;

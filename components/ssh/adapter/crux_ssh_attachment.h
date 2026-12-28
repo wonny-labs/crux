@@ -1,6 +1,6 @@
 /*
- * How the CLI (#193) and SFTP (#194) adapters reach the access session of a connection. Crux code
- * only: a project never includes this header. The access adapter of #192 defines the attachment and
+ * How the CLI and SFTP adapters reach the access session of a connection. Crux code
+ * only: a project never includes this header. The SSH access adapter defines the attachment and
  * this function, in components/ssh/access/. Host tests use the double in
  * tests/ssh/fake_attachment.h.
  */

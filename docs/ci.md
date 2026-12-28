@@ -195,7 +195,7 @@ The step keeps `allowEmptyArchive: true`, because most jobs, and every job whose
 | --- | --- | --- |
 | `build/ci/` | The JUnit report and the log of each check ([Entry point](#entry-point)) | Every job |
 | `build/base/spdx/` | The SPDX 2.3 SBOM of the framework base image | Check `base-sbom`, job `framework-base`, full and nightly tiers |
-| `build/zephyr/core-product/spdx/` | The SPDX 2.3 SBOM of the Core product sample board build | Check `product-template`, job `zephyr-controller`, full and nightly tiers |
+| `build/zephyr/core-product/spdx/` | The SPDX 2.3 SBOM of the Core product sample board build | Check `product-template`, job `zephyr-smoke`, full and nightly tiers |
 | `build/zephyr/core-product/spdx3/` | The SPDX 3.0 SBOM of the same build | Check `product-template` |
 | `web/crux-web.cdx.json` | The CycloneDX SBOM of the web client's dependencies | Check `web-client-sbom`, job `web-client`: in the full tier when a changed file matches the `web-ui` scope, in the fast tier when the change touches the `web-ui` component, and in every nightly build |
 
@@ -544,7 +544,7 @@ The `changeset` condition of Jenkins is not used: in a change request build it r
 
 A copy of the repository without `.github/` runs CI through the `Jenkinsfile` only. In such a copy:
 
-- the tests that read `.github/workflows` skip with a reason when the folder is missing (a single missing workflow fails them): the workflow parts of `tests/build/test_ci_tiers.py` (`JenkinsTest`), `test_zephyr_ci_shards.py`, `test_ci_wiring.py`, the workflow part of `test_ci_gate.py`, `test_coverage_workflow.py`, the workflow part of `test_ci_apt_sources.py` and the matrix part of `test_boot_composition.py`, and the workflow parts of the framework tooling tests (`ci_map.needs_workflows` in `tests/framework/tooling/ci_map.py`); the map file and Jenkinsfile parts still run;
+- the tests that read `.github/workflows` skip with a reason when the folder is missing (a single missing workflow fails them): the workflow parts of `tests/build/test_ci_tiers.py` (`JenkinsTest`), `test_zephyr_ci_shards.py`, `test_ci_wiring.py`, the workflow part of `test_ci_gate.py`, `test_coverage_workflow.py`, the workflow part of `test_ci_apt_sources.py`, the host CI pin part of `test_target_requirements.py` and the matrix part of `test_boot_composition.py`, and the workflow parts of the framework tooling tests (`ci_map.needs_workflows` in `tests/framework/tooling/ci_map.py`); the map file and Jenkinsfile parts still run;
 - the link to `zephyr.yml` in [Zephyr CI shards](ci-zephyr-shards.md) points at a missing file and must be rewritten or removed;
 - the copy gate must check both, because a skip passes.
 

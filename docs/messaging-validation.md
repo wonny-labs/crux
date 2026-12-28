@@ -1,6 +1,6 @@
 # Issue #26 software qualification
 
-**Removed (20 November 2026).** Crux Queue, the subject of this record, is removed; Zephyr `k_msgq` replaces it. The [messaging contract](messaging-contract.md) holds the removal notice and the migration note. This record and `docs/evidence/m5-messaging/` stay as historical evidence. The suites, fixtures and scripts it names (`tests/queue`, the Queue consumers in `tests/messaging_consumer`, `tests/messaging_resources`, `scripts/measure-messaging.sh`) are gone, and `scripts/test-messaging.sh` now runs only the controller timing scenario and `tests/thread/zephyr_fractional`.
+**Removed (20 November 2026).** Crux Queue, the subject of this record, is removed; Zephyr `k_msgq` replaces it. The [messaging contract](messaging-contract.md) holds the removal notice and the migration note. This record and `docs/evidence/m5-messaging/` stay as historical evidence. The suites, fixtures and scripts it names (`tests/queue`, the Queue consumers in `tests/messaging_consumer`, `tests/messaging_resources`, `scripts/measure-messaging.sh`) are gone, and `scripts/test-messaging.sh` now runs only the periodic timing scenario and `tests/thread/zephyr_fractional`.
 
 Status: historical evidence for the pre-redesign Monotonic/Queue implementation.
 Removed API/target/test-path references below describe that revision, not current usage.

@@ -75,6 +75,11 @@ class Layout(unittest.TestCase):
         allowed = set(zephyr_board_names("native_sim", "native/64")) | set(
             zephyr_board_names("mimxrt1060_evk", "mimxrt1062/qspi", "B"))
         self.assertNotIn("native_sim", allowed)
+        # The SSH build's file suffix, wolf_ssh (README.md, "Serve SSH and SFTP"): Zephyr takes
+        # boards/<name>_wolf_ssh.conf in its place with -DFILE_SUFFIX=wolf_ssh, and only then
+        # (zephyr_file_suffix() of Zephyr's cmake/modules/extensions.cmake).
+        self.assertTrue((BOARDS.parent / "prj_wolf_ssh.conf").is_file())
+        allowed |= {f"{name}_wolf_ssh" for name in allowed}
         files = sorted(BOARDS.iterdir())
         self.assertTrue(files)
         for path in files:
@@ -186,8 +191,12 @@ class Configuration(unittest.TestCase):
     def test_no_symbol_is_set_in_prj_conf_and_again_in_a_board_file(self):
         common = set(assignments(APP / "prj.conf"))
         for path in sorted(BOARDS.glob("*.conf")):
+            # The SSH build of the reference board shares one UART (test_framework_ssh.py), so it turns
+            # off two symbols of every other build. Zephyr never merges that file with prj.conf.
+            replaced = ({"CONFIG_LOG_BACKEND_UART", "CONFIG_UART_CONSOLE"}
+                        if path.name == f"{REFERENCE}_wolf_ssh.conf" else set())
             with self.subTest(board=path.name):
-                self.assertEqual(set(), common & set(assignments(path)))
+                self.assertEqual(replaced, common & set(assignments(path)))
 
     def test_the_reference_board_has_the_values_of_the_base_image(self):
         # The base image builds for this board in CI (tests/framework/fixture/image/prj.conf with tests/framework/fixture/image/conf/base.conf).
@@ -209,7 +218,8 @@ class Configuration(unittest.TestCase):
         self.assertEqual("y", native["CONFIG_CRUX_FRAMEWORK_START_WITHOUT_WATCHDOG"])
         self.assertNotIn("CONFIG_CRUX_FRAMEWORK_START_WITHOUT_WATCHDOG", reference)
         for symbol in ("CONFIG_FAKE_ENTROPY_NATIVE_SIM", "CONFIG_TEST_RANDOM_GENERATOR", "CONFIG_SHELL",
-                       "CONFIG_CRUX_DEVELOPMENT_IMAGE", "CONFIG_CRUX_WEB_PLAIN_HTTP_FOR_TESTS"):
+                       "CONFIG_CRUX_DEVELOPMENT_IMAGE", "CONFIG_CRUX_WEB_PLAIN_HTTP_FOR_TESTS",
+                       "CONFIG_CRUX_FRAMEWORK_FAULT_COMMAND"):
             with self.subTest(symbol=symbol):
                 self.assertNotEqual("y", reference.get(symbol, assignments(APP / "prj.conf").get(symbol)))
         self.assertEqual("y", reference["CONFIG_STACK_CANARIES"])
@@ -324,6 +334,21 @@ class Readme(unittest.TestCase):
                        "`/workspace`"):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
+
+    def test_the_steps_run_in_a_new_folder_not_in_the_development_workspace(self):
+        # The parent folder of a Crux development clone is Crux's own west workspace, so the steps
+        # cannot run "in the folder that holds the clone" of the normal layout.
+        text = (TEMPLATE / "README.md").read_text().split("\n## Start a product\n", 1)[1].split("```sh", 1)[0]
+        self.assertNotIn("in the folder that holds the clone", text)
+        self.assertIn("new, empty folder", text)
+        self.assertIn("parent folder of a Crux development clone", text)
+
+    def test_the_steps_say_where_the_copy_fetches_crux_from(self):
+        # A team whose Crux comes from another Git host must change the remote before west update.
+        text = (TEMPLATE / "README.md").read_text().split("\n## Start a product\n", 1)[1].split("```sh", 1)[0]
+        remote = re.search(r"url-base: (\S+)", (TEMPLATE / "west.yml").read_text()).group(1)
+        self.assertIn(f"`{remote}`", text)
+        self.assertIn("`url-base`", text)
 
     def test_the_readme_states_the_decisions_of_the_template(self):
         text = (TEMPLATE / "README.md").read_text()

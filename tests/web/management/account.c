@@ -1,6 +1,6 @@
-/* The account routes of the management API, which Issue #186 implemented: the current user and the
+/* The account routes of the management API: the current user and the
  * change of one's own password. Their own suites hold the detail. This one shows the four cases
- * that Issue #187 asks of every route, through the same image as the status and configuration
+ * that every route must pass, through the same image as the status and configuration
  * routes, so that the access rules of the three families are held to one account table. */
 #include "management_test.h"
 

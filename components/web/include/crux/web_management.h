@@ -2,8 +2,10 @@
  * @file
  * @brief Start the status and configuration routes of the management web server.
  *
- * Status: Experimental (ADR-0001 decision 4). It has no Zephyr composition outside tests/ yet, and
- * a change is listed in the release notes.
+ * Status: Experimental (ADR-0001 decision 4). Outside tests/, it has its Zephyr compositions in the
+ * framework's web management start (framework/compose/management_start.c) and in the web management
+ * sample (samples/boards/nxp/mimxrt1060_evk/web_management), and a change is listed in the release
+ * notes.
  *
  * This is ordinary service API, not a composition interface: it binds nothing to Zephyr, so it has
  * no `_zephyr` name. A product links crux::web_management, which the Zephyr module defines under

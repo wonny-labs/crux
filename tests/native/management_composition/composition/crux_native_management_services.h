@@ -1,6 +1,6 @@
 /*
  * The rest of the management services on the native_sim composition, on the same real PSA
- * providers (Issue #242): web sessions and the status, configuration and network routes over HTTPS,
+ * providers: web sessions and the status, configuration and network routes over HTTPS,
  * the network settings service, the TLS certificate module, the command line and the file service.
  * Test only, as crux_native_management.h states. See docs/native-management-composition.md.
  */
@@ -31,7 +31,7 @@ typedef enum {
  * Starts the services above, in the order their contracts state, after
  * crux_native_management_start() and the first account, from one thread. The listener is HTTPS
  * only, and serves the declared test certificate of tests/native/tls_offload_probe/credentials, as
- * the HTTPS composition of #185 does. The TLS certificate module starts on the store's key and its
+ * the HTTPS composition does. The TLS certificate module starts on the store's key and its
  * PSA port, and its material is not handed to the listener: see the design document.
  */
 crux_native_management_services_start_t crux_native_management_services_start(void);

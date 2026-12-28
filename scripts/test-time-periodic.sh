@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
 set -euo pipefail
-# Build folders keep their historical names (build/zephyr/controller-*) until the CI workflows that upload them
-# are switched together with the held workflow change.
 if [[ "$(uname -s)" != Linux ]]; then
     printf 'Periodic scenario validation requires the Linux development environment.\n' >&2
     exit 2
@@ -13,7 +11,7 @@ export ZEPHYR_BASE="$workspace/zephyr"
 source "$(dirname "${BASH_SOURCE[0]}")/lib/board.sh"
 board="$(crux_board_target 'mimxrt1060_evk@B//qspi')"
 for configuration in normal missing-rtc; do
-    build="$repo/build/zephyr/controller-$configuration"
+    build="$repo/build/zephyr/time-periodic-$configuration"
     extra=()
     if [[ "$configuration" == missing-rtc ]]; then
         extra+=("-DDTC_OVERLAY_FILE=$repo/tests/time/zephyr/boards/native_sim_no_rtc.overlay")
@@ -26,5 +24,5 @@ for configuration in normal missing-rtc; do
 done
 # Build only: no debugger, serial transport, programming or reset.
 (cd "$workspace" && west build -p always -b "$board" \
-    -d "$repo/build/zephyr/controller-$(crux_board_tag "$board")" "$repo/tests/time_periodic/zephyr" -- \
+    -d "$repo/build/zephyr/time-periodic-$(crux_board_tag "$board")" "$repo/tests/time_periodic/zephyr" -- \
     -DZEPHYR_EXTRA_MODULES="$repo")

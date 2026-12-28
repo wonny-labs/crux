@@ -1,0 +1,7 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* A 72 MiB disk for a 64 MiB volume that starts 4 MiB into it. */
+/ {
+    ramdisk0 {
+        sector-count = <147456>;
+    };
+};

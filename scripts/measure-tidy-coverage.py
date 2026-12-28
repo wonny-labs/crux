@@ -47,7 +47,7 @@ NOT_COMPILED_RULES = (
         r"(^|/)(ports/zephyr|zephyr|zephyr_[a-z_]+|[a-z0-9_]+_zephyr|evkb|native_sim)(/|$)"
         r"|^tests/(native|zephyr)/|^tests/support/emmc_sim/"
         r"|^samples/(storage_[a-z_]+|flash_safety_poc)/"
-        r"|^tests/(controller_integrated|controller_m3|controller_probe|controller_network|controller_network_stack|m5_integrated"
+        r"|^tests/(integration_probe|controller_integrated|controller_m3|controller_probe|controller_network|controller_network_stack|m5_integrated"
         r"|networking_physical|networking_physical_native|gpio_physical|psa_entropy)/"
         r"|^tests/external_application/main\.c$|^tests/execution/src/native\.c$"
         r"|^tests/networking_consumer/main\.c$|^tests/ssh/cli/(compile|openssh)/"
@@ -502,6 +502,7 @@ class SelfTest(unittest.TestCase):
                 ("samples/time/src/time_shell.c", "samples/time/shell/zephyr/src/time_shell.c"),
                 ("tests/controller_m3/src/main.c", "tests/probe_device_health/src/main.c"),
                 ("tests/controller_m3/src/main.c", "tests/controller_probe/src/main.c"),
+                ("tests/controller_probe/src/main.c", "tests/integration_probe/device_health/src/main.c"),
                 ("tests/m5_integrated/src/main.c", "tests/integrated_smoke/src/main.c")):
             with self.subTest(old=old):
                 self.assertEqual(classify_not_compiled(old), zephyr)
@@ -509,7 +510,7 @@ class SelfTest(unittest.TestCase):
         # Host-compiled code keeps no reason at either path.
         for path in ("samples/time/src/time_command.c", "samples/time/shell/common/time_command.c",
                      "samples/time/shell/linux/main.c", "tests/time_periodic/host/main.c",
-                     "tests/time_periodic/core/controller.c",
+                     "tests/time_periodic/core/controller.c", "tests/time_periodic/core/periodic.c",
                      "samples/networking/echo_client/linux/main.c",
                      "samples/networking/echo_client/common/client.c"):
             with self.subTest(path=path):

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The command line (Issue #193) on the wolfSSH provider (Issue #192): on native_sim against a real OpenSSH
+# The command line on the wolfSSH provider: on native_sim against a real OpenSSH
 # client, then the shell rule's check on that image. --target compiles the same image for RT1060-EVKB, and
 # never flashes, resets or runs one. It needs a workspace that enabled the optional stacks:
 #   west config manifest.group-filter -- +crux-secure-management && west update

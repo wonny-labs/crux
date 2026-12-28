@@ -22,10 +22,10 @@ bench_die() {
 }
 
 # Flash map of the RT1060-EVKB QSPI NOR as the procedure states it (section 5, "Addresses"). The two
-# sacrificial files are an extension for the ROM serial downloader check (#309), at the base address.
+# sacrificial files are an extension for the ROM serial downloader check, at the base address.
 BASE_ADDRESS=0x60000000
 BASE_MAX_BYTES=131072     # partition `mcuboot`, 0x20000
-SACRIFICIAL_MAX_BYTES=4096 # one sector: the #309 first-sector files only
+SACRIFICIAL_MAX_BYTES=4096 # one sector: the first-sector files only
 SLOT0_ADDRESS=0x60020000
 SLOT0_MAX_BYTES=3145728   # partition `image-0`, 0x300000
 

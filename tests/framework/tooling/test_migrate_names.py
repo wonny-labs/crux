@@ -92,6 +92,15 @@ class MapContent(unittest.TestCase):
         self.assertIn(("CRUX_FWK_DEADLINE_APPLICATION_MS", "CRUX_FRAMEWORK_DEADLINE_APP_MS"), pairs)
         self.assertEqual([], [r.new for r in RMAP.rows if "COMMAND_LINE" in r.new or "APPLICATION_MS" in r.new])
 
+    def test_every_row_has_the_five_columns(self):
+        # A lost tab moves the note into the path column, which then limits the row to a folder that
+        # does not exist, so the row silently renames nothing.
+        rows = [line for line in MAP.read_text().splitlines() if line.strip() and not line.startswith("#")]
+        self.assertEqual([], [line for line in rows if len(line.split("\t")) != 5])
+
+    def test_the_status_function_of_the_device_state_is_renamed(self):
+        self.assertEqual(rewrite("crux_fwk_status_controller(t, n);"), "crux_framework_status_device(t, n);")
+
     def test_every_crux_fwk_name_has_a_new_name(self):
         self.assertEqual(RMAP.unchanged, set())
 
@@ -140,7 +149,7 @@ class Rewrite(unittest.TestCase):
                 "crux_fwk_storage_port_mount(); CRUX_FWK_TEST_BOOT;\n"
             ),
             "crux_framework_app_port_call(); crux_framework_requests_take();\n"
-            "CRUX_FRAMEWORK_CONTROLLER_OPERATIONAL; crux_framework_retained_port_read(); "
+            "CRUX_FRAMEWORK_DEVICE_OPERATIONAL; crux_framework_retained_port_read(); "
             "crux_framework_supv_port_feed_channel();\n"
             "crux_framework_storage_port_mount(); CRUX_FRAMEWORK_TEST_BOOT;\n",
         )

@@ -154,6 +154,7 @@ crux_status_t crux_security_event_get_stats(crux_security_event_stats_t *out)
     out->log_errors = atomic_load_explicit(&STATE.log_errors, memory_order_relaxed);
     out->invalid_fields = atomic_load_explicit(&STATE.invalid_fields, memory_order_relaxed);
     out->high_water = atomic_load_explicit(&STATE.high_water, memory_order_relaxed);
+    out->sink_errors = atomic_load_explicit(&STATE.sink_errors, memory_order_relaxed);
     return CRUX_OK;
 }
 

@@ -321,6 +321,121 @@ LittleFS assumes that the disk keeps what it synced: what a card does with its o
 The `native_sim` suites use a RAM disk and an eMMC simulator, and they are software results.
 No physical-board result exists for this selection; the [power-cut evidence plan](plans/littlefs-power-cut-evidence-plan.md) says what a product would need.
 
+### LittleFS on a flash disk partition
+
+`CONFIG_CRUX_FILE_LITTLEFS_FLASH_DISK` (Experimental) selects the same LittleFS provider for a volume on a partition of its own of a `crux,flash-disk` device.
+Use it when the volume shares an eMMC with image slots: LittleFS on a block device and FatFs take the whole disk, and this volume cannot leave its partition.
+The mapping is that of the [block device](#littlefs-block-device-mapping), kept errors included.
+
+```dts
+&emmc_partitions {
+    volume_partition: partition@2000000 {
+        label = "volume";
+        reg = <0x02000000 0x04000000>;
+    };
+};
+
+/ {
+    fstab {
+        compatible = "zephyr,fstab";
+        volume: volume {
+            compatible = "zephyr,fstab,littlefs";
+            mount-point = "/lfs";
+            partition = <&volume_partition>;
+            read-size = <512>;
+            prog-size = <4096>;   /* the erase-block-size of the device */
+            cache-size = <4096>;
+            lookahead-size = <32>;
+            block-cycles = <512>;
+            no-format;            /* Zephyr's mount otherwise formats what it cannot read */
+        };
+    };
+};
+```
+
+The offsets are an example. `emmc_partitions` stands for the label of the `partitions` node of your device.
+
+The build refuses:
+
+| What | Why |
+| --- | --- |
+| Two enabled partitions of the device that overlap, or a partition with subpartitions | The volume, an image slot or a record of the update agent would be destroyed. Subpartitions are not compared |
+| Two enabled `crux,flash-disk` devices with the same `disk-name` | Each device compares only its own partitions |
+| An enabled `zephyr,fstab,fatfs` entry on the disk of the device, with a volume number as its name, or without a volume name | FAT takes the disk and not a partition. FatFs reads the text before the first colon of the mount point as the volume (`/MMC:`, `/MMC:/sub`, `/0:`), and takes volume 0 when there is no colon (`/data`). FAT on another disk by its name (`/SD:`) is accepted by the driver |
+| An enabled `zephyr,fstab,ext2` entry with the `disk-name` of the device | ext2 takes the disk and not a partition |
+| FatFs, LittleFS on a block device or another File selection in the image with this provider | They take a whole disk, or are another provider |
+| `CONFIG_CRUX_FLASH_DISK_READ_ONLY`, `CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE` | The volume needs writes and erases |
+| A `prog-size` other than the `erase-block-size` of the device | See below |
+| A `cache-size` above `CONFIG_FS_LITTLEFS_CACHE_SIZE` without `CONFIG_FS_LITTLEFS_FC_HEAP_SIZE` | Opening a file would fail at run time |
+
+The first four checks belong to the `crux,flash-disk` driver, so they hold in every image with the device, whatever its file systems are.
+They cannot see a FAT or ext2 volume that C code mounts without a devicetree entry.
+
+**Why one page for `prog-size`.** LittleFS appends records to a block. With a smaller size, a page that already holds an acknowledged record is written again for the next one, and a power cut that damages the whole page would lose the older record.
+Each open file and the volume need more RAM for it: `cache-size` bytes for a file, twice that for the volume.
+That an eMMC damages a whole page is an assumption, not a measurement.
+
+No physical-board result exists for this selection. The scenario `tests/framework/persistent_volume` runs it against an eMMC model.
+It cuts the power at each write and flush command of one upload and one removal, always between two commands and from one start state of the volume.
+
+### Reliance Edge on a flash disk partition
+
+An enabled `crux,fstab,reliance-edge` entry (Experimental) puts the Reliance Edge volume of `CONFIG_CRUX_FILE_RELIANCE_EDGE` on a partition of its own of a `crux,flash-disk` device.
+Use it when the volume shares an eMMC with image slots.
+[The eMMC composition](emmc-reliance-composition.md#selection) describes the file system, its source and its licence.
+
+```dts
+/ {
+    crux_framework_storage: crux-framework-storage {
+        compatible = "crux,fstab,reliance-edge";
+        mount-point = "/data";
+        partition = <&volume_partition>;   /* as in the LittleFS example above */
+    };
+};
+```
+
+The entry defines a mount object, as Zephyr's own `zephyr,fstab,...` entries do. The framework mounts the entry with the label `crux_framework_storage` by itself; an application mounts another entry with `FS_FSTAB_DECLARE_ENTRY()` and `fs_mount()`.
+The volume is exactly the partition: the adapter adds its start, and refuses a mount, a format, a read and a write outside it.
+With that label, `CONFIG_CRUX_FS_RELIANCE_EDGE_SECTOR_OFFSET` and `_SECTOR_COUNT` get their values from the partition, so leave them out of the configuration.
+In a configuration folder of your own (`CRUX_RELIANCE_EDGE_CONFIG_DIR`), leave `ullSectorOffset` in the volume table at 0: with an entry, a mount and a format refuse any other value with `-EINVAL`, before they read the disk.
+
+The build refuses:
+
+| What | Why |
+| --- | --- |
+| A second enabled entry | The adapter serves one volume |
+| A partition that is not an enabled child of the `partitions` node of an enabled `crux,flash-disk` device, or `CONFIG_CRUX_FLASH_DISK` off | Only that driver checks that the partitions do not overlap |
+| A partition of the bootloader or the update agent: the chosen `zephyr,code-partition`; the node label `slot0_partition` to `slot15_partition`, `slot0_ns_partition`, `slot1_ns_partition`, `boot_partition`, `scratch_partition`, `crux_update_counter_partition` or `crux_update_record_partition`; or a `label` with the word `image`, `slot`, `mcuboot` or `crux-update` | The volume would replace an image or the update state. **The build cannot recognise a slot that has only names of its own**, so give each slot one of these and declare every slot, enabled, in the application's devicetree too |
+| A partition that an enabled `zephyr,fstab,littlefs` entry also has | A LittleFS mount formats a partition that holds no LittleFS |
+| A partition smaller than one sector of 512 bytes | The sector count would be 0, which stands for the rest of the disk |
+| Sector values that differ from the partition | The volume would be another range than the one that the overlap check covers |
+| The property `automount` | The framework or the application mounts |
+| `CONFIG_FS_LITTLEFS_BLK_DEV` | LittleFS on a block device takes the whole disk |
+| A `crux,flash-disk` device and a volume without an entry whose sector range covers a partition of the device, or runs to the end of the disk | The volume would destroy the partition. Set `CONFIG_CRUX_FS_RELIANCE_EDGE_OTHER_DISK` (Experimental) when the volume is on another disk; a mount and a format then refuse the disk of the device |
+| A Reliance Edge configuration without atomic rename, without a commit on create, mkdir, rename, unlink, sync or close, or with a block size below 4096 or not a multiple of the device's `erase-block-size` | A replaced settings file, an acknowledged upload or both copies of the root record could be lost |
+
+**The build also cannot see a partition that NVS, Settings or a LittleFS mount written in C uses.** On the partition of the volume, each would overwrite the data of the other, so give each a partition of its own.
+
+**What fixes the stored format.** The block size, the name length limit, the numbers of direct and indirect pointers, the stored options such as timestamps and owners, and the sector count belong to the formatted volume.
+An image with another value does not mount the volume and writes nothing. A change therefore needs a new preparation of the device, which deletes its accounts, keys and files. Choose the size before the first device.
+
+**Size.** Replacing an image needs room for the old and the new file together. The File service limits must allow it too (`CONFIG_CRUX_FRAMEWORK_SFTP_FILE_MAX_BYTES`, `CONFIG_CRUX_FRAMEWORK_SFTP_AREA_MAX_BYTES`).
+On a full volume the existing accounts still log in and files can be removed. Creating an account there either succeeds or answers a store error and changes nothing.
+
+**When data is durable.** An upload is durable when its close returned success, and its final name when the rename returned success.
+After an error from a sync, a close or a rename, a restart shows the state before the call or the state after it.
+The file system has no checksum for file content, so a consumer that needs integrity, such as the update agent, checks a digest itself.
+
+**After an I/O error** the volume is read-only until the next mount: reads work, and uploads, account changes and a factory reset fail. The framework does not mount again by itself, so restart the device.
+
+**Threads and handles.** Each thread that ever uses the volume takes one of `CONFIG_CRUX_FS_RELIANCE_EDGE_TASK_COUNT` entries (16 in a framework image, 8 otherwise), and a thread beyond them gets `-ENOMEM`.
+Open files and directories share `CONFIG_CRUX_FS_RELIANCE_EDGE_HANDLE_COUNT` handles (12 and 8). Raise both for a product with more threads or larger File pools.
+
+**Before the first product release,** the adapter tests (`tests/native/file_reliance`) and the power-cut replay (`tests/native/emmc_powercut`) must pass with the Reliance Edge source that the product is built from. CI runs them with the source of the west group only.
+If that source checks another number of option bits than the six of the west group source, set the number for the adapter tests with `-DCRUX_RELIANCE_OPTION_BITS=<1 to 8>`: one more than the highest bit that the test prints as `refused`.
+
+No physical-board result exists for this selection. `tests/native/framework_reliance_volume` runs it in the framework against an eMMC model, with the cuts of the LittleFS scenario above, and `tests/zephyr/framework_reliance_link` links it for the RT1060.
+
 ## Recipes for consumers
 
 This section is guidance. It restates the contract above and adds no function, option or
@@ -353,7 +468,7 @@ Appending is the three existing calls in this order, on a handle that the caller
    position where it was.
 3. `crux_file_seek(file, size)`. EOF itself is a valid offset (`tests/native/file_fatfs/main.c:534`).
    A larger offset gives `CRUX_FILE_ERR_OUT_OF_RANGE` and a sparse extension is not supported
-   (`components/file/ports/linux/file_linux.c:183-199`, `components/file/ports/zephyr/file_native.c:426-456`).
+   (`components/file/ports/linux/file_linux.c:183-199`, `components/file/ports/zephyr/file_native.c:458-488`).
 4. `crux_file_write(file, data, length, &transferred)`, then `crux_file_sync(file)` where the data
    must reach the medium.
 
@@ -362,7 +477,7 @@ returns `CRUX_FILE_PARTIAL`, and an explicit no-space error returns `CRUX_FILE_E
 Accepted bytes are not rolled back, and after an error `transferred` may be lower than what
 reached the file. On the Zephyr FatFs path Zephyr's `fatfs_write` discards the count of `f_write`
 when it fails (`subsys/fs/fat_fs.c:225-232`, Zephyr v4.4.0), and
-`components/file/ports/zephyr/file_native.c:412-415` then reports zero transferred. For errors
+`components/file/ports/zephyr/file_native.c:444-447` then reports zero transferred. For errors
 from other providers the count is not verified. Read the size again and seek again before
 retrying, and do not retry the whole record blindly.
 `crux_file_sync()` returning OK acknowledges the provider's flush and not power-loss safety, and no
@@ -380,7 +495,8 @@ nothing more about it.
   "...")`. Count the most handles that the product's code holds at once, and add those that other
   Crux services in the same image hold.
 - A Zephyr image sets the pools with `CONFIG_CRUX_FILE_POOL_SIZE` (default 4, range 4 to 32) and
-  `CONFIG_CRUX_FILE_DIR_POOL_SIZE` (default 2, range 1 to 8) in `zephyr/Kconfig`. The Host build has
+  `CONFIG_CRUX_FILE_DIR_POOL_SIZE` (default 2, range 1 to 8) in `zephyr/Kconfig`. With both the File
+  service and the [file log](logging-contract.md#file-log) the defaults are 5 and 3. The Host build has
   the CMake cache variables `CRUX_FILE_POOL_SIZE` and `CRUX_FILE_DIR_POOL_SIZE` with the same
   defaults and ranges (`components/file/CMakeLists.txt`). 4 is the minimum that File itself
   requires (`components/file/src/file.c:5`). One value holds for the whole image: every user of
@@ -450,6 +566,7 @@ int product_storage_start(void)
 ```
 
 `tests/native/file_littlefs_blk` shows that the mount with the flag leaves a blank and a damaged disk as they are, and that the same mount without it formats the damaged one.
+In a framework image, `CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP` does steps 1 and 2 ([framework specification, section 5.4](framework/design/framework-spec.md#54-storage-and-configuration)).
 `samples/file/basic` formats after a failed mount because its partition is simulated; do not copy that into a product.
 
 ### Rename limits
@@ -480,7 +597,8 @@ volume in use.
 
 ## Verified native mapping and limits
 
-Pinned Zephyr is `684c9e8f32e4373a21098559f748f06915f950c9`.
+This mapping was read at Zephyr `684c9e8f32e4373a21098559f748f06915f950c9`. `west.yml` now pins
+v4.5.0, and the line numbers below were not checked again there.
 `include/zephyr/fs/fs.h` and `subsys/fs/fs.c` supply open/read/write/seek/sync/
 close/unlink, with native object/errno translation kept private. Absolute seek
 needs checked offset conversion and size inspection; it must not silently narrow.

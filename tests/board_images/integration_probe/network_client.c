@@ -189,7 +189,7 @@ static int settle_contexts(int64_t round_deadline)
     return 0;
 }
 
-void controller_network_report(void)
+void probe_network_report(void)
 {
     struct k_mem_slab *rx;
     struct k_mem_slab *tx;
@@ -209,7 +209,7 @@ void controller_network_report(void)
            (long long)k_uptime_get(), link, address_ready, service_ready);
 }
 
-int controller_network_init(void)
+int probe_network_init(void)
 {
     address_ready = false;
     service_ready = false;
@@ -241,7 +241,7 @@ int controller_network_init(void)
         idle_contexts = observed;
         baseline_valid = true;
         printk("M3_NET_BASELINE contexts=%u\n", idle_contexts);
-        controller_network_report();
+        probe_network_report();
     }
     return address_ready ? 0 : result;
 }
@@ -259,19 +259,19 @@ static int perform_exchange(unsigned int protocol, unsigned int trial, unsigned 
     printk("M3_NET_EXCHANGE trial=%u protocol=%u sequence=%u result=%d "
            "monotonic_ms=%lld elapsed_ms=%lld\n",
            trial, protocol, sequence, result, (long long)ended, (long long)(ended - start));
-    controller_network_report();
+    probe_network_report();
     if (owned_sockets != 0) {
         return -EBUSY;
     }
     if (settle_contexts(deadline) < 0) {
-        controller_network_report();
+        probe_network_report();
         return -ETIMEDOUT;
     }
-    controller_network_report();
+    probe_network_report();
     return result;
 }
 
-int controller_network_pair(unsigned int trial, unsigned int sequence, int64_t deadline)
+int probe_network_pair(unsigned int trial, unsigned int sequence, int64_t deadline)
 {
     if (interface == NULL || !address_ready || trial == 0 || sequence == 0) {
         return -EINVAL;
@@ -282,7 +282,7 @@ int controller_network_pair(unsigned int trial, unsigned int sequence, int64_t d
     service_ready = false;
     deadline = MIN(deadline, k_uptime_get() + 14000);
     if (settle_contexts(deadline) < 0) {
-        controller_network_report();
+        probe_network_report();
         return -ETIMEDOUT;
     }
     int result = perform_exchange(1, trial, sequence, deadline);
@@ -290,11 +290,11 @@ int controller_network_pair(unsigned int trial, unsigned int sequence, int64_t d
         result = perform_exchange(2, trial, sequence, deadline);
     }
     service_ready = result == 0;
-    controller_network_report();
+    probe_network_report();
     return result;
 }
 
-int controller_network_round(unsigned int trial)
+int probe_network_round(unsigned int trial)
 {
     if (interface == NULL || !address_ready || trial == 0) {
         return -EINVAL;
@@ -303,14 +303,14 @@ int controller_network_round(unsigned int trial)
         return -EBUSY;
     }
     service_ready = false;
-    controller_network_report();
+    probe_network_report();
     int failures = 0;
     int64_t round_start = k_uptime_get();
     int64_t round_deadline = round_start + 150000;
     printk("M3_NET_ROUND_BUDGET trial=%u started_ms=%lld deadline_ms=%lld\n", trial,
            (long long)round_start, (long long)round_deadline);
     if (settle_contexts(round_deadline) < 0) {
-        controller_network_report();
+        probe_network_report();
         return -ETIMEDOUT;
     }
     for (unsigned int protocol = 1; protocol <= 2; ++protocol) {
@@ -323,6 +323,6 @@ int controller_network_round(unsigned int trial)
         }
     }
     service_ready = failures == 0;
-    controller_network_report();
+    probe_network_report();
     return failures == 0 ? 0 : -EIO;
 }

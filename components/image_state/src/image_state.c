@@ -199,7 +199,8 @@ crux_image_result_t crux_image_request_test(crux_image_slot_t slot)
     crux_image_slot_state_t state = CRUX_IMAGE_SLOT_EMPTY;
     crux_image_result_t result = request_checks(slot, &state);
     if (result == CRUX_IMAGE_OK && state == CRUX_IMAGE_SLOT_STAGED) {
-        /* The stock order: the magic, then the swap information. Never the confirm flag. */
+        /* The stock order: the magic, then the swap information where the bootloader's library
+         * writes it (the port says). Never the confirm flag. */
         result = crux_image_port_write_magic(slot);
         if (result == CRUX_IMAGE_OK) {
             result = crux_image_port_write_swap_info_test(slot);

@@ -52,16 +52,20 @@ class SystemSources(unittest.TestCase):
 
     def test_the_other_trees_still_refuse_every_zephyr_header_that_system_uses_natively(self):
         # System needs <zephyr/drivers/watchdog.h>, <zephyr/drivers/hwinfo.h> and
-        # <zephyr/sys/reboot.h> inside Crux. A product never needs them, and no zone lists them.
+        # <zephyr/sys/reboot.h> inside Crux. A product never needs them. Only the adapter zone lists
+        # one of them, the reset, for the fatal error handler: crux_system_reset() refuses interrupt
+        # context.
         for header in ("zephyr/drivers/watchdog.h", "zephyr/drivers/hwinfo.h",
                        "zephyr/sys/reboot.h", "fsl_wdog.h"):
             for tree in ("tests/framework/fixture/image/src", "framework/src", "framework/compose", "framework/ports/zephyr", "framework/include"):
+                allowed = (tree, header) == ("framework/ports/zephyr", "zephyr/sys/reboot.h")
                 with tempfile.TemporaryDirectory() as directory:
                     path = pathlib.Path(directory) / tree / "x.c"
                     path.parent.mkdir(parents=True)
                     path.write_text(f"#include <{header}>\n")
                     found = check_boundary.check(directory)
-                    self.assertEqual([header], [v.include for v in found], f"{tree}: {header}")
+                    self.assertEqual([] if allowed else [header], [v.include for v in found],
+                                     f"{tree}: {header}")
 
     def test_a_private_system_header_fails_in_every_tree(self):
         for name in ("crux/system_zephyr.h", "crux/system_port.h", "system_port.h"):

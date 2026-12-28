@@ -1,0 +1,10 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/ {
+	chosen {
+		zephyr,entropy = &crux_test_entropy;
+	};
+
+	crux_test_entropy: crux-test-entropy {
+		compatible = "crux,test-entropy";
+	};
+};

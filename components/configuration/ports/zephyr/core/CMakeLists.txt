@@ -1,5 +1,5 @@
 # The Configuration core on Zephyr (ADR-0004 phase 0, Experimental): the parameter mechanism, the character
-# rule, and the port for a build that has no provider yet (#16), which answers NOT_SUPPORTED to a load and a
+# rule, and the port for a build that has no provider yet, which answers NOT_SUPPORTED to a load and a
 # save instead of the image failing to link. The module's CMake adds this directory only under
 # CONFIG_CRUX_CONFIGURATION_CORE, which CONFIG_CRUX_CONFIG_SERVICE and CONFIG_CRUX_MGMT_STATUS select.
 #

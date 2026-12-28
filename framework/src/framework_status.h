@@ -4,7 +4,7 @@
 
 /*
  * What the framework shows through the status service (specification section 4.3, "Reporting"):
- * the controller state, the application state, safe mode, the boot counter and how the boot was
+ * the device state, the application state, safe mode, the boot counter and how the boot was
  * classified, the watchdog state, the last-fault record, the thread with the least unused stack and
  * the health of each service. The start function implements these (framework/src/framework.c); the
  * composition zone adds them to the status service as project items
@@ -17,7 +17,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-void crux_framework_status_controller(char *text, size_t size);
+void crux_framework_status_device(char *text, size_t size);
 void crux_framework_status_app(char *text, size_t size);
 bool crux_framework_status_safe_mode(void);
 uint32_t crux_framework_status_boot_counter(void);
@@ -26,7 +26,7 @@ void crux_framework_status_watchdog(char *text, size_t size);
 void crux_framework_status_last_fault(char *text, size_t size);
 void crux_framework_status_stack(char *text, size_t size);
 
-/* The health of one service (service_id_t of controller_state.h) as the status service shows it:
+/* The health of one service (service_id_t of device_state.h) as the status service shows it:
  * absent, healthy, degraded or failed. */
 void crux_framework_status_health(int service, char *text, size_t size);
 

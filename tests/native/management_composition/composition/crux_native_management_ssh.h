@@ -1,5 +1,6 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /*
- * The SSH services on the native_sim services composition (Issue #197): the wolfSSH provider with
+ * The SSH services on the native_sim services composition: the wolfSSH provider with
  * the command line over SSH and SFTP, beside the HTTPS listener, on the same Access core,
  * credential store and file service. Test only, as crux_native_management.h states. The host key is
  * held in test form: see ssh_test_host_key_guard.h and docs/ssh-integrated-image.md.
@@ -16,7 +17,6 @@
 typedef enum {
     CRUX_NATIVE_MANAGEMENT_SSH_STARTED = 0,
     CRUX_NATIVE_MANAGEMENT_SSH_FAILED_HOST_KEY,
-    CRUX_NATIVE_MANAGEMENT_SSH_FAILED_CLI,
     CRUX_NATIVE_MANAGEMENT_SSH_FAILED_PROVIDER
 } crux_native_management_ssh_start_t;
 
@@ -40,7 +40,8 @@ crux_native_management_ssh_start_t crux_native_management_ssh_start(void);
 /*
  * Prints "SSH-MEASURE", when it changed, with the heap's peak and current bytes and the deepest
  * host stack seen on a worker and on the listener. Simulation results only: a 64-bit image, whose
- * threads run on host stacks. See docs/ssh-wolf-provider.md#resource-use.
+ * threads run on host stacks. See docs/ssh-wolf-provider.md#resource-use. Defined in
+ * crux_native_management_ssh_measure.c, because it reads a private provider probe.
  */
 void crux_native_management_ssh_report(void);
 

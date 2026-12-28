@@ -11,7 +11,7 @@ If:
     - zephyr/.*
     - tests/native/.*
     - tests/board_images/.*
-    - tests/controller_(probe|network|network_stack|integrated)/.*
+    - tests/integration_probe/.*
     - tests/(gpio|i2c|spi)/evkb/.*
     - tests/(gpio_physical|networking_physical|networking_physical_native)/.*
     - tests/consumer_system/app/.*
@@ -45,7 +45,7 @@ If:
     - zephyr/.*
     - tests/native/.*
     - tests/board_images/.*
-    - tests/controller_(probe|network|network_stack|integrated)/.*
+    - tests/integration_probe/.*
     - tests/(gpio|i2c|spi)/evkb/.*
     - tests/(gpio_physical|networking_physical|networking_physical_native)/.*
     - tests/consumer_system/app/.*

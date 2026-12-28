@@ -29,10 +29,11 @@ if CRUX_MANAGEMENT_BENCH_IMAGE
 # check_bench_guard.py finds it, and must be listed in bench_declaration.json.
 
 config CRUX_BENCH_TEST_HOST_KEY
-	bool "SSH host key in test form: a static buffer, never wiped (D5)"
+	bool "SSH host key in test form: generated on the bench, under the declaration (D5)"
 	help
-	  The credential store generates the key from the TRNG and the provider borrows it from a static
-	  buffer for the life of the image. No product rule exists for holding and wiping a host key.
+	  The credential store generates the key from the TRNG on the bench, so the key is accepted only
+	  under the bench declaration. crux_ssh_start() of <crux/ssh_zephyr.h> loads it and wipes its
+	  copy once the provider holds its own; the provider wipes its copy at stop.
 
 config CRUX_BENCH_NO_TIME_SOURCE
 	bool "No time source: times are relative to boot (D7)"

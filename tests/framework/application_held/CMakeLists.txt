@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 
-# The held-application scenario of the controller framework on native_sim: the fixture application
+# The held-application scenario of the framework on native_sim: the fixture application
 # of ../fixture in the production watchdog configuration with no watchdog (criterion 19). This file
 # names no source or include directory of the framework.
 

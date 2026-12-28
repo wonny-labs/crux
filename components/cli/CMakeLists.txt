@@ -47,7 +47,7 @@ if(CRUX_BUILD_SERIAL AND CRUX_BUILD_THREAD)
     target_compile_options(crux_cli_console PRIVATE -Wall -Wextra -Wpedantic -Werror)
 endif()
 
-# The provider of crux_cli_port_event over the security events (Issue #242), which a composition
+# The provider of crux_cli_port_event over the security events, which a composition
 # links by name. An object target, so that a final link always takes it, and a second provider of the
 # port is a duplicate symbol. The record never carries the line.
 if(CRUX_BUILD_SECURITY_EVENT)

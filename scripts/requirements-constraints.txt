@@ -8,7 +8,8 @@
 # Resolved for:
 #   zephyr 41d10b59730406bbab4ca9f1fbbe9e96aafb4966 (v4.5.0): scripts/requirements-base.txt,
 #     requirements-build-test.txt and requirements-run-test.txt
-#   mcuboot 725d63c9d5bc1bb572d802e7a768daf504186daf: scripts/requirements.txt
+#   mcuboot d7a6b3d9f4e3c3781c27bf7b6c401fff9c6d4b46: scripts/requirements.txt (the same file as at
+#     725d63c9, for which it was resolved, so the resolution stands)
 #   with west==1.5.0 and pytest==9.0.3, the versions that scripts/bootstrap-zephyr.sh and
 #   .devcontainer/Dockerfile install.
 # Produced on 7 December 2026 with `pip install --dry-run --report` for CPython 3.12 (the Python of

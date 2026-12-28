@@ -1,6 +1,6 @@
 /* The session table and the session lookup, on the server thread.
  *
- * What a lookup receives, from the review of #184, and the rule here for each:
+ * What a lookup receives, and the rule here for each:
  *
  * - A NUL in a header value ends the captured value early. Every check compares a whole expected
  *   value with the whole captured one, by length and content, so a captured prefix of a token, of

@@ -51,7 +51,7 @@ observable; no rollback of native effects after an I/O error is promised.
 The standard [Zephyr software CI workflow](../.github/workflows/zephyr.yml) runs
 [`scripts/test-storage-simulators.sh`](../scripts/test-storage-simulators.sh).
 This automated gate executes seven File cases on each of the 32-bit and 64-bit
-`native_sim` platforms, ten Configuration Settings/NVS cases on 64-bit `native_sim`,
+`native_sim` platforms, eleven Configuration Settings/NVS cases on 64-bit `native_sim`,
 and two Configuration source-staging regressions. All provider cases must execute
 and pass; skipped, filtered or build-only results do not satisfy the gate. The
 script also checks that source staging leaves the pinned Settings/NVS sources

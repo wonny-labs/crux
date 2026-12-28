@@ -1,4 +1,4 @@
-/* The event provider of the session module (Issue #319): each report to its web.* record, on the
+/* The event provider of the session module: each report to its web.* record, on the
  * recording fake of the security event contract. The provider is the file that a product image
  * links, and this suite does not link the session module, so the fake port of the other suites does
  * not take its place. */

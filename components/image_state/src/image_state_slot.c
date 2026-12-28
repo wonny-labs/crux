@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /*
  * The slot-state table: a slot's state from its header and trailer. Pure.
  */
@@ -11,7 +12,7 @@ static bool flag_defined(crux_image_port_flag_t flag)
 static crux_image_result_t derive_running(const crux_image_port_slot_view_t *view,
                                           crux_image_slot_state_t *state)
 {
-    /* Under revert the bootloader erases a slot whose magic is not good, so it cannot be running.
+    /* Under revert the bootloader refuses a slot whose magic is not good, so it cannot be running.
      */
     if (view->magic != CRUX_IMAGE_PORT_MAGIC_GOOD) {
         *state = CRUX_IMAGE_SLOT_INVALID;
@@ -55,7 +56,7 @@ crux_image_result_t crux_image_slot_state_derive(bool is_running,
          * STAGED needs an erased trailer. The table leaves a stale flag under an unset magic open,
          * and the contract takes the safe reading. With image_ok set, a request that writes the
          * magic would make the slot PENDING_PERMANENT, which this contract never creates (row I2).
-         * With copy_done set it would read TRIED and be erased at the next reset.
+         * With copy_done set it would read TRIED and be refused at the next reset.
          */
         bool erased = view->image_ok == CRUX_IMAGE_PORT_FLAG_UNSET &&
                       view->copy_done == CRUX_IMAGE_PORT_FLAG_UNSET;

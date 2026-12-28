@@ -1,11 +1,13 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /*
  * The serial console and Crux Logging on one emulated UART (CONFIG_CRUX_CLI_CONSOLE_UART_SHARED,
  * Experimental), and the progress hook of the Crux service threads. Text written before the console
  * starts goes out directly; at a prompt a log line clears the input line and the line is redrawn;
  * at a password prompt the typed bytes are never redrawn; a burst reports its drops; the console
- * and the security event drain report progress at least once a second; a panic writes the text that
- * waits in the console's queue first, and later log text goes straight out. Test only: the entropy
- * is test-only. Public headers only.
+ * and the security event drain report progress at least once a second; every failed login has the
+ * same answer, and security event lines show only while a session is open; a panic writes the text
+ * that waits in the console's queue first, and later log text goes straight out. Test only: the
+ * entropy is test-only. Public headers only.
  */
 #include <crux/access.h>
 #include <crux/cli.h>
@@ -36,6 +38,10 @@ enum { ROOT_SLOT_A = 1, ROOT_SLOT_B = 2 };
 #define SECRET_START "shared-secret"
 #define SECRET_END "-is-not-shown"
 #define CLEAR "\r\x1b[K"
+/* Two names of the same form: one gets an account, the other never does. */
+#define ACCOUNT "operator"
+#define ACCOUNT_PASSWORD "correct-horse-battery"
+#define NO_ACCOUNT "operatox"
 
 static const char *const admin_permissions[] = {CRUX_ACCESS_PERMISSION_MANAGE};
 static const crux_access_role_t roles[] = {
@@ -101,20 +107,26 @@ static void drain(void)
     }
 }
 
-static void expect(const char *text)
+/* Waits until the capture holds the text, and returns where. */
+static char *wait_for(const char *text)
 {
     for (int attempt = 0; attempt < 1000; ++attempt) {
         drain();
         char *found = strstr(capture, text);
         if (found != NULL) {
-            size_t consumed = (size_t)(found - capture) + strlen(text);
-            memmove(capture, &capture[consumed], captured - consumed + 1u);
-            captured -= consumed;
-            return;
+            return found;
         }
         k_msleep(10);
     }
     zassert_unreachable("the UART did not carry \"%s\"; it carried \"%s\"", text, capture);
+    return capture;
+}
+
+static void expect(const char *text)
+{
+    size_t consumed = (size_t)(wait_for(text) - capture) + strlen(text);
+    memmove(capture, &capture[consumed], captured - consumed + 1u);
+    captured -= consumed;
 }
 
 /* Types bytes as a terminal does, with no line end added. */
@@ -131,6 +143,57 @@ static void settle(void)
         drain();
         k_msleep(10);
     }
+}
+
+/* Waits until the console has handled the line of every event so far: each has reached Logging, and
+ * a line logged after them is out. */
+static void pass_events(void)
+{
+    static unsigned passes;
+    char mark[32];
+    crux_security_event_stats_t stats;
+    for (int attempt = 0; attempt < 1000; ++attempt) {
+        zassert_equal(crux_security_event_get_stats(&stats), CRUX_OK);
+        if (stats.delivered == stats.emitted) {
+            break;
+        }
+        drain();
+        k_msleep(10);
+    }
+    zassert_equal(stats.delivered, stats.emitted, "an event did not reach Logging");
+    passes += 1u;
+    (void)snprintk(mark, sizeof(mark), "events passed %u", passes);
+    zassert_equal(crux_log_write(CRUX_LOG_INFO, "shared", mark), CRUX_OK);
+    (void)wait_for(mark);
+    settle();
+}
+
+/* Answers the two login prompts, waits for the reply, and keeps what followed the password. */
+static void log_in(const char *user, const char *password, const char *reply)
+{
+    pass_events();
+    captured = 0;
+    capture[0] = '\0';
+    type(user);
+    type("\r");
+    expect("password: ");
+    type(password);
+    type("\r");
+    (void)wait_for(reply);
+    pass_events();
+}
+
+/* The capture without its digits, so that two moments compare equal. */
+static void copy_without_digits(char *copy, size_t capacity)
+{
+    size_t length = 0;
+    for (size_t index = 0; index < captured && length + 1u < capacity; ++index) {
+        if (capture[index] < '0' || capture[index] > '9') {
+            copy[length] = capture[index];
+            length += 1u;
+        }
+    }
+    copy[length] = '\0';
 }
 
 static void *start_services_and_console(void)
@@ -158,6 +221,8 @@ ZTEST_SUITE(cli_console_shared, NULL, start_services_and_console, NULL, NULL, NU
 
 ZTEST(cli_console_shared, test_01_boot_text_and_the_prompt_share_the_uart)
 {
+    pass_events();
+    zassert_is_null(strstr(capture, "evt="), "\"%s\"", capture);
     expect("shared: before the console");
     expect("login: ");
 }
@@ -214,7 +279,41 @@ ZTEST(cli_console_shared, test_04_the_console_and_the_drain_report_progress)
     zassert_equal(atomic_get(&reports[CRUX_SERVICE_THREAD_WEB_SESSION_WORKER]), 0);
 }
 
-ZTEST(cli_console_shared, test_05_a_panic_writes_the_queued_text_first)
+ZTEST(cli_console_shared, test_05_every_failed_login_has_the_same_answer)
+{
+    static char wrong_password[1024];
+    static char no_account[1024];
+    type("!setup\r");
+    expect("new user: ");
+    type(ACCOUNT "\r");
+    expect("password: ");
+    type(ACCOUNT_PASSWORD "\r");
+    expect("repeat: ");
+    type(ACCOUNT_PASSWORD "\r");
+    expect("account created");
+    expect("login: ");
+    log_in(ACCOUNT, "not-the-password", "login failed");
+    copy_without_digits(wrong_password, sizeof(wrong_password));
+    log_in(NO_ACCOUNT, "not-the-password", "login failed");
+    copy_without_digits(no_account, sizeof(no_account));
+    zassert_true(strcmp(wrong_password, no_account) == 0,
+                 "the two replies differ: \"%s\" and \"%s\"", wrong_password, no_account);
+}
+
+ZTEST(cli_console_shared, test_06_security_events_show_only_in_a_session)
+{
+    log_in(ACCOUNT, ACCOUNT_PASSWORD, "> ");
+    expect("crux.security: evt=access.login_ok ");
+    expect("user=" ACCOUNT " ");
+    expect("shared: events passed ");
+    expect("> ");
+    type("logout\r");
+    (void)wait_for("login: ");
+    pass_events();
+    zassert_is_null(strstr(capture, "evt="), "\"%s\"", capture);
+}
+
+ZTEST(cli_console_shared, test_07_a_panic_writes_the_queued_text_first)
 {
     /* The console and the log thread are idle at the prompt. */
     settle();
@@ -223,14 +322,18 @@ ZTEST(cli_console_shared, test_05_a_panic_writes_the_queued_text_first)
      * which nothing drains until the panic. The test's own checks come after the unlock. */
     k_sched_lock();
     crux_status_t queued = crux_log_write(CRUX_LOG_INFO, "shared", "queued before the panic");
+    (void)crux_log_write(CRUX_LOG_WARN, "crux.security", "evt=before.the.panic");
     while (log_process()) {
     }
     uint32_t unprocessed = log_buffered_cnt();
     drain();
     bool written_early = strstr(capture, "queued before the panic") != NULL;
     log_panic();
+    (void)crux_log_write(CRUX_LOG_WARN, "crux.security", "evt=after.the.panic");
     crux_status_t direct = crux_log_write(CRUX_LOG_ERROR, "shared", "after the panic");
     k_sched_unlock();
+    settle();
+    zassert_is_null(strstr(capture, "evt="), "\"%s\"", capture);
     zassert_equal(queued, CRUX_OK);
     zassert_equal(direct, CRUX_OK);
     zassert_equal(unprocessed, 0u, "the backend did not take the message before the panic");

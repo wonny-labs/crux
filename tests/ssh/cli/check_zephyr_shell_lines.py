@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Keep zephyr_shell_lines.h equal to what the pinned Zephyr registers.
 
-The tests of Issue #193 run these lines on the SSH entry points, and each must be an unknown command. The
+The SSH command line tests run these lines on the SSH entry points, and each must be an unknown command. The
 list is generated, so that a command of the shell is not missed by memory: every root command registered
 under Zephyr's own directories, and each subcommand of `kernel`, including `kernel thread`, with some lines
 that show the shell's own syntax. Modules outside the Zephyr tree are not scanned. With --write it updates the

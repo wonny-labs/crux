@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Mutations of the real-server checks of Issue #220, on synthetic answers.
+"""Mutations of the real-server checks of the web example, on synthetic answers.
 
 tests/native/management_services/e2e/server_checks.py runs these checks against a native_sim image. Each test here
 feeds one a correct answer, which must pass, and answers that break one rule each: the wrong policy, a policy

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gathers the browser cases' result lines into one results file that names its revision (Issue #220).
+"""Gathers the browser cases' result lines into one results file that names its revision.
 
 web/e2e appends one JSON line per case, with its suite, target and outcome. This writes them as one document
 with the revision, whether the tree had changes, the target and the profile, and the count of each outcome, so

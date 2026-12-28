@@ -9,7 +9,8 @@ finds it too and skips it there, because that job installs no SPSDK.
 
 The tests create throwaway RSA-3072 and RSA-2048 key sets in a temporary directory outside every Git
 work tree and delete them. The images and the fixtures come from tests/build/test_hab_sign_image.py.
-Nothing here verifies a signature or says what a boot ROM accepts.
+Each signing runs the independent signature check of zephyr/boot/hab_verify_image.py against the SRK
+hash of the key set before the image is written. Nothing here says what a boot ROM accepts.
 """
 import contextlib
 import importlib.util
@@ -66,12 +67,28 @@ class ThrowawaySigning(unittest.TestCase):
         for medium, data in cls.inputs.items():
             (cls.work / f"{medium}.bin").write_bytes(data)
 
-    def sign(self, medium, bits, keys_bits=None):
-        output = self.work / f"{medium}-rsa{bits}.signed.bin"
+    def sign(self, medium, bits, keys_bits=None, extra=()):
+        output = self.work / f"{medium}-rsa{bits}{''.join(extra)}.signed.bin"
         code = tool.main(["sign", str(self.work / f"{medium}.bin"), "--medium", medium,
                           "--keys", str(self.work / f"rsa{keys_bits or bits}"), "--key-size", str(bits),
-                          "-o", str(output)])
+                          "-o", str(output), *extra])
         return code, output
+
+    def test_the_unlock_option_changes_the_csf_only(self):
+        for medium in ("nor", "emmc"):
+            with self.subTest(medium=medium):
+                code, release = self.sign(medium, 3072)
+                self.assertEqual(0, code)
+                code, revocation = self.sign(medium, 3072, extra=("--unlock-srk-revocation",))
+                self.assertEqual(0, code)
+                release, revocation = release.read_bytes(), revocation.read_bytes()
+                csf = struct.unpack_from("<I", release, IVT[medium] + 24)[0] - START[medium]
+                self.assertEqual(release[:csf], revocation[:csf])
+                self.assertEqual(len(release), len(revocation))
+                self.assertEqual(["0xbe", "0xbe", "0xca", "0xbe", "0xca"],
+                                 tool.read_csf(release, medium)["commands"])
+                self.assertEqual(["0xbe", "0xbe", "0xca", "0xbe", "0xca", "0xb2"],
+                                 tool.read_csf(revocation, medium)["commands"])
 
     def test_each_set_signs_each_medium_with_its_key_size(self):
         for medium in ("nor", "emmc"):
@@ -102,6 +119,32 @@ class ThrowawaySigning(unittest.TestCase):
                 dcd = struct.unpack_from("<I", signed, IVT[medium] + 12)[0] - START[medium]
                 self.assertEqual(parts["dcd"], signed[dcd:dcd + len(parts["dcd"])])
                 self.assertEqual(parts["entry"], struct.unpack_from("<I", signed, IVT[medium] + 4)[0])
+
+    def test_each_srk_of_the_set_signs_with_the_same_srk_table(self):
+        """The keys command writes CSF and IMG keys for every SRK; signing with SRK N selects N in Install SRK
+        and carries the same SRK table, so the SRK hash does not change."""
+        code, output = self.sign("nor", 3072)
+        self.assertEqual(0, code)
+        tables = {0: self.srk_table_of(output.read_bytes())}
+        for index in (1, 2, 3):
+            with self.subTest(index=index):
+                output = self.work / f"nor-srk{index}.signed.bin"
+                code = tool.main(["sign", str(self.work / "nor.bin"), "--medium", "nor", "--keys",
+                                  str(self.work / "rsa3072"), "--key-size", "3072", "-o", str(output),
+                                  "--srk-index", str(index)])
+                self.assertEqual(0, code)
+                signed = output.read_bytes()
+                self.assertEqual(index, tool.read_csf(signed, "nor", "image")["srk_index"])
+                tables[index] = self.srk_table_of(signed)
+                self.assertEqual(tables[0], tables[index])
+
+    @staticmethod
+    def srk_table_of(signed):
+        """The SRK table record that the Install SRK command of a signed NOR image points to."""
+        csf = struct.unpack_from("<I", signed, IVT["nor"] + 24)[0] - START["nor"]
+        location = struct.unpack_from(">I", signed, csf + 4 + 8)[0]
+        length = struct.unpack_from(">H", signed, csf + location + 1)[0]
+        return signed[csf + location:csf + location + length]
 
     def test_the_pinned_spsdk_parses_the_signed_container_of_each_medium(self):
         """The project rule: every signed image must pass `nxpimage hab parse`, NOR and eMMC alike."""

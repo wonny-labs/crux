@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 # ADR-0004 phase 1b (Experimental): the serial console with the first-account setup, started through the
 # public composition interface <crux/cli_zephyr.h>, on native_sim. No hardware: it builds and runs a
 # native_sim image and never flashes or resets anything.
@@ -10,6 +11,9 @@
 #    public headers and links only public targets. It builds, its five cases pass (the run has a time limit),
 #    the configuration shows the console symbols, and the ELF defines the start and the event port.
 # 3. The refusals: a console without Access, and a console beside a Zephyr shell, stop the configuration.
+#
+# 4. The console that shares its UART with Logging (shared/), and its refusals.
+# 5. The commands that modules register at build time, and the build's check of them (modules/run.sh).
 #
 # CI runs this from scripts/test-management-module.sh, in the job of the Mbed profile, which has the mbedtls
 # and tf-psa-crypto projects; so does any workspace that enables them. native_sim needs a Linux host.
@@ -95,7 +99,7 @@ timeout -k 10 "${CRUX_CONSOLE_RUN_TIMEOUT:-300}" "$build/zephyr/zephyr.exe" --fl
     > "$out/shared-run.log" 2>&1 ||
     { tail -40 "$out/shared-run.log" >&2; fail 'the shared fixture failed to run, or ran past its time limit'; }
 grep -q 'PROJECT EXECUTION SUCCESSFUL' "$out/shared-run.log" || fail 'the shared fixture did not report success'
-grep -q 'pass = 5, fail = 0' "$out/shared-run.log" || fail 'the shared fixture did not pass its five cases'
+grep -q 'pass = 7, fail = 0' "$out/shared-run.log" || fail 'the shared fixture did not pass its seven cases'
 config="$build/zephyr/.config"
 grep -qx 'CONFIG_CRUX_CLI_CONSOLE_UART_SHARED=y' "$config" || fail 'the shared fixture is not in the shared mode'
 ! grep -qx 'CONFIG_LOG_BACKEND_UART=y' "$config" || fail "the shared fixture kept Zephyr's UART backend"
@@ -116,3 +120,6 @@ refuse_shared shared-with-uart-backend 'requires CONFIG_LOG_BACKEND_UART=n' CONF
 refuse_shared shared-without-logging 'CONFIG_CRUX_CLI_CONSOLE_UART_SHARED needs CONFIG_CRUX_LOGGING' CONFIG_CRUX_LOGGING=n
 refuse_shared shared-other-rate 'CONFIG_CRUX_CLI_CONSOLE_BAUD_RATE (9600) differs' CONFIG_CRUX_CLI_CONSOLE_BAUD_RATE=9600
 printf "ok: a shared console beside Zephyr's UART backend, one without Crux Logging, and one at another rate than its UART are refused\n"
+
+# 5. Commands that modules register at build time with CRUX_CLI_MODULE(), and the build's list and check of them.
+CRUX_CONSOLE_OUTPUT="$out" "$fixture/modules/run.sh"

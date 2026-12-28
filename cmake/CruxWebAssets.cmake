@@ -1,6 +1,6 @@
 include_guard(GLOBAL)
 
-# Packages a built web folder into a web image (Issue #189), with no Node.js: a host-side Python tool
+# Packages a built web folder into a web image, with no Node.js: a host-side Python tool
 # compresses and hashes each file, checks the budget and the bundle, and writes a C source of data, a
 # private asset table and one CRUX_WEB_ROUTE per asset. Call it before crux_web_routes() for the same
 # target, which then reads the generated source and generates one registered resource for each asset.

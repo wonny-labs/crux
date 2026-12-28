@@ -23,7 +23,7 @@ The [architecture overview](docs/architecture.md) describes the public capabilit
 
 You need Git, Docker, VS Code with the Dev Containers extension, and 30 to 40 GiB of free disk. [Getting started](docs/getting-started.md) covers native Linux and Windows with WSL2.
 
-Then follow [the normal path](docs/getting-started.md#the-normal-path): clone the repository, read the container's USB warning, open the Dev Container and let it set itself up.
+Then follow [the normal path](docs/getting-started.md#the-normal-path): clone the repository; if a proxy re-signs TLS, add your organisation's root CA ([`.devcontainer/certs/`](.devcontainer/certs/README.md)); read the container's USB warning; open the Dev Container and let it set itself up.
 
 Next: choose a path.
 

@@ -1,6 +1,6 @@
-#include "controller.h"
-#include "controller_health.h"
 #include "device_input.h"
+#include "periodic.h"
+#include "periodic_health.h"
 
 #include <crux/time.h>
 #include <zephyr/kernel.h>
@@ -81,8 +81,7 @@ static void publish_network(struct network_snapshot value)
 static bool fault_budget(int64_t now, int64_t request_deadline)
 {
     struct network_snapshot value = read_network();
-    return value.active &&
-           controller_probe_fault_allowed(now, request_deadline, value.window_end_ms);
+    return value.active && probe_fault_allowed(now, request_deadline, value.window_end_ms);
 }
 
 static void run_network(void *a, void *b, void *c)
@@ -91,7 +90,7 @@ static void run_network(void *a, void *b, void *c)
     ARG_UNUSED(b);
     ARG_UNUSED(c);
     struct network_snapshot value = {.completed_ms = -1, .window_end_ms = -1};
-    value.status = controller_network_init();
+    value.status = probe_network_init();
     publish_network(value);
     printk("M3_NET_OWNER_INIT result=%d automatic_window=0\n", value.status);
     if (value.status != 0) {
@@ -101,7 +100,7 @@ static void run_network(void *a, void *b, void *c)
     int64_t next_idle_report = k_uptime_get() + 1000;
     while (!atomic_cas(&network_window_request, 1, 2)) {
         if (k_uptime_get() >= next_idle_report) {
-            controller_network_report();
+            probe_network_report();
             next_idle_report = k_uptime_get() + 1000;
         }
         k_sleep(K_MSEC(100));
@@ -138,7 +137,7 @@ static void run_network(void *a, void *b, void *c)
             k_sleep(K_MSEC(100));
             continue;
         }
-        value.status = controller_network_pair(1, value.sequence + 1, now + 14000);
+        value.status = probe_network_pair(1, value.sequence + 1, now + 14000);
         if (value.status != 0) {
             value.ok = false;
             break;
@@ -160,7 +159,7 @@ static void run_network(void *a, void *b, void *c)
            value.status);
     /* Observe native return after the window without starting another transaction. */
     for (unsigned int report = 0; report < 3; ++report) {
-        controller_network_report();
+        probe_network_report();
         k_sleep(K_MSEC(1000));
     }
 }
@@ -187,13 +186,13 @@ static void run_work(void *a, void *b, void *c)
     ARG_UNUSED(b);
     ARG_UNUSED(c);
     int time_init = crux_realtime_init();
-    int device_init = controller_device_init();
+    int device_init = probe_device_init();
 #if defined(CONFIG_CRUX_INTEGRATION_PROBE_INTEGRATED)
     printk("M3_INIT time=%d device=%d stimulus=SW5 network=required\n", time_init, device_init);
 #else
     printk("M3_INIT time=%d device=%d stimulus=unqualified network=held\n", time_init, device_init);
 #endif
-    controller_schedule_t schedule = {.deadline_ms = k_uptime_get(), .period_ms = 100};
+    periodic_schedule_t schedule = {.deadline_ms = k_uptime_get(), .period_ms = 100};
     for (uint32_t cycle = 0;; ++cycle) {
         (void)k_sleep(K_TIMEOUT_ABS_MS(schedule.deadline_ms));
         if (atomic_get(&stall_request) == 1) {
@@ -228,9 +227,9 @@ static void run_work(void *a, void *b, void *c)
                 }
             }
         }
-        controller_reading_t reading = controller_observe(cycle);
+        periodic_reading_t reading = periodic_observe(cycle);
         int pressed = -1;
-        int device_status = device_init == 0 ? controller_device_read(&pressed) : device_init;
+        int device_status = device_init == 0 ? probe_device_read(&pressed) : device_init;
         struct work_snapshot value = {
             .completed_ms = k_uptime_get(),
             .sequence = cycle + 1,
@@ -246,7 +245,7 @@ static void run_work(void *a, void *b, void *c)
                    value.sequence, (long long)value.completed_ms, value.time_status, value.pressed,
                    value.device_status);
         }
-        if (controller_schedule_advance(&schedule, k_uptime_get()) != CRUX_OK) {
+        if (periodic_schedule_advance(&schedule, k_uptime_get()) != CRUX_OK) {
             value.ok = false;
             publish_snapshot(value);
             printk("M3_WORK_FAILED schedule\n");
@@ -420,12 +419,12 @@ int main(void)
         k_thread_create(&network_thread, network_stack, K_THREAD_STACK_SIZEOF(network_stack),
                         run_network, NULL, NULL, NULL, 6, 0, K_NO_WAIT);
     (void)k_thread_name_set(network, "m3-network");
-    controller_health_t network_health;
-    (void)controller_health_init(&network_health, 16000);
+    periodic_health_t network_health;
+    (void)periodic_health_init(&network_health, 16000);
 #endif
     const struct device *watchdog = DEVICE_DT_GET_OR_NULL(DT_ALIAS(watchdog0));
-    controller_health_t health;
-    (void)controller_health_init(&health, 500);
+    periodic_health_t health;
+    (void)periodic_health_init(&health, 500);
     int64_t continuous_health_ms = -1;
     int64_t next_report = 0;
     bool arm_attempted = false;
@@ -443,18 +442,18 @@ int main(void)
         struct network_snapshot net = read_network();
 #endif
         int64_t now = k_uptime_get();
-        controller_progress_t progress = {
+        periodic_progress_t progress = {
             .completed_ms = value.completed_ms, .sequence = value.sequence, .ok = value.ok};
 #if defined(CONFIG_CRUX_INTEGRATION_PROBE_INTEGRATED)
         struct net_if *iface = net_if_get_default();
         bool network_current = net.ok && net.active && now < net.window_end_ms && iface != NULL &&
                                net_if_is_carrier_ok(iface);
-        controller_progress_t net_progress = {
+        periodic_progress_t net_progress = {
             .completed_ms = net.completed_ms, .sequence = net.sequence, .ok = network_current};
         bool healthy =
-            controller_health_joint_observe(&health, &network_health, now, progress, net_progress);
+            periodic_health_joint_observe(&health, &network_health, now, progress, net_progress);
 #else
-        bool healthy = controller_health_observe(&health, now, progress);
+        bool healthy = periodic_health_observe(&health, now, progress);
 #endif
         if (!healthy) {
             continuous_health_ms = -1;
@@ -464,7 +463,7 @@ int main(void)
         if (atomic_cas(&arm_request, 1, 0)) {
 #if defined(CONFIG_CRUX_INTEGRATION_PROBE_INTEGRATED)
             if (!healthy || !net.active ||
-                !controller_probe_arm_allowed(now, continuous_health_ms, net.window_end_ms)) {
+                !probe_arm_allowed(now, continuous_health_ms, net.window_end_ms)) {
 #else
             if (!healthy || continuous_health_ms < 0 || now - continuous_health_ms < 1000) {
 #endif
@@ -532,8 +531,8 @@ int main(void)
                    "network_sequence=%u network_completed_ms=%lld network_active=%d "
                    "network_status=%d window_end_ms=%lld\n",
                    (long long)now, healthy, value.sequence,
-                   controller_readiness(value.time_ready && healthy, value.device_status == 0,
-                                        network_current && healthy, true),
+                   periodic_readiness(value.time_ready && healthy, value.device_status == 0,
+                                      network_current && healthy, true),
                    net.sequence, (long long)net.completed_ms, net.active, net.status,
                    (long long)net.window_end_ms);
             printk("M3_STACK worker_status=%d worker_object=%zu worker_usable=%zu "
@@ -546,7 +545,7 @@ int main(void)
 #else
             printk("M3_OBSERVER_ALIVE monotonic_ms=%lld healthy=%d sequence=%u readiness=%d\n",
                    (long long)now, healthy, value.sequence,
-                   controller_readiness(value.time_ready, value.device_status == 0, false, true));
+                   periodic_readiness(value.time_ready, value.device_status == 0, false, true));
             printk("M3_STACK worker_status=%d worker_object=%zu worker_usable=%zu "
                    "worker_unused=%zu main_status=%d main_usable=%zu main_unused=%zu\n",
                    worker_result, sizeof(work_stack), K_THREAD_STACK_SIZEOF(work_stack),

@@ -1,4 +1,4 @@
-"""Execution-specific enforcement; broad Issue #24 enforcement remains separate."""
+"""Execution-specific enforcement; broad boundary enforcement is separate."""
 from pathlib import Path
 import json
 import subprocess

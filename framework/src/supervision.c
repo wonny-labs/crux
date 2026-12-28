@@ -118,6 +118,27 @@ supervision_action_t crux_framework_supervision_poll(supervision_t *state, uint6
     return SUPERVISION_FEED;
 }
 
+bool crux_framework_supervision_fault(supervision_t *state, uint64_t now_ms,
+                                      const supervision_channels_t *channels,
+                                      boot_fault_reason_t *reason, char name[BOOT_NAME_SIZE])
+{
+    if (state == NULL) {
+        return false;
+    }
+    if (crux_framework_supervision_poll(state, now_ms, channels) == SUPERVISION_LATCH) {
+        state->report_due = true;
+    }
+    if (state->latched) {
+        if (reason != NULL) {
+            *reason = state->reason;
+        }
+        if (name != NULL) {
+            memcpy(name, state->name, BOOT_NAME_SIZE);
+        }
+    }
+    return state->latched;
+}
+
 bool crux_framework_supervision_timing_valid(uint32_t timeout_ms, uint32_t period_ms)
 {
     return timeout_ms > 0u && period_ms > 0u && (uint64_t)timeout_ms >= 2u * (uint64_t)period_ms;

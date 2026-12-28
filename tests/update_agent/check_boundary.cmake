@@ -5,10 +5,11 @@ cmake_minimum_required(VERSION 3.28)
 # Boundary check of the update agent component, run as a test with `cmake -P`. It reads the sources
 # and fails when the public header or the portable core names a native facility:
 #
-#   - the public header includes only <stdbool.h>, <stddef.h>, <stdint.h> and <crux/image_state.h>;
-#   - neither the public header, the portable core nor the private port includes or names a Zephyr,
+#   - the public header includes only <stdbool.h>, <stddef.h>, <stdint.h> and <crux/image_state.h>,
+#     and the service header only <stdbool.h>, <stdint.h> and <crux/update_agent.h>;
+#   - neither a public header, the portable core nor the private port includes or names a Zephyr,
 #     MCUboot, bootutil, flash-area, NVS or PSA facility, or a frozen thread or sync header;
-#   - only crux/update_agent.h is under include/.
+#   - only crux/update_agent.h and crux/update_agent_service.h are under include/.
 #
 # Input: -DCOMPONENT_DIR=<components/update_agent>
 if(NOT DEFINED COMPONENT_DIR)
@@ -16,18 +17,22 @@ if(NOT DEFINED COMPONENT_DIR)
 endif()
 
 set(public_header "${COMPONENT_DIR}/include/crux/update_agent.h")
-file(STRINGS "${public_header}" includes REGEX "^[ \t]*#[ \t]*include")
-set(allowed "<stdbool.h>" "<stddef.h>" "<stdint.h>" "<crux/image_state.h>")
-foreach(line IN LISTS includes)
-    string(REGEX REPLACE "^[ \t]*#[ \t]*include[ \t]*" "" header "${line}")
-    string(STRIP "${header}" header)
-    if(NOT header IN_LIST allowed)
-        message(FATAL_ERROR "the public header includes ${header}, which is outside the contract")
-    endif()
-endforeach()
+set(service_header "${COMPONENT_DIR}/include/crux/update_agent_service.h")
+function(check_includes path)
+    file(STRINGS "${path}" includes REGEX "^[ \t]*#[ \t]*include")
+    foreach(line IN LISTS includes)
+        string(REGEX REPLACE "^[ \t]*#[ \t]*include[ \t]*" "" header "${line}")
+        string(STRIP "${header}" header)
+        if(NOT header IN_LIST ARGN)
+            message(FATAL_ERROR "${path} includes ${header}, which is outside the contract")
+        endif()
+    endforeach()
+endfunction()
+check_includes("${public_header}" "<stdbool.h>" "<stddef.h>" "<stdint.h>" "<crux/image_state.h>")
+check_includes("${service_header}" "<stdbool.h>" "<stdint.h>" "<crux/update_agent.h>")
 
 file(GLOB core_files "${COMPONENT_DIR}/src/*.c" "${COMPONENT_DIR}/src/*.h")
-set(checked ${public_header} ${core_files})
+set(checked ${public_header} ${service_header} ${core_files})
 set(forbidden_patterns
     "zephyr/"
     "mcuboot"
@@ -57,7 +62,7 @@ endforeach()
 file(GLOB_RECURSE headers_under_include "${COMPONENT_DIR}/include/*")
 foreach(header IN LISTS headers_under_include)
     get_filename_component(name "${header}" NAME)
-    if(NOT name STREQUAL "update_agent.h")
+    if(NOT name STREQUAL "update_agent.h" AND NOT name STREQUAL "update_agent_service.h")
         message(FATAL_ERROR "unexpected public header ${header}")
     endif()
 endforeach()

@@ -112,7 +112,7 @@ static uint64_t charge(crux_file_root_t r, uint64_t size)
 
 /* Whether a root may go from counting before to counting after for one file. Nothing that grows
  * passes a root that is already above its limit, as a binding can find it. */
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): a root, then counts in a fixed order
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): a root, then counts in a fixed order */
 static bool limit_allows(crux_file_root_t r, uint64_t before, uint64_t after)
 {
     const struct root_limit *l = &limits[r];
@@ -121,7 +121,7 @@ static bool limit_allows(crux_file_root_t r, uint64_t before, uint64_t after)
 }
 
 /* One file of the root went from counting before to counting after. */
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): a root, then counts in a fixed order
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): a root, then counts in a fixed order */
 static void limit_move(crux_file_root_t r, uint64_t before, uint64_t after)
 {
     struct root_limit *l = &limits[r];
@@ -287,7 +287,7 @@ static uint64_t write_end(const struct crux_file *f, size_t l)
 
 /* Count a limited handle's transfer. A provider count is exact only after OK with a known position;
  * otherwise the size is read again, and when that fails the furthest end counts. */
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the arguments of transfer, in its order
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the arguments of transfer, in its order */
 static void limit_after_transfer(size_t s, size_t l, size_t c, crux_file_result_t result,
                                  bool write)
 {

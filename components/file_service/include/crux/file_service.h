@@ -3,8 +3,9 @@
  * @brief Declared file areas, with permissions, limits and bounded transfers, for management
  * channels.
  *
- * Status: Experimental (ADR-0001 decision 4). It has no Zephyr composition outside tests/ yet,
- * and a change is listed in the release notes.
+ * Status: Experimental (ADR-0001 decision 4). Outside tests/, its one Zephyr composition is the
+ * framework's file area (framework/compose/file_area_start.c), and a change is listed in the
+ * release notes.
  *
  * Thread context only. crux_file_service_start() must return before any other operation starts.
  * Every operation except crux_file_service_resolve() can wait on storage, so a server runs them on
@@ -31,7 +32,7 @@ extern "C" {
 enum { CRUX_FILE_SERVICE_MANAGED = 1u << 0, CRUX_FILE_SERVICE_DIRECT = 1u << 1 };
 
 /** One directory that clients may reach. Strings are borrowed for the program's life. */
-// NOLINTNEXTLINE(clang-analyzer-optin.performance.Padding): reads as a table, and it stays constant
+/* NOLINTNEXTLINE(clang-analyzer-optin.performance.Padding): reads as a table, kept constant */
 typedef struct {
     const char *name;             /**< Client-visible, 1 to 15 characters of [a-z0-9_-]. */
     crux_file_root_t root;        /**< A root the composition bound. */

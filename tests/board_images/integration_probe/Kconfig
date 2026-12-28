@@ -1,4 +1,4 @@
-mainmenu "Crux reference controller"
+mainmenu "Crux integration probe"
 
 source "Kconfig.zephyr"
 
@@ -54,7 +54,7 @@ config CRUX_INTEGRATION_PROBE_DEFERRED_OUTPUT
 	default n
 	help
 	  Private diagnostic evaluation only, with bounded native logging resources.
-	  This is not an adopted network or integrated-controller output profile.
+	  This is not an adopted network or integrated probe output profile.
 
 config CRUX_INTEGRATION_PROBE_NATIVE_OUTPUT
 	bool "Use bounded native deferred UART output in the probe reference consumer"

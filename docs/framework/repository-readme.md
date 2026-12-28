@@ -2,7 +2,7 @@
 
 The framework is the optional layer of [Crux](https://github.com/wonny-labs/crux), a reusable embedded software platform, for building devices.
 
-- **Framework:** common controller services your application builds on: web management over HTTPS, serial command line, time synchronisation, health supervision.
+- **Framework:** common device services your application builds on: web management over HTTPS, serial command line, time synchronisation, health supervision.
 - **Starter template:** the [application template](../../templates/product/README.md), the starting point of a product repository, copied once.
 
 It is part of the Zephyr module `crux`.
@@ -16,7 +16,7 @@ To try it without a board, follow the [Quick start](#quick-start), which uses th
 
 - **Startup:** one start function, `crux_framework_start()`, starts the services in a defined order, and a Kconfig switch leaves a service out.
 - **Web management over HTTPS:** status and parameters, with a packaged web page.
-- **Serial command line:** first-account setup, and operator commands such as reboot, recovery and factory reset behind a login.
+- **Command line:** on serial, first-account setup, Crux [account commands](../cli-contract.md#account-commands), operator commands such as reboot, recovery and [factory reset](capabilities.md#factory-reset), with a Settings File selection the [network address commands](capabilities.md#network-address), and the [commands that a product's module adds](../../templates/product/README.md#add-a-command); on the Wolf profile only, also [SSH and SFTP](capabilities.md#ssh-and-sftp), in place of web management. As Experimental options, off by default, also the [update commands](capabilities.md#update-commands) for a signed image.
 - **Time synchronisation:** sets the Crux Time clock over SNTP (Simple Network Time Protocol).
 - **Health supervision:** watchdog, boot counter and safe mode.
 
@@ -73,7 +73,7 @@ Read these Crux guides:
 |---|---|
 | Understand the source trees, the zones, the threads and how Crux is consumed | [Architecture](architecture.md), with the [glossary](glossary.md) |
 | Know what is built and what has run on a board | [Roadmap](roadmap.md) |
-| Start a product repository on the framework | [Application template](../../templates/product/README.md), with the [framework overview](design/controller-framework.md) |
+| Start a product repository on the framework | [Application template](../../templates/product/README.md), with the [framework overview](design/framework.md) |
 | Make a first change, from a branch to a pull request | [First change](first-change.md), then [CONTRIBUTING.md](../../CONTRIBUTING.md) and the [framework checks](contributing.md) |
 | Add a capability | [Adding a capability](adding-a-capability.md) and [the composition zone](composition-zone.md) |
 | Review a change | [Reviewing](reviewing.md) |

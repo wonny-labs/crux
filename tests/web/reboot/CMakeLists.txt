@@ -1,4 +1,4 @@
-# GET and POST /api/v1/system/reboot of Issue #214, on the real Web core, session module, Access core and
+# GET and POST /api/v1/system/reboot, on the real Web core, session module, Access core and
 # reboot service, with the fakes of tests/reboot, fake session ports and the fake transport. All of these
 # exist only when Crux builds its own tests.
 #

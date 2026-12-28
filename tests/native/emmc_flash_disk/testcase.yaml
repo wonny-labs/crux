@@ -10,6 +10,10 @@ tests:
   crux.emmc.flash_disk.read_only:
     extra_configs:
       - CONFIG_CRUX_FLASH_DISK_READ_ONLY=y
+  crux.emmc.flash_disk.refuse_erase:
+    extra_configs:
+      - CONFIG_IS_BOOTLOADER=y
+      - CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE=y
   crux.emmc.flash_disk.flush_control:
     extra_configs:
       - CONFIG_CRUX_FLASH_DISK_FLUSH_CONTROL=y

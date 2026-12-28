@@ -169,14 +169,14 @@ static psa_status_t open_steps(psa_key_id_t key, const uint8_t *aad, size_t aad_
     return status;
 }
 
-// The port's shape, which a provider implements, puts the nonce next to the tag.
-// NOLINTBEGIN(bugprone-easily-swappable-parameters)
+/* The port's shape, which a provider implements, puts the nonce next to the tag. */
+/* NOLINTBEGIN(bugprone-easily-swappable-parameters) */
 crux_credential_result_t crux_credential_port_open(const uint8_t *aad, size_t aad_length,
                                                    const uint8_t *sealed, size_t length,
                                                    const uint8_t nonce[CRUX_CREDENTIAL_NONCE_BYTES],
                                                    const uint8_t tag[CRUX_CREDENTIAL_TAG_BYTES],
                                                    uint8_t *plain)
-// NOLINTEND(bugprone-easily-swappable-parameters)
+/* NOLINTEND(bugprone-easily-swappable-parameters) */
 {
     psa_key_id_t key = PSA_KEY_ID_NULL;
     psa_status_t status = device_key_import(&key);

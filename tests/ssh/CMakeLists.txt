@@ -1,5 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
 # A test composition: it exists only when Crux builds its own tests, and it is the same fake that the
-# CLI (#193) and SFTP (#194) Host tests link.
+# CLI and SFTP Host tests link.
 add_library(crux_ssh_fake STATIC fake_provider.c)
 target_include_directories(crux_ssh_fake PUBLIC .)
 target_link_libraries(crux_ssh_fake PUBLIC crux_ssh_provider PRIVATE crux_ssh_wire)
@@ -48,6 +49,9 @@ set_tests_properties(Ssh.Boundaries PROPERTIES TIMEOUT 30)
 
 # Each session's own tests. It adds them in its directory, so it has no need to change this file.
 add_subdirectory(access)
+add_subdirectory(admission)
+add_subdirectory(wait)
 add_subdirectory(wire)
 add_subdirectory(cli)
 add_subdirectory(sftp)
+add_subdirectory(server)

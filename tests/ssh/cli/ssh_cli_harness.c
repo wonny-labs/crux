@@ -192,6 +192,8 @@ static crux_status_t shim_write(crux_ssh_channel_t *channel, const void *buffer,
     status = crux_ssh_fake_provider()->write(channel, buffer, length, transferred);
     if (status == CRUX_ERR_TIMEOUT) {
         write_timed_out();
+    } else if (status == CRUX_OK && *transferred > 0 && ssh_cli_shim.on_write != NULL) {
+        ssh_cli_shim.on_write(ssh_cli_shim.hook_context);
     }
     return status;
 }

@@ -8,7 +8,17 @@
  * of the running image and a fake counter store (counter_store.c). Between two boots the hand
  * model of the bootloader runs (model.c). The emmc configuration runs the same cases with the slots
  * on the eMMC model (write block 512) instead of the flash simulator, except the power cuts, and
- * adds a geometry case. Software evidence only (ADR-0005).
+ * adds a geometry case. The record_flash configuration runs the default cases with the record-slot
+ * provider (CONFIG_CRUX_UPDATE_AGENT_RECORD_FLASH) in place of NVS. The emmc_counter_store
+ * configuration keeps the slots, the counter store (its flash-area provider in place of the fake),
+ * the attempt record and a data partition with a file system and settings on the eMMC model, and
+ * adds the cases that erase the settings, format or erase the data partition and check the
+ * counter store. The all_options configuration adds the provisioned-product option, whose empty or
+ * damaged store refuses every update, and an image that imgtool signed at build time.
+ * Every configuration also runs the change of the image signing key: a release signed by the
+ * standby key, the refusal of the retired key after it, and the return to the old image without a
+ * confirm.
+ * Software evidence only (ADR-0005).
  */
 #include "image_state_port.h"
 #include "suite.h"
@@ -17,11 +27,19 @@
 #include "update_agent_zephyr.h"
 #include "version_vectors.h"
 
+#if defined(CONFIG_CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH)
+#include "emmc_sim.h"
+#endif
+
 #include <bootutil/bootutil_public.h>
+#if defined(CONFIG_CRUX_UPDATE_AGENT_COUNTER)
+#include <crux/update_agent_service.h>
+#endif
 #include <string.h>
 #include <zephyr/drivers/flash.h>
 #include <zephyr/kvss/nvs.h>
 #include <zephyr/storage/flash_map.h>
+#include <zephyr/sys/util.h>
 #include <zephyr/ztest.h>
 
 const crux_update_config_t suite_config = {SUITE_HEADER_SIZE, SUITE_LOAD_ADDRESS};
@@ -84,12 +102,14 @@ static bool record_get(crux_image_attempt_t *attempt)
     return present;
 }
 
+#if !SUITE_RECORD_ON_EMMC /* only the record cut case compares records */
 static bool attempts_equal(const crux_image_attempt_t *a, const crux_image_attempt_t *b)
 {
     return a->slot == b->slot && a->requested == b->requested &&
            crux_image_version_compare(&a->version, &b->version) == 0 &&
            a->version.build == b->version.build;
 }
+#endif
 
 /* Slot 0 holds a confirmed 1.0.0 image and runs; slot 1 and the record partition are erased. */
 static void fresh(void *fixture)
@@ -100,6 +120,7 @@ static void fresh(void *fixture)
     model_install_confirmed(0, running_image, running_size);
     composition_set_running_slot(true, 0);
     composition_set_standby(COMPOSITION_STANDBY_PRESENT);
+    composition_set_key_change(false, 0);
 #if defined(CONFIG_CRUX_UPDATE_AGENT_COUNTER)
     counter_store_set(COUNTER_STORE_OK, 1u); /* the running image's counter, provisioned */
 #endif
@@ -109,6 +130,7 @@ static void fresh(void *fixture)
 
 static void *suite_setup(void)
 {
+    composition_init();
     flash_cut_init();
     image_keys_init();
     running_size = image_build(running_image, sizeof(running_image), 1, 0, 0, false);
@@ -121,14 +143,21 @@ ZTEST_SUITE(update_agent_native, NULL, suite_setup, fresh, NULL, NULL);
 /* A full update over the real bootutil: test boot, confirm, acknowledge (PC10, TR14, TR15). */
 ZTEST(update_agent_native, test_request_then_confirm)
 {
+    size_t reports = composition_progress_calls();
     zassert_equal(begin(candidate, candidate_size), CRUX_UPDATE_OK, "begin failed");
     zassert_equal(status().state, CRUX_UPDATE_STATE_WAITING_RESET, "not WAITING_RESET");
-    zassert_true(composition_progress_calls() > 0, "no progress call");
+    zassert_true(composition_progress_calls() > reports, "no progress report");
 
     struct boot_swap_state requested = trailer(1);
     zassert_equal(requested.magic, BOOT_MAGIC_GOOD, "no request magic");
-    zassert_equal(requested.swap_type, BOOT_SWAP_TYPE_TEST, "not a test request");
+    /* The revert variant of boot_set_next writes no swap information (CMakeLists.txt). */
+    zassert_equal(requested.swap_type, BOOT_SWAP_TYPE_NONE, "the request wrote swap information");
+    zassert_equal(requested.copy_done, BOOT_FLAG_UNSET, "the request wrote copy_done");
     zassert_equal(requested.image_ok, BOOT_FLAG_UNSET, "the request confirmed the image");
+    /* The provider's second request step accepts what the variant wrote. The agent alone cannot
+     * show this: on a refused request it reads the slot back as PENDING_TEST and goes on. */
+    zassert_equal(crux_image_port_write_swap_info_test(1), CRUX_IMAGE_OK,
+                  "the provider refuses its own request");
     crux_image_attempt_t attempt;
     zassert_true(record_get(&attempt) && attempt.requested && attempt.slot == 1, "no record");
 
@@ -151,6 +180,43 @@ ZTEST(update_agent_native, test_request_then_confirm)
     zassert_false(record_get(&attempt), "record not cleared");
     reboot();
     zassert_equal(status().state, CRUX_UPDATE_STATE_IDLE, "not IDLE after acknowledge");
+}
+
+/* The check of the previous image over the flash and the PSA Crypto providers. */
+ZTEST(update_agent_native, test_previous_image_is_verified)
+{
+    zassert_equal(crux_update_previous_verify(), CRUX_UPDATE_ERR_STATE, "accepted in IDLE");
+    zassert_equal(begin(candidate, candidate_size), CRUX_UPDATE_OK, "begin failed");
+    reboot();
+    zassert_equal(status().state, CRUX_UPDATE_STATE_TESTING, "not TESTING after the reset");
+
+    const uint32_t digest = model_slot_digest(0);
+    size_t reports = composition_progress_calls();
+    zassert_equal(crux_update_previous_verify(), CRUX_UPDATE_OK, "the old image was refused");
+    zassert_true(composition_progress_calls() > reports + 1u, "no report during the read");
+    zassert_equal(model_slot_digest(0), digest, "the check changed the slot");
+
+    memcpy(other, running_image, running_size);
+    other[SUITE_HEADER_SIZE] ^= 0x01u;
+    model_install_confirmed(0, other, running_size);
+    zassert_equal(crux_update_previous_verify(), CRUX_UPDATE_ERR_VERIFY, "a changed body byte");
+
+    /* The key-hash entry follows the metadata header and the SHA-256 entry. Byte 10 of the image
+     * header holds the size of the protected area. */
+    memcpy(other, running_image, running_size);
+    const size_t key_hash = SUITE_HEADER_SIZE + SUITE_BODY_SIZE + other[10] + 4u + 36u;
+    zassert_equal(other[key_hash], 0x01u, "not the key-hash entry");
+    other[key_hash + 4u] ^= 0x01u;
+    model_install_confirmed(0, other, running_size);
+    zassert_equal(crux_update_previous_verify(), CRUX_UPDATE_ERR_VERIFY, "a changed key hash");
+
+    /* An image of the standby key carries the hash of that key. */
+    const size_t size = image_build_signed(other, sizeof(other), 1, 0, 0, IMAGE_SIGNER_STANDBY,
+                                           IS_ENABLED(CONFIG_CRUX_UPDATE_AGENT_COUNTER), 1u);
+    model_install_confirmed(0, other, size);
+    zassert_equal(crux_update_previous_verify(), CRUX_UPDATE_OK, "the standby key's image");
+    zassert_equal(status().state, CRUX_UPDATE_STATE_TESTING, "the check ended the trial");
+    zassert_equal(crux_update_confirm(), CRUX_UPDATE_OK, "confirm failed");
 }
 
 /* A test boot that is not confirmed reverts at the next reset (PC13, case 7). */
@@ -236,7 +302,162 @@ ZTEST(update_agent_native, test_refusals_leave_the_slot_untouched)
     zassert_equal(boot_record().running_slot, 1, "the standby-signed image does not run");
 }
 
-/* Row U2 on NVS: after a cut at any byte of a store or a clear, the previous or the new record. */
+/*
+ * The change of the image signing key (docs/update-agent-contract.md, "Moving to the standby key"):
+ * the release that makes the change is signed by the standby key, and while it runs the composition
+ * trusts that key alone. Where the counter check is on, its security counter is above the old
+ * image's (1), and the counter of the images offered after it is higher again, so a stored minimum
+ * raised from a refused image would show.
+ */
+#define KEY_CHANGE_COUNTER 2u
+#define NEXT_COUNTER 3u
+
+static size_t build_with_counter(uint8_t *out, uint8_t minor, image_signer_t signer,
+                                 uint32_t counter)
+{
+    return image_build_signed(out, SUITE_IMAGE_MAX, 1, minor, 0, signer,
+                              IS_ENABLED(CONFIG_CRUX_UPDATE_AGENT_COUNTER), counter);
+}
+
+static void expect_stored_counter(uint32_t expected)
+{
+#if defined(CONFIG_CRUX_UPDATE_AGENT_COUNTER)
+    uint32_t value = 0;
+    zassert_equal(counter_store_get(&value), COUNTER_STORE_OK, "no stored minimum");
+    zassert_equal(value, expected, "stored minimum %u, expected %u", value, expected);
+#else
+    ARG_UNUSED(expected);
+#endif
+}
+
+/* Stages release 1.1.0, signed by the standby key, in slot 1 and resets into its trial. */
+static void start_key_change(void)
+{
+    size_t size = build_with_counter(other, 1, IMAGE_SIGNER_STANDBY, KEY_CHANGE_COUNTER);
+    composition_set_key_change(true, 1);
+    zassert_equal(begin(other, size), CRUX_UPDATE_OK, "the release that changes the key failed");
+    zassert_equal(status().state, CRUX_UPDATE_STATE_WAITING_RESET, "not WAITING_RESET");
+    reboot();
+    zassert_equal(status().state, CRUX_UPDATE_STATE_TESTING, "not TESTING after the reset");
+    zassert_equal(boot_record().running_slot, 1, "the new release does not run");
+    zassert_false(boot_record().running_confirmed, "confirmed without a confirm");
+    expect_stored_counter(1u);
+}
+
+/* Confirms the release on trial, resets again and acknowledges the outcome. */
+static void finish_key_change(void)
+{
+    zassert_equal(crux_update_confirm(), CRUX_UPDATE_OK, "confirm failed");
+    /* With the counter check on, the raise needs the running image to verify, here with the changed
+     * key set. With the check off, this checks nothing. */
+    expect_stored_counter(KEY_CHANGE_COUNTER);
+    reboot();
+    zassert_equal(boot_record().running_slot, 1, "the confirmed release does not run");
+    zassert_true(boot_record().running_confirmed, "the running release is not confirmed");
+    zassert_equal(boot_record().running_version.minor, 1, "another image runs");
+    zassert_equal(status().outcome, CRUX_IMAGE_OUTCOME_CONFIRMED, "not CONFIRMED");
+    zassert_equal(crux_update_acknowledge(), CRUX_UPDATE_OK, "acknowledge failed");
+    zassert_equal(status().state, CRUX_UPDATE_STATE_IDLE, "not IDLE after acknowledge");
+}
+
+/*
+ * After the change an image signed by the retired key is refused for its signature, and neither
+ * slot changes: slot 0 still holds the old image, so an erase would show as well as a write. Then
+ * the positive control: the same version and counter, signed by the new active key, is staged.
+ */
+static void expect_retired_key_refused(void)
+{
+    const uint32_t staging = model_slot_digest(0);
+    const uint32_t running = model_slot_digest(1);
+    zassert_false(model_slot_blank(0), "no old image that an erase would remove");
+
+    size_t size = build_with_counter(other, 2, IMAGE_SIGNER_ACTIVE, NEXT_COUNTER);
+    zassert_equal(begin(other, size), CRUX_UPDATE_ERR_SIGNATURE, "the retired key's image");
+    zassert_equal(status().state, CRUX_UPDATE_STATE_IDLE, "state changed by a refusal");
+    zassert_equal(model_slot_digest(0), staging, "a refusal changed the staging slot");
+    zassert_equal(model_slot_digest(1), running, "a refusal changed the running slot");
+    crux_image_attempt_t attempt;
+    zassert_false(record_get(&attempt), "a refusal wrote the record");
+    expect_stored_counter(KEY_CHANGE_COUNTER);
+
+    size = build_with_counter(other, 2, IMAGE_SIGNER_STANDBY, NEXT_COUNTER);
+    zassert_equal(begin(other, size), CRUX_UPDATE_OK, "the new active key's image was refused");
+    zassert_equal(status().state, CRUX_UPDATE_STATE_WAITING_RESET, "not WAITING_RESET");
+    zassert_not_equal(model_slot_digest(0), staging, "nothing was staged");
+}
+
+/*
+ * A release signed by the standby key is staged, starts on trial and is confirmed. The control:
+ * a release with the same content is refused for its signature by a composition that has no standby
+ * key.
+ */
+ZTEST(update_agent_native, test_key_change_release_is_confirmed)
+{
+    size_t size = build_with_counter(other, 1, IMAGE_SIGNER_STANDBY, KEY_CHANGE_COUNTER);
+    composition_set_standby(COMPOSITION_STANDBY_ABSENT);
+    expect_refusal(other, size, CRUX_UPDATE_ERR_SIGNATURE);
+    composition_set_standby(COMPOSITION_STANDBY_PRESENT);
+
+    start_key_change();
+    /* The release trusts the new key only, so it cannot vouch for the old image. */
+    zassert_equal(crux_update_previous_verify(), CRUX_UPDATE_ERR_VERIFY, "the retired key");
+    finish_key_change();
+}
+
+/*
+ * Once the standby key is the active key, the retired key is refused. The control before the
+ * change: an image of the same version, counter and signer as the one refused later is accepted
+ * while both keys are trusted.
+ */
+ZTEST(update_agent_native, test_retired_key_is_refused_after_the_key_change)
+{
+    size_t size = build_with_counter(other, 2, IMAGE_SIGNER_ACTIVE, NEXT_COUNTER);
+    zassert_equal(begin(other, size), CRUX_UPDATE_OK, "refused before the change");
+
+    fresh(NULL);
+    start_key_change();
+    finish_key_change();
+    expect_retired_key_refused();
+}
+
+/*
+ * A reset during the trial, before the confirm: the old image comes back with both keys trusted,
+ * so an image signed by either key is accepted, and a second attempt completes the change.
+ */
+ZTEST(update_agent_native, test_key_change_without_confirm_brings_the_old_image_back)
+{
+    /* The first pass tries the old active key after the revert, the second repeats the change. */
+    for (int pass = 0; pass < 2; pass++) {
+        fresh(NULL);
+        const uint32_t old_image = model_slot_digest(0);
+        start_key_change();
+        reboot(); /* no confirm */
+        zassert_equal(boot_record().running_slot, 0, "the old image does not run");
+        zassert_true(boot_record().running_confirmed, "the old image is not confirmed");
+        zassert_equal(status().outcome, CRUX_IMAGE_OUTCOME_REVERTED, "not REVERTED");
+        zassert_equal(model_slot_digest(0), old_image, "the old image changed");
+        zassert_true(model_slot_blank(1), "the reverted release was not erased");
+        expect_stored_counter(1u);
+        if (pass == 0) {
+            zassert_equal(begin(candidate, candidate_size), CRUX_UPDATE_OK,
+                          "the old image no longer trusts its active key");
+        }
+    }
+    start_key_change();
+    finish_key_change();
+    expect_retired_key_refused();
+}
+
+/*
+ * The cut freezes only the flash simulator (flash_cut.c). With the record on the eMMC model it
+ * would never fire, so the emmc_counter_store configuration leaves this case out; the Host suite
+ * UpdateAgent.attempt_store cuts every write and erase of the record slots.
+ */
+#if !SUITE_RECORD_ON_EMMC
+/*
+ * Row U2 on the record provider (NVS, or record slots in the record_flash configuration): after a
+ * cut at any byte of a store or a clear, the previous or the new record.
+ */
 ZTEST(update_agent_native, test_record_cut_at_every_byte)
 {
     const crux_image_attempt_t first = {1, {1, 1, 0, 7}, false};
@@ -287,7 +508,30 @@ ZTEST(update_agent_native, test_record_cut_at_every_byte)
         }
     }
 }
+#endif /* !SUITE_RECORD_ON_EMMC */
 
+#if defined(CONFIG_CRUX_UPDATE_AGENT_RECORD_FLASH)
+/*
+ * The configurations with record slots: writes raw bytes at the start of the erased record
+ * partition, the first record slot of copy 0, padded with zero bytes to the write block (512 on
+ * the eMMC model). They do not decode as a record slot, so that slot reads as damaged beside
+ * erased slots, which the record-slot provider reports as unreadable.
+ */
+static void record_write_raw(const uint8_t *bytes, size_t length)
+{
+    static uint8_t block[512];
+    const struct flash_area *fa = NULL;
+    zassert_ok(flash_area_open(PARTITION_ID(crux_update_record_partition), &fa), "no partition");
+    const size_t align = flash_area_align(fa);
+    zassert_true(align > 0 && align <= sizeof(block), "write block %zu", align);
+    const size_t padded = ROUND_UP(length, align);
+    zassert_true(padded <= sizeof(block), "record of %zu bytes", length);
+    memset(block, 0, sizeof(block));
+    memcpy(block, bytes, length);
+    zassert_ok(flash_area_write(fa, 0, block, padded), "raw write failed");
+    flash_area_close(fa);
+}
+#else
 /*
  * Writes raw bytes under the record provider's one NVS id (1 in update_agent_nvs.c), through a
  * mount of its own.
@@ -309,11 +553,12 @@ static void record_write_raw(const uint8_t *bytes, size_t length)
     zassert_ok(nvs_mount(&fs), "mount failed");
     zassert_equal(nvs_write(&fs, 1u, bytes, length), (ssize_t)length, "raw write failed");
 }
+#endif
 
 /*
- * Row U2 rule 4 and TR5 on NVS: a record that NVS returns but that does not decode, here a stored
- * record with one CRC byte changed, is unreadable rather than absent, so the agent starts with
- * record_lost and still accepts a new attempt.
+ * Row U2 rule 4 and TR5: a record that the provider finds but that does not decode, here a record
+ * with one CRC byte changed (under the NVS id, or raw in a record slot), is unreadable rather than
+ * absent, so the agent starts with record_lost and still accepts a new attempt.
  */
 ZTEST(update_agent_native, test_corrupt_record_sets_record_lost)
 {
@@ -432,7 +677,11 @@ ZTEST(update_agent_native, test_counter_raised_at_confirm)
     zassert_equal(status().state, CRUX_UPDATE_STATE_TESTING, "not TESTING");
     zassert_equal(stored_counter(), 1u, "raised while on trial");
 
+    /* The confirm reads the running image to verify its counter, and reports progress meanwhile:
+     * more than the one report of a confirm that reads nothing. */
+    size_t reports = composition_progress_calls();
     zassert_equal(crux_update_confirm(), CRUX_UPDATE_OK, "confirm failed");
+    zassert_true(composition_progress_calls() > reports + 1u, "no report during the image check");
     zassert_equal(stored_counter(), 3u, "not raised at confirm");
 }
 
@@ -454,6 +703,9 @@ ZTEST(update_agent_native, test_running_image_verified_before_raise)
     zassert_equal(counter_store_calls(), 0u, "an unverified counter was stored");
     zassert_equal(counter_store_corrupt_calls(), 1u, "the corrupt store was not reported");
 
+#if !defined(CONFIG_CRUX_UPDATE_AGENT_COUNTER_PROVISIONED)
+    /* With the provisioned-product option a verified running image does not rebuild a damaged
+     * store: test_provisioned_damaged_store_refuses_and_reports checks that instead. */
     fresh(NULL);
     counter_store_set(COUNTER_STORE_CORRUPT, 0u);
     restart();
@@ -472,8 +724,10 @@ ZTEST(update_agent_native, test_running_image_verified_before_raise)
     zassert_equal(begin(candidate, candidate_size), CRUX_UPDATE_OK,
                   "a running image signed by the standby key was not verified");
     zassert_equal(stored_counter(), 1u, "the standby-signed running counter was not restored");
+#endif /* !CONFIG_CRUX_UPDATE_AGENT_COUNTER_PROVISIONED */
 }
 
+#if !defined(CONFIG_CRUX_UPDATE_AGENT_COUNTER_PROVISIONED)
 /* Provisioning writes the confirmed running image's verified counter to an empty store. */
 ZTEST(update_agent_native, test_provision_writes_running_counter)
 {
@@ -482,6 +736,193 @@ ZTEST(update_agent_native, test_provision_writes_running_counter)
     zassert_equal(crux_update_counter_provision(), CRUX_UPDATE_OK, "provisioning failed");
     zassert_equal(stored_counter(), 1u, "the running counter was not written");
 }
+#else
+/*
+ * The provisioned-product option (CONFIG_CRUX_UPDATE_AGENT_COUNTER_PROVISIONED), with the store on
+ * the eMMC model: a store whose two copies read empty refuses every update with COUNTER_IO, though
+ * the running image verifies, and writes nothing. Provisioning, in a build that is not a
+ * manufacturing build, refuses it too. An empty store is no damage, so nothing is reported.
+ */
+ZTEST(update_agent_native, test_provisioned_empty_store_refuses_every_update)
+{
+    uint32_t value = 0;
+    counter_store_set(COUNTER_STORE_EMPTY, 0u);
+    restart();
+    expect_refusal(candidate, candidate_size, CRUX_UPDATE_ERR_COUNTER_IO);
+    zassert_equal(counter_store_calls(), 0u, "the empty store was rebuilt");
+    zassert_equal(counter_store_corrupt_calls(), 0u, "an empty store was reported as damaged");
+
+    zassert_equal(crux_update_counter_provision(), CRUX_UPDATE_ERR_COUNTER_IO,
+                  "provisioning wrote an empty store outside a manufacturing build");
+    zassert_equal(counter_store_calls(), 0u, "provisioning wrote the store");
+
+    reboot();
+    expect_refusal(candidate, candidate_size, CRUX_UPDATE_ERR_COUNTER_IO);
+    zassert_equal(counter_store_get(&value), COUNTER_STORE_EMPTY, "the store is no longer empty");
+}
+
+/*
+ * A store with no valid copy and a copy that fails its integrity check: every update is refused
+ * with COUNTER_IO, the store is not rebuilt from the verified running image, and the composition's
+ * security event hook (update.counter_corrupt) reports it once per boot, as not recovered.
+ */
+ZTEST(update_agent_native, test_provisioned_damaged_store_refuses_and_reports)
+{
+    counter_store_set(COUNTER_STORE_CORRUPT, 0u);
+    restart();
+    expect_refusal(candidate, candidate_size, CRUX_UPDATE_ERR_COUNTER_IO);
+    zassert_equal(counter_store_calls(), 0u, "the damaged store was rebuilt");
+    zassert_equal(counter_store_corrupt_calls(), 1u, "the damaged store was not reported");
+    zassert_false(counter_store_corrupt_recovered(), "reported as recovered");
+
+    expect_refusal(candidate, candidate_size, CRUX_UPDATE_ERR_COUNTER_IO);
+    zassert_equal(counter_store_corrupt_calls(), 1u, "reported twice in one boot");
+    reboot();
+    expect_refusal(candidate, candidate_size, CRUX_UPDATE_ERR_COUNTER_IO);
+    zassert_equal(counter_store_corrupt_calls(), 2u, "not reported again after the reboot");
+}
+#endif /* CONFIG_CRUX_UPDATE_AGENT_COUNTER_PROVISIONED */
+
+#if defined(CONFIG_UPDATE_AGENT_NATIVE_IMGTOOL_IMAGE)
+/*
+ * An image that MCUboot's imgtool signed at build time (imgtool_image.py) with security counter
+ * IMGTOOL_IMAGE_COUNTER, version 1.2.0 and a throwaway key, which the composition offers as its
+ * standby key here. Over a provisioned store whose minimum lies above that counter, the agent
+ * refuses it; over the store as fresh() provisions it (1), it stages the image, the image boots on
+ * trial, and the confirm raises the stored minimum to the image's counter.
+ */
+ZTEST(update_agent_native, test_imgtool_signed_image_over_a_provisioned_store)
+{
+    const uint8_t *image = NULL;
+    size_t size = 0;
+    imgtool_image(&image, &size);
+    composition_set_standby(COMPOSITION_STANDBY_IMGTOOL);
+
+    counter_store_set(COUNTER_STORE_OK, IMGTOOL_IMAGE_COUNTER + 1u);
+    restart();
+    expect_refusal(image, size, CRUX_UPDATE_ERR_COUNTER);
+    zassert_equal(stored_counter(), IMGTOOL_IMAGE_COUNTER + 1u, "a refusal changed the store");
+
+    counter_store_set(COUNTER_STORE_OK, 1u);
+    restart();
+    zassert_equal(begin(image, size), CRUX_UPDATE_OK, "the imgtool-signed image was refused");
+    reboot();
+    zassert_equal(status().state, CRUX_UPDATE_STATE_TESTING, "not TESTING");
+    zassert_equal(boot_record().running_slot, 1, "the imgtool-signed image does not run");
+    zassert_equal(boot_record().running_version.minor, 2, "another image runs");
+    zassert_equal(stored_counter(), 1u, "raised while on trial");
+    zassert_equal(crux_update_confirm(), CRUX_UPDATE_OK, "confirm failed");
+    zassert_equal(stored_counter(), IMGTOOL_IMAGE_COUNTER, "not raised to the imgtool counter");
+}
+#endif /* CONFIG_UPDATE_AGENT_NATIVE_IMGTOOL_IMAGE */
+
+#if defined(CONFIG_CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH)
+/*
+ * The emmc_counter_store configuration: the counter store on its own partition of the eMMC model,
+ * beside the data partition that holds the file system and the settings. A settings erase, a
+ * format or an erase of the whole data partition must leave the stored minimum as it was
+ * (docs/update-agent-contract.md, requirement on a counter store provider). Each case checks it
+ * twice: every byte of the counter partition as a power cut would leave it, and the agent's
+ * refusal of an image below the stored minimum. The stored minimum lies above the running image's
+ * counter (1), so only the store refuses that image: with the store erased the agent falls back to
+ * the running image's counter and accepts it (the last case).
+ */
+#define STORED_MINIMUM 7u
+
+static uint8_t counter_before[COUNTER_PARTITION_SIZE];
+static uint8_t counter_after[COUNTER_PARTITION_SIZE];
+
+static struct emmc_sim_stats emmc_stats(void)
+{
+    struct emmc_sim_stats out;
+    emmc_sim_get_stats(&out);
+    return out;
+}
+
+/* Sets the stored minimum, mounts the data file system and records the counter partition. */
+static void store_minimum_beside_data(void)
+{
+    counter_store_set(COUNTER_STORE_OK, STORED_MINIMUM);
+    data_partition_prepare();
+    data_settings_save();
+    zassert_true(data_settings_present(), "no settings file");
+    counter_partition_read_persistent(counter_before);
+    emmc_sim_reset_stats();
+}
+
+/* An image newer than the running one, with a counter one below the stored minimum. */
+static size_t image_below_minimum(void)
+{
+    return image_build_counter(other, sizeof(other), 1, 1, 0, false, true, STORED_MINIMUM - 1u);
+}
+
+static void expect_counter_store_unchanged(void)
+{
+    counter_partition_read_persistent(counter_after);
+    zassert_mem_equal(counter_after, counter_before, sizeof(counter_before),
+                      "the counter partition changed");
+    zassert_equal(stored_counter(), STORED_MINIMUM, "the stored minimum changed");
+    restart();
+    expect_refusal(other, image_below_minimum(), CRUX_UPDATE_ERR_COUNTER);
+    zassert_equal(counter_store_corrupt_calls(), 0u, "the store read as damaged");
+}
+
+/* The factory reset's settings erase on the data file system. */
+ZTEST(update_agent_native, test_settings_erase_leaves_the_counter_store_unchanged)
+{
+    store_minimum_beside_data();
+    data_settings_erase();
+    zassert_false(data_settings_present(), "the settings file survived the erase");
+    zassert_true(emmc_stats().writes > 0, "the erase wrote nothing to the medium");
+    expect_counter_store_unchanged();
+}
+
+/* A format of the data partition, which the settings lived on. */
+ZTEST(update_agent_native, test_file_system_format_leaves_the_counter_store_unchanged)
+{
+    store_minimum_beside_data();
+    data_partition_unmount();
+    const uint32_t data_before = data_partition_digest();
+    zassert_ok(data_partition_format(), "format failed");
+    zassert_not_equal(data_partition_digest(), data_before, "the format left the data unchanged");
+    data_partition_prepare();
+    zassert_false(data_settings_present(), "the settings file survived the format");
+    expect_counter_store_unchanged();
+}
+
+/* An erase of every byte of the data partition, such as a tool that wipes the product data. */
+ZTEST(update_agent_native, test_data_partition_erase_leaves_the_counter_store_unchanged)
+{
+    store_minimum_beside_data();
+    data_partition_unmount();
+    data_partition_erase();
+    zassert_true(emmc_stats().writes > 0, "the erase wrote nothing to the medium");
+    expect_counter_store_unchanged();
+}
+
+/*
+ * The control of the cases above: an erase of the counter partition itself changes its bytes,
+ * and the agent then falls back to the running image's counter and accepts the image that the
+ * stored minimum refused (a known limit of the store, docs/update-agent-contract.md). With the
+ * provisioned-product option the emptied store refuses that image and every other.
+ */
+ZTEST(update_agent_native, test_counter_partition_erase_is_detected)
+{
+    store_minimum_beside_data();
+    counter_partition_erase();
+    counter_partition_read_persistent(counter_after);
+    zassert_true(memcmp(counter_after, counter_before, sizeof(counter_before)) != 0,
+                 "the counter partition did not change");
+    restart();
+#if defined(CONFIG_CRUX_UPDATE_AGENT_COUNTER_PROVISIONED)
+    expect_refusal(other, image_below_minimum(), CRUX_UPDATE_ERR_COUNTER_IO);
+    expect_refusal(candidate, candidate_size, CRUX_UPDATE_ERR_COUNTER_IO);
+#else
+    zassert_equal(begin(other, image_below_minimum()), CRUX_UPDATE_OK,
+                  "the image was refused without a stored minimum");
+#endif
+}
+#endif /* CONFIG_CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH */
 #endif /* CONFIG_CRUX_UPDATE_AGENT_COUNTER */
 
 #if SUITE_SLOTS_ON_EMMC

@@ -13,7 +13,7 @@ class NetworkTimestampTests(unittest.TestCase):
     def test_exchange_uses_one_completion_snapshot(self):
         source = (ROOT / 'tests/board_images/integration_probe/network_client.c').read_text()
         body = source[source.index('static int perform_exchange('):
-                      source.index('\nint controller_network_pair(')]
+                      source.index('\nint probe_network_pair(')]
         harness = r'''
 #include <assert.h>
 #include <errno.h>
@@ -30,7 +30,7 @@ static int exchange(unsigned int p, unsigned int t, unsigned int s, int64_t d) {
     now += 17;
     return 0;
 }
-static void controller_network_report(void) {}
+static void probe_network_report(void) {}
 static int settle_contexts(int64_t deadline) { (void)deadline; return 0; }
 static int printk(const char *format, ...) {
     (void)format;

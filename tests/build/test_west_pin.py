@@ -23,7 +23,7 @@ HISTORICAL = {
     "docs/rt1170-evk-a1-feasibility.md": ("| Toolchain and tools |",),
     "docs/messaging-validation.md": ("EVKB target: `mimxrt1060_evk@B//qspi`",),
     "docs/vendor-kits.md": ("read in source",),
-    "docs/decisions/0004-product-composition-of-management-services.md": ("by the Controller session",),
+    "docs/decisions/0004-product-composition-of-management-services.md": ("by the Controller project",),
 }
 
 

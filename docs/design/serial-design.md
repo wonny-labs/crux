@@ -8,8 +8,8 @@ AGENTS.md and CONTRIBUTING.md govern scope. No hardware, merge or closure author
 
 ## Need, alternatives and recommendation
 
-Provide a bounded, binary UART byte stream to a portable reference-controller
-scenario and a separate runtime-shaped C17/C++17 consumer. Existing controller probe UART use
+Provide a bounded, binary UART byte stream to a portable periodic
+scenario and a separate runtime-shaped C17/C++17 consumer. Existing integration probe UART use
 is diagnostic/Shell/logging output, not an existing portable data-port contract.
 No product protocol or detailed runtime Serial requirement has been supplied;
 the proposed representative workload is a small request/response with short-I/O
@@ -198,7 +198,7 @@ Reject duplicate UART bindings and active Console/Shell/UART Logging/mcumgr or
 other known native UART owners before installing the callback. Include negative
 composition tests. `device_is_ready()` and callback installation are not ownership
 proofs; unregistered direct native users violate the composition contract. Do not
-rewrite controller probe diagnostics or make the future Logging component depend on Serial.
+rewrite integration probe diagnostics or make the future Logging component depend on Serial.
 
 ## Verification, delivery and physical boundary
 
@@ -206,7 +206,7 @@ Use existing GoogleTest/CTest, Twister/ztest and native-free CMake/source guards
 Host proves portable lifecycle/deadline/error cases; Linux PTY tests prove actual
 TTY short/binary I/O and observed hangup; Zephyr `zephyr,uart-emul` proves the real
 IRQ port, not electrical timing. Do not copy the whole Host suite into ztest.
-An independent C17/C++17 consumer and reference-controller-shaped transaction use
+An independent C17/C++17 consumer and periodic-scenario-shaped transaction use
 only `crux::serial` and its public header; native setup/peer code is separate.
 
 Run affected checks in development, final full applicable Host/Zephyr CI once the
@@ -226,7 +226,7 @@ No Production stress, indefinite soak, exhaustive electrical matrix or WCET clai
 ## Source basis and approval requested
 
 - Repo: Issue #27, `docs/architecture.md`, `docs/native-interface-policy.md`,
-  `docs/thread-sync.md`, controller probe Shell/deferred-output configs and tests/README.md.
+  `docs/thread-sync.md`, integration probe Shell/deferred-output configs and tests/README.md.
 - Pinned Zephyr `684c9e8f32e4373a21098559f748f06915f950c9`:
   `drivers/serial/uart_mcux_lpuart.c`, `uart_emul.c`, `subsys/console/tty.c`,
   EVKB DTS/pinctrl; pinned MIMXRT1062 feature header supports 7-bit/stop-bit config.

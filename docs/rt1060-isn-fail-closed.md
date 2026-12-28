@@ -38,7 +38,7 @@ Both are in `subsys/net/ip/tcp.c` of Zephyr v4.4.2 (`dccb0959`), SHA-256 of the 
 
 Defect 2 changes what the patch has to do. A check of the key alone, with the 16-byte buffer left, would have refused **every** connection
 the moment it also checked the hash result, and without that check the key would still be unused. So the patch fixes both together.
-The upstream status of either defect was not checked.
+Zephyr v4.5.0 corrects both ([note above](#tcp-initial-sequence-number-that-fails-closed-row-c11-decision-d-c)).
 
 ```mermaid
 flowchart TD
@@ -220,7 +220,7 @@ The call-site scan ([`call-sites.txt`](evidence/rt1060-management-image-feasibil
 | A hash failure that is not a size | `PSA_ERROR_BAD_STATE` before PSA's initialisation also refuses (the safe direction) and is not exercised |
 | The other random users | `sys_rand_get()` in `tcp_derive_rto`, `find_available_port` and `eth_nxp_enet_init` still falls back to the cycle counter when the TRNG fails ([C5](rt1060-wolf-entropy.md#every-place-that-could-fall-back)): not keys, and not changed here |
 | The CI workflows | The new native test needs the optional west group (Mbed TLS) and a Linux container, and `.github` is protected: no workflow runs it. The guard script and the declaration test run where they ran before; `test_prepare.py` needs `ZEPHYR_BASE` |
-| Upstream | Whether Zephyr has fixed the two defects after v4.4.2 was not checked. The patch is a build-local copy until it is |
+| Upstream | Zephyr v4.5.0 corrects both defects but falls back to `sys_rand32_get()` on a failed read or hash; Crux carries a smaller patch for that ([patches/zephyr](../patches/zephyr/README.md#default-images-at-the-pin)). This record's patch is for v4.4.2 only |
 | A freeze of the image | The plan's blocker B2 (a freeze that sees the copy) is not solved here: the copy has two patches now |
 
 ## Decisions for review
@@ -238,4 +238,4 @@ The call-site scan ([`call-sites.txt`](evidence/rt1060-management-image-feasibil
 | 9 | The native test classifies numbers by recomputing the hash. The passive path hashes with the port that `net_context_get` chose at random for the new context and `net_context_bind` writes back into `tcp_conn_new`'s address when its port is 0 (`net_context.c`, the `addr4->sin_port = net_sin_ptr(&context->local)->sin_port` line), so the test tries all 65,536 ports (a first version that assumed port 0 did not match the keyed number) | The port is not observable from outside; the cost is a fraction of a second |
 | 10 | **Two markers when the row merged, not the single extended marker of the freeze design (#373). Superseded by T11: one marker.** | The existing guard compared `.crux-wolf-tls` to one exact text and the row kept the D8 entries and checks as they were. T11 (owner's approval of one edit of `scripts/prepare-isn-fail-closed.py`, 2026-11-12 21:43:57 UTC, "Approve option B") made this script extend the TLS step's marker, and folded the two blocks into the ordered list. The TLS script is unchanged: its own "already prepared" test no longer matches a finished copy, so it makes the copy again (step 1 above) |
 
-Approvals needed: the owner's review of the PR and the independent review. A merge needs the owner's explicit authorisation (`AGENTS.md`).
+Merged as #376.

@@ -1,4 +1,4 @@
-# Owned by #193.
+# Owned by the SSH CLI adapter.
 
 # What the callback table links on the Host: the refusing entry points, which need no command line.
 include(sources.cmake)

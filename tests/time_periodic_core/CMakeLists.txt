@@ -1,0 +1,6 @@
+include(GoogleTest)
+add_executable(crux_time_periodic_core_tests time_periodic_test.cpp health_test.cpp)
+target_include_directories(crux_time_periodic_core_tests PRIVATE ../time)
+target_link_libraries(crux_time_periodic_core_tests PRIVATE crux_time_periodic_core crux_time_test GTest::gtest_main)
+target_compile_options(crux_time_periodic_core_tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+gtest_discover_tests(crux_time_periodic_core_tests DISCOVERY_TIMEOUT 30 PROPERTIES TIMEOUT 10)

@@ -1,5 +1,5 @@
 /*
- * Provider-neutral PSA Crypto conformance cases (Issue #142).
+ * Provider-neutral PSA Crypto conformance cases.
  *
  * The cases use only <psa/crypto.h> and ISO C. They never name a provider, a
  * Crux component, Zephyr, a board or a vendor. The composition (a Host CMake

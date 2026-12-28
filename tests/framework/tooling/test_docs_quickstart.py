@@ -335,9 +335,10 @@ class Counts(NativePage):
     FRAMEWORK = ROOT / "tests" / "framework"
     # Folders of tests/framework that the one-shot Twister run of this page does not run: they moved
     # in beside the Twister scenarios when the framework joined the Crux repository. fixture holds
-    # the scenarios' fixture application and the base image. The starter image, with its first test,
-    # is templates/product/app, outside tests/framework (ADR-0032 M2).
-    NOT_TWISTER = ("host", "tooling", "template", "product_integration", "fixture")
+    # the scenarios' fixture application and the base image. The scenario update needs MCUboot, so it has
+    # no testcase.yaml and scripts/framework/check-update-image.sh runs it. The starter image, with its
+    # first test, is templates/product/app, outside tests/framework (ADR-0032 M2).
+    NOT_TWISTER = ("host", "tooling", "template", "product_integration", "fixture", "update")
     TEMPLATE = ROOT / "templates" / "product" / "app"
 
     def scenario_folders(self):
@@ -347,14 +348,14 @@ class Counts(NativePage):
         self.assertEqual(["crux.framework.product.start"], testcase_ids(self.TEMPLATE))
         return testcase_ids(self.FRAMEWORK)
 
-    def test_the_framework_directory_has_11_configurations_and_38_test_cases(self):
+    def test_the_framework_directory_has_30_configurations_and_74_test_cases(self):
         # Twister counts each ZTEST case and one case for each console or pytest configuration.
-        self.assertEqual(11, len(self.twister_ids()))
+        self.assertEqual(30, len(self.twister_ids()))
         folders = self.scenario_folders()
-        self.assertEqual(11, sum(len(testcase_ids(d)) for d in folders))
-        self.assertEqual(38, sum(ztest_count(d) + len(harness_configurations(d)) for d in folders))
-        self.assertIn("11 of 11 executed test configurations passed", self.text)
-        self.assertIn("38 of 38 executed test cases passed", self.text)
+        self.assertEqual(30, sum(len(testcase_ids(d)) for d in folders))
+        self.assertEqual(74, sum(ztest_count(d) + len(harness_configurations(d)) for d in folders))
+        self.assertIn("30 of 30 executed test configurations passed", self.text)
+        self.assertIn("74 of 74 executed test cases passed", self.text)
 
     def test_the_page_lists_every_twister_id_of_the_framework_directory(self):
         for identifier in self.twister_ids():
@@ -369,7 +370,7 @@ class QuotedFailureLines(unittest.TestCase):
 
     QUOTES = (
         ("docs/framework/troubleshooting.md", "scripts/bootstrap.sh",
-         "bootstrap: zephyr FAILED (exit N). Log: /opt/crux-cache/bootstrap/zephyr.log. "
+         "bootstrap: zephyr FAILED (exit N) after T. Log: /opt/crux-cache/bootstrap/zephyr.log. "
          "Rerun: scripts/bootstrap.sh zephyr. See docs/getting-started.md, section 6."),
     )
 

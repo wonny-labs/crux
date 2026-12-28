@@ -11,12 +11,14 @@
  *   byte 41        the BOOT_CAUSE_* bits
  *   byte 42        the threshold N (zero reads as one)
  *   bytes 43 to 46 the running image identifier, little-endian (missing bytes read as zero)
+ *   byte 47        the restart limit L
  *
  * Properties checked, each with abort() on failure:
  * - a region that decodes encodes again to bytes that decode to the same region;
  * - the boot decision accepts the decoded region, clears the marker, marks a reported record
  *   consumed, never raises the counter above the larger of its old value and N, and sets safe mode
  *   exactly when the counter is at or above N;
+ * - a boot of the class restart reports the record of a restart and keeps the counter;
  * - the region that the boot writes back always decodes.
  */
 
@@ -118,6 +120,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         in.image_id |= (uint32_t)byte_at(data, size, CONTROL_AT + 3u + index) << (8u * index);
     }
 
+    in.restart_limit = byte_at(data, size, CONTROL_AT + 7u);
+
     require(crux_framework_boot_decide(&in, &out));
     require(!out.region.marker);
     require(out.region.image_id == in.image_id);
@@ -126,6 +130,10 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     const unsigned ceiling = old_counter > in.threshold ? old_counter : in.threshold;
     require(out.region.counter <= ceiling);
     require(out.safe_mode == (out.region.counter >= in.threshold));
+    if (out.boot_class == BOOT_CLASS_RESTART) {
+        require(out.fault_reported && out.fault.reason == BOOT_FAULT_RESTART);
+        require(out.region.counter == in.region.counter);
+    }
     require_round_trip(&out.region);
     return 0;
 }

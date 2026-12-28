@@ -1,27 +1,18 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 #include "crux_native_management_ssh.h"
 #include "ssh_test_host_key_guard.h"
 
-#include "crux_ssh_access.h"
-#include "crux_ssh_callbacks.h"
-#include "crux_ssh_cli.h"
-#include "crux_ssh_wolf_provider.h"
+/* The start goes through the public composition interface only. The SSH-MEASURE report, which
+ * reads a private provider probe, is in crux_native_management_ssh_measure.c. */
+#include <crux/ssh_zephyr.h>
 
 #include "cmdline.h"
 
 #include <stdlib.h>
 #include <string.h>
 #include <zephyr/sys/printk.h>
-#include <zephyr/sys/sys_heap.h>
 
 #define KEY_BLOB_MAX 192u
-
-/* The key the provider borrows until stop(). TEST FORM: held in a static buffer for the life of the
- * process and never wiped, because no product handling of the host key is defined. The guard header
- * refuses this file in any build that is not a declared native_sim test image. */
-static crux_ssh_host_key_t held_host_key;
-
-/* In Zephyr's malloc.c, with no header of its own at this revision. */
-int malloc_runtime_stats_get(struct sys_memory_stats *stats);
 
 static int hex_value(char digit)
 {
@@ -93,60 +84,24 @@ bool crux_native_management_ssh_add_keys(crux_access_session_t administrator,
 
 crux_native_management_ssh_start_t crux_native_management_ssh_start(void)
 {
-    static crux_ssh_config_t config;
-    char fingerprint[CRUX_SSH_WOLF_FINGERPRINT_SIZE];
+    char fingerprint[CRUX_SSH_FINGERPRINT_SIZE];
+    crux_status_t status = crux_ssh_start();
 
-    /* The store generates the key at the first boot, and the same key loads at every later boot. */
-    if (crux_ssh_host_key_load(CRUX_SSH_KEY_ED25519, &held_host_key) != CRUX_OK) {
+    /* The store generates the key at the first boot, and the same key loads at every later boot.
+     * The start wipes its copy once the provider holds its own. */
+    if (status == CRUX_ERR_NO_DATA || status == CRUX_ERR_NOT_READY) {
         printk("SSH-HOST-KEY unavailable\n");
         return CRUX_NATIVE_MANAGEMENT_SSH_FAILED_HOST_KEY;
     }
-    if (crux_ssh_wolf_host_key_fingerprint(held_host_key.type, held_host_key.key,
-                                           held_host_key.length, fingerprint,
-                                           sizeof(fingerprint)) != CRUX_OK) {
+    if (status != CRUX_OK) {
+        return CRUX_NATIVE_MANAGEMENT_SSH_FAILED_PROVIDER;
+    }
+    if (crux_ssh_host_key_fingerprint(fingerprint, sizeof(fingerprint)) != CRUX_OK) {
         printk("SSH-HOST-KEY unavailable\n");
+        (void)crux_ssh_stop();
         return CRUX_NATIVE_MANAGEMENT_SSH_FAILED_HOST_KEY;
     }
     /* The fingerprint is public. The key itself is never printed. */
     printk("SSH-HOST-KEY %s\n", fingerprint);
-    if (crux_ssh_cli_set_provider(crux_ssh_wolf_provider()) != CRUX_OK) {
-        return CRUX_NATIVE_MANAGEMENT_SSH_FAILED_CLI;
-    }
-    config = (crux_ssh_config_t){
-        .port = CONFIG_CRUX_SSH_PORT,
-        .max_connections = CONFIG_CRUX_SSH_MAX_CONNECTIONS,
-        .max_auth_attempts = CONFIG_CRUX_SSH_MAX_AUTH_ATTEMPTS,
-        .auth_timeout_ms = CONFIG_CRUX_SSH_AUTH_TIMEOUT_MS,
-        .io_timeout_ms = CONFIG_CRUX_SSH_IO_TIMEOUT_MS,
-        .host_key_type = held_host_key.type,
-        .host_key = held_host_key.key,
-        .host_key_length = held_host_key.length,
-    };
-    if (crux_ssh_wolf_provider()->start(&config, crux_ssh_callback_table()) != CRUX_OK) {
-        return CRUX_NATIVE_MANAGEMENT_SSH_FAILED_PROVIDER;
-    }
     return CRUX_NATIVE_MANAGEMENT_SSH_STARTED;
-}
-
-void crux_native_management_ssh_report(void)
-{
-    struct sys_memory_stats stats = {0};
-    size_t worker = 0;
-    size_t listener = 0;
-
-    static size_t last[4];
-    size_t now[4];
-
-    (void)malloc_runtime_stats_get(&stats);
-    crux_ssh_wolf_test_stack_used(&worker, &listener);
-    now[0] = stats.max_allocated_bytes;
-    now[1] = stats.allocated_bytes;
-    now[2] = worker;
-    now[3] = listener;
-    if (memcmp(now, last, sizeof(now)) == 0) {
-        return;
-    }
-    memcpy(last, now, sizeof(now));
-    printk("SSH-MEASURE heap_peak=%zu heap_now=%zu worker_stack_used=%zu listener_stack_used=%zu\n",
-           stats.max_allocated_bytes, stats.allocated_bytes, worker, listener);
 }

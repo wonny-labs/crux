@@ -1,0 +1,9 @@
+tests:
+  crux.network_settings.apply_zephyr:
+    platform_allow:
+      - native_sim/native/64
+    integration_platforms:
+      - native_sim/native/64
+    tags:
+      - network_settings
+    harness: ztest

@@ -11,7 +11,7 @@
  * The permission names below are copies, because this file has no Crux include. What backs each
  * one: "access.manage"  CRUX_ACCESS_PERMISSION_MANAGE, defined in crux/access.h, which also defines
  *                    "access.self" (not listed here: every role holds it implicitly).
- *   "config.save"    named by the route table of docs/framework/management-in-a-product.md. The
+ *   "config.save"    named by the route table of docs/management-in-a-product.md. The
  * macro that carries it, CRUX_CONFIG_SERVICE_PERMISSION_SAVE in crux/config_service.h, was read
  * from that header at the pinned revision. "status.read"    CRUX_MGMT_STATUS_PERMISSION_READ in
  * crux/management_status.h, read from that header at the pinned revision; no second source states
@@ -91,7 +91,7 @@ typedef struct {
  *
  * Zephyr's HTTP server falls back to every address for a text that is not an address, so a
  * composition that wants one interface checks the text itself, and this is that check. This is
- * stated in docs/framework/management-in-a-product.md and in a comment of
+ * stated in docs/management-in-a-product.md and in a comment of
  * components/web/ports/zephyr/web_http_server.c at the pinned revision; the behaviour itself is
  * not verified here.
  */
@@ -126,6 +126,34 @@ const management_policy_t *crux_framework_mgmt_policy_get(void);
  * what Crux does at start.
  */
 bool crux_framework_mgmt_policy_valid(const management_policy_t *policy);
+
+/* True when the role's list names the permission exactly. A null role or permission is false. */
+bool crux_framework_mgmt_role_holds(const management_role_t *role, const char *permission);
+
+/* A permission that an image adds to every role that holds another one. */
+typedef struct {
+    const char *holding;
+    const char *added;
+} management_grant_t;
+
+/*
+ * Write into added the permission of each grant whose holding permission the role holds, in the
+ * order of the grants, and return how many. added has room for grant_count entries. A permission
+ * can come twice; crux_framework_mgmt_role_with() then lists it once. Zero for a null argument.
+ */
+size_t crux_framework_mgmt_grants_for(const management_role_t *role,
+                                      const management_grant_t *grants, size_t grant_count,
+                                      const char **added);
+
+/*
+ * Write into list the role's permissions, followed by each of the added permissions that the role
+ * does not hold and that does not come earlier in added. The strings are borrowed, not copied.
+ * Sets count and returns true, or returns false and leaves count alone when the result has more
+ * than capacity entries or an argument is null.
+ */
+bool crux_framework_mgmt_role_with(const management_role_t *role, const char *const *added,
+                                   size_t added_count, const char **list, size_t capacity,
+                                   size_t *count);
 
 /*
  * True when text is one to MANAGEMENT_VERSION_LENGTH_MAX bytes of printable ASCII (0x20 to 0x7E).

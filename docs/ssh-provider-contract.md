@@ -37,16 +37,16 @@ The provider owns every thread and all of the wolfSSH state. No other code calls
 
 | Item | Owner | Rule |
 | --- | --- | --- |
-| Listening socket and accept | Provider | A connection past `max_connections` is closed without a callback. The listener binds every IPv4 address, or the one address in `crux_ssh_config_t.bind_address` when it is set. A text that is not an IPv4 address makes `start()` fail. |
+| Listening socket and accept | Provider | With `max_connections` in use, a provider refuses a new client without a callback, or first ends a connection that has not logged in. It never ends one that has logged in for this. The conformance case `a_new_client_never_ends_a_login` holds that, and [Room for a new client](ssh-wolf-provider.md#room-for-a-new-client) has the wolfSSH provider's rule. The listener binds every IPv4 address, or the one address in `crux_ssh_config_t.bind_address` when it is set. A text that is not an IPv4 address makes `start()` fail. |
 | One worker thread per connection | Provider | At most `max_connections` workers and one listener. Stack sizes: see [the provider's settings](ssh-wolf-provider.md#settings-of-the-provider). |
 | `WOLFSSH_CTX`, `WOLFSSH`, socket callbacks | Provider | Each `WOLFSSH` is used by its own worker only. |
 | `wolfSSH_accept`, `wolfSSH_worker`, stream calls, the SFTP loop | Provider | They run on the worker. |
 | Attempt and unauthenticated time limits | Provider | From `crux_ssh_config_t`. |
-| Algorithm lists, strict key exchange, host key loading | Provider | The host key bytes arrive through the configuration, borrowed until `stop` returns. |
+| Algorithm lists, strict key exchange, host key loading | Provider | The host key bytes arrive through the configuration, borrowed for the `start` call only: the provider copies them before `start` returns and wipes its copy at `stop`, so the caller wipes its own at once. The conformance case `start_copies_the_host_key` holds every provider to this. |
 | Password verification and sessions | Access adapter calling `crux_access` | Runs on the worker of its connection, so it stalls no other connection. |
 | Line handling, command execution, exit status | Command line | Runs inside the `shell` or `exec` callback, on the worker. It creates no thread. `shell` says whether a terminal exists, which sets the CLI's echo. |
 | File operations | SFTP port | Run on the worker, called by wolfSSH with the session's file handle. |
-| Ending an idle SFTP session | Provider polls, access adapter answers | SFTP has no session callback of its own, so the worker calls `session_alive` each time it has waited `io_timeout_ms` with no request, and ends the connection on false. |
+| Ending an SFTP session that is over | Provider polls, access adapter answers | SFTP has no session callback of its own, so the worker calls `session_alive` every `io_timeout_ms`, whatever the client sends or does not read, and ends the connection on false. |
 
 Every Crux callback runs on the thread of its connection, with no provider lock held, and can block that thread only. So a
 slow client or a slow verification holds one connection and no other. A callback must not call `stop`, and a channel must
@@ -95,7 +95,7 @@ thread, and the wolfSSH calls belong to the provider alone.
 
 ```mermaid
 flowchart TB
-    listener["Listener thread: accept, or refuse past max_connections"] -->|socket| accept
+    listener["Listener thread: accept, make room, or refuse"] -->|socket| accept
     subgraph worker["One worker thread per connection, owned by the provider"]
         accept["wolfSSH_accept"]
         session{"Which session?"}
@@ -116,7 +116,7 @@ flowchart TB
     handle --> open
     loop -->|"fs argument of each port macro"| port["myFilesystem.h port"]
     port -->|"session from fs, no thread-local state"| files["File service"]
-    loop -->|"session_alive at each read timeout"| access
+    loop -->|"session_alive every io_timeout_ms"| access
     worker -->|"when SFTP ends: sftp_close"| sftp
     worker -->|"last, once: connection_closed"| access
 ```
@@ -251,8 +251,10 @@ Build sizes of these alternatives are in the [record](ssh-validation.md).
 
 `scripts/test-ssh-wolf-settings.sh` builds all of this, and never flashes or runs an image. It needs a workspace with the
 optional stacks: `west config manifest.group-filter -- +crux-secure-management`, then `west update`. It fetches the wolfSSL
-socket patch by revision, checks its SHA-256, merges it into a separate sparse copy of Zephyr, and checks the merged tree
-against a recorded Git tree ID. No default workflow runs it. How a composition applies the patch is part of [HTTPS composition](https-composition.md).
+socket patch by revision, checks its SHA-256, merges it into a separate sparse copy of Zephyr v4.4.2, and checks the merged tree
+against a recorded Git tree ID. Builds on that copy use the HAL modules that its own `west.yml` pins, as
+[the patch notes](../patches/zephyr/README.md#wolfssl-tls-socket-backend) describe; the native image on the workspace Zephyr
+uses the workspace's. No default workflow runs it. How a composition applies the patch is part of [HTTPS composition](https-composition.md).
 
 The script fails unless the image holds the wolfSSH SFTP path and the required algorithms, holds none of wolfSSL's file
 functions, wolfSSH's Zephyr file code or a Zephyr file system, the shared headers agree, and the two modules are unedited at their pins. Two controls
@@ -296,6 +298,8 @@ The SSH server does not look up names. It is Zephyr's source, so it stays, and a
 | `Ssh.FakeProvider` | What the fake promises to other tests: a buffer of at least 1 KiB, a failed `send` reported, and key blobs of real size |
 | `Ssh.AttachmentDouble` | `crux_ssh_attachment_session()` on the Host double. A test links the double or the table, not both, because each brings a definition of it. |
 | `Ssh.CallbackTable` | Every member of the shared table is the named entry point, and a provider accepts it |
+| `Ssh.server` | The start and stop behind `<crux/ssh_zephyr.h>` (`src/crux_ssh_server.c`) on the fake provider: each result of the start, the stop and the fingerprint read, and the host key buffer wiped on every path once the provider holds its own copy |
+| `Ssh.wait` | The rule that ends each wait of the provider on the clock, against clients that send nothing, never stop sending, or do both |
 | `Ssh.cli_stub`, `Ssh.sftp_stub` | The refusing entry points of an image with no command line or no SFTP fail closed |
 | `Ssh.access_adapter`, `Ssh.host_key` | The access mapping on the real `crux_access` core, and the host key's way from the credential store, with fake ports. Both also read the reports that the adapter makes to its event port. |
 | `Ssh.security_events` | The real provider of the event port on the recording fake of the event contract |

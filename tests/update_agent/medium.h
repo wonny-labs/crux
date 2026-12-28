@@ -122,6 +122,8 @@ void medium_fail_slot_erase_after(size_t erases);
  * restores the medium's own. The medium's bytes keep their size: only the report changes.
  */
 void medium_set_reported_geometry(uint32_t size, uint32_t sector_size, uint32_t trailer_size);
+/** The slot port's reads fail while @p fails is true. */
+void medium_fail_slot_reads(bool fails);
 /** The slot port's geometry call fails while @p fails is true. */
 void medium_fail_slot_geometry(bool fails);
 
@@ -148,6 +150,11 @@ void medium_counter_copy_set(uint32_t copy, medium_counter_state_t state, uint32
 medium_counter_state_t medium_counter_copy_get(uint32_t copy, uint32_t *value);
 /** The next store fails with an I/O error and changes nothing (not a power cut). */
 void medium_counter_fail_next_store(bool fails);
+/**
+ * The @p n-th load of a copy from now (1 is the next) reports @p state, and @p value when that is
+ * OK, instead of what the copy holds. Once; the copies are unchanged. 0 disarms it.
+ */
+void medium_counter_fault_load(size_t n, medium_counter_state_t state, uint32_t value);
 /** Store calls and load calls (one per copy) since medium_init(), across reboots. */
 size_t medium_counter_store_calls(void);
 size_t medium_counter_load_calls(void);
@@ -162,6 +169,8 @@ size_t medium_running_read_calls(void);
 
 /** Progress: calls seen, and a hook called from every progress call. */
 size_t medium_progress_count(void);
+/** The most slot and running-image calls between two progress calls since medium_init(). */
+size_t medium_quiet_most(void);
 void medium_set_progress_hook(void (*hook)(crux_update_state_t phase, uint32_t done,
                                            uint32_t total));
 
@@ -174,6 +183,15 @@ typedef enum {
     MEDIUM_COUNTER_ENTRY_SHORT = 4        /**< A 2-byte entry in the protected area. */
 } medium_counter_entry_t;
 
+/** The key-hash entry (type 0x01) of the unprotected area, as imgtool writes it or not. */
+typedef enum {
+    MEDIUM_KEY_HASH_ENTRY_PRESENT = 0, /**< One 32-byte entry before the signature entry. */
+    MEDIUM_KEY_HASH_ENTRY_NONE = 1,
+    MEDIUM_KEY_HASH_ENTRY_DUPLICATE = 2,
+    MEDIUM_KEY_HASH_ENTRY_SHORT = 3, /**< The first 31 bytes. */
+    MEDIUM_KEY_HASH_ENTRY_LAST = 4   /**< After the signature entry. */
+} medium_key_hash_entry_t;
+
 /** Image builder. Returns the size. The digest and the signature are those of the fake verify. */
 typedef struct {
     crux_image_version_t version;
@@ -184,9 +202,10 @@ typedef struct {
     bool protected_area; /**< false: no protected area at all. */
     bool sha256;
     bool signature;
-    uint32_t security_counter;            /**< 1 by default. */
-    medium_counter_entry_t counter_entry; /**< PROTECTED by default. */
-    uint16_t protected_extra;             /**< Value bytes of one more protected entry, or 0. */
+    uint32_t security_counter;              /**< 1 by default. */
+    medium_counter_entry_t counter_entry;   /**< PROTECTED by default. */
+    uint16_t protected_extra;               /**< Value bytes of one more protected entry, or 0. */
+    medium_key_hash_entry_t key_hash_entry; /**< PRESENT by default. */
 } medium_image_spec_t;
 
 medium_image_spec_t medium_image_default(uint8_t major, uint8_t minor, uint16_t revision);

@@ -75,7 +75,7 @@ class IntegratedNativeOutputControls(unittest.TestCase):
     def test_planned_reset_preserves_exact_new_epoch_and_old_fragment(self):
         banner='*** Booting Zephyr OS build v4.4.2 ***'
         rows=[(1.,'Thread analyze:'),(2.,' shell_uart          : STACK: '+banner),
-              (2.1,'M3_BOOT source=ec94fbec22cd profile=integrated commands=0 fault_default=off')]
+              (2.1,'M3_BOOT source=0123456789ab profile=integrated commands=0 fault_default=off')]
         result,excluded=planned_reset_rows(rows)
         self.assertEqual(result[1:],[(2.,banner),rows[2]])
         self.assertEqual(excluded,[dict(received=2.,fragment=' shell_uart          : STACK: ')])

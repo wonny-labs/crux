@@ -79,7 +79,7 @@ class BaseApplication(unittest.TestCase):
 
     def test_application_is_named_for_this_repository(self):
         cmake = (ROOT / "tests" / "framework" / "fixture" / "image" / "CMakeLists.txt").read_text()
-        self.assertIn("project(crux_controller)", cmake)
+        self.assertIn("project(crux_framework_fixture_image)", cmake)
         self.assertNotIn("product_x", cmake)
 
     def test_application_links_only_public_crux_targets_and_the_framework(self):

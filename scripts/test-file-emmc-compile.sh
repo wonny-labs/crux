@@ -329,3 +329,72 @@ for name, option, wanted, forbidden in SCENARIOS:
     print(f'RT1060 microSD Stage A link check: {name} linked, ends at {end:#x}, '
           f'zephyr.elf sha256 {digest}')
 PY
+
+# Link only: the framework with its volume on Reliance Edge (tests/zephyr/framework_reliance_link). The image
+# mounts the volume by its devicetree entry, keeps it, and has no formatter. It needs Mbed TLS and
+# TF-PSA-Crypto, which are in an optional west group: they are chosen by name here, after the other builds,
+# so that no other project of the group is fetched. The image links GPLv2 source: it is a test image, and is
+# neither kept nor uploaded. The name of the folder does not start with twister-, for the reason above.
+framework_output="${CRUX_FRAMEWORK_RELIANCE_OUTPUT:-$repo/build/zephyr/framework-reliance-link}"
+if [[ "${CRUX_FILE_EMMC_SKIP_BUILD:-0}" != 1 ]]; then
+    projects="$(cd "$workspace" && west config manifest.project-filter 2>/dev/null || true)"
+    if [[ "$projects" != *'+mbedtls,+tf-psa-crypto'* ]]; then
+        (cd "$workspace" && west config manifest.project-filter -- "${projects:+$projects,}+mbedtls,+tf-psa-crypto")
+    fi
+    (cd "$workspace" && west update mbedtls tf-psa-crypto)
+    (cd "$workspace" && west twister -p "$board" -T "$repo/tests/zephyr/framework_reliance_link" \
+        --build-only -O "$framework_output" --inline-logs)
+fi
+
+python3 - "$framework_output" "$board" <<'PY'
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+output, board = Path(sys.argv[1]), sys.argv[2]
+name = 'crux.framework.reliance_link_rt1060'
+suites = json.load(open(output / 'twister.json'))['testsuites']
+if [(s['name'], s['platform'], s.get('status')) for s in suites] != [(name, board, 'not run')]:
+    raise RuntimeError(f"the framework link check did not build its image: "
+                       f"{[(s['name'], s['platform'], s.get('status')) for s in suites]}")
+configs = [p for p in output.rglob('.config') if p.parent.parent.name == name]
+if len(configs) != 1:
+    raise RuntimeError(f'expected one build configuration for {name}, found {len(configs)}')
+build = configs[0].parent.parent
+lines = configs[0].read_text().splitlines()
+# The place of the volume is that of its partition in app.overlay, which no option of the image repeats.
+for line in ('CONFIG_CRUX_FRAMEWORK=y', 'CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP=y', 'CONFIG_CRUX_FRAMEWORK_FILE_AREA=y',
+             'CONFIG_CRUX_FS_RELIANCE_EDGE=y', 'CONFIG_CRUX_FILE_RELIANCE_EDGE=y', 'CONFIG_CRUX_FLASH_DISK=y',
+             'CONFIG_CRUX_MMC_CACHE_FLUSH=y', 'CONFIG_CRUX_FS_RELIANCE_EDGE_SECTOR_OFFSET=65600',
+             'CONFIG_CRUX_FS_RELIANCE_EDGE_SECTOR_COUNT=131072'):
+    if line not in lines:
+        raise RuntimeError(f'{name}: {line} is missing from {configs[0]}')
+for symbol in ('CONFIG_CRUX_FS_RELIANCE_EDGE_FORMAT', 'CONFIG_FILE_SYSTEM_MKFS', 'CONFIG_FAT_FILESYSTEM_ELM',
+               'CONFIG_FILE_SYSTEM_LITTLEFS'):
+    if any(line.startswith(symbol + '=') for line in lines):
+        raise RuntimeError(f'{name}: {symbol} is set in {configs[0]}')
+
+tools = dict(re.findall(r'^(CMAKE_NM|CMAKE_OBJDUMP):[A-Z]+=(.*)$', (build / 'CMakeCache.txt').read_text(), re.M))
+elf = build / 'zephyr/zephyr.elf'
+present = {line.split()[-1] for line in subprocess.run(
+    [tools['CMAKE_NM'], str(elf)], check=True, capture_output=True, text=True).stdout.splitlines()
+    if len(line.split()) >= 3}
+# The image has no web management and no SSH, so of the File service only its start is linked.
+for symbol in ('crux_framework_start', 'crux_framework_storage_port_mount', 'red_mount2', 'mmc_ioctl',
+               'crux_file_service_start'):
+    if symbol not in present:
+        raise RuntimeError(f'{name}: {symbol} is not linked into {elf}')
+for symbol in ('red_format', 'f_mount', 'lfs_mount'):
+    if symbol in present:
+        raise RuntimeError(f'{name}: {symbol} is linked into {elf}')
+
+# Flash and RAM as the linker reports them, for the documentation. Not a limit.
+log = (build / 'build.log').read_text(errors='replace')
+regions = re.findall(r'^\s*(\w+):\s+(\d+) (B|KB|MB|GB)\s+(\d+) (B|KB|MB|GB)\s+([\d.]+)%', log, re.M)
+used = [f'{region} {size} {unit}' for region, size, unit, *_ in regions if int(size)]
+if not used:
+    raise RuntimeError(f'{name}: no memory usage in {build / "build.log"}')
+print(f'RT1060 framework on Reliance Edge: linked without red_format; {", ".join(used)}')
+PY

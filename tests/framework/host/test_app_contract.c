@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
-/* The application contract of the controller framework (specification sections 3.3, 4.4, 4.5 and
+/* The application contract of the framework (specification sections 3.3, 4.4, 4.5 and
  * 4.8; criteria 5, 10 and 22): registrations, the channel lifecycle and the order of the calls with
  * the clean-up of each failure. Fake entries and a fake channel port record every call in one log,
  * so a test reads the order as text. Plain C, no Crux or Zephyr include. */
@@ -51,11 +51,30 @@ static struct {
     app_contract_status_t last_register;
     app_stop_reason_t last_reason;
     int safe_states;
+    /* Whether a command of the application was allowed while stop, or start, ran. */
+    bool read_in_stop;
+    bool write_in_stop;
+    bool write_in_start;
 } app;
 
 static const int status_table[2] = {1, 2};
 static const int parameter_table[3] = {1, 2, 3};
 static const char *const channel_names[] = {"a", "b", "c", "d", "e", "f", "g", "h", "i"};
+
+/* Whether a command of the application may run, as the guard of the command line decides it. */
+static bool reads(const app_contract_t *contract)
+{
+    const app_command_conditions_t now = crux_framework_contract_conditions(contract, false);
+
+    return crux_framework_app_command_allowed(APP_COMMAND_READ, &now);
+}
+
+static bool writes(const app_contract_t *contract)
+{
+    const app_command_conditions_t now = crux_framework_contract_conditions(contract, false);
+
+    return crux_framework_app_command_allowed(APP_COMMAND_WRITE, &now);
+}
 
 static int fake_init(void *argument)
 {
@@ -83,6 +102,7 @@ static int fake_start(void *argument)
 {
     (void)argument;
     note("start");
+    app.write_in_start = writes(app.contract);
     return app.start_result;
 }
 
@@ -91,6 +111,8 @@ static int fake_stop(void *argument, app_stop_reason_t reason)
     (void)argument;
     app.last_reason = reason;
     note("stop");
+    app.read_in_stop = reads(app.contract);
+    app.write_in_stop = writes(app.contract);
     return app.stop_result;
 }
 
@@ -406,6 +428,8 @@ static void test_operator_stop_and_start(void)
     CHECK(crux_framework_contract_state(&contract) == APP_RUNNING);
     crux_framework_contract_feed(&contract, 0u);
     CHECK(port.last_fed == 12);
+    /* Each successful start is a new run, for a reader that saw neither the stop nor the start. */
+    CHECK(crux_framework_contract_starts(&contract) == 2u);
     /* A second operator start while running is not a start. */
     CHECK(crux_framework_contract_start(&contract, &go, true) == APP_RUN_NOT_NOW);
 }
@@ -422,6 +446,8 @@ static void test_operator_start_checks_the_prerequisites(void)
     CHECK(crux_framework_contract_stop(&contract, APP_STOP_OPERATOR) == APP_STOPPED_OK);
     trace_clear();
     CHECK(crux_framework_contract_start(&contract, &unhealthy, true) == APP_RUN_HELD);
+    CHECK(crux_framework_contract_starts(&contract) == 1u);
+    CHECK(crux_framework_contract_starts(NULL) == 0u);
     CHECK(strcmp(trace, "") == 0);
     CHECK(crux_framework_contract_state(&contract) == APP_STOPPED);
 }
@@ -537,6 +563,36 @@ static void test_a_stop_error_is_a_hang(void)
     CHECK(strcmp(trace, "stop safe") == 0);
 }
 
+/* One batch can hold a planned stop and a fault report. After a stop that returned an error the
+ * second one is not run: a stop that then succeeded would end the running state, and with it the
+ * reason why a factory reset refuses (specification section 5.3). */
+static void test_no_stop_follows_a_stop_error(void)
+{
+    app_contract_t contract;
+
+    reset(&contract, 4u);
+    CHECK(crux_framework_contract_run_init(&contract) == 0);
+    CHECK(crux_framework_contract_start(&contract, &go, false) == APP_RUN_STARTED);
+    crux_framework_contract_report_fault(&contract);
+    app.stop_result = -1;
+    trace_clear();
+    CHECK(crux_framework_contract_stop(&contract, APP_STOP_PLANNED_RESET) == APP_STOP_HANG);
+    app.stop_result = 0;
+    CHECK(crux_framework_contract_take_fault(&contract));
+    CHECK(crux_framework_contract_stop(&contract, APP_STOP_FAULT) == APP_STOP_NOT_NOW);
+    CHECK(crux_framework_contract_stop(&contract, APP_STOP_OPERATOR) == APP_STOP_NOT_NOW);
+    CHECK(strcmp(trace, "stop") == 0);
+    CHECK(crux_framework_contract_state(&contract) == APP_RUNNING);
+
+    /* A fault that the supervisor latched elsewhere is no stop error: the planned stop still runs.
+     */
+    reset(&contract, 4u);
+    CHECK(crux_framework_contract_run_init(&contract) == 0);
+    CHECK(crux_framework_contract_start(&contract, &go, false) == APP_RUN_STARTED);
+    crux_framework_contract_latch_fault(&contract);
+    CHECK(crux_framework_contract_stop(&contract, APP_STOP_PLANNED_RESET) == APP_STOPPED_OK);
+}
+
 static void test_the_supervisor_calls_safe_state_only_after_init(void)
 {
     app_contract_t contract;
@@ -562,6 +618,87 @@ static void test_the_tables_stay_until_released(void)
     CHECK(crux_framework_contract_parameters(&contract, NULL) == NULL);
 }
 
+/* The commands of the application (section 3.2) through a whole life: refused before init, a read
+ * from init on, a write only while the application runs and no stop has begun. */
+static void test_commands_follow_init_start_and_an_operator_stop(void)
+{
+    app_contract_t contract;
+
+    reset(&contract, 4u);
+    CHECK(!reads(&contract) && !writes(&contract));
+    CHECK(crux_framework_contract_run_init(&contract) == 0);
+    CHECK(reads(&contract) && !writes(&contract));
+    CHECK(crux_framework_contract_start(&contract, &go, false) == APP_RUN_STARTED);
+    CHECK(!app.write_in_start);
+    CHECK(reads(&contract) && writes(&contract));
+    /* The boot's safe mode reaches the decision, which then refuses both. */
+    CHECK(crux_framework_contract_conditions(&contract, true).safe_mode);
+
+    CHECK(crux_framework_contract_stop(&contract, APP_STOP_OPERATOR) == APP_STOPPED_OK);
+    CHECK(app.read_in_stop && !app.write_in_stop);
+    CHECK(reads(&contract) && !writes(&contract));
+
+    /* A stop that finds nothing to stop refuses nothing after the next start. */
+    CHECK(crux_framework_contract_stop(&contract, APP_STOP_PLANNED_RESET) == APP_STOP_NOT_NOW);
+    CHECK(crux_framework_contract_start(&contract, &go, true) == APP_RUN_STARTED);
+    CHECK(!app.write_in_start);
+    CHECK(reads(&contract) && writes(&contract));
+}
+
+static void test_commands_are_refused_once_the_registrations_are_released(void)
+{
+    app_contract_t contract;
+
+    reset(&contract, 4u);
+    app.init_result = -1;
+    CHECK(crux_framework_contract_run_init(&contract) == -1);
+    CHECK(!reads(&contract) && !writes(&contract));
+
+    reset(&contract, 4u);
+    app.start_result = -1;
+    CHECK(crux_framework_contract_run_init(&contract) == 0);
+    CHECK(crux_framework_contract_start(&contract, &go, false) == APP_RUN_FAILED);
+    CHECK(!reads(&contract) && !writes(&contract));
+
+    reset(&contract, 4u);
+    CHECK(crux_framework_contract_run_init(&contract) == 0);
+    CHECK(crux_framework_contract_start(&contract, &go, false) == APP_RUN_STARTED);
+    CHECK(crux_framework_contract_stop(&contract, APP_STOP_FAULT) == APP_STOPPED_OK);
+    CHECK(!reads(&contract) && !writes(&contract));
+}
+
+/* A hang and a fault that the supervisor latched refuse both until the reset, although the state
+ * stays running. */
+static void test_commands_are_refused_after_a_latched_fault(void)
+{
+    app_contract_t contract;
+
+    reset(&contract, 4u);
+    CHECK(crux_framework_contract_run_init(&contract) == 0);
+    CHECK(crux_framework_contract_start(&contract, &go, false) == APP_RUN_STARTED);
+    app.stop_result = -1;
+    CHECK(crux_framework_contract_stop(&contract, APP_STOP_OPERATOR) == APP_STOP_HANG);
+    CHECK(crux_framework_contract_state(&contract) == APP_RUNNING);
+    CHECK(!reads(&contract) && !writes(&contract));
+
+    reset(&contract, 4u);
+    CHECK(crux_framework_contract_run_init(&contract) == 0);
+    CHECK(crux_framework_contract_start(&contract, &go, false) == APP_RUN_STARTED);
+    crux_framework_contract_latch_fault(&contract);
+    CHECK(crux_framework_contract_state(&contract) == APP_RUNNING);
+    CHECK(!reads(&contract) && !writes(&contract));
+}
+
+static void test_an_absent_application_allows_no_command(void)
+{
+    app_contract_t contract;
+
+    crux_framework_contract_init(&contract, NULL, &channel_port, 4u);
+    CHECK(!reads(&contract) && !writes(&contract));
+    CHECK(!reads(NULL) && !writes(NULL));
+    crux_framework_contract_latch_fault(NULL);
+}
+
 int main(void)
 {
     test_a_descriptor_needs_every_entry();
@@ -580,8 +717,13 @@ int main(void)
     test_safe_mode_holds_without_init();
     test_a_reported_fault_stops_and_releases();
     test_a_stop_error_is_a_hang();
+    test_no_stop_follows_a_stop_error();
     test_the_supervisor_calls_safe_state_only_after_init();
     test_the_tables_stay_until_released();
+    test_commands_follow_init_start_and_an_operator_stop();
+    test_commands_are_refused_once_the_registrations_are_released();
+    test_commands_are_refused_after_a_latched_fault();
+    test_an_absent_application_allows_no_command();
     printf("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

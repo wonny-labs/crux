@@ -54,21 +54,60 @@ static bool drain_take(bool may_report, drain_item_t *item)
     return taken;
 }
 
+_Static_assert(CRUX_LOG_TEXT_MAX <= CRUX_SECURITY_EVENT_LINE_MAX,
+               "a sink must take every line that the log takes");
+
+/* Set before the drain starts, and read only by the drain afterwards, so the thread's creation
+ * orders the two. */
+static const crux_security_event_sink_t *drain_sink;
+static bool drain_started;
+
+crux_status_t crux_security_event_set_sink(const crux_security_event_sink_t *sink)
+{
+    if (sink == NULL || sink->write == NULL) {
+        return CRUX_ERR_INVALID_ARGUMENT;
+    }
+    if (drain_started) {
+        return CRUX_ERR_INVALID_STATE;
+    }
+    drain_sink = sink;
+    return CRUX_OK;
+}
+
+static void sink_close(void)
+{
+    if (drain_sink != NULL && drain_sink->close != NULL) {
+        drain_sink->close(drain_sink->context);
+    }
+}
+
+/* The log first, then the sink, then the count, so that a wait for delivered or log_errors (such as
+ * the reboot service's) also waits for the sink. No retry on an error: a broken log path or medium
+ * must not stall the ring. */
+static void deliver(crux_log_level_t level, const char *line, size_t length)
+{
+    crux_status_t logged = crux_log_write(level, SECURITY_EVENT_LOG_TAG, line);
+    if (drain_sink != NULL && (length == 0u || length > CRUX_SECURITY_EVENT_LINE_MAX ||
+                               !drain_sink->write(drain_sink->context, line, length))) {
+        atomic_fetch_add_explicit(&STATE.sink_errors, 1u, memory_order_relaxed);
+    }
+    if (logged == CRUX_OK) {
+        atomic_fetch_add_explicit(&STATE.delivered, 1u, memory_order_relaxed);
+    } else {
+        atomic_fetch_add_explicit(&STATE.log_errors, 1u, memory_order_relaxed);
+    }
+}
+
 static void write_record(const security_event_stored_t *record)
 {
     int64_t wall_s = 0;
     crux_security_event_clock_t clock = CRUX_SECURITY_EVENT_CLOCK_NONE;
     crux_security_event_clock_fill(record->uptime_ms, record->no_uptime, &wall_s, &clock);
     char line[SECURITY_EVENT_LINE_SIZE];
-    (void)crux_security_event_line_format(record, wall_s, clock, line, sizeof(line));
+    size_t length = crux_security_event_line_format(record, wall_s, clock, line, sizeof(line));
     crux_log_level_t level =
         record->result == (uint8_t)CRUX_SECURITY_EVENT_OK ? CRUX_LOG_INFO : CRUX_LOG_WARN;
-    /* No retry on an error: a broken log path must not stall the ring. */
-    if (crux_log_write(level, SECURITY_EVENT_LOG_TAG, line) == CRUX_OK) {
-        atomic_fetch_add_explicit(&STATE.delivered, 1u, memory_order_relaxed);
-    } else {
-        atomic_fetch_add_explicit(&STATE.log_errors, 1u, memory_order_relaxed);
-    }
+    deliver(level, line, length);
 }
 
 static void write_report(const drain_item_t *item)
@@ -80,14 +119,10 @@ static void write_report(const drain_item_t *item)
     crux_security_event_clock_t clock = CRUX_SECURITY_EVENT_CLOCK_NONE;
     crux_security_event_clock_fill(uptime_ms, no_uptime, &wall_s, &clock);
     char line[SECURITY_EVENT_LINE_SIZE];
-    (void)crux_security_event_lost_line_format(item->lost_sequence, uptime_ms, no_uptime, wall_s,
-                                               clock, item->lost_has_first, item->lost_first,
-                                               item->lost_count, line, sizeof(line));
-    if (crux_log_write(CRUX_LOG_WARN, SECURITY_EVENT_LOG_TAG, line) == CRUX_OK) {
-        atomic_fetch_add_explicit(&STATE.delivered, 1u, memory_order_relaxed);
-    } else {
-        atomic_fetch_add_explicit(&STATE.log_errors, 1u, memory_order_relaxed);
-    }
+    size_t length = crux_security_event_lost_line_format(
+        item->lost_sequence, uptime_ms, no_uptime, wall_s, clock, item->lost_has_first,
+        item->lost_first, item->lost_count, line, sizeof(line));
+    deliver(CRUX_LOG_WARN, line, length);
 }
 
 unsigned crux_security_event_drain_lines(unsigned limit, bool *may_report)
@@ -106,11 +141,14 @@ unsigned crux_security_event_drain_lines(unsigned limit, bool *may_report)
         }
         lines += 1u;
     }
+    /* A sink holds nothing between passes, so that a reader can open what it wrote. */
+    if (lines > 0u) {
+        sink_close();
+    }
     return lines;
 }
 
 static crux_thread_t drain_thread;
-static bool drain_started;
 #ifdef CRUX_SECURITY_EVENT_TESTING
 static atomic_bool drain_stop;
 #endif
@@ -160,6 +198,7 @@ static void drain_main(void *argument)
             (void)crux_thread_sleep_for(pause);
         }
     }
+    sink_close();
 }
 
 crux_status_t crux_security_event_start(void)
@@ -183,6 +222,7 @@ crux_status_t crux_security_event_start(void)
 void crux_security_event_test_drain_clear(void)
 {
     drain_started = false;
+    drain_sink = NULL;
     atomic_store(&drain_stop, false);
 }
 

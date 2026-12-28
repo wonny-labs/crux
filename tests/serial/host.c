@@ -26,7 +26,7 @@ static void pause_ms(unsigned ms)
     while (nanosleep(&t, &t) < 0 && errno == EINTR) {
     }
 }
-// GNU ld requires the __real_/__wrap_ names for these native fault probes.
+/* GNU ld requires the __real_/__wrap_ names for these native fault probes. */
 // NOLINTBEGIN(bugprone-reserved-identifier)
 int __real_open(const char *name, int flags, ...);
 int __wrap_open(const char *name, int flags, ...)

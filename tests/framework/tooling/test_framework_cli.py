@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Checks of the serial command line of the controller framework and the base image.
+"""Checks of the serial command line of the framework and the base image.
 
 The framework starts the Crux serial console, with its login and first-account setup, through the
 composition interface <crux/cli_zephyr.h> in the composition zone (framework/compose/cli_start.c),
@@ -56,8 +56,11 @@ class Kconfig(unittest.TestCase):
         self.assertIn("bool ", entry)
         self.assertIn("default y", entry)
         self.assertRegex(entry, r"depends on .*CRUX_CLI_CONSOLE")
-        # The console logs in against Access, which web management starts.
-        self.assertRegex(entry, r"depends on .*CRUX_FRAMEWORK_MANAGEMENT")
+        # Approved behaviour change (gap C7, work package of 22 December 2026): the console logs in
+        # against Access, which the framework's Access service starts with or without web
+        # management, so the console depends on that service and no longer on web management.
+        self.assertRegex(entry, r"depends on .*CRUX_FRAMEWORK_ACCESS")
+        self.assertNotRegex(entry, r"depends on .*CRUX_FRAMEWORK_MANAGEMENT")
 
     def test_the_service_sits_inside_the_framework_menu(self):
         text = read("framework/Kconfig")
@@ -84,6 +87,7 @@ class PortAndZone(unittest.TestCase):
         code = code_of(read("framework/compose/cli_start.c"))
         self.assertIn("#include <crux/cli_zephyr.h>", code)
         self.assertIn('#include "../src/cli_port.h"', code)
+        self.assertLess(code.index("crux_cli_set_guard("), code.index("crux_cli_init("))
         self.assertLess(code.index("crux_cli_init("), code.index("crux_cli_serial_start("))
         self.assertNotIn("crux_access_provision", code)
         self.assertNotRegex(code, r"#\s*include\s*<zephyr/")
@@ -101,6 +105,15 @@ class PortAndZone(unittest.TestCase):
             relative = path.relative_to(ROOT).as_posix()
             if relative.startswith(("build/", "framework/compose/")):
                 continue
+            # Approved behaviour change (module commands, specification section 3.2): a product
+            # module states its command record with CRUX_CLI_MODULE() of <crux/cli_zephyr.h>, so
+            # the commands scenario links the target for its record. No source of it starts a console.
+            if relative == "tests/framework/application/CMakeLists.txt":
+                for source in sorted((path.parent / "src").glob("*.[ch]")):
+                    code = code_of(source.read_text())
+                    self.assertNotIn("crux_cli_serial_start", code, source.name)
+                    self.assertEqual(source.name == "pump_record.c", "crux/cli_zephyr.h" in code, source.name)
+                continue
             with self.subTest(path=relative):
                 self.assertNotIn("crux::cli_zephyr", path.read_text())
 
@@ -110,13 +123,21 @@ class PortAndZone(unittest.TestCase):
         self.assertIn('#include "cli_port.h"', code)
         table = code[code.index("static const startup_step_t steps[]"):]
         table = table[:table.index("\n};")]
+        # The table as an image with web management builds it: without web management the services
+        # step is named "device services" (#elif branch, test_framework_access.py).
+        table = re.sub(r"#elif defined\(CONFIG_CRUX_FRAMEWORK_ACCESS\).*?(?=#endif)", "", table,
+                       flags=re.DOTALL)
         names = re.findall(r'\{\{"([^"]+)",', table)
         # Health supervision adds the supervisor (step 2) after the clock and the application step
         # (step 12) at the end; the command line stays after web management. Changed with the
         # application interface (specification section 4.1): the management step is split around the
         # application's init (step 5), and the start prerequisites (step 11) come before step 12.
+        # SSH, in an image on the Wolf profile, comes right after the command line, whose registry
+        # it needs (test_framework_ssh.py). The file area, in an image whose SSH step does not start
+        # it, comes before the command line, whose commands may use it (test_framework_file_area.py).
         self.assertEqual(["clock", "supervisor", "storage access", "app init", "web management",
-                          "command line", "time synchronisation", "start prerequisites", "application"],
+                          "file area", "command line", "ssh", "time synchronisation", "start prerequisites",
+                          "application"],
                          names)
 
     def test_the_first_account_gets_the_role_that_manages_accounts(self):
@@ -219,7 +240,16 @@ class NativeSimScenario(unittest.TestCase):
 
     # Crux's built-in commands at the pin (components/cli/src/cli_commands.c): every registry holds
     # them. The scenario's help case checks the full list against the registry at run time.
-    CRUX_BUILTIN_COMMANDS = ("help", "logout", "passwd", "account list")
+    CRUX_BUILTIN_COMMANDS = (
+        "help",
+        "logout",
+        "passwd",
+        "account list",
+        "account create",
+        "account remove",
+        "account role",
+        "account key",
+    )
     # Crux permission names at the pin: crux/reboot.h, crux/management_status.h and crux/access.h.
     CRUX_PERMISSIONS = {
         "CRUX_REBOOT_PERMISSION": "system.reboot",
@@ -233,12 +263,39 @@ class NativeSimScenario(unittest.TestCase):
         self.assertIsNotNone(block, "test_base.c has no list serial_commands")
         return re.findall(r'"([^"]+)"', block.group(1))
 
+    # Commands that the base image does not have: it keeps no log files. The scenario log_file types them.
+    NOT_IN_THE_BASE_IMAGE = {"framework/src/log_file_commands.c"}
+    # The command of a development image. The scenario recovery types it, first without a login.
+    FAULT_COMMAND = "test fault"
+
+    def base_command_entries(self):
+        return [entry for entry in self.framework_command_entries()
+                if entry[2] not in self.NOT_IN_THE_BASE_IMAGE and entry[0] != self.FAULT_COMMAND]
+
+    def test_the_fault_command_is_not_in_the_base_image_and_is_typed_in_its_scenario(self):
+        self.assertIn(self.FAULT_COMMAND, [name for name, _, _ in self.framework_command_entries()])
+        self.assertNotIn("CONFIG_CRUX_FRAMEWORK_FAULT_COMMAND", read(f"{self.SCENARIO}/prj.conf"))
+        code = code_of(read("tests/framework/recovery/src/test_recovery.c"))
+        typed = code.index(f'scenario_console_type("{self.FAULT_COMMAND}")')
+        refused = code.index('expect("login failed")')
+        self.assertLess(typed, refused, "the scenario first types the command without a login")
+        self.assertEqual(2, code.count(f'scenario_console_type("{self.FAULT_COMMAND}")'))
+
+    def test_the_commands_outside_the_base_image_are_typed_in_their_scenario(self):
+        names = {name for name, _, path in self.framework_command_entries() if path in self.NOT_IN_THE_BASE_IMAGE}
+        self.assertEqual({"log status", "log file"}, names)
+        code = code_of(read("tests/framework/log_file/src/test_log_file.c"))
+        for name in names:
+            self.assertRegex(code, rf'"{name}[ "]')
+
     def framework_command_entries(self):
         """(name, access, path) of every CRUX_CLI_COMMAND in the framework's sources."""
         entries = []
+        # The summary: a string literal, which more literals and macros may continue.
+        summary = r'"(?:[^"\\]|\\.)*"(?:\s*(?:"(?:[^"\\]|\\.)*"|[A-Z_]+))*'
         for path in sorted((ROOT / "framework").rglob("*.c")):
             code = code_of(path.read_text())
-            for match in re.finditer(r'CRUX_CLI_COMMAND\(\s*"([^"]+)"\s*,\s*"(?:[^"\\]|\\.)*"\s*,\s*'
+            for match in re.finditer(r'CRUX_CLI_COMMAND\(\s*"([^"]+)"\s*,\s*' + summary + r'\s*,\s*'
                                      r"([A-Z_]+(?:\(\s*[A-Z_]+\s*\))?)", code):
                 entries.append((match.group(1), match.group(2), path.relative_to(ROOT).as_posix()))
         return entries
@@ -250,11 +307,11 @@ class NativeSimScenario(unittest.TestCase):
 
     def test_the_scenario_types_every_registered_command_at_the_login_prompt(self):
         # Criteria 29 and 34 (serial part): the list that the scenario types without a login holds
-        # every command of the framework's tables and Crux's built-in commands, each once.
+        # every command of the image's framework tables and Crux's built-in commands, each once.
         listed = self.scenario_commands()
         self.assertEqual(len(listed), len(set(listed)), listed)
         expected = set(self.CRUX_BUILTIN_COMMANDS)
-        expected.update(name for name, _, _ in self.framework_command_entries())
+        expected.update(name for name, _, _ in self.base_command_entries())
         self.assertEqual(expected, set(listed))
 
     def test_the_administrator_holds_every_permission_a_framework_command_names(self):
@@ -297,7 +354,7 @@ class NativeSimScenario(unittest.TestCase):
         names = dict(re.findall(r'#define (MANAGEMENT_PERMISSION_[A-Z_]+) "([^"]+)"', header))
         names.update(self.CRUX_PERMISSIONS)
         expected = {"help", "logout", "passwd"}  # CRUX_CLI_SESSION_ONLY at the pin
-        for name, access, _ in self.framework_command_entries():
+        for name, access, _ in self.base_command_entries():
             symbol = re.fullmatch(r"CRUX_CLI_PERMISSION\(\s*([A-Z_]+)\s*\)", access)
             if access == "CRUX_CLI_SESSION_ONLY" or (symbol and names[symbol.group(1)] in held):
                 expected.add(name)

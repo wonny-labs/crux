@@ -30,7 +30,7 @@ native driver does, and no latency bound is guaranteed. Null output pointers ret
 The Host provider is an in-memory test simulation with private input-drive and
 failure-injection controls. It is a loopback test double: a read returns the value that a test
 stored (`components/gpio/ports/host/gpio_host.c`), and it models no GPIO hardware. A Zephyr
-build cannot select it (`zephyr/CMakeLists.txt:110-113` adds only `ports/zephyr`). The Zephyr provider uses `gpio_dt_spec` and native
+build cannot select it (`zephyr/CMakeLists.txt:111-114` adds only `ports/zephyr`). The Zephyr provider uses `gpio_dt_spec` and native
 GPIO drivers. A composition must select the line with the `crux-gpio0`
 Devicetree alias; a missing, disabled or malformed selection fails the provider
 build. Current software configurations are Zephyr `native_sim/native/64` using
@@ -42,7 +42,7 @@ board revision A Cortex-M7 cross-build, which selects the board's own `user_butt
 cross-builds do not qualify pin routing, electrical behaviour, timing or physical
 operation. Neither board is qualified for physical use of this capability.
 
-The representative consumer configures and reads one input. The existing controller health and network probe
+The representative consumer configures and reads one input. The existing integration probe health and network
 `device_input` wrapper remains unchanged in this increment; its native sample
 contract and physical validation status are independent of this new public
 capability.

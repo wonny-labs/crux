@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Compiles the real SSH entry points of the command line (Issue #193) for native_sim and for the RT1060-EVKB,
+# Compiles the real SSH entry points of the command line for native_sim and for the RT1060-EVKB,
 # with no wolfSSH, and checks the flags that keep a session's context the size the CLI core was built with. It
 # also holds the list of Zephyr shell commands that the Host tests use to what this Zephyr registers.
 # It never flashes, resets or runs an image. tests/ssh/cli/test-openssh.sh is the run on a real provider.

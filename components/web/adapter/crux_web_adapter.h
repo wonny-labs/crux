@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /**
  * @file
  * @brief What a transport adapter and the session and asset compositions use of the web core.
@@ -100,6 +101,27 @@ void crux_web_core_init(const crux_web_config_t *config);
  * a start if a macro changed a value between the two, or a route is malformed.
  */
 bool crux_web_routes_valid(void);
+
+/** The longest address text, an IPv6 address that ends in a dotted quad, and a terminator. */
+#define CRUX_WEB_BIND_TEXT_SIZE 46u
+
+/** Whether the platform reads a text as an address of an enabled family. */
+typedef bool (*crux_web_is_address_t)(const char *text);
+
+/**
+ * Decide where a start listens, and copy the text into the store that the server reads.
+ *
+ * @param requested crux_web_config_t.bind_address. NULL takes @p configured.
+ * @param configured The address of the build, or an empty text for every address.
+ * @param fixed A start has succeeded, so the server's thread may read the store: only the text
+ *        that it holds is accepted.
+ * @param store Holds a terminated text. Unchanged on failure.
+ * @retval CRUX_WEB_ERR_INVALID_ARGUMENT @p requested is not an address. An empty text is none.
+ * @retval CRUX_WEB_ERR_FAILED @p configured is not an address, or the address would change.
+ */
+crux_web_result_t crux_web_bind_select(const char *requested, const char *configured, bool fixed,
+                                       crux_web_is_address_t is_address,
+                                       char store[CRUX_WEB_BIND_TEXT_SIZE]);
 
 /** Changes each time the core builds a response in its shared store. */
 uint32_t crux_web_response_generation(void);

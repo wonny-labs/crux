@@ -27,7 +27,7 @@ flowchart TB
     service --> file["crux_file"]
     service --> access["crux_access"]
     provider -->|"sftp_open, sftp_close"| ops
-    provider -->|"session_alive at each read timeout"| access
+    provider -->|"session_alive every io_timeout_ms"| access
     ops -->|"crux_access_touch on each request"| access
 ```
 
@@ -211,10 +211,11 @@ WinSCP can send one, for a long local name.
 | --- | --- | --- |
 | A request reaches the port | `crux_access_touch`, ignoring the result, so that the service stays the one that decides | `case_activity_keeps_the_session_and_idleness_ends_it` |
 | Nothing for the idle limit | The provider's poll of `session_alive` finds it expired, and it ends the connection | The same, and `idle_session_ends_and_activity_does_not` |
-| `REALPATH`, the WinSCP keepalive | It reaches no port, so it does not refresh the session, and a client that only keeps alive still ends at the limit. A real WinSCP run shows the same outcome and not the mechanism ([row 13](evidence/sftp-winscp-runs.md#predicted-and-observed)), which rests on the replay and the source | `idle_session_ends_and_activity_does_not` |
+| `REALPATH`, the WinSCP keepalive | It reaches no port, so it does not refresh the session, and a client that only keeps alive still ends at the limit. A real WinSCP run shows the same outcome and not the mechanism ([row 13](evidence/sftp-winscp-runs.md#predicted-and-observed)), which rests on the replay and the source | `idle_session_ends_and_activity_does_not`. `limits_hold_whatever_the_client_does`, passed on Linux at `5d113305` |
+| A client stops reading in a download | Replies that wait are no activity, so the connection ends at the idle limit | `limits_hold_whatever_the_client_does`, passed on Linux at `5d113305` (`scripts/test-ssh-sftp-native.sh` and `scripts/test-ssh-sftp-openssh.sh`) |
 | A quiet WinSCP connection, keepalive off | The connection ends at the idle limit. The next click works with no prompt, as the tester reported; no WinSCP log shows it | [Row 12](evidence/sftp-winscp-runs.md#predicted-and-observed) |
 | A quiet WinSCP connection, keepalive on, limit lowered to 120 s | The connection still ends at the idle limit. One run, no WinSCP log, packets not decoded | [A second run](evidence/sftp-winscp-runs.md#a-second-run-with-keepalive-on) |
-| A session ends mid-transfer | The next chunk fails, as the file service says. A close needs no session | `case_a_session_that_ends_fails_the_next_chunk` |
+| A session ends mid-transfer | The next chunk fails, as the file service says, and the connection ends at the provider's next poll. A close needs no session | `case_a_session_that_ends_fails_the_next_chunk` |
 | A client disconnects | Every transfer and listing comes back. A partial direct write stays where it is, and counts against the area | `case_disconnect_keeps_...`, `wire_disconnect_gives_every_handle_back`, `sftp_disconnect_...` |
 | The stale rule needs room | Files with the area's `partial_suffix` go, as the file service states (F5) | `case_partial_counts_until_the_stale_rule_needs_its_room`, Host only |
 
@@ -242,7 +243,7 @@ A descriptor holds a generation of the session slot. wolfSSH can close what a cl
 | A window smaller than a reply | OpenSSH asks for 32 KiB blocks, and a 1 MiB transfer passes both ways | So the `WS_WINDOW_FULL` path in `serve_sftp` must run in these cases. No counter shows it |
 | `wolfSSH_SFTP_read` failing with nothing to send | Ends the connection | Some requests with a long path come back this way: see [long paths](#long-paths) |
 | Receive budget | A receive returns would-block after 16 KiB while data waits, and sleeps 1 ms | It limits what the server receives, so uploads are slower than downloads on `native_sim`: figures in the [record](sftp-validation.md) |
-| `session_alive` | Polled each `io_timeout_ms` with no request | The idle limit ends a quiet session |
+| `session_alive` | Polled every `io_timeout_ms`, also during a transfer | The idle and absolute limits end a session, whatever its client does |
 | `max_connections` | The test image uses 4 | `CRUX_SSH_SFTP_SESSIONS_MAX` is 4, and a composition keeps it at least as large |
 | `CRUX_SSH_SFTP_FILE_SERVICE` | The composition sets it before including `wolf_ssh_settings.cmake` | Without it SFTP is refused |
 
@@ -317,7 +318,7 @@ From the WinSCP runs. The server's own events are in [the table of refusals](#ea
 - **The Linux proof server is a test server only.** It accepts every key, takes the session from the user name and uses fake crypto.
 - **The stale rule's removal of a partial file is shown on the Host only.**
 - **Open:** why a write-only upload to an existing name is refused is consistent with an exclusive create, and is not recorded as a decision.
-- **No product composition.** The test images use test Access ports and a test host key. Only [the integrated image](ssh-integrated-image.md) composes SFTP with HTTPS on real PSA providers, on `native_sim`.
+- **No validated product composition.** The framework composes SFTP with the device's host key ([capabilities](framework/capabilities.md)), tested on `native_sim` (`tests/framework/ssh`). The other test images use test Access ports and a test host key. Only [the integrated image](ssh-integrated-image.md) composes SFTP with HTTPS on real PSA providers, on `native_sim`.
 
 ### An upload past the per-file limit with WinSCP
 

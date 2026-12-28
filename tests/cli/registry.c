@@ -232,7 +232,7 @@ static void lifecycle(void)
     CHECK(status == 127);
 }
 
-/* #213 registers a serial recovery command that saves use_saved as false. This is its shape: a
+/* A serial recovery command saves use_saved as false. This is its shape: a
  * two-word, argument-free, serial-only permission command with its own context, whose handler
  * reports a failed save. */
 static void recovery_command_shape(void)

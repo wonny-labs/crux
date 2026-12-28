@@ -1,5 +1,5 @@
 /*
- * Probes for the HTTPS measurements of Issue #185. Not for a product.
+ * Probes for the HTTPS measurements. Not for a product.
  *
  * - /probe/tls/stats: sends the server made and the TLS layer made beneath them, and the TLS
  * library's heap: Mbed TLS's own buffer, or the C library's arena that wolfSSL allocates from.

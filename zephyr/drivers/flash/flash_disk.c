@@ -19,11 +19,19 @@
  *    medium, or held in the cache until a later flush. A caller treats the range as unwritten.
  *  - A write block is one 512-byte sector, and offsets and lengths that are not whole write
  *    blocks, or leave the device, are refused before any command is issued.
- *  - Partitions must start and end on a page of the layout, checked at build time.
+ *  - Partitions must start and end on a page of the layout, must not overlap and have no
+ *    subpartitions, and a disk has one device only, checked at build time.
+ *  - CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE, for a bootloader image only, refuses every erase with
+ *    -ENOTSUP and one warning, issues no command for it, and still writes. It keeps the images in
+ *    place: MCUboot skips a slot that it cannot start, and only the update agent erases a slot.
+ *    The device still reports explicit erase, because bootutil overwrites a slot by writes on a
+ *    device that does not.
  *
  * Nothing here is evidence about an eMMC device: the tests run it on native_sim against a model.
  */
 #define DT_DRV_COMPAT crux_flash_disk
+
+#include "flash_disk_layout.h"
 
 #include <errno.h>
 #include <stdint.h>
@@ -35,6 +43,15 @@
 #include <zephyr/logging/log.h>
 #include <zephyr/storage/disk_access.h>
 #include <zephyr/sys/util.h>
+
+#if defined(CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE) &&                                                \
+    (defined(CONFIG_BOOT_RAM_LOAD_REVERT) || defined(CONFIG_BOOT_DIRECT_XIP_REVERT))
+/* The compiler checks this, because no Kconfig symbol says whether NDEBUG is defined: a HAL module
+ * or the image defines it for every source of the image. It sees this file's flags only. */
+#ifndef NDEBUG
+#error "CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE needs NDEBUG: bootutil asserts the erase result"
+#endif
+#endif
 
 LOG_MODULE_REGISTER(crux_flash_disk, CONFIG_FLASH_LOG_LEVEL);
 
@@ -90,7 +107,7 @@ static int flush(const struct flash_disk_config *config)
     int rc = disk_access_ioctl(config->disk_name, DISK_IOCTL_CTRL_SYNC, NULL);
 
     if (rc != 0) {
-        LOG_ERR("%s: the cache flush failed (%d)", config->disk_name, rc);
+        LOG_ERR("cache flush failed disk=%s err=%d", config->disk_name, rc);
         return -EIO;
     }
     return 0;
@@ -123,7 +140,7 @@ static int flash_disk_read(const struct device *dev, off_t offset, void *out, si
             int read_rc = disk_access_read(config->disk_name, dest, sector, sectors);
 
             if (read_rc != 0) {
-                LOG_ERR("%s: a read command failed at sector %u (%d)", config->disk_name,
+                LOG_ERR("read command failed disk=%s sector=%u err=%d", config->disk_name,
                         (unsigned int)sector, read_rc);
                 rc = -EIO;
                 break;
@@ -136,7 +153,7 @@ static int flash_disk_read(const struct device *dev, off_t offset, void *out, si
             int read_rc = disk_access_read(config->disk_name, data->buffer, sector, sectors);
 
             if (read_rc != 0) {
-                LOG_ERR("%s: a read command failed at sector %u (%d)", config->disk_name,
+                LOG_ERR("read command failed disk=%s sector=%u err=%d", config->disk_name,
                         (unsigned int)sector, read_rc);
                 rc = -EIO;
                 break;
@@ -176,7 +193,7 @@ static int write_sectors(const struct flash_disk_config *config, struct flash_di
                               (uint32_t)(chunk / SECTOR_SIZE));
 
         if (write_rc != 0) {
-            LOG_ERR("%s: a write command failed at offset %lld (%d)", config->disk_name,
+            LOG_ERR("write command failed disk=%s offset_bytes=%lld err=%d", config->disk_name,
                     (long long)offset, write_rc);
             return -EIO;
         }
@@ -220,6 +237,10 @@ static int flash_disk_erase(const struct device *dev, off_t offset, size_t size)
     int rc;
 
     if (IS_ENABLED(CONFIG_CRUX_FLASH_DISK_READ_ONLY)) {
+        return -ENOTSUP;
+    }
+    if (IS_ENABLED(CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE)) {
+        LOG_WRN("erase refused disk=%s offset_bytes=%lld", config->disk_name, (long long)offset);
         return -ENOTSUP;
     }
     if (size == 0U || !in_range(data, offset, size) ||
@@ -272,22 +293,22 @@ static int flash_disk_init(const struct device *dev)
 
     rc = disk_access_init(config->disk_name);
     if (rc != 0) {
-        LOG_ERR("%s: the disk did not initialise (%d)", config->disk_name, rc);
+        LOG_ERR("disk init failed disk=%s err=%d", config->disk_name, rc);
         return rc;
     }
     if (disk_access_ioctl(config->disk_name, DISK_IOCTL_GET_SECTOR_COUNT, &sector_count) != 0 ||
         disk_access_ioctl(config->disk_name, DISK_IOCTL_GET_SECTOR_SIZE, &sector_size) != 0) {
-        LOG_ERR("%s: the disk geometry is not available", config->disk_name);
+        LOG_ERR("disk geometry read failed disk=%s", config->disk_name);
         return -EIO;
     }
     if (sector_size != SECTOR_SIZE || sector_count == 0U) {
-        LOG_ERR("%s: a sector of %u bytes and %u sectors are not supported", config->disk_name,
-                (unsigned int)sector_size, (unsigned int)sector_count);
+        LOG_ERR("disk geometry refused disk=%s sector_size_bytes=%u sector_count=%u",
+                config->disk_name, (unsigned int)sector_size, (unsigned int)sector_count);
         return -ENOTSUP;
     }
     for (size_t i = 0; i < config->partition_count; i++) {
         if (config->partition_ends[i] > (uint64_t)sector_count * SECTOR_SIZE) {
-            LOG_ERR("%s: a partition ends beyond the disk", config->disk_name);
+            LOG_ERR("partition past disk end refused disk=%s", config->disk_name);
             return -EINVAL;
         }
     }
@@ -310,10 +331,14 @@ static DEVICE_API(flash, flash_disk_api) = {
 #endif
 };
 
-/* A partition starts and ends on a page, so that no erase of one slot reaches the next. */
+/* A partition starts and ends on a page, so that no erase of one slot reaches the next. It has no
+ * subpartitions, which the checks below would not see. */
 #define PARTITION_ON_PAGES(node_id, page)                                                          \
     BUILD_ASSERT(DT_REG_ADDR(node_id) % (page) == 0 && DT_REG_SIZE(node_id) % (page) == 0,         \
-                 "partition " DT_NODE_PATH(node_id) " is not on pages of erase-block-size");
+                 "partition " DT_NODE_PATH(node_id) " is not on pages of erase-block-size");       \
+    BUILD_ASSERT(                                                                                  \
+        DT_CHILD_NUM_STATUS_OKAY(node_id) == 0,                                                    \
+        "partition " DT_NODE_PATH(node_id) " has subpartitions, which are not supported");
 
 #define FLASH_DISK_PARTITIONS(n)                                                                   \
     COND_CODE_1(                                                                                   \
@@ -321,6 +346,23 @@ static DEVICE_API(flash, flash_disk_api) = {
         (DT_FOREACH_CHILD_STATUS_OKAY_VARGS(DT_INST_CHILD(n, partitions), PARTITION_ON_PAGES,      \
                                             DT_INST_PROP(n, erase_block_size))),                   \
         ())
+
+/* No two partitions share a byte. The two loops visit a pair in both orders, and the devicetree's
+ * own order of the nodes picks one of them. The macros of the loops differ, because a macro cannot
+ * expand inside itself. */
+#define PARTITION_PAIR_APART(node_b, node_a)                                                       \
+    FLASH_DISK_PARTITIONS_APART(DT_DEP_ORD(node_a) >= DT_DEP_ORD(node_b), DT_NODE_PATH(node_a),    \
+                                DT_REG_ADDR(node_a), DT_REG_SIZE(node_a), DT_NODE_PATH(node_b),    \
+                                DT_REG_ADDR(node_b), DT_REG_SIZE(node_b))
+
+#define PARTITION_APART(node_id, partitions)                                                       \
+    DT_FOREACH_CHILD_STATUS_OKAY_SEP_VARGS(partitions, PARTITION_PAIR_APART, (), node_id)
+
+#define FLASH_DISK_PARTITION_PAIRS(n)                                                              \
+    COND_CODE_1(DT_NODE_EXISTS(DT_INST_CHILD(n, partitions)),                                      \
+                (DT_FOREACH_CHILD_STATUS_OKAY_VARGS(DT_INST_CHILD(n, partitions), PARTITION_APART, \
+                                                    DT_INST_CHILD(n, partitions))),                \
+                ())
 
 #define PARTITION_END(node_id) ((uint64_t)DT_REG_ADDR(node_id) + DT_REG_SIZE(node_id))
 
@@ -337,6 +379,7 @@ static DEVICE_API(flash, flash_disk_api) = {
     BUILD_ASSERT(DT_INST_PROP(n, erase_block_size) % SECTOR_SIZE == 0,                             \
                  "erase-block-size must be a multiple of the sector");                             \
     FLASH_DISK_PARTITIONS(n)                                                                       \
+    FLASH_DISK_PARTITION_PAIRS(n)                                                                  \
     static const uint64_t flash_disk_partition_ends_##n[] = {FLASH_DISK_PARTITION_ENDS(n)};        \
     static const struct flash_disk_config flash_disk_config_##n = {                                \
         .disk_name = DT_INST_PROP(n, disk_name),                                                   \

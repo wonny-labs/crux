@@ -1,8 +1,9 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /**
  * @file
  * @brief Session entry points for channel adapters. Projects must not include this header.
  *
- * Crux code only: the serial console and the SSH adapter of Issue #193 link crux_cli_adapter
+ * Crux code only: the serial console and the SSH adapter link crux_cli_adapter
  * PRIVATE. Thread context only. The thread and the context belong to the caller, one per session,
  * so blocking one session never affects another. The contract never allocates.
  *
@@ -61,6 +62,7 @@ typedef struct {
         uint8_t escape_state;
         uint8_t escape_length;
         bool last_was_cr;
+        bool console_session; /* The serial console has a session open. */
     } reserved;
 } crux_cli_context_t;
 

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* See web_test.h. */
 #include "web_test.h"
 
@@ -72,7 +73,7 @@ static crux_access_session_t login(const char *user)
 void web_test_setup(bool no_port)
 {
     crux_web_config_t config = {no_port ? NULL : fake_authenticate, NULL, WEB_TEST_DEADLINE_MS,
-                                WEB_TEST_HANDLER_LIMIT_MS};
+                                WEB_TEST_HANDLER_LIMIT_MS, NULL};
 
     memset(&web_record, 0, sizeof(web_record));
     web_auth_force = CRUX_WEB_AUTH_OK;

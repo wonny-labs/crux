@@ -27,8 +27,10 @@ Crux has two starting points for a product: this application template, and the [
 | `app/src/main.c` | `main()`, which passes the product's descriptor to the start function of `<crux/framework.h>` |
 | `app/src/app.c`, `app/src/app.h` | The product's descriptor with its four entries (`init`, `start`, `stop`, `safe_state`): the place for the product's own work |
 | `app/prj.conf` | The configuration on every board: the framework's Kconfig symbol and the services |
+| `app/prj_wolf_ssh.conf`, `app/boards/native_sim_native_64_wolf_ssh.conf`, `app/boards/mimxrt1060_evk_mimxrt1062_qspi_wolf_ssh.conf`, `.overlay` | The configuration on the Wolf profile, in place of `prj.conf` and the board files of `native_sim` and the RT1060-EVKB: SSH with the command line and SFTP, and no web management. See [Serve SSH and SFTP](#serve-ssh-and-sftp) |
 | `app/boards/native_sim_native_64.conf`, `.overlay` | The values of `native_sim`, for development and CI only |
 | `app/boards/mimxrt1060_evk_mimxrt1062_qspi.conf`, `.overlay` | The values of the reference board, the RT1060-EVKB (`mimxrt1060_evk@B/mimxrt1062/qspi`) |
+| `app/development.conf` | Options for development images only, added with `-DEXTRA_CONF_FILE=development.conf`: the serial command `test fault`. Never for a release |
 | `app/sysbuild.conf`, `app/sysbuild/mcuboot.conf`, `.overlay` | The [signed build](#build-a-signed-image) with MCUboot on the reference board, read only by `west build --sysbuild` |
 | `app/testcase.yaml` | The first test, a starting point for the product's own: Twister runs the application on `native_sim` and checks that `init` and `start` ran |
 | `check_domain_includes.py` | The include check of the whole product repository (`--product`), described in [Check the whole product repository](#check-the-whole-product-repository) |
@@ -38,8 +40,17 @@ Crux has two starting points for a product: this application template, and the [
 
 ## Start a product
 
-You need a clone of `crux` at the commit to start from, in a folder named `crux`, and the tools of Crux's [Getting started](https://github.com/wonny-labs/crux/blob/main/docs/getting-started.md) page.
-Run these commands in the folder that holds the clone. That folder must not be inside another west workspace: otherwise `west init` stops with "already initialized". Unset `ZEPHYR_BASE` if it points into a west workspace: west also searches from it, and stops with "already initialized" when it does. The Dev Container of Crux mounts Crux's own west workspace at `/workspace`, so make the product workspace outside it. The container keeps only `/workspace` and its named volumes across a rebuild (`workspaceMount` and `mounts` in `.devcontainer/devcontainer.json` in `crux`): a product workspace anywhere else in the container, such as the home folder of the container's user, is lost when the container is rebuilt.
+You need the tools of Crux's [Getting started](https://github.com/wonny-labs/crux/blob/main/docs/getting-started.md) page and a clone of `crux` at the commit to start from, in a folder named `crux`.
+
+- **Where.** Make a new, empty folder, for example `~/products`, clone `crux` into it, and run the commands below in it.
+  That folder must not be inside another west workspace: otherwise `west init` stops with "already initialized".
+  So do not use the parent folder of a Crux development clone: the set-up of Crux makes that folder a west workspace.
+  Unset `ZEPHYR_BASE` if it points into a west workspace: west also searches from it, and stops with "already initialized" when it does.
+- **Not in the Dev Container.** In Crux's Dev Container, `/workspace` is Crux's own west workspace, so the product workspace cannot be under it.
+  The container keeps only `/workspace` and its named volumes across a rebuild (`workspaceMount` and `mounts` in `.devcontainer/devcontainer.json` in `crux`): a product workspace anywhere else in the container, such as the home folder of the container's user, is lost when the container is rebuilt.
+- **Where Crux comes from.** The copy's `west.yml` has the `crux` remote, whose `url-base` is `https://github.com/wonny-labs`, and west fetches Crux from `<url-base>/crux` (west v1.5.0, `west/manifest.py`).
+  If your clone of `crux` comes from another server, set that `url-base` in `product-workspace/product-x/west.yml` to the address that holds the `crux` repository there, without `/crux`. Do it after the `cp` command and before `west update`.
+  The commented `acme` remote in the same file shows the form.
 
 ```sh
 mkdir product-workspace
@@ -97,16 +108,267 @@ A new board needs the devicetree roles that the framework looks up: the aliases 
 Kconfig in this repository depends on generic or `DT_HAS_<compatible>_ENABLED` symbols, as `drivers/sensor/example_temp/Kconfig` does, never on a board or SoC symbol.
 The [porting guide](https://github.com/wonny-labs/crux/blob/main/docs/porting-to-a-new-board.md#board-neutral-conventions) (`docs/porting-to-a-new-board.md` in `crux`) lists the conventions with their Zephyr references.
 
+## Serve SSH and SFTP
+
+SSH runs only on Crux's Wolf profile, so it replaces web management: `app/prj_wolf_ssh.conf` is the whole configuration, in place of `prj.conf`.
+With it the framework starts the Crux SSH server after the serial command line, with the command line over SSH and an SFTP area named `files` (`CONFIG_CRUX_FRAMEWORK_SSH`).
+[SSH and SFTP](https://github.com/wonny-labs/crux/blob/main/docs/framework/capabilities.md#ssh-and-sftp) says which role may do what, which commands an SSH session has, and the limits of the area; [Factory reset](https://github.com/wonny-labs/crux/blob/main/docs/framework/capabilities.md#factory-reset) says what a factory reset removes.
+
+- **Licence.** wolfSSL, wolfPSA and wolfSSH are GPL-3.0-or-later or commercial. An image that links them is under GPL-3.0-or-later unless the product holds a commercial licence for all three. Decide this before you ship.
+- **Manifest.** Remove `wolfssl`, `wolfssh` and `wolfpsa` from `name-blocklist` in `west.yml`, then run `west update`.
+- **Build.** `west build -b native_sim/native/64 -d product-x/build/ssh product-x/app -- -DFILE_SUFFIX=wolf_ssh`. Zephyr then takes `prj_wolf_ssh.conf` and `boards/native_sim_native_64_wolf_ssh.conf` in place of `prj.conf` and `boards/native_sim_native_64.conf`, and keeps the board overlay. Do not use `-DCONF_FILE`: Zephyr then reads no board file.
+
+### Where the template stops
+
+**The `native_sim` build cannot be logged in to.** There the console is an emulated UART that no terminal reaches, so nobody can make the first account, and the network is Zephyr's loopback, which no SSH client of the host reaches.
+Crux's scenario `tests/framework/ssh` runs SSH on `native_sim` with its own configuration and types the setup from its own source ([its page](https://github.com/wonny-labs/crux/blob/main/tests/framework/ssh/README.md)).
+
+For a login you need a board. The template has a board file for one, the RT1060-EVKB: [Try it on the RT1060-EVKB](#try-it-on-the-rt1060-evkb). It is a development configuration; the [readiness table](https://github.com/wonny-labs/crux/blob/main/docs/component-readiness.md#readiness-table) gives its status.
+Another board needs:
+
+- its own `app/boards/<board>_wolf_ssh.conf`: the values of its `boards/<board>.conf` without the web listen address, which exists only with web management;
+- the devicetree roles of [Boards](#boards), with a console UART that a person reaches, and a network interface with an IPv4 address;
+- a real entropy source and a watchdog, as [a product build](#make-a-product-build) requires;
+- persistent storage. On a RAM disk, such as that of the RT1060-EVKB file, a reset loses the accounts, the SSH host key and every file;
+- RAM for wolfSSH: `prj_wolf_ssh.conf` sets `CONFIG_COMMON_LIBC_MALLOC_ARENA_SIZE=262144`. No size, stack or timeout in it was measured on a board;
+- a main thread stack large enough for the SSH start and the host key: `prj_wolf_ssh.conf` does not set `CONFIG_MAIN_STACK_SIZE`. The two board files for SSH set 32768, which was not measured on a board.
+
+### The first login on a board
+
+1. Open the serial console (`crux-serial0`). At `login:` type `!setup`, then a user name (here `operator`) and a password, twice. This first account is the administrator.
+2. Note the log line `ssh started on port 22 host key SHA256:...` on the log UART.
+3. From your computer run `ssh operator@<device-address> help`. Accept the host key only if the fingerprint that the client shows equals the one in the log. Then type the password.
+4. `ssh operator@<device-address>` opens a shell, and `logout` ends it.
+5. For a key login, run `ssh-keygen -t ed25519 -f operator-key` on your computer. On the console, or in an SSH shell, type `account key add operator ssh-ed25519 <base64>`, where `<base64>` is the second field of `operator-key.pub`. Then `ssh -i operator-key operator@<device-address>`.
+6. To move files, run `sftp operator@<device-address>`, then `put update.bin /files/update.bin`, `ls -l /files` or `get /files/update.bin copy.bin`.
+
+Crux's scenario covers the password login, `help`, SFTP upload, listing and download, and the download of a log file on `native_sim`, not the key login.
+
+### Try it on the RT1060-EVKB
+
+You need the owner's approval for this board task, a J-Link, an Ethernet cable and a USB cable for the board's debug USB connector. Set the switches and jumpers, connect the probe and know the recovery as [the board page](https://github.com/wonny-labs/crux/blob/main/docs/boards/mimxrt1060_evkb.md) says. The expected results come from the source and the `native_sim` scenarios, not from a board.
+
+A reset or power cycle removes the account, the host key and all files. After each one, start again at step 5.
+
+1. Build. In Crux's own workspace, first run `west config manifest.group-filter -- +crux-secure-management`, which replaces an existing filter, and `west update`, and use `crux/templates/product/app` in place of `product-x/app`. These steps build a development image: `development.conf`, a path relative to the application folder, adds the command of step 16.
+
+   ```sh
+   west build -p always -b 'mimxrt1060_evk@B//qspi' -d build/evkb-ssh product-x/app -- -DFILE_SUFFIX=wolf_ssh -DEXTRA_CONF_FILE=development.conf -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON
+   ```
+
+2. Connect the USB cable and open the serial port of the debug USB connector at 115200 baud, 8-N-1. It is the console and the log ([one UART](https://github.com/wonny-labs/crux/blob/main/docs/cli-contract.md#console-and-logging-on-one-uart), Experimental). Log lines can appear between the prompt and what you type; the console then prints the prompt and your text again, so go on typing. At a password prompt only the prompt returns after a log line; what you typed is kept.
+3. Connect the Ethernet cable. Give your computer's port the address `192.168.77.1`, mask `255.255.255.0`.
+4. Flash: `west flash -d build/evkb-ssh -r jlink`.
+5. Read the log on the serial port. Expected: `file log on level=info`, `ssh started on port 22 host key SHA256:...` and `startup done phases=<n> failed=0`. Write down the fingerprint.
+6. On the same port press Enter. At `login:` type `!setup`, then the user name `operator` and a password of your own of at least 12 characters, twice. Expected: `account created`.
+7. On your computer run the next command. Accept the host key only if its fingerprint equals the one of step 5. Expected: the list of commands. After a reset the board has a new key: first run `ssh-keygen -R 192.168.77.2`.
+
+   ```sh
+   ssh operator@192.168.77.2 help
+   ```
+
+8. Make a test file of at most 65,536 bytes, the limit of this configuration, and open SFTP.
+
+   ```sh
+   head -c 30000 /dev/urandom > up.bin
+   sftp operator@192.168.77.2
+   ```
+
+9. At `sftp>` type these commands. Expected: `up.bin` with 30000 bytes in the list.
+
+   ```text
+   put up.bin /files/up.bin
+   ls -l /files
+   get /files/up.bin down.bin
+   ```
+
+10. Wait one minute after the start, then download the log files. Expected: at least one file `log-<10 digits>.log`.
+
+    ```text
+    ls -l /logs
+    get /logs/*.log
+    put up.bin /logs/up.bin
+    bye
+    ```
+
+    Expected for the last `put`: refused, because the log area is read-only.
+11. Compare: `cmp up.bin down.bin` prints nothing, and `grep 'start: boot' log-*.log` prints the first line of this start.
+12. Try a wrong password. Expected: `ssh` refuses the login.
+
+#### Test a planned restart
+
+13. Download the log files that you want to keep (step 10), and keep them in a folder of their own: a later start can use the same file names. The restart removes the account, the host key and all files.
+14. On the serial port press Enter. At `login:` type `operator`, then the password. At the prompt `> ` type `reboot`. Expected: `restart requested`, then the log of a new start with a line that contains `boot class=normal`.
+15. Do steps 5 to 7 again: `!setup`, and `ssh-keygen -R 192.168.77.2` for the new host key.
+
+#### Test the reset after a fatal error
+
+Only a build with `development.conf` has the command `test fault` (`CONFIG_CRUX_FRAMEWORK_FAULT_COMMAND`), and only on the serial port. It causes a real fatal error. The application is not stopped first, so connect nothing to the board's outputs.
+
+16. Log in on the serial port as in step 14 and type `test fault`. Expected: the board resets at once. The answer `fatal error follows` can be cut or missing, because the reset does not wait for the serial port.
+17. Read the log of the new start. Expected: one line that contains `boot class=fault counter=1` and one that contains `last fault fatal reason-3`. The counter is higher when other fault resets came shortly before; the reset after flashing can count as one.
+18. Do step 6 again, log in on the serial port and type `status`. Expected, among the other lines, where `<ms>` is the uptime at the fault in milliseconds:
+
+    ```text
+    {"name":"device.boot","status":"ok","type":"text","value":"fault"}
+    {"name":"device.last_fault","status":"ok","type":"text","value":"fatal reason-3 <ms>"}
+    ```
+
+    Reason 3 is Zephyr's kernel oops, which the command raises. If the value is `none`, the record did not survive the reset: write that down as a result.
+
+Before you repeat step 16, wait for the log line `successful boot: boot counter cleared`, about five minutes after the start. The third fault reset without that pause starts safe mode, which has no application and no time synchronisation; `recovery exit` on the serial port leaves it.
+
+#### Test the time in the log files
+
+A log line has `wall=`, the time in UTC, only after a time server has answered. The board asks `192.168.77.1`, your computer, a few seconds after the start and then every 10 minutes. The steps use the time server of Windows (W32Time), because the default network of WSL2 does not pass the board's requests on to Linux. They were not run on Windows. They need administrator rights, and they change a service, the registry and the firewall: on a company computer, get permission first. A company policy can overwrite the settings.
+
+19. Open PowerShell with **Run as administrator** and turn the time server on. The [settings](https://learn.microsoft.com/en-us/troubleshoot/windows-server/active-directory/configure-authoritative-time-server) are those that Microsoft documents for Windows Server. The firewall rule lets only the board in.
+
+    ```powershell
+    $w32time = 'HKLM:\SYSTEM\CurrentControlSet\Services\W32Time'
+    (Get-Service w32time).Status
+    Get-ItemProperty "$w32time\Config" AnnounceFlags
+    Get-ItemProperty "$w32time\TimeProviders\NtpServer" Enabled
+    Set-ItemProperty "$w32time\Config" AnnounceFlags 5
+    Set-ItemProperty "$w32time\TimeProviders\NtpServer" Enabled 1
+    New-NetFirewallRule -DisplayName 'Crux board SNTP' -Direction Inbound -Protocol UDP -LocalPort 123 -RemoteAddress 192.168.77.2 -Action Allow
+    Restart-Service w32time
+    ```
+
+    Write down the service status and the two values that the first four lines print. The [defaults](https://learn.microsoft.com/en-us/windows-server/networking/windows-time-service/windows-time-service-tools-and-settings) are 10 and 0.
+20. With the board connected, check the server in the same window: `w32tm /stripchart /computer:192.168.77.1 /samples:3 /dataonly`. Expected: three lines with a time offset. An error means that Windows does not answer; go no further. This does not test the firewall rule.
+21. Restart the board (step 14). Expected in the log of the new start: `sync action=apply-set reason=first-sync`. With `reason=timeout` or `reason=error` the board got no answer, for example because the network was not up yet. It asks again after 10 minutes; if that fails too, check the firewall rule and the cable.
+22. Do steps 6 and 7 again, wait one minute, and download the log files (step 10). On your computer run `grep wall= log-*.log`. Expected: lines such as `up=81234 wall=2026-12-23T23:21:21.234Z wrn ...`, with the present time in UTC. Lines that were written to the file before the time server answered have no `wall=`.
+23. Put Windows back in PowerShell run as administrator, with your own values from step 19 if they differ. If the service was not running in step 19, also run `Stop-Service w32time` at the end.
+
+    ```powershell
+    $w32time = 'HKLM:\SYSTEM\CurrentControlSet\Services\W32Time'
+    Set-ItemProperty "$w32time\Config" AnnounceFlags 10
+    Set-ItemProperty "$w32time\TimeProviders\NtpServer" Enabled 0
+    Remove-NetFirewallRule -DisplayName 'Crux board SNTP'
+    Restart-Service w32time
+    ```
+
+## Add a command
+
+A module of your product adds commands to the command line at build time. This example adds `pump show` and `pump start` to the template application. The rules are in the framework's [specification](https://github.com/wonny-labs/crux/blob/main/docs/framework/design/framework-spec.md#32-context) and in [Registering module commands](https://github.com/wonny-labs/crux/blob/main/docs/cli-contract.md#registering-module-commands-at-build-time).
+
+Create `app/src/pump.h`:
+
+```c
+/* SPDX-License-Identifier: Apache-2.0 */
+#ifndef PUMP_H
+#define PUMP_H
+
+#include <crux/cli.h>
+
+#define PUMP_COMMAND_COUNT 2
+
+/* The size is part of the declaration, because the record needs it at compile time. */
+extern const crux_cli_command_t pump_commands[PUMP_COMMAND_COUNT];
+
+#endif
+```
+
+Create `app/src/pump.c`. It holds the table and the handlers and includes no Zephyr header. The application thread that acts on the request is not part of the example:
+
+```c
+/* SPDX-License-Identifier: Apache-2.0 */
+#include "pump.h"
+
+#include <stdatomic.h>
+#include <string.h>
+
+#include <crux/app_management.h>
+
+/* A handler runs on the thread of its session, so it only stores a request. An application thread,
+ * which start creates and stop ends, carries it out; start clears it before that thread runs. */
+static atomic_bool run_requested;
+
+static crux_cli_result_t say(crux_cli_call_t *call, const char *text)
+{
+    return crux_cli_write(call, text, strlen(text));
+}
+
+static crux_cli_result_t pump_show(crux_cli_call_t *call, size_t argc, const char *const *argv,
+                                   void *context)
+{
+    (void)argc;
+    (void)argv;
+    (void)context;
+    return say(call, atomic_load(&run_requested) ? "run requested\n" : "no request\n");
+}
+
+static crux_cli_result_t pump_start(crux_cli_call_t *call, size_t argc, const char *const *argv,
+                                    void *context)
+{
+    (void)argc;
+    (void)argv;
+    (void)context;
+    /* Store the request before any output. */
+    atomic_store(&run_requested, true);
+    return say(call, "the pump will run\n");
+}
+
+/* Name, help line, permission, fewest and most arguments, channels, handler, context. */
+const crux_cli_command_t pump_commands[PUMP_COMMAND_COUNT] = {
+    CRUX_CLI_COMMAND("pump show", "Show the pump", CRUX_CLI_PERMISSION(CRUX_APP_PERMISSION_READ),
+                     0u, 0u, CRUX_CLI_CHANNEL_SERIAL, pump_show, NULL),
+    CRUX_CLI_COMMAND("pump start", "Start the pump", CRUX_CLI_PERMISSION(CRUX_APP_PERMISSION_WRITE),
+                     0u, 0u, CRUX_CLI_CHANNEL_SERIAL, pump_start, NULL),
+};
+```
+
+Create `app/src/pump_record.c`. The record puts the table into the image:
+
+```c
+/* SPDX-License-Identifier: Apache-2.0 */
+#include "pump.h"
+
+#include <crux/cli_zephyr.h>
+
+CRUX_CLI_MODULE(pump, pump_commands);
+```
+
+Create `app/Kconfig`, so that a build can leave the commands out and keep the module:
+
+```kconfig
+config PUMP_CLI
+	bool "pump commands"
+	default y
+	depends on CRUX_CLI_CONSOLE
+
+source "Kconfig.zephyr"
+```
+
+Add to `app/CMakeLists.txt`, after the existing `target_link_libraries`. The record must be in the target `app`, or in a library that a Zephyr module declares, or the linker drops it:
+
+```cmake
+target_sources(app PRIVATE src/pump.c)
+target_sources_ifdef(CONFIG_PUMP_CLI app PRIVATE src/pump_record.c)
+target_link_libraries(app PRIVATE crux::cli crux::cli_zephyr)
+```
+
+Build as usual. The build prints the command list, which now holds the two commands, and fails on a module that breaks a rule. On `native_sim` only that printed list shows the result: the console there is an emulated UART that no terminal reaches, so a login needs a board ([why](#where-the-template-stops)). On a board, log in on the console and type `help`, then `pump show`.
+
+- **Permissions.** A product command needs `app.read` when it only shows something and `app.write` when it changes something. The administrator has both, the read-only role has `app.read`.
+- **When a command answers "service unavailable".** `pump show` needs a successful `init`, no safe mode and no fault. `pump start` also needs the application running.
+- **SSH.** To offer a command over SSH, in the `wolf_ssh` build (the option `CONFIG_CRUX_FRAMEWORK_APP_COMMANDS_SSH` exists only there) set it to `y` and add `| CRUX_CLI_CHANNEL_SSH` to its channels. Without the option the build fails on such a command.
+- **Names.** The names of the commands of Crux and of the framework, such as `account create` and `network set`, are taken: the build refuses a command with the same name.
+- **Id.** `pump` is the module id: 1 to 24 characters of `[a-z0-9_]`, not starting with `crux_`, once in the image.
+
+This example follows the module of Crux's commands scenario (`tests/framework/application/src/pump.c`). The template has no such module, and this exact code was not built.
+
 ## Make a product build
 
 `app/prj.conf` is a development configuration: with `boards/native_sim_native_64.conf` it runs with the simulator's test entropy (`CONFIG_FAKE_ENTROPY_NATIVE_SIM`) and starts without a watchdog (`CONFIG_CRUX_FRAMEWORK_START_WITHOUT_WATCHDOG`).
 A product build, on the product's board, follows criteria 19 and 38 of the framework specification:
 
-- It has none of `CONFIG_CRUX_FRAMEWORK_START_WITHOUT_WATCHDOG`, `CONFIG_FAKE_ENTROPY_NATIVE_SIM`, `CONFIG_TEST_RANDOM_GENERATOR`, `CONFIG_CRUX_DEVELOPMENT_IMAGE`, `CONFIG_SHELL`, `CONFIG_CRUX_WEB_PLAIN_HTTP_FOR_TESTS` and the debug snippet.
+- It has none of `CONFIG_CRUX_FRAMEWORK_START_WITHOUT_WATCHDOG`, `CONFIG_FAKE_ENTROPY_NATIVE_SIM`, `CONFIG_TEST_RANDOM_GENERATOR`, `CONFIG_CRUX_DEVELOPMENT_IMAGE`, `CONFIG_CRUX_FRAMEWORK_FAULT_COMMAND`, `CONFIG_SHELL`, `CONFIG_CRUX_WEB_PLAIN_HTTP_FOR_TESTS` and the debug snippet.
 - It keeps `CONFIG_TASK_WDT_HW_FALLBACK=n`, `CONFIG_STACK_CANARIES=y` and, where the SoC supports it, `CONFIG_HW_STACK_PROTECTION=y`, with a watchdog timeout inside the range of its watchdog.
-- It stores its data on a persistent medium in place of the RAM disk, and sets its own MAC address, IP address and SNTP server.
+- It stores its data on a persistent medium in place of the RAM disk, and sets its own MAC address, IP address and SNTP server. To let an operator change the IP address, the medium must also save configuration ([network address](https://github.com/wonny-labs/crux/blob/main/docs/framework/capabilities.md#network-address)).
 
-The reference board files already meet the first two rules; the `native_sim` files never do.
+The reference board files already meet the first two rules; the `native_sim` files never do. Never add `app/development.conf` to a product build.
 
 ## Build a signed image
 
@@ -176,7 +438,7 @@ An adapter that calls Zephyr kernel objects (for example `k_msgq_*`) is the exce
 | Template application sources include only the framework's interface headers, ISO C and public Crux headers | Decision (framework specification sections 7.3 and 7.5, criterion 48) |
 | One template application, `app/` with `src/main.c` and `src/app.c` | Decision (ADR-0032 M2) |
 
-The rules behind these choices are in the framework's [specification](https://github.com/wonny-labs/crux/blob/main/docs/framework/design/controller-framework-spec.md), section 7.5, and its [overview](https://github.com/wonny-labs/crux/blob/main/docs/framework/design/controller-framework.md#how-a-product-joins).
+The rules behind these choices are in the framework's [specification](https://github.com/wonny-labs/crux/blob/main/docs/framework/design/framework-spec.md), section 7.5, and its [overview](https://github.com/wonny-labs/crux/blob/main/docs/framework/design/framework.md#how-a-product-joins).
 
 ## Style checks and contribution guide
 

@@ -44,6 +44,7 @@ The area words of the other Core components are not registered here (N2: each co
 
 | Name | Rule it departs from | Status |
 | --- | --- | --- |
+| `crux_app_restart()` | N3: it takes no application context | Registered: it also runs before `init`, when the caller has no context |
 | `CRUX_WEB_MANAGEMENT_API_H`, `CRUX_WEB_SESSION_API_H` | Header guard after the header name | Registered, not renamed (N7) |
 | `consumer_poc.periodic` | Twister id `crux.<area>.*` | Registered, not renamed (N7) |
 | `CRUX_BENCH_*`, `CRUX_MBED_MGMT_*` | Kconfig prefix of tests and samples | Not renamed yet; N7 renames them in a later change |

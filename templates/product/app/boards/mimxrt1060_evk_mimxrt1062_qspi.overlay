@@ -5,7 +5,8 @@
  * behaviour across resets have not been checked on a board. */
 
 /* Crux Logging writes to LPUART1; the Crux serial console owns LPUART3 through the alias
- * crux-serial0. The two never share a UART. */
+ * crux-serial0. The two do not share a UART here; the SSH build's overlay, which includes this file,
+ * puts both on LPUART1. */
 / {
     aliases {
         crux-serial0 = &lpuart3;

@@ -1,0 +1,23 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* For refused builds only (scripts/test-storage-emmc.sh): a crux,flash-disk device with an image slot of
+ * 1 MiB, in an image whose volume has no crux,fstab,reliance-edge entry. */
+/ {
+    mmcflash: flash_disk {
+        compatible = "crux,flash-disk";
+        disk-name = "MMC";
+        write-block-size = <512>;
+        erase-block-size = <4096>;
+        status = "okay";
+
+        partitions {
+            compatible = "fixed-partitions";
+            #address-cells = <1>;
+            #size-cells = <1>;
+
+            emmc_slot0: partition@0 {
+                label = "emmc-slot-0";
+                reg = <0x00000000 0x00100000>;
+            };
+        };
+    };
+};

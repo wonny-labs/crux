@@ -24,7 +24,7 @@ Applying a change safely remains application policy. A successful update changes
 | Security event counts in status | `crux_mgmt_status_security_events`, over `crux_security_event_get_stats`. `crux_mgmt_status_no_security_events` omits them. |
 | Credential store items in status | `crux_mgmt_status_credential`, over `crux_credential_store_get_info`. `crux_mgmt_status_no_credential` omits them, and `crux_mgmt_status_no_security` is both. |
 | Target Configuration provider | The Settings File provider: its tier is in the `configuration` row of [component readiness](component-readiness.md). A composition that links no provider gets `NOT_SUPPORTED` from every save. |
-| Zephyr module integration, Kconfig | None. The `native_sim` suite compiles the sources directly. |
+| Zephyr module integration, Kconfig | `CONFIG_CRUX_CONFIG_SERVICE` and `CONFIG_CRUX_MGMT_STATUS`, off by default, each needing `CONFIG_CRUX_ACCESS`. The `native_sim` suite `tests/native/mgmt_services` compiles the sources directly. |
 | Target or physical runs | None, and out of scope. Target results would be compile only under the current approval. |
 
 Not verified at all: stack use with strings, handler time on the HTTP server thread, watchdog feed and clock jitter under a status poll, and a real save on a target. Each needs separately approved target work.

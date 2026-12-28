@@ -1,4 +1,4 @@
-# The public and session-only routes of the services image (Issue #242): exactly those of
+# The public and session-only routes of the services image: exactly those of
 # components/web/reviewed-routes.txt, which tests/build/test_composition_image.py compares line for
 # line, and the packaged folder. The network routes and the save carry a permission as their access
 # class, so neither list names them.

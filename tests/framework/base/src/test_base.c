@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
-/* The base composition of the controller framework on native_sim, built as a product builds it:
+/* The base composition of the framework on native_sim, built as a product builds it:
  * the framework comes from the Zephyr module of this repository and the Kconfig symbol
  * CONFIG_CRUX_FRAMEWORK, the test calls the start function of
  * <crux/app.h>, and the CMake file of this scenario names no source or include
@@ -12,7 +12,7 @@
  * One image runs the cases in order, because the start function runs once per program.
  *
  * Health supervision runs in its production watchdog configuration with no watchdog behind the
- * alias crux-watchdog0, so the watchdog is not armed and the controller is degraded (criterion 19,
+ * alias crux-watchdog0, so the watchdog is not armed and the device is degraded (criterion 19,
  * base image part), and the scenario shows the start order of criterion 6: the reset cause read
  * once and cleared, the supervisor step before the step that mounts the volume, the captured copy
  * in the status service, and the end of startup supervision in step 12 with no application.
@@ -26,8 +26,8 @@
  * command that the session may run, must name exactly the commands of the list, and the
  * administrator holds every permission that a framework command names
  * (tests/framework/tooling/test_framework_cli.py). Criterion 34 (permission part): an account of
- * the read-only role, which the test makes through Crux Access itself because no command or route
- * of the image makes a second account, sees in help only the commands its role permits, every other
+ * the read-only role, which the test makes through Crux Access itself and not with the
+ * `account create` command, sees in help only the commands its role permits, every other
  * registered command is refused as unknown with the volume unchanged, and the one web route whose
  * access class names a permission (POST /api/v1/config/save, config.save) answers 403.
  *
@@ -84,6 +84,10 @@ static const char *const serial_commands[] = {
     "logout",
     "passwd",
     "account list",
+    "account create",
+    "account remove",
+    "account role",
+    "account key",
     "status",
     "application stop",
     "application start",
@@ -525,20 +529,20 @@ ZTEST(base, test_09_the_start_order_of_supervision)
 }
 
 /* Criterion 19, base image part: with the production watchdog configuration and no watchdog, the
- * controller is degraded once startup supervision has ended. */
-ZTEST(base, test_10_a_watchdog_that_is_not_armed_degrades_the_controller)
+ * device is degraded once startup supervision has ended. */
+ZTEST(base, test_10_a_watchdog_that_is_not_armed_degrades_the_device)
 {
     const char *log = NULL;
 
     for (int attempt = 0; attempt < 50; attempt++) {
         k_msleep(100);
         log = drain_log();
-        if (strstr(log, "controller state=degraded") != NULL) {
+        if (strstr(log, "device state=degraded") != NULL) {
             break;
         }
     }
-    zassert_not_null(strstr(log, "controller state=degraded"), "%s", log);
-    zassert_is_null(strstr(log, "controller state=operational"), "%s", log);
+    zassert_not_null(strstr(log, "device state=degraded"), "%s", log);
+    zassert_is_null(strstr(log, "device state=operational"), "%s", log);
 }
 
 /* The status service shows the copy of the reset cause that step 1 captured (POR, although the
@@ -705,7 +709,7 @@ ZTEST(base, test_14_no_command_runs_without_a_login_after_the_first_account)
  * help only the commands its role permits; every other registered command, typed in its session, is
  * refused as unknown, and the volume and the log show that none ran. The account is made through
  * Crux Access in the administrator's name, as the application and storage scenarios make theirs,
- * because no command or route of the image makes a second account. */
+ * and not with the `account create` command. */
 ZTEST(base, test_15_a_read_only_session_cannot_run_the_other_commands)
 {
     const crux_access_origin_t origin = {CRUX_ACCESS_CHANNEL_SERIAL, {0}, 0u};

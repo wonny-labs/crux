@@ -36,7 +36,7 @@ Today the Linux providers serve development and tests; a Linux product environme
 - You build and test Crux with CMake on Linux, or consume it from another CMake project: the [Build and Integration Guide](build.md). Its section [Testing a consumer application](build.md#testing-a-consumer-application) covers the tests of your own code.
 - You use a platform service: [Use a platform service](#use-a-platform-service).
 - You run samples or images on a board: [Set up and build](#set-up-and-build).
-- Your product stores files or settings: the [File composition interface](file-composition-interface.md), the [File contract](file-contract.md) with its [LittleFS mapping](file-contract.md#littlefs-block-device-mapping), and the [eMMC and Reliance Edge composition](emmc-reliance-composition.md).
+- Your product stores files or settings: the [File composition interface](file-composition-interface.md), the [File contract](file-contract.md) with its LittleFS mappings on a [block device](file-contract.md#littlefs-block-device-mapping) and on a [flash disk partition](file-contract.md#littlefs-on-a-flash-disk-partition), and the [eMMC and Reliance Edge composition](emmc-reliance-composition.md).
 - You add remote management: [Secure management](#secure-management).
 - You add secure boot or firmware update: [Secure boot and firmware update](#secure-boot-and-firmware-update).
 - You write a driver or bring up a board: [Add a board or a driver](#add-a-board-or-a-driver).
@@ -63,6 +63,7 @@ You change Crux itself: a component, a check, the framework or a document.
 - You add a component: [Adding a component](adding-a-component.md), a new Core component under `components/`, from the owner's decision to the pull request.
 - You change a component: its contract under [Use a platform service](#use-a-platform-service).
 - You name something: the [naming registry](naming-registry.md) of family-repository tags.
+- You choose a term, or write a comment, a log line, a Kconfig option, a script or a test: [Terms, names, comments and messages](terms-names-and-messages.md).
 - You take code or a dependency from upstream: the [dependency review procedure](dependency-review.md).
 - You change CI: [Continuous integration](ci.md) and [Zephyr CI shards](ci-zephyr-shards.md).
 - You change static analysis or coding rules: [static analysis of target code](coding-guidelines.md#static-analysis-of-target-code) and the [MISRA C position](coding-guidelines.md#misra-c-position).
@@ -95,6 +96,7 @@ You maintain a repository that consumes Crux: a product repository started from 
 - You add a board page: [section 6 of the documentation guidelines](documentation-guidelines.md#6-onboarding-and-board-pages) says what a product repository links and what it keeps.
 - You write driver code in the product: [Zephyr and driver code in a product repository](coding-guidelines.md#zephyr-and-driver-code-in-a-product-repository), the [driver review checklist](driver-review-checklist.md) and the [contribution guide template](../templates/product/CONTRIBUTING.md).
 - You name a family repository or its tags: the [naming registry](naming-registry.md).
+- You word log lines, Kconfig options or test names in the product: [Terms, names, comments and messages](terms-names-and-messages.md).
 - You start a product on the framework: [Framework](#framework).
 
 ### Skip unless
@@ -134,7 +136,7 @@ The records of the tests behind a contract are under [Studies and records](#stud
 | Execution and messaging | [Thread and Sync](thread-sync.md), [messaging](messaging-contract.md) |
 | Communication and networking | [Serial](serial-contract.md), [networking](networking-contract.md) |
 | Storage and configuration | [File](file-contract.md), [Configuration](configuration-contract.md), [File root binding](file-composition-interface.md), [eMMC on Reliance Edge](emmc-reliance-composition.md) |
-| Diagnostics and system | [Logging](logging-contract.md), [system health and reset](design/system-health-design.md) |
+| Diagnostics and system | [Logging](logging-contract.md), [log files](logging-contract.md#file-log), [system health and reset](design/system-health-design.md) |
 | Device I/O (use Zephyr's APIs: see [Choosing an API](choosing-an-api.md)) | [GPIO](gpio-contract.md), [I2C](i2c-contract.md), [SPI](spi-contract.md) |
 | Boot and update | [Image state contract](image-state-contract.md), [update agent contract](update-agent-contract.md) |
 
@@ -205,7 +207,7 @@ A record is not the home of current rules. Where a current page cites a record's
 - **Storage studies:** [microSD composition](microsd-composition.md), [file service and credential store on Reliance Edge](emmc-reliance-file-service-assessment.md), [storage configuration assessment](storage-configuration-assessment.md), [settings error investigation](settings-error-investigation.md), [Flash safety proof of concept](flash-safety-poc.md), [Flash safety acceptance](flash-safety-acceptance.md) and [Flash XIP evidence](flash-xip-evidence.md).
 - **RT1060-EVKB management image:** the [feasibility report](rt1060-management-image-feasibility.md), the [bench image plan](rt1060-bench-image-plan.md), the [bench freeze and capture design](rt1060-bench-freeze-and-capture-design.md), the [file backend](rt1060-bench-file-backend.md), the [first account](rt1060-bench-first-account.md), the [network buffers](rt1060-bench-network-buffers.md), [RSA trimmed from the image](rt1060-bench-trim-rsa.md), [Wolf profile entropy](rt1060-wolf-entropy.md), the [TCP initial sequence number that fails closed](rt1060-isn-fail-closed.md) and the [Mbed management image](rt1060-mbed-management-image.md).
 - **Other boards and physical work:** [RT1170-EVK feasibility](rt1170-evk-a1-feasibility.md) (software only), the [networking physical preparation](networking-physical-preparation.md) and the [physical verification plan](physical-verification-plan.md).
-- **Security and dependencies:** [PSA crypto qualification](psa-crypto-qualification.md), the dependency review records for [Mbed TLS](dependency-review-mbed-tls-4.1.1.md), [the wolf projects](dependency-review-wolf-pins.md) and [FatFs](dependency-review-fatfs-r0.16.md), and the [static-analysis coverage](static-analysis-coverage.md).
+- **Security and dependencies:** [PSA crypto qualification](psa-crypto-qualification.md), the dependency review records for [Mbed TLS 4.1.1](dependency-review-mbed-tls-4.1.1.md) and [4.1.2](dependency-review-mbed-tls-4.1.2.md), [the wolf projects](dependency-review-wolf-pins.md), [wolfSSL 5.9.6](dependency-review-wolfssl-5.9.6.md) and [FatFs](dependency-review-fatfs-r0.16.md), and the [static-analysis coverage](static-analysis-coverage.md).
 - **Tests, tools and web examples:** the [test foundation decisions](test-foundation-proposal.md), [upstream reuse](upstream-reuse.md), the web [configuration flow](web-config-flow.md) and [advanced flows](web-advanced-flows.md).
 - **HTTPS and web management on `native_sim`:** the records of the [HTTPS composition](https-composition-validation.md), the [web contract](web-contract-validation.md), [packaged web assets](web-assets-validation.md), the [management composition](native-management-composition-validation.md), the [services image](native-management-services-validation.md) and the [web examples end to end](web-e2e-native-validation.md).
 - **Research, plans and history:** the [research notes](research/platform-direction-review.md) behind the decisions, the proposals in [`plans/`](plans/README.md), and the drafting and approval records of five decision records, indexed in [history/README.md](history/README.md). Earlier wording of a page, superseded proposals and run notes are in Git history.

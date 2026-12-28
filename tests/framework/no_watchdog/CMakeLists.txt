@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 
-# The scenario of the controller framework on native_sim with no watchdog and the option that allows
+# The scenario of the framework on native_sim with no watchdog and the option that allows
 # operation without one: a startup step that passes its deadline ends in a software reset, and the
 # next boot reports the record. The framework is the Zephyr module of this repository with health
 # supervision only; this file names no source or include directory of the module. The test-only

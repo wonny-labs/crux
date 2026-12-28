@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /*
  * The private SSH interface on wolfSSH and Zephyr sockets. See docs/ssh-provider-contract.md for
  * the rules it keeps and docs/ssh-wolf-provider.md for what it chose.
@@ -7,10 +8,13 @@
  * a stop however quiet the client is. No lock is held across a callback.
  */
 #include "crux_ssh_wolf_provider.h"
+#include "crux_ssh_admission.h"
+#include "crux_ssh_wait.h"
 #include "crux_ssh_wire.h"
 
 #include <zephyr/kernel.h>
 #include <zephyr/net/socket.h>
+#include <zephyr/version.h>
 #ifdef CRUX_SSH_WOLF_TESTING
 #include <zephyr/sys/printk.h>
 #endif
@@ -37,6 +41,13 @@
 /* Workers share a priority, so without a time slice one long verification holds the others. */
 #if !defined(CONFIG_TIMESLICING) || !defined(CONFIG_TIMESLICE_SIZE) || CONFIG_TIMESLICE_SIZE <= 0
 #error "The SSH workers need CONFIG_TIMESLICING and a CONFIG_TIMESLICE_SIZE above zero"
+#endif
+
+/* Without it Zephyr accepts SO_LINGER and ignores it: see close_socket(). Zephyr before v4.5.0 has
+ * no such option, and the closes there wait for the client. */
+#if ZEPHYR_VERSION_CODE >= ZEPHYR_VERSION(4, 5, 0) && defined(CONFIG_NET_TCP) &&                   \
+    !defined(CONFIG_NET_CONTEXT_LINGER)
+#error "The SSH provider needs CONFIG_NET_CONTEXT_LINGER"
 #endif
 
 /* The longest a worker or the listener goes without looking at its limits and for a stop. */
@@ -95,6 +106,17 @@ BUILD_ASSERT(CRUX_SSH_WOLF_WORKER_PRIORITY >= 0 &&
 #define WOLF_REFUSALS_HELD 2
 #define WOLF_REFUSAL_HOLD_MS 500
 
+/* How long the close of a session waits for the client, in seconds, the unit of SO_LINGER. */
+#define WOLF_CLOSE_LIMIT_S 1
+
+/*
+ * How long a new client waits for the connection that makes room for it. That connection's worker
+ * looks at every tick, so only a long callback or key operation takes more than a moment.
+ */
+#define WOLF_ROOM_WAIT_MS 2000
+BUILD_ASSERT(WOLF_ROOM_WAIT_MS > 1000 * WOLF_CLOSE_LIMIT_S,
+             "A new client must be able to wait for a connection that is closing");
+
 #define HOST_KEY_PRIVATE_BYTES CRUX_SSH_WIRE_HOST_KEY_PRIVATE_BYTES
 
 static const char algorithm_ed25519[] = "ssh-ed25519";
@@ -111,6 +133,7 @@ static const char algorithm_p256[] = "ecdsa-sha2-nistp256";
 #define WOLF_PROTO_ID "SSH-2.0-Crux\r\n"
 
 typedef enum { SLOT_FREE = 0, SLOT_RUNNING, SLOT_FINISHED } slot_state_t;
+typedef enum { LOGIN_WAITING = 0, LOGIN_CHECKING_PASSWORD, LOGIN_DONE } login_state_t;
 typedef enum { REQUEST_NONE = 0, REQUEST_SHELL, REQUEST_EXEC, REQUEST_SFTP } request_t;
 
 struct crux_ssh_channel {
@@ -120,6 +143,9 @@ struct crux_ssh_channel {
 typedef struct {
     struct k_thread thread;
     atomic_t state;
+    atomic_t login;     /* The worker sets it, and the listener reads it to choose. */
+    atomic_t make_room; /* The listener asks, and the worker decides: see run_handshake(). */
+    int64_t accepted_at;
     int socket;
     WOLFSSH *ssh;
     crux_ssh_peer_t peer;
@@ -184,6 +210,23 @@ static bool is_stopping(void)
 static connection_t *connection_of(crux_ssh_channel_t *channel)
 {
     return CONTAINER_OF(channel, connection_t, channel);
+}
+
+/*
+ * Closes a connection, and bounds how long Zephyr keeps it for a client that does not close too.
+ * With a limit, what was sent still goes out, with a FIN after it, and this call can take that
+ * long. After the limit, or at once with a limit of 0, a reset ends the connection.
+ */
+static void close_socket(int socket, int limit_s)
+{
+#ifdef CONFIG_NET_CONTEXT_LINGER
+    const struct net_linger linger = {.l_onoff = 1, .l_linger = limit_s};
+
+    (void)zsock_setsockopt(socket, ZSOCK_SOL_SOCKET, ZSOCK_SO_LINGER, &linger, sizeof(linger));
+#else
+    ARG_UNUSED(limit_s);
+#endif
+    (void)zsock_close(socket);
 }
 
 static bool on_worker_thread(void)
@@ -413,20 +456,30 @@ static bool key_type_of(const WS_UserAuthData_PublicKey *key, crux_ssh_key_type_
                                   key->publicKeySz, type);
 }
 
+/* From here the connection belongs to a login, and nothing ends it to make room. */
+static void attach(connection_t *connection, crux_ssh_attachment_t *attachment)
+{
+    connection->attachment = attachment;
+    atomic_set(&connection->login, LOGIN_DONE);
+}
+
 static int check_password(connection_t *connection, const char *user,
                           const WS_UserAuthData_Password *password)
 {
     crux_ssh_attachment_t *attachment = NULL;
-    crux_ssh_auth_result_t result =
-        server.callbacks.password(server.callbacks.context, &connection->peer, user,
-                                  password->password, password->passwordSz, &attachment);
+    crux_ssh_auth_result_t result;
+
+    atomic_set(&connection->login, LOGIN_CHECKING_PASSWORD);
+    result = server.callbacks.password(server.callbacks.context, &connection->peer, user,
+                                       password->password, password->passwordSz, &attachment);
 
     /* It is plain text in wolfSSH's input buffer, which nothing reads again and which keeps it. */
     wipe((void *)(uintptr_t)password->password, password->passwordSz);
     if (result != CRUX_SSH_AUTH_ACCEPTED || attachment == NULL) {
+        atomic_set(&connection->login, LOGIN_WAITING);
         return WOLFSSH_USERAUTH_FAILURE;
     }
-    connection->attachment = attachment;
+    attach(connection, attachment);
     return WOLFSSH_USERAUTH_SUCCESS;
 }
 
@@ -476,7 +529,7 @@ static int user_auth_result(byte result, WS_UserAuthData *data, void *context)
         attachment == NULL) {
         return WS_FATAL_ERROR;
     }
-    connection->attachment = attachment;
+    attach(connection, attachment);
     return WS_SUCCESS;
 }
 
@@ -536,16 +589,17 @@ static int channel_request(WOLFSSH_CHANNEL *channel, const byte *type, word32 ty
 
 /* ---- Channel functions, on the worker during a session callback. ---- */
 
-static crux_status_t wait_for_room_or_data(const connection_t *connection, int64_t deadline,
-                                           bool for_write)
+/* One step of a wait for the client, by the rule of crux_ssh_wait.c. False once the deadline has
+ * passed, whatever the client has sent since. */
+static bool keep_waiting(const connection_t *connection, int64_t deadline, bool client_sent,
+                         bool for_write)
 {
-    int64_t remaining = deadline - k_uptime_get();
+    int32_t wait_ms = crux_ssh_wait_next(deadline, k_uptime_get(), client_sent, WOLF_TICK_MS);
 
-    if (remaining <= 0) {
-        return CRUX_ERR_TIMEOUT;
+    if (wait_ms > 0) {
+        wait_socket(connection, for_write, wait_ms);
     }
-    wait_socket(connection, for_write, (int32_t)MIN(remaining, WOLF_TICK_MS));
-    return CRUX_OK;
+    return wait_ms != CRUX_SSH_WAIT_OVER;
 }
 
 static crux_status_t channel_state(const crux_ssh_channel_t *channel)
@@ -579,6 +633,7 @@ static crux_status_t channel_read(crux_ssh_channel_t *channel, void *buffer, siz
     deadline = k_uptime_get() + server.config.io_timeout_ms;
     while (true) {
         crux_status_t status = channel_state(channel);
+        bool client_sent = false;
         int result;
         int error;
 
@@ -603,17 +658,14 @@ static crux_status_t channel_read(crux_ssh_channel_t *channel, void *buffer, siz
              */
             result = wolfSSH_worker(connection->ssh, NULL);
             error = wolfSSH_get_error(connection->ssh);
-            if (worker_made_progress(result)) {
-                continue;
-            }
+            client_sent = worker_made_progress(result);
         }
-        if (error != WS_WANT_READ && error != WS_WANT_WRITE) {
+        if (!client_sent && error != WS_WANT_READ && error != WS_WANT_WRITE) {
             connection->transport_failed = true;
             return CRUX_ERR_IO;
         }
-        status = wait_for_room_or_data(connection, deadline, error == WS_WANT_WRITE);
-        if (status != CRUX_OK) {
-            return status;
+        if (!keep_waiting(connection, deadline, client_sent, error == WS_WANT_WRITE)) {
+            return CRUX_ERR_TIMEOUT;
         }
     }
 }
@@ -634,6 +686,7 @@ static crux_status_t channel_write(crux_ssh_channel_t *channel, const void *buff
     deadline = k_uptime_get() + server.config.io_timeout_ms;
     while (true) {
         crux_status_t status = channel_state(channel);
+        bool client_sent = false;
         int result;
         int error;
 
@@ -660,18 +713,17 @@ static crux_status_t channel_write(crux_ssh_channel_t *channel, const void *buff
                 connection->transport_failed = true;
                 return CRUX_ERR_IO;
             }
-            if (worker_made_progress(result)) {
-                continue;
-            }
+            /* Not progress of this write, which only the bytes it sends are. */
+            client_sent = worker_made_progress(result);
         }
-        if (result != WS_WANT_WRITE && error != WS_WANT_READ && error != WS_WANT_WRITE) {
+        if (!client_sent && result != WS_WANT_WRITE && error != WS_WANT_READ &&
+            error != WS_WANT_WRITE) {
             connection->transport_failed = true;
             return CRUX_ERR_IO;
         }
-        status = wait_for_room_or_data(connection, deadline,
-                                       result == WS_WANT_WRITE || error == WS_WANT_WRITE);
-        if (status != CRUX_OK) {
-            return status;
+        if (!keep_waiting(connection, deadline, client_sent,
+                          result == WS_WANT_WRITE || error == WS_WANT_WRITE)) {
+            return CRUX_ERR_TIMEOUT;
         }
     }
 }
@@ -690,15 +742,18 @@ static crux_status_t channel_close(crux_ssh_channel_t *channel)
 
 /* ---- One connection, on its worker. ---- */
 
+static bool session_is_alive(connection_t *connection)
+{
+    connection->last_poll = k_uptime_get();
+    return server.callbacks.session_alive(server.callbacks.context, connection->attachment);
+}
+
 static bool close_requested_by_poll(connection_t *connection, int64_t period_ms)
 {
-    int64_t now = k_uptime_get();
-
-    if (connection->attachment == NULL || now - connection->last_poll < period_ms) {
+    if (connection->attachment == NULL || k_uptime_get() - connection->last_poll < period_ms) {
         return false;
     }
-    connection->last_poll = now;
-    return !server.callbacks.session_alive(server.callbacks.context, connection->attachment);
+    return !session_is_alive(connection);
 }
 
 static bool open_sftp(connection_t *connection)
@@ -747,7 +802,8 @@ static bool run_handshake(connection_t *connection)
 {
     bool asked_for_sftp = false;
 
-    connection->auth_deadline = k_uptime_get() + server.config.auth_timeout_ms;
+    /* From accept, because the listener may have waited up to WOLF_ROOM_WAIT_MS to admit it. */
+    connection->auth_deadline = connection->accepted_at + server.config.auth_timeout_ms;
     connection->last_poll = k_uptime_get();
     while (true) {
         int result = wolfSSH_accept(connection->ssh);
@@ -770,7 +826,10 @@ static bool run_handshake(connection_t *connection)
         if (is_stopping()) {
             return false;
         }
-        if (connection->attachment == NULL && k_uptime_get() >= connection->auth_deadline) {
+        /* Both end a login that has not finished. One that finished first wins, because only this
+         * thread attaches it and only this thread ends it. */
+        if (connection->attachment == NULL && (k_uptime_get() >= connection->auth_deadline ||
+                                               atomic_get(&connection->make_room) != 0)) {
             return false;
         }
         if (close_requested_by_poll(connection, connection->sftp_opened
@@ -782,39 +841,40 @@ static bool run_handshake(connection_t *connection)
     }
 }
 
+/*
+ * The session is asked for every io_timeout_ms on the clock, whatever the client does meanwhile:
+ * nothing, requests without a pause, or messages while a reply waits for its window. A transfer
+ * goes on for as long as the answer is yes.
+ */
 static void serve_sftp(connection_t *connection)
 {
     connection->last_poll = k_uptime_get();
     while (!is_stopping()) {
         int result = wolfSSH_SFTP_read(connection->ssh);
         int error = wolfSSH_get_error(connection->ssh);
+        bool client_sent = result >= 0 && error != WS_WANT_READ && error != WS_WANT_WRITE;
 
-        if (result >= 0 && error != WS_WANT_READ && error != WS_WANT_WRITE) {
-            connection->last_poll = k_uptime_get();
-            continue;
-        }
-        if (error == WS_WINDOW_FULL || error == WS_REKEYING || result == WS_REKEYING) {
+        if (!client_sent &&
+            (error == WS_WINDOW_FULL || error == WS_REKEYING || result == WS_REKEYING)) {
             /* A reply is waiting on the client, and SFTP does not read while it waits. */
             result = wolfSSH_worker(connection->ssh, NULL);
             error = wolfSSH_get_error(connection->ssh);
             if (result == WS_CHANNEL_CLOSED) {
                 return;
             }
-            if (worker_made_progress(result)) {
-                continue;
-            }
+            client_sent = worker_made_progress(result);
             if (error == WS_WINDOW_FULL || error == WS_REKEYING) {
-                wait_socket(connection, false, WOLF_TICK_MS);
-                continue;
+                error = WS_WANT_READ; /* Only the client's next message can change that. */
             }
         }
-        if (error != WS_WANT_READ && error != WS_WANT_WRITE) {
+        if (!client_sent && error != WS_WANT_READ && error != WS_WANT_WRITE) {
             return; /* The client closed the channel or left, or the session failed. */
         }
-        if (close_requested_by_poll(connection, (int64_t)server.config.io_timeout_ms)) {
+        if (!keep_waiting(connection, connection->last_poll + server.config.io_timeout_ms,
+                          client_sent, error == WS_WANT_WRITE) &&
+            !session_is_alive(connection)) {
             return;
         }
-        wait_socket(connection, error == WS_WANT_WRITE, WOLF_TICK_MS);
     }
 }
 
@@ -925,21 +985,27 @@ static void connection_thread(void *first, void *second, void *third)
     connection->ssh = NULL;
     STACK_PROBE_RECORD(server.worker_stack_used);
     STACK_REPORT_RECORD();
-    /* The slot is free before the client can see the close, so it can connect again at once. */
+    /* First, so that a client that sees the close and connects again waits for this slot at most,
+     * and is not refused. */
     atomic_set(&connection->state, SLOT_FINISHED);
-    (void)zsock_close(connection->socket);
+    /* Without a login the client waits for no output, and a stop does not wait for a client. */
+    close_socket(connection->socket, atomic_get(&connection->login) == LOGIN_DONE && !is_stopping()
+                                         ? WOLF_CLOSE_LIMIT_S
+                                         : 0);
 }
 
 /* ---- The listener. ---- */
 
 /*
- * Past max_connections there is no worker to spend on the client, so the listener answers in one
+ * With no slot for the client there is no worker to spend on it, so the listener answers in one
  * non-blocking send: the version line and a disconnect in the clear, which RFC 4253 allows before
  * keys. Reason 12 is "too many connections". The packet is 48 bytes, with 10 of padding.
  *
  * The client is writing its own version and key exchange by then, and a write to a closed socket
- * would reset the connection before it reads this. So the socket stays half closed for a moment, in
- * one of a few places, and a flood only shortens that moment for the oldest.
+ * would reset the connection before it reads this. So the socket stays open for a moment, in one of
+ * a few places, and further refusals only shorten that moment for the oldest. It is not shut down
+ * for writing: Zephyr does not support that, and resets on close only a connection that is not
+ * closing.
  */
 static void refuse_connection(int socket)
 {
@@ -951,7 +1017,6 @@ static void refuse_connection(int socket)
     refused_socket_t *place = &server.refused[0];
 
     (void)zsock_send(socket, refusal, sizeof(refusal) - 1u, ZSOCK_MSG_DONTWAIT);
-    (void)zsock_shutdown(socket, ZSOCK_SHUT_WR);
     for (size_t i = 0; i < ARRAY_SIZE(server.refused); ++i) {
         if (server.refused[i].socket < 0) {
             place = &server.refused[i];
@@ -962,7 +1027,7 @@ static void refuse_connection(int socket)
         }
     }
     if (place->socket >= 0) {
-        (void)zsock_close(place->socket);
+        close_socket(place->socket, 0);
     }
     place->socket = socket;
     place->close_at = k_uptime_get() + WOLF_REFUSAL_HOLD_MS;
@@ -974,19 +1039,20 @@ static void close_refused_sockets(bool all)
 
     for (size_t i = 0; i < ARRAY_SIZE(server.refused); ++i) {
         if (server.refused[i].socket >= 0 && (all || now >= server.refused[i].close_at)) {
-            (void)zsock_close(server.refused[i].socket);
+            close_socket(server.refused[i].socket, 0);
             server.refused[i].socket = -1;
         }
     }
 }
 
+/* A free slot, without waiting for one whose worker is still closing its socket. */
 static connection_t *take_slot(void)
 {
     for (size_t i = 0; i < server.config.max_connections; ++i) {
         connection_t *connection = &server.connections[i];
 
-        if (atomic_get(&connection->state) == SLOT_FINISHED) {
-            (void)k_thread_join(&connection->thread, K_FOREVER);
+        if (atomic_get(&connection->state) == SLOT_FINISHED &&
+            k_thread_join(&connection->thread, K_NO_WAIT) == 0) {
             atomic_set(&connection->state, SLOT_FREE);
         }
         if (atomic_get(&connection->state) == SLOT_FREE) {
@@ -996,37 +1062,112 @@ static connection_t *take_slot(void)
     return NULL;
 }
 
-static void record_peer(connection_t *connection, const struct net_sockaddr_storage *address)
+/*
+ * The connection that makes room for a client from this peer, or NULL. One that is closing already
+ * comes first: its slot is free within WOLF_CLOSE_LIMIT_S, so no other connection has to end.
+ */
+static connection_t *choose_connection(const crux_ssh_peer_t *peer)
 {
-    memset(&connection->peer, 0, sizeof(connection->peer));
+    crux_ssh_admission_slot_t slots[CRUX_SSH_WOLF_CONNECTIONS_MAX];
+    size_t chosen;
+
+    for (size_t i = 0; i < server.config.max_connections; ++i) {
+        if (atomic_get(&server.connections[i].state) == SLOT_FINISHED) {
+            return &server.connections[i];
+        }
+    }
+    for (size_t i = 0; i < server.config.max_connections; ++i) {
+        const connection_t *connection = &server.connections[i];
+        const atomic_val_t login = atomic_get(&connection->login);
+
+        slots[i].peer = connection->peer;
+        slots[i].accepted_ms = connection->accepted_at;
+        slots[i].logging_in = login != LOGIN_DONE;
+        slots[i].checking_password = login == LOGIN_CHECKING_PASSWORD;
+    }
+    chosen = crux_ssh_admission_choose(slots, server.config.max_connections, peer, k_uptime_get(),
+                                       (int64_t)(server.config.auth_timeout_ms / 2u));
+    return chosen < server.config.max_connections ? &server.connections[chosen] : NULL;
+}
+
+/*
+ * A free slot, or the slot of a connection that has not logged in and makes room, or NULL to
+ * refuse. The listener only asks, and waits for the worker to end the connection or to finish its
+ * login first. Then it looks again, because more than one slot can have changed.
+ *
+ * Only this thread asks, takes a slot and starts a worker, and start_connection() withdraws what
+ * was asked. So a request never reaches the next connection of a slot.
+ *
+ * A request outlasts the wait on purpose. A worker that is busy for longer, as in a slow password
+ * check, still ends the connection if that login fails, so the refused client finds the slot free
+ * when it tries again. Withdrawn, the request could miss a connection that is always being checked.
+ */
+static connection_t *make_room(const crux_ssh_peer_t *peer)
+{
+    const int64_t deadline = k_uptime_get() + WOLF_ROOM_WAIT_MS;
+    connection_t *connection = take_slot();
+
+    while (connection == NULL && !is_stopping() && k_uptime_get() < deadline) {
+        connection_t *leaving = choose_connection(peer);
+
+        if (leaving == NULL) {
+            break;
+        }
+        atomic_set(&leaving->make_room, 1);
+        close_refused_sockets(false);
+        while (k_thread_join(&leaving->thread, K_MSEC(WOLF_TICK_MS)) != 0 &&
+               atomic_get(&leaving->login) != LOGIN_DONE && !is_stopping() &&
+               k_uptime_get() < deadline) {
+            close_refused_sockets(false);
+        }
+        connection = take_slot();
+    }
+    return connection;
+}
+
+static uint16_t read_peer(const struct net_sockaddr_storage *address, crux_ssh_peer_t *peer)
+{
+    memset(peer, 0, sizeof(*peer));
     if (address->ss_family == NET_AF_INET) {
         const struct net_sockaddr_in *ipv4 = (const struct net_sockaddr_in *)address;
 
-        memcpy(connection->peer.address, &ipv4->sin_addr, 4u);
-        connection->peer.address_length = 4u;
-        connection->peer_port = net_ntohs(ipv4->sin_port);
+        memcpy(peer->address, &ipv4->sin_addr, 4u);
+        peer->address_length = 4u;
+        return net_ntohs(ipv4->sin_port);
     }
 #ifdef CONFIG_NET_IPV6
-    else if (address->ss_family == NET_AF_INET6) {
+    if (address->ss_family == NET_AF_INET6) {
         const struct net_sockaddr_in6 *ipv6 = (const struct net_sockaddr_in6 *)address;
 
-        memcpy(connection->peer.address, &ipv6->sin6_addr, 16u);
-        connection->peer.address_length = 16u;
-        connection->peer_port = net_ntohs(ipv6->sin6_port);
+        memcpy(peer->address, &ipv6->sin6_addr, 16u);
+        peer->address_length = 16u;
+        return net_ntohs(ipv6->sin6_port);
     }
 #endif
+    return 0u;
 }
 
 static void start_connection(int socket, const struct net_sockaddr_storage *address)
 {
-    connection_t *connection = take_slot();
+    static const int no_delay = 1;
+    const int64_t accepted_at = k_uptime_get();
+    crux_ssh_peer_t peer;
+    const uint16_t peer_port = read_peer(address, &peer);
+    connection_t *connection = make_room(&peer);
     size_t index;
 
     if (connection == NULL) {
         refuse_connection(socket);
         return;
     }
+    /* A short last message must not wait for an acknowledgement: the close can be a reset. */
+    (void)zsock_setsockopt(socket, NET_IPPROTO_TCP, ZSOCK_TCP_NODELAY, &no_delay, sizeof(no_delay));
     index = (size_t)(connection - server.connections);
+    connection->peer = peer;
+    connection->peer_port = peer_port;
+    connection->accepted_at = accepted_at;
+    atomic_set(&connection->login, LOGIN_WAITING);
+    atomic_set(&connection->make_room, 0);
     connection->socket = socket;
     connection->attachment = NULL;
     connection->channel.closed = false;
@@ -1041,12 +1182,26 @@ static void start_connection(int socket, const struct net_sockaddr_storage *addr
 #ifdef CRUX_SSH_WOLF_TESTING
     connection->drop_on_write = false;
 #endif
-    record_peer(connection, address);
     atomic_set(&connection->state, SLOT_RUNNING);
     (void)k_thread_create(&connection->thread, worker_stacks[index],
                           K_THREAD_STACK_SIZEOF(worker_stacks[index]), connection_thread,
                           connection, NULL, NULL, CRUX_SSH_WOLF_WORKER_PRIORITY, 0, K_NO_WAIT);
     STACK_REPORT_NAME(&connection->thread, "ssh_worker");
+}
+
+/* At a stop: the clients that the stack has connected, and that nobody has accepted yet. */
+static void close_waiting_clients(void)
+{
+    struct zsock_pollfd poll_entry = {.fd = server.listener_socket, .events = ZSOCK_POLLIN};
+
+    for (size_t i = 0; i < CRUX_SSH_WOLF_CONNECTIONS_MAX && zsock_poll(&poll_entry, 1, 0) > 0;
+         ++i) {
+        const int socket = zsock_accept(server.listener_socket, NULL, NULL);
+
+        if (socket >= 0) {
+            close_socket(socket, 0);
+        }
+    }
 }
 
 static void listener_thread(void *first, void *second, void *third)
@@ -1074,6 +1229,7 @@ static void listener_thread(void *first, void *second, void *third)
         }
     }
     close_refused_sockets(true);
+    close_waiting_clients();
     STACK_PROBE_RECORD(server.listener_stack_used);
 }
 
@@ -1274,6 +1430,10 @@ static crux_status_t provider_start(const crux_ssh_config_t *config,
         status = CRUX_ERR_IO;
     } else {
         server.config = *config;
+        /* wolfSSH holds its own copy of the key from here (load_host_key), and the caller may wipe
+         * its bytes once this returns, so no pointer to them is kept. */
+        server.config.host_key = NULL;
+        server.config.host_key_length = 0u;
         server.callbacks = *callbacks;
         atomic_set(&server.stopping, 0);
         for (size_t i = 0; i < ARRAY_SIZE(server.connections); ++i) {

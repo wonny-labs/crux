@@ -30,6 +30,7 @@ static int checks;
 #define IMAGE_A 0x1111u
 #define IMAGE_B 0x2222u
 #define N 3u
+#define L 2u
 
 /* The fake retained port: the bytes of the region, whether the image has one, whether a read
  * succeeds, and how the framework used the lock. */
@@ -123,7 +124,7 @@ static recovery_boot_t boot(bool captured, uint32_t causes)
     recovery_boot_t out;
 
     memset(&out, 0xa5, sizeof out);
-    crux_framework_recovery_boot(captured, causes, IMAGE_A, N, &out);
+    crux_framework_recovery_boot(captured, causes, IMAGE_A, N, L, &out);
     return out;
 }
 
@@ -354,7 +355,7 @@ static void test_a_threshold_of_zero_counts_nothing(void)
     fake_reset(&before);
     recovery_boot_t out;
 
-    crux_framework_recovery_boot(true, BOOT_CAUSE_WATCHDOG, IMAGE_A, 0u, &out);
+    crux_framework_recovery_boot(true, BOOT_CAUSE_WATCHDOG, IMAGE_A, 0u, L, &out);
     CHECK(!out.decision.safe_mode);
     CHECK(out.decision.region.counter == 0u);
     CHECK(crux_framework_recovery_counter() == 0u);
@@ -367,7 +368,7 @@ static void test_the_result_is_optional(void)
     const boot_region_t before = region_with(1u);
 
     fake_reset(&before);
-    crux_framework_recovery_boot(true, BOOT_CAUSE_WATCHDOG, IMAGE_A, N, NULL);
+    crux_framework_recovery_boot(true, BOOT_CAUSE_WATCHDOG, IMAGE_A, N, L, NULL);
     CHECK(crux_framework_recovery_counter() == 2u);
     CHECK(stored().counter == 2u);
 }

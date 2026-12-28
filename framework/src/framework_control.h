@@ -12,6 +12,9 @@
 
 #include <stdbool.h>
 
+#include "app_commands.h"
+#include "image_trial.h"
+
 typedef enum {
     FRAMEWORK_CONTROL_REQUESTED = 0,  /* posted to the application thread */
     FRAMEWORK_CONTROL_NO_APPLICATION, /* the image has no application */
@@ -21,6 +24,10 @@ typedef enum {
 
 framework_control_t crux_framework_control_app_stop(void);
 framework_control_t crux_framework_control_app_start(void);
+
+/* Whether a command of an application module may run now (app_commands.h), for the guard of the
+ * command line, on the thread of any session. It reads atomics, takes no lock and never waits. */
+bool crux_framework_control_app_command(app_command_access_t access);
 
 /*
  * The rules of a stop and a start that an operator requests and of a planned reset are in
@@ -41,7 +48,9 @@ bool crux_framework_control_may_restart(void);
  * Crux Reboot resets the device, after crux_framework_control_may_restart() returned true: refuse
  * later operator requests, then stop a running application with the reason planned reset on the
  * application thread and wait until that stop and its safe_state have run. The wait is bounded by
- * the stop's deadline, which the supervisor enforces. Does nothing with no application.
+ * the stop's deadline, which the supervisor enforces. When the restart is a factory reset
+ * (factory_reset.h, specification section 5.3), then run the data part
+ * (crux_framework_mgmt_port_factory_reset()), before the operator reset marker is written.
  */
 void crux_framework_control_planned_reset(void);
 
@@ -49,20 +58,36 @@ void crux_framework_control_planned_reset(void);
 void crux_framework_control_reset_abandoned(void);
 
 /*
- * A factory reset (specification section 5.3), which an authorised operator requests before asking
- * Crux Reboot for the restart: set true marks the next planned reset as a factory reset, and false
- * withdraws the mark when Crux Reboot refused the request. crux_framework_control_planned_reset()
- * then runs the data part (crux_framework_mgmt_port_factory_reset()) on the reboot thread, after
- * the application stopped and before the operator reset marker is written, and clears the mark. Any
- * thread.
- */
-void crux_framework_control_factory_reset(bool requested);
-
-/*
  * On the reboot thread, after crux_reboot_work_once() carried out a request that ended without a
  * reset (reboot_policy.h): withdraw a factory reset mark, so that a later restart that someone
  * without access.manage requests erases nothing (specification sections 5.3 and 6.2).
  */
 void crux_framework_control_restart_ended(void);
+
+/*
+ * On the reboot thread, in an image with the update commands: Crux Reboot's last check before the
+ * reset refused the restart. The command that asked for it has answered long before, so the reason
+ * goes to the log.
+ */
+void crux_framework_control_refused_late(const char *reason);
+
+/* The application's safe_state when init has succeeded, on the calling thread, before the reset of
+ * crux_app_restart(). */
+void crux_framework_control_safe_state(void);
+
+/* The name of the stop call in the log and in the record of a fault. */
+#define CALL_STOP "app stop"
+
+/* Whether a stop of the application has failed in this boot. It is so before the supervisor learns
+ * of it. */
+bool crux_framework_control_stop_failed(void);
+
+/*
+ * What the health verdict of a new image reads, now, for the reboot thread (update_trial.h). It
+ * reads atomics and the state of the application and never waits. The configuration counts as
+ * compatible once its service has started: Crux replaces a stored value of an incompatible schema
+ * with the default (specification section 5.4) and reports nothing more.
+ */
+void crux_framework_control_image_health(image_health_inputs_t *inputs);
 
 #endif

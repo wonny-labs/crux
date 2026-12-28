@@ -78,3 +78,8 @@ void crux_framework_requests_plan_abandoned(app_requests_t *requests)
         atomic_store(&requests->reset_planned, false);
     }
 }
+
+bool crux_framework_requests_quiet_for_reset(const app_requests_t *requests, bool running)
+{
+    return requests != NULL && atomic_load(&requests->reset_planned) && !running;
+}

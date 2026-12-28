@@ -33,7 +33,7 @@ ZEPHYR_PREREQUISITES = {
     "board targets": ZEPHYR_DOCS + "hardware/porting/board_porting.html#board-terminology",
 }
 # The two first-success steps of the tutorial. getting-started.md (the normal path) and build.md link these anchors;
-# README.md and docs/README.md will link them (#704).
+# README.md and docs/README.md link them.
 FIRST_SUCCESS = {
     "linux": "2-run-hello-crux-on-linux",
     "zephyr": "7-run-hello-crux-on-native_sim",
@@ -268,6 +268,11 @@ class GettingStarted(unittest.TestCase):
         reopen = body.index("Reopen in Container")
         for needle in ("`sudo`", "any USB device", "code you trust"):
             self.assertLess(body.index(needle), reopen, needle)
+
+    def test_the_organisation_ca_step_comes_before_the_reopen_step(self):
+        # The image build downloads through the proxy, so the CA must be in place before the first build.
+        body = section(read(DOCS / "getting-started.md"), "The normal path")
+        self.assertLess(body.index("(../.devcontainer/certs/README.md)"), body.index("Reopen in Container"))
 
     def test_other_reopen_steps_link_back_to_the_usb_warning(self):
         body = section(read(DOCS / "getting-started.md"), "2. Folder layout")

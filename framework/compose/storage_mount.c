@@ -5,8 +5,9 @@
  * to Crux File. It implements the port that framework/src declares, with the composition interface
  * that Crux publishes for this (<crux/file_zephyr.h>) and the Zephyr headers on the zone's
  * allow-list in docs/framework/composition-zone.md. The volume is the devicetree entry labelled
- * crux_framework_storage, a "zephyr,fstab,fatfs" node or a "zephyr,fstab,littlefs" node on a flash
- * partition, so Zephyr itself declares the file system object and this file needs no vendor or file
+ * crux_framework_storage: a "zephyr,fstab,fatfs" node, a "zephyr,fstab,littlefs" node on a flash
+ * partition, or a "crux,fstab,reliance-edge" node on a partition of a crux,flash-disk device. The
+ * file system's own binding declares the file system object, so this file needs no vendor or file
  * system library header.
  */
 
@@ -19,6 +20,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 
 #include <zephyr/devicetree.h>
 #include <zephyr/fs/fs.h>
@@ -43,9 +45,32 @@ static int files_path(char *path, size_t capacity)
     return (length > 0 && (size_t)length < capacity) ? 0 : -1;
 }
 
-#ifdef CONFIG_FILE_SYSTEM_MKFS
-/* Format the volume and create the directory that File uses. The disk is the mount point
- * without its leading slash, as the file system library names it. */
+#ifdef CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP
+#if DT_NODE_HAS_COMPAT(STORAGE_NODE, zephyr_fstab_littlefs)
+/* Zephyr's LittleFS mount formats a volume that it cannot read, unless the entry says no-format. */
+_Static_assert(DT_PROP(STORAGE_NODE, no_format),
+               "CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP needs the property no-format in the devicetree "
+               "entry crux_framework_storage");
+/* Another entry on the same partition is a second file system object over the same blocks. Its
+ * mount, which may be Zephyr's automount before the framework starts, could format or damage the
+ * volume. */
+#define NOT_ON_THE_VOLUME(node)                                                                    \
+    _Static_assert(                                                                                \
+        DT_SAME_NODE(node, STORAGE_NODE) ||                                                        \
+            !DT_SAME_NODE(DT_PHANDLE(node, partition), DT_PHANDLE(STORAGE_NODE, partition)),       \
+        DT_NODE_PATH(node) " is on the partition of the volume that "                              \
+                           "CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP keeps");
+DT_FOREACH_STATUS_OKAY(zephyr_fstab_littlefs, NOT_ON_THE_VOLUME)
+#elif !DT_NODE_HAS_COMPAT(STORAGE_NODE, crux_fstab_reliance_edge) &&                               \
+    defined(CONFIG_FS_FATFS_MOUNT_MKFS)
+/* The FAT mount formats a disk without a file system, and the devicetree entry cannot forbid it. */
+#error "CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP excludes CONFIG_FS_FATFS_MOUNT_MKFS for a FAT volume"
+#endif
+#endif
+
+/* The framework of an image that keeps the volume has no call that could format it. */
+#if defined(CONFIG_FILE_SYSTEM_MKFS) && !defined(CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP)
+/* Format the volume and create the directory that File uses. */
 static storage_port_status_t format_and_prepare(void)
 {
     char path[PATH_CAPACITY];
@@ -56,7 +81,15 @@ static storage_port_status_t format_and_prepare(void)
     if (fs_mkfs(volume()->type, (uintptr_t)volume()->storage_dev, volume()->fs_data, 0) != 0) {
         return STORAGE_PORT_ERR_FORMAT;
     }
+#elif DT_NODE_HAS_COMPAT(STORAGE_NODE, crux_fstab_reliance_edge)
+    /* Reliance Edge: the device is the name of the disk, and the adapter stays inside the partition
+     * of the entry. */
+    if (fs_mkfs(volume()->type, (uintptr_t)volume()->storage_dev, NULL, 0) != 0) {
+        return STORAGE_PORT_ERR_FORMAT;
+    }
 #else
+    /* FAT: the disk is the mount point without its leading slash, as the file system library names
+     * it. */
     if (fs_mkfs(volume()->type, (uintptr_t)(volume()->mnt_point + 1), NULL, 0) != 0) {
         return STORAGE_PORT_ERR_FORMAT;
     }
@@ -76,10 +109,19 @@ static storage_port_status_t format_and_prepare(void)
 }
 #endif
 
+/* The result of the last first mount, for crux_framework_storage_port_last_error(). */
+static int mount_error;
+
+int crux_framework_storage_port_last_error(void)
+{
+    return mount_error;
+}
+
 storage_port_status_t crux_framework_storage_port_mount(storage_port_policy_t policy)
 {
     const int result = fs_mount(volume());
 
+    mount_error = result;
     if (result == 0) {
         return STORAGE_PORT_OK;
     }
@@ -109,10 +151,10 @@ storage_port_status_t crux_framework_storage_port_bind(void)
     }
 }
 
-#ifdef CONFIG_CRUX_WEB_MANAGEMENT
+#ifdef CONFIG_CRUX_FRAMEWORK_ACCESS
 /*
- * Web management only: the two directories of the credential store. This part is compiled only
- * when the web management symbol of Crux is on.
+ * Access only: the two directories of the credential store and the application data root. This
+ * part is compiled only when the framework's Access symbol is on, with or without web management.
  */
 
 /* The two directories of the credential store of management, one for each of its slots. */
@@ -238,4 +280,171 @@ storage_port_status_t crux_framework_storage_port_root_full(_Bool *full)
     *full = used + unit > app_max_bytes;
     return STORAGE_PORT_OK;
 }
-#endif /* CONFIG_CRUX_WEB_MANAGEMENT */
+
+/* The directory of the file area. Not "files", which crux_framework_storage_port_bind() uses. It is
+ * built with Access: the Access start binds it in an image with the area, and a factory reset in
+ * any image with Access empties it when it is on the volume (the reset calls below). */
+#define SFTP_DIRECTORY "sftp"
+
+storage_port_status_t crux_framework_storage_port_files_bind(void)
+{
+    char path[PATH_CAPACITY];
+
+    if (directory_path(path, sizeof path, SFTP_DIRECTORY) != 0) {
+        return STORAGE_PORT_ERR_BIND;
+    }
+    if (make_directory(path) != 0) {
+        return STORAGE_PORT_ERR_LAYOUT;
+    }
+    switch (crux_file_zephyr_bind_root(STORAGE_PORT_FILES_ROOT, path)) {
+    case CRUX_FILE_OK:
+        return STORAGE_PORT_OK;
+    case CRUX_FILE_ERR_INVALID_STATE:
+        return STORAGE_PORT_ERR_ALREADY_BOUND;
+    default:
+        return STORAGE_PORT_ERR_BIND;
+    }
+}
+
+/* The directory of the file log. As that of the file area, a factory reset empties it in any image
+ * with Access. */
+#define LOGS_DIRECTORY "logs"
+
+/* From the binding of the log root: its limit, 0 while it is not bound, and the size of the volume.
+ */
+static uint64_t logs_limit;
+static uint64_t logs_volume_bytes;
+
+storage_port_status_t crux_framework_storage_port_logs_bind(unsigned long files,
+                                                            unsigned long file_bytes)
+{
+    char path[PATH_CAPACITY];
+    struct fs_statvfs volume_info;
+
+    if (directory_path(path, sizeof path, LOGS_DIRECTORY) != 0 ||
+        fs_statvfs(volume()->mnt_point, &volume_info) != 0 || volume_info.f_frsize == 0u) {
+        return STORAGE_PORT_ERR_BIND;
+    }
+    if (make_directory(path) != 0) {
+        return STORAGE_PORT_ERR_LAYOUT;
+    }
+    const uint64_t limit = files * counted(file_bytes, (uint64_t)volume_info.f_frsize);
+
+    logs_limit = 0u;
+    switch (crux_file_zephyr_bind_root_limited(STORAGE_PORT_LOGS_ROOT, path, limit)) {
+    case CRUX_FILE_OK:
+        logs_limit = limit;
+        logs_volume_bytes = (uint64_t)volume_info.f_frsize * volume_info.f_blocks;
+        return STORAGE_PORT_OK;
+    case CRUX_FILE_ERR_INVALID_STATE:
+        return STORAGE_PORT_ERR_ALREADY_BOUND;
+    default:
+        return STORAGE_PORT_ERR_BIND;
+    }
+}
+
+storage_port_status_t crux_framework_storage_port_volume_fits(unsigned long long other_bytes,
+                                                              _Bool *fit)
+{
+    if (logs_limit == 0u) {
+        return STORAGE_PORT_ERR_BIND;
+    }
+    *fit = logs_volume_bytes >= logs_limit && logs_volume_bytes - logs_limit >= other_bytes;
+    return STORAGE_PORT_OK;
+}
+
+/*
+ * The factory reset's calls (storage_port.h). They use the file system's own listing and removal,
+ * which show every entry, and not Crux File, whose listing leaves out directories and names it
+ * cannot decode. No File root is bound here, so the rule of <crux/file_zephyr.h> that a bind comes
+ * before any concurrent File call does not apply.
+ *
+ * Their state is static, not on the stack: the caller is the reboot thread, whose stack is small,
+ * and one struct fs_dirent holds a name of up to MAX_FILE_NAME characters (255 with LittleFS). They
+ * are not reentrant; the factory reset is their only caller.
+ */
+#define RESET_PATH_CAPACITY (PATH_CAPACITY + 256u)
+
+static char reset_path[RESET_PATH_CAPACITY];
+static struct fs_dirent reset_entry;
+static struct fs_dir_t reset_listing;
+
+/* The path of relative below the root's directory, in reset_path. */
+static int reset_path_of(int root, const char *relative)
+{
+    const char *name = root == STORAGE_PORT_APP_ROOT     ? APP_DIRECTORY
+                       : root == STORAGE_PORT_FILES_ROOT ? SFTP_DIRECTORY
+                       : root == STORAGE_PORT_LOGS_ROOT  ? LOGS_DIRECTORY
+                                                         : NULL;
+    int length = -1;
+
+    if (name == NULL || relative == NULL) {
+        return -1;
+    }
+    if (relative[0] == '\0') {
+        length = snprintf(reset_path, sizeof reset_path, "%s/%s", volume()->mnt_point, name);
+    } else {
+        length = snprintf(reset_path, sizeof reset_path, "%s/%s/%s", volume()->mnt_point, name,
+                          relative);
+    }
+    return (length > 0 && (size_t)length < sizeof reset_path) ? 0 : -1;
+}
+
+storage_port_status_t crux_framework_storage_port_first_entry(int root, const char *relative,
+                                                              char *name, unsigned long capacity,
+                                                              _Bool *directory, _Bool *end)
+{
+    if (reset_path_of(root, relative) != 0) {
+        return STORAGE_PORT_ERR_IO;
+    }
+    if (relative[0] == '\0') {
+        /* fs_stat() answers -ENOENT both for a missing entry and for a path under no mount point.
+         * fs_stat() of the mount point itself answers 0 only while it is mounted, so it comes
+         * first, and -ENOENT for the root's directory then means that the directory is not there.
+         */
+        if (fs_stat(volume()->mnt_point, &reset_entry) != 0) {
+            return STORAGE_PORT_ERR_IO;
+        }
+        const int found = fs_stat(reset_path, &reset_entry);
+
+        if (found == -ENOENT) {
+            return STORAGE_PORT_ERR_ABSENT;
+        }
+        if (found != 0 || reset_entry.type != FS_DIR_ENTRY_DIR) {
+            return STORAGE_PORT_ERR_IO;
+        }
+    }
+    fs_dir_t_init(&reset_listing);
+    if (fs_opendir(&reset_listing, reset_path) != 0) {
+        return STORAGE_PORT_ERR_IO;
+    }
+    /* fs_readdir() leaves out "." and "..". */
+    const int read = fs_readdir(&reset_listing, &reset_entry);
+    const int closed = fs_closedir(&reset_listing);
+
+    if (read != 0 || closed != 0) {
+        return STORAGE_PORT_ERR_IO;
+    }
+    *end = reset_entry.name[0] == '\0';
+    if (*end) {
+        return STORAGE_PORT_OK;
+    }
+    const size_t length = strlen(reset_entry.name);
+
+    if (length >= capacity) {
+        return STORAGE_PORT_ERR_IO;
+    }
+    memcpy(name, reset_entry.name, length + 1u);
+    *directory = reset_entry.type == FS_DIR_ENTRY_DIR;
+    return STORAGE_PORT_OK;
+}
+
+storage_port_status_t crux_framework_storage_port_remove_entry(int root, const char *relative)
+{
+    if (relative == NULL || relative[0] == '\0' || reset_path_of(root, relative) != 0) {
+        return STORAGE_PORT_ERR_IO;
+    }
+    /* fs_unlink() removes a file or an empty directory, and refuses a directory that is not. */
+    return fs_unlink(reset_path) == 0 ? STORAGE_PORT_OK : STORAGE_PORT_ERR_IO;
+}
+#endif /* CONFIG_CRUX_FRAMEWORK_ACCESS */

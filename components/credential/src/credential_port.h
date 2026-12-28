@@ -15,7 +15,7 @@
 /* Magic, format, protection identifier, generation, payload length and nonce. */
 #define CRUX_CREDENTIAL_HEADER_BYTES 32u
 
-/* Identifiers come from credential.* under Issue #182, which finalises them. */
+/* Identifiers come from the credential.* event names. */
 typedef enum {
     CRUX_CREDENTIAL_EVENT_STATE,         /* credential.state, with the state. */
     CRUX_CREDENTIAL_EVENT_SLOT_INVALID,  /* credential.slot_invalid, with the slot. */

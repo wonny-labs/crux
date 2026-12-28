@@ -1,4 +1,4 @@
-/* The reports of a refused CSRF token and a refused Origin to the event port (Issue #319): when
+/* The reports of a refused CSRF token and a refused Origin to the event port: when
  * one is made, what it holds, and the bound that keeps a flood from becoming a flood of reports.
  * The fake port records what the session module reported, and tests/web/session/events_provider.c
  * holds the real provider to the security events. */

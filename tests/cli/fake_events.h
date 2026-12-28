@@ -1,5 +1,5 @@
 /* A recording provider of the CLI's event port. A test composition: a product provider connects the
- * port to Issue #182. */
+ * port to the security event service. */
 #ifndef CRUX_CLI_FAKE_EVENTS_H
 #define CRUX_CLI_FAKE_EVENTS_H
 

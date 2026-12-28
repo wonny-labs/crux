@@ -83,9 +83,14 @@ void model_install_confirmed(crux_image_slot_t slot, const uint8_t *image, size_
     memset(padded, flash_area_erased_val(fa), length);
     memcpy(padded, image, size);
     zassert_ok(flash_area_write(fa, 0, padded, length), "image write failed");
-    /* As a programming tool leaves a confirmed image: magic and image_ok, then copy_done. */
+    /* As a programming tool leaves a confirmed image: magic, copy_done and image_ok. The revert
+     * variant of boot_set_next writes all three; the model adds copy_done if a variant did not. */
     zassert_ok(boot_set_next(fa, false, true), "trailer write failed");
-    write_copy_done(fa);
+    struct boot_swap_state state;
+    zassert_ok(boot_read_swap_state(fa, &state), "trailer read failed");
+    if (state.copy_done != BOOT_FLAG_SET) {
+        write_copy_done(fa);
+    }
     flash_area_close(fa);
 }
 
@@ -181,4 +186,20 @@ bool model_slot_blank(crux_image_slot_t slot)
     }
     flash_area_close(fa);
     return blank;
+}
+
+uint32_t model_slot_digest(crux_image_slot_t slot)
+{
+    const struct flash_area *fa = open_slot(slot);
+    uint8_t buffer[256];
+    uint32_t digest = 0x811c9dc5u;
+    for (size_t offset = 0; offset < fa->fa_size; offset += sizeof(buffer)) {
+        size_t n = fa->fa_size - offset < sizeof(buffer) ? fa->fa_size - offset : sizeof(buffer);
+        zassert_ok(flash_area_read(fa, (off_t)offset, buffer, n), "slot read failed");
+        for (size_t i = 0; i < n; i++) {
+            digest = (digest ^ buffer[i]) * 0x01000193u;
+        }
+    }
+    flash_area_close(fa);
+    return digest;
 }

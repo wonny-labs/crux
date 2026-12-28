@@ -57,10 +57,14 @@ class DockerfileMultilibTest(unittest.TestCase):
     def test_the_step_cleans_the_apt_lists(self):
         self.assertIn("rm -rf /var/lib/apt/lists/*", multilib_steps()[0])
 
-    def test_the_step_comes_after_the_organisation_ca(self):
+    def test_the_step_comes_before_the_organisation_ca(self):
+        # A changed certificate rebuilds every later layer; the multilib packages do not need it,
+        # because they come from the same Ubuntu archive as the main package step before it.
         all_steps = steps()
         ca = next(i for i, s in enumerate(all_steps) if "install-org-ca.sh" in s and s.startswith("RUN "))
-        self.assertGreater(all_steps.index(multilib_steps()[0]), ca)
+        main = next(i for i, s in enumerate(all_steps) if s.startswith("RUN apt-get"))
+        self.assertLess(all_steps.index(multilib_steps()[0]), ca)
+        self.assertGreater(all_steps.index(multilib_steps()[0]), main)
 
 
 if __name__ == "__main__":

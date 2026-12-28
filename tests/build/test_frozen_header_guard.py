@@ -19,6 +19,8 @@ CMAKE = shutil.which("cmake")
 FROZEN = ("thread", "sync", "serial", "gpio", "i2c", "spi")
 INCLUDES = sorted(str(path) for path in REPO.glob("components/*/include"))
 DOCS_POINTER = "docs/choosing-an-api.md"
+# The definition that a header's usage target gives its consumers, and that the header requires.
+DEFINITIONS = {"update_agent_service.h": ["-DCRUX_UPDATE_AGENT_SERVICE=1"]}
 
 
 def preprocess(source, *flags):
@@ -84,7 +86,8 @@ class FrozenHeaderWarningTest(unittest.TestCase):
         for header in others:
             with self.subTest(header=header.name):
                 status, diagnostics = preprocess(f"#include <crux/{header.name}>\n",
-                                                 "-DCRUX_WARN_FROZEN_HEADERS")
+                                                 "-DCRUX_WARN_FROZEN_HEADERS",
+                                                 *DEFINITIONS.get(header.name, ()))
                 if status != 0:  # a composition interface that needs Zephyr's headers
                     self.assertIn("zephyr", diagnostics.lower())
                     continue

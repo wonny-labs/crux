@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests of scripts/gen-compat-table.py, the compatibility table generator (Refs #301).
+"""Tests of scripts/gen-compat-table.py, the compatibility table generator.
 
 The table is derived from a west manifest and from nothing else. These tests hold that: a golden table
 for an invented manifest, the structure of the table for the repository's own west.yml (no commit is
@@ -147,7 +147,7 @@ class RealManifestTest(unittest.TestCase):
 
     def test_versions_come_from_the_trailing_comments(self):
         row = self.out.splitlines()[2]
-        for version in ("v4.5.0", "v5.9.4-stable", "v1.6.0-stable", "v3.0"):
+        for version in ("v4.5.0", "v5.9.6-stable", "v1.6.0-stable", "v3.0"):
             self.assertIn(f"({version})", row)
 
     def test_the_imported_hal_is_not_given_a_commit(self):

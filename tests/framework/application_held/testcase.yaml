@@ -18,4 +18,4 @@ tests:
         - "application init result=0 channels=2 state=initialised"
         - "application held reason=watchdog not armed"
         - "startup supervision ended in step 12 application state=held"
-        - "held scenario: initialised, not started, controller degraded"
+        - "held scenario: initialised, not started, device degraded"

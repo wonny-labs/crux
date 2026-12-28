@@ -1,4 +1,4 @@
-# Owned by #194. Its tests go here, so it has no need to change tests/ssh/CMakeLists.txt.
+# The tests of SFTP go here, so it has no need to change tests/ssh/CMakeLists.txt.
 
 # The entry points of an image with no file service, which is what the callback table links here.
 add_executable(ssh_sftp_stub_test stub_test.c)

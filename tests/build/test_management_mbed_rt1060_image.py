@@ -18,8 +18,8 @@ SOURCES = ("main.c", "composition.c", "composition.h", "medium.c", "medium.h", "
 # The only private include roots of the image, each with the reason it still needs one. Remove an entry
 # when the public header exists on main: a stale entry fails this test.
 TRANSITIONAL_INCLUDES = {
-    # Web lifecycle: ADR-0004 phase 1a PRs 4 and 5 (#448, #450) publish crux/web_session.h,
-    # crux/web_management.h and crux/web_zephyr.h. Until they are on main these are the only headers.
+    # Web lifecycle: ADR-0004 phase 1a publishes crux/web_session.h, crux/web_management.h and
+    # crux/web_zephyr.h. Until they are on main these are the only headers.
     "crux_web_session.h",
     "crux_web_management.h",
     "crux_web_adapter.h",

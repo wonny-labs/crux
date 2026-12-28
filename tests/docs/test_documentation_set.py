@@ -81,7 +81,7 @@ class OneRulebook(unittest.TestCase):
         # A sentence about workflows that upload nothing must say that it means the framework workflows.
         claim = re.compile(r"(?i)\bno workflow\b[^.;]*\bupload|\bif (?:a|one) (?:workflow )?starts to\b|\bif a workflow uploads\b")
         for page in ("CONTRIBUTING.md", "docs/framework/contributing.md", "docs/framework/release.md",
-                     "docs/framework/adding-a-capability.md", "docs/framework/design/controller-framework-spec.md"):
+                     "docs/framework/adding-a-capability.md", "docs/framework/design/framework-spec.md"):
             for sentence in re.split(r"(?<=[.;])\s", flat(page)):
                 if claim.search(sentence):
                     self.assertRegex(sentence, r"framework(?: workflows|-\*\.yml)", f"{page}: {sentence}")
@@ -111,7 +111,7 @@ class TemplateCheckTier(unittest.TestCase):
 
     def test_the_framework_pages_do_not_say_the_template_check_runs_on_every_change(self):
         for page in ("docs/framework/dependencies.md", "docs/framework/architecture.md",
-                     "docs/framework/design/controller-framework.md"):
+                     "docs/framework/design/framework.md"):
             for sentence in re.split(r"(?<=[.|])\s", flat(page)):
                 if "every change" in sentence and "template" in sentence:
                     with self.subTest(page=page, sentence=sentence):
@@ -485,7 +485,7 @@ class OneDocumentationRuleSet(unittest.TestCase):
         self.assertIn("HTTPS", entry)
 
     def test_the_framework_specification_links_the_glossary_itself(self):
-        spec = read("docs/framework/design/controller-framework-spec.md")
+        spec = read("docs/framework/design/framework-spec.md")
         self.assertNotIn("](../glossary.md", spec)
         self.assertNotIn("`docs/framework/glossary.md`", spec)
         self.assertIn("](../../glossary.md", spec)

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 description: |
-  Test-only retained memory for the native_sim scenarios of the controller framework. Its bytes
+  Test-only retained memory for the native_sim scenarios of the framework. Its bytes
   live in an environment variable of the simulated process, which a restart through
   CONFIG_NATIVE_SIM_REBOOT keeps, so a retention area under it survives the restart as retained RAM
   survives a warm reset on a board. Not a model of any board.

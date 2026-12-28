@@ -1,11 +1,11 @@
 /*
- * The web adapter over HTTPS, on the management composition of Issue #242 and its declared test
+ * The web adapter over HTTPS, on the management composition and its declared test
  * certificate. tests/native/web_https/https_driver.py is the client, and runs the plain HTTP suite
  * of tests/native/web_http over TLS. Test only: entropy is test-only and the certificate's key is
  * public.
  *
  * The real Access core enforces each route's class. The session lookup and the CSRF rule are
- * stand-ins for Issue #186: a cookie names one of two real sessions that start logs in.
+ * stand-ins for the session module: a cookie names one of two real sessions that start logs in.
  */
 #include "crux_native_management.h"
 #include "web_probe.h"

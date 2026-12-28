@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # The image state contract on the Host: the pure functions, the service over the Host double, the
 # end-to-end scenarios over the double's hand model of the bootloader, the usage-target checks and
 # the boundary check. The Host double and the private port are named only by the test targets that
@@ -22,7 +23,10 @@ foreach(suite IN ITEMS provider scenarios)
     target_compile_options(image_state_${suite} PRIVATE -Wall -Wextra -Wpedantic -Werror)
     add_test(NAME ImageState.${suite} COMMAND image_state_${suite})
 endforeach()
-set_tests_properties(ImageState.pure ImageState.provider ImageState.scenarios PROPERTIES TIMEOUT 20)
+# The scenarios again, with a bootloader model that leaves a slot it refuses instead of erasing it.
+add_test(NAME ImageState.scenarios.keep COMMAND image_state_scenarios keep)
+set_tests_properties(ImageState.pure ImageState.provider ImageState.scenarios
+    ImageState.scenarios.keep PROPERTIES TIMEOUT 20)
 
 # Usage target: a C and a C++17 consumer name crux::image_state alone, and the build asserts that
 # the target carries no native include directory, definition or link requirement.

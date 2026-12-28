@@ -23,7 +23,7 @@ class NativeInterfaceTest(unittest.TestCase):
 
     def test_system_consumers_reject_native_leakage(self):
         for path in ("tests/system_consumer/src/runtime.c", "tests/system_consumer/src/consumer.cpp",
-                     "tests/system_consumer/src/runtime.h", "tests/system_consumer/scenario/controller_system.c"):
+                     "tests/system_consumer/src/runtime.h", "tests/system_consumer/scenario/consumer.c"):
             with self.subTest(path=path):
                 bad = self.check_source("#include <zephyr/kernel.h>\n", path)
                 self.assertEqual(bad.returncode, 1, bad.stdout + bad.stderr)
@@ -32,7 +32,7 @@ class NativeInterfaceTest(unittest.TestCase):
 
     def test_logging_consumers_reject_native_leakage(self):
         for path in ("tests/logging_consumer/src/runtime.c", "tests/logging_consumer/src/consumer.cpp",
-                     "tests/logging_consumer/src/runtime.h", "tests/logging_consumer/scenario/controller.c"):
+                     "tests/logging_consumer/src/runtime.h", "tests/logging_consumer/scenario/consumer.c"):
             with self.subTest(path=path):
                 bad = self.check_source("#include <zephyr/kernel.h>\n", path)
                 self.assertEqual(bad.returncode, 1, bad.stdout + bad.stderr)
@@ -41,7 +41,7 @@ class NativeInterfaceTest(unittest.TestCase):
 
     def test_serial_consumers_reject_native_leakage(self):
         for path in ("tests/serial_consumer/src/runtime.c", "tests/serial_consumer/src/consumer.cpp",
-                     "tests/serial_consumer/src/runtime.h", "tests/serial_consumer/scenario/controller.c"):
+                     "tests/serial_consumer/src/runtime.h", "tests/serial_consumer/scenario/consumer.c"):
             with self.subTest(path=path):
                 bad = self.check_source("#include <zephyr/kernel.h>\n", path)
                 self.assertEqual(bad.returncode, 1, bad.stdout + bad.stderr)
@@ -57,7 +57,7 @@ class NativeInterfaceTest(unittest.TestCase):
                 self.assertEqual(good.returncode, 0, good.stdout + good.stderr)
 
     def test_messaging_consumers_reject_native_leakage(self):
-        for path in ("tests/messaging_consumer/scenario/controller.c",):
+        for path in ("tests/messaging_consumer/scenario/consumer.c",):
             with self.subTest(path=path):
                 bad = self.check_source("#include <zephyr/kernel.h>\n", path)
                 self.assertEqual(bad.returncode, 1, bad.stdout + bad.stderr)
@@ -145,7 +145,7 @@ class NativeInterfaceTest(unittest.TestCase):
                      "tests/time_periodic/core/task.c", "tests/time_periodic/include/task.h",
                      "samples/time/shell/common/crux_time_command.h",
                      "samples/time/shell/common/time_command.c",
-                     "tests/configuration/controller_scenario.c",
+                     "tests/configuration/consumer_scenario.c",
                      "tests/configuration_consumer/consumer.c",
                      "tests/configuration_consumer/consumer.cpp",
                      "tests/file_consumer/consumer.c", "tests/file_consumer/consumer.cpp",
@@ -162,11 +162,11 @@ class NativeInterfaceTest(unittest.TestCase):
         # Paths of the samples layout proposal, including the earlier name time_periodic_task.
         for path in ("samples/time/shell/common/crux_time_command.h",
                      "samples/time/shell/common/time_command.c",
-                     "tests/configuration/controller_scenario.c",
-                     "tests/serial_consumer/scenario/controller.c",
-                     "tests/logging_consumer/scenario/controller.c",
-                     "tests/messaging_consumer/scenario/controller.c",
-                     "tests/system_consumer/scenario/controller_system.c"):
+                     "tests/configuration/consumer_scenario.c",
+                     "tests/serial_consumer/scenario/consumer.c",
+                     "tests/logging_consumer/scenario/consumer.c",
+                     "tests/messaging_consumer/scenario/consumer.c",
+                     "tests/system_consumer/scenario/consumer.c"):
             with self.subTest(path=path):
                 bad = self.check_source("k_timeout_t timeout;", path)
                 self.assertEqual(bad.returncode, 1, bad.stdout + bad.stderr)

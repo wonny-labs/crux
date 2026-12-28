@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# libFuzzer dictionary for update_agent_fuzz_image*: the image layout's magic numbers, entry
+# headers (type, then length, little-endian) and the values of the Host test composition.
+header_magic="\x3d\xb8\xf3\x96"
+tlv_info_magic="\x07\x69"
+tlv_protected_info_magic="\x08\x69"
+entry_sha256="\x10\x00\x20\x00"
+entry_ecdsa_signature="\x22\x00\x40\x00"
+entry_security_counter="\x50\x00\x04\x00"
+flag_ram_load="\x20\x00\x00\x00"
+load_address="\x00\x00\x00\x80"
+header_size="\x00\x01"

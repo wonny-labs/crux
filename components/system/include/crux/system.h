@@ -1,6 +1,6 @@
 /**
  * @file
- * @brief Controller service observations, reset diagnostics and watchdog access.
+ * @brief Device service observations, reset diagnostics and watchdog access.
  *
  * Thread context after startup only. No application health or recovery policy
  * is implied by these operations.

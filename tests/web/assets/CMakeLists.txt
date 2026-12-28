@@ -1,4 +1,4 @@
-# The packaged web assets (Issue #189) on the real web core and the fake transport, once for each
+# The packaged web assets on the real web core and the fake transport, once for each
 # content policy. The folder under site/ is packaged by the real packager at build time, with the
 # same budget check as a product's build. These exist only when Crux builds its own tests.
 include(${CMAKE_CURRENT_LIST_DIR}/../../../cmake/CruxWebAssets.cmake)

@@ -43,16 +43,22 @@ static bool geometry_fails;
 
 static size_t progress_calls;
 static void (*progress_hook)(crux_update_state_t, uint32_t, uint32_t);
+static size_t quiet_now;  /* slot and running-image calls since the last progress call */
+static size_t quiet_most; /* the highest value of quiet_now */
 
 static medium_counter_state_t counter_state[MEDIUM_COUNTER_COPIES];
 static uint32_t counter_value[MEDIUM_COUNTER_COPIES];
 static bool counter_store_fails;
+static size_t counter_load_fault_n; /* loads until the faulty one; 0 is no fault */
+static medium_counter_state_t counter_load_fault_state;
+static uint32_t counter_load_fault_value;
 static size_t counter_store_calls;
 static size_t counter_load_calls;
 static size_t counter_corrupt_calls;
 static bool counter_corrupt_recovered;
 static uint32_t counter_corrupt_value;
 static bool running_read_fails;
+static bool slot_read_fails;
 static size_t running_read_calls;
 
 /* ---- fake digest: four FNV-1a lanes, streaming ---- */
@@ -232,14 +238,18 @@ void medium_init(void)
     geometry_fails = false;
     progress_calls = 0;
     progress_hook = NULL;
+    quiet_now = 0;
+    quiet_most = 0;
     medium_counter_set(MEDIUM_COUNTER_OK, 1);
     counter_store_fails = false;
+    counter_load_fault_n = 0;
     counter_store_calls = 0;
     counter_load_calls = 0;
     counter_corrupt_calls = 0;
     counter_corrupt_recovered = false;
     counter_corrupt_value = 0;
     running_read_fails = false;
+    slot_read_fails = false;
     running_read_calls = 0;
 
     static uint8_t image[MEDIUM_IMAGE_MAX];
@@ -297,6 +307,7 @@ void medium_reboot(void)
     slot_erase_fails = false;
     slot_erases_before_failure = 0;
     counter_store_fails = false;
+    counter_load_fault_n = 0;
     image_state_host_fail_nth_write(0);
     for (crux_image_slot_t s = 0; s < CRUX_IMAGE_SLOT_COUNT; s++) {
         before[s] = image_state_host_slot_peek(s);
@@ -370,6 +381,10 @@ static void erase_sector_bytes(crux_image_slot_t slot, uint32_t sector, uint32_t
     memset(&bytes[slot][(size_t)sector * MEDIUM_SECTOR_SIZE], ERASED, length);
     if (trailer_sector(sector) && length == MEDIUM_SECTOR_SIZE) {
         clear_trailer(slot);
+    }
+    if (sector == 0) {
+        /* the double's verdict was about the old image, which is gone with its header */
+        image_state_host_slot_set_image_valid(slot, true);
     }
     sync_header(slot);
 }
@@ -481,6 +496,14 @@ void medium_counter_fail_next_store(bool fails)
     counter_store_fails = fails;
 }
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): declared in medium.h
+void medium_counter_fault_load(size_t n, medium_counter_state_t state, uint32_t value)
+{
+    counter_load_fault_n = n;
+    counter_load_fault_state = state;
+    counter_load_fault_value = value;
+}
+
 size_t medium_counter_store_calls(void)
 {
     return counter_store_calls;
@@ -511,6 +534,11 @@ void medium_running_read_fails(bool fails)
     running_read_fails = fails;
 }
 
+void medium_fail_slot_reads(bool fails)
+{
+    slot_read_fails = fails;
+}
+
 size_t medium_running_read_calls(void)
 {
     return running_read_calls;
@@ -521,12 +549,23 @@ size_t medium_progress_count(void)
     return progress_calls;
 }
 
+size_t medium_quiet_most(void)
+{
+    return quiet_most;
+}
+
 void medium_set_progress_hook(void (*hook)(crux_update_state_t, uint32_t, uint32_t))
 {
     progress_hook = hook;
 }
 
 /* ---- ports ---- */
+
+static void quiet_call(void)
+{
+    quiet_now++;
+    quiet_most = quiet_now > quiet_most ? quiet_now : quiet_most;
+}
 
 static bool staging_slot(crux_image_slot_t slot)
 {
@@ -546,6 +585,7 @@ bool crux_update_port_slot_geometry(crux_image_slot_t slot, crux_update_port_slo
 
 bool crux_update_port_slot_erase(crux_image_slot_t slot, uint32_t sector)
 {
+    quiet_call();
     if (!staging_slot(slot) || sector >= MEDIUM_SECTOR_COUNT) {
         return false;
     }
@@ -573,6 +613,7 @@ bool crux_update_port_slot_erase(crux_image_slot_t slot, uint32_t sector)
 
 bool crux_update_port_slot_sector_blank(crux_image_slot_t slot, uint32_t sector, bool *blank)
 {
+    quiet_call();
     if (slot >= CRUX_IMAGE_SLOT_COUNT || sector >= MEDIUM_SECTOR_COUNT) {
         return false;
     }
@@ -585,6 +626,7 @@ bool crux_update_port_slot_sector_blank(crux_image_slot_t slot, uint32_t sector,
 bool crux_update_port_slot_write(crux_image_slot_t slot, uint32_t offset, const void *data,
                                  uint32_t length)
 {
+    quiet_call();
     if (!staging_slot(slot) || offset % write_block != 0 || length % write_block != 0 ||
         offset + length > MEDIUM_SLOT_SIZE - MEDIUM_TRAILER_SIZE ||
         !range_blank(slot, offset, length)) {
@@ -604,7 +646,8 @@ bool crux_update_port_slot_write(crux_image_slot_t slot, uint32_t offset, const 
 bool crux_update_port_slot_read(crux_image_slot_t slot, uint32_t offset, void *data,
                                 uint32_t length)
 {
-    if (slot >= CRUX_IMAGE_SLOT_COUNT || offset + length > MEDIUM_SLOT_SIZE) {
+    quiet_call();
+    if (slot_read_fails || slot >= CRUX_IMAGE_SLOT_COUNT || offset + length > MEDIUM_SLOT_SIZE) {
         return false;
     }
     memcpy(data, &bytes[slot][offset], length);
@@ -672,14 +715,19 @@ bool crux_update_port_hash_finish(crux_update_hash_context_t context,
     return true;
 }
 
+/* Stands for the SHA-256 of the trusted key, which selects the key in the bootloader. */
+static const uint8_t trusted_key_hash[CRUX_UPDATE_DIGEST_SIZE] = {0x4b};
+
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the private port fixes this signature
 bool crux_update_port_signature_verify(const uint8_t digest[CRUX_UPDATE_DIGEST_SIZE],
-                                       const uint8_t *signature, size_t signature_length)
+                                       const uint8_t *signature, size_t signature_length,
+                                       const uint8_t *key_hash)
 {
     uint8_t expected[FAKE_SIGNATURE_SIZE];
     fake_signature(digest, expected);
     return signature_length == FAKE_SIGNATURE_SIZE &&
-           memcmp(signature, expected, FAKE_SIGNATURE_SIZE) == 0;
+           memcmp(signature, expected, FAKE_SIGNATURE_SIZE) == 0 &&
+           (key_hash == NULL || memcmp(key_hash, trusted_key_hash, sizeof(trusted_key_hash)) == 0);
 }
 
 crux_update_port_counter_result_t crux_update_port_counter_load(uint32_t copy, uint32_t *value)
@@ -688,9 +736,14 @@ crux_update_port_counter_result_t crux_update_port_counter_load(uint32_t copy, u
     if (copy >= MEDIUM_COUNTER_COPIES) {
         return CRUX_UPDATE_PORT_COUNTER_IO;
     }
-    switch (counter_state[copy]) {
+    bool faulty = false;
+    if (counter_load_fault_n != 0) {
+        counter_load_fault_n--;
+        faulty = counter_load_fault_n == 0;
+    }
+    switch (faulty ? counter_load_fault_state : counter_state[copy]) {
     case MEDIUM_COUNTER_OK:
-        *value = counter_value[copy];
+        *value = faulty ? counter_load_fault_value : counter_value[copy];
         return CRUX_UPDATE_PORT_COUNTER_OK;
     case MEDIUM_COUNTER_EMPTY:
         return CRUX_UPDATE_PORT_COUNTER_EMPTY;
@@ -732,6 +785,7 @@ bool crux_update_port_counter_store(uint32_t copy, uint32_t value)
 
 bool crux_update_port_running_read(uint32_t offset, void *data, uint32_t length)
 {
+    quiet_call();
     running_read_calls++;
     crux_image_slot_t running = 0;
     if (running_read_fails || !running_slot(&running) || offset > MEDIUM_SLOT_SIZE ||
@@ -752,6 +806,7 @@ void crux_update_port_counter_corrupt(bool recovered, uint32_t value)
 void crux_update_port_progress(crux_update_state_t phase, uint32_t done, uint32_t total)
 {
     progress_calls++;
+    quiet_now = 0;
     if (progress_hook != NULL) {
         progress_hook(phase, done, total);
     }
@@ -771,9 +826,11 @@ medium_image_spec_t medium_image_default(uint8_t major, uint8_t minor, uint16_t 
                                  true,
                                  1,
                                  MEDIUM_COUNTER_ENTRY_PROTECTED,
-                                 0};
+                                 0,
+                                 MEDIUM_KEY_HASH_ENTRY_PRESENT};
 }
 
+#define TLV_KEYHASH 0x01u
 #define TLV_SEC_CNT 0x50u
 #define TLV_EXTRA 0x60u /* a protected entry of another type, for size tests */
 
@@ -862,8 +919,15 @@ size_t medium_image_build(const medium_image_spec_t *spec, uint8_t *out, size_t 
 
     size_t info = at;
     at += 4u;
-    static const uint8_t key_hash[CRUX_UPDATE_DIGEST_SIZE] = {0x4b};
-    at += put_tlv(&out[at], 0x01u, key_hash, sizeof(key_hash));
+    if (spec->key_hash_entry == MEDIUM_KEY_HASH_ENTRY_SHORT) {
+        at += put_tlv(&out[at], TLV_KEYHASH, trusted_key_hash, sizeof(trusted_key_hash) - 1u);
+    } else if (spec->key_hash_entry != MEDIUM_KEY_HASH_ENTRY_NONE &&
+               spec->key_hash_entry != MEDIUM_KEY_HASH_ENTRY_LAST) {
+        at += put_tlv(&out[at], TLV_KEYHASH, trusted_key_hash, sizeof(trusted_key_hash));
+    }
+    if (spec->key_hash_entry == MEDIUM_KEY_HASH_ENTRY_DUPLICATE) {
+        at += put_tlv(&out[at], TLV_KEYHASH, trusted_key_hash, sizeof(trusted_key_hash));
+    }
     if (spec->sha256) {
         at += put_tlv(&out[at], 0x10u, digest, sizeof(digest));
     }
@@ -871,6 +935,9 @@ size_t medium_image_build(const medium_image_spec_t *spec, uint8_t *out, size_t 
         uint8_t signature[FAKE_SIGNATURE_SIZE];
         fake_signature(digest, signature);
         at += put_tlv(&out[at], 0x22u, signature, sizeof(signature));
+    }
+    if (spec->key_hash_entry == MEDIUM_KEY_HASH_ENTRY_LAST) {
+        at += put_tlv(&out[at], TLV_KEYHASH, trusted_key_hash, sizeof(trusted_key_hash));
     }
     if (spec->counter_entry == MEDIUM_COUNTER_ENTRY_UNPROTECTED) {
         at += put_tlv(&out[at], TLV_SEC_CNT, counter, sizeof(counter));

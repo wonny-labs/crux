@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Every thread that Crux's services create must be placed by its per-service priority (ADR-0002 P3).
 
 The native_sim suite in tests/service_priority/zephyr reads the priorities back from the kernel, from a
 worker that calls the placement as a service worker does. It cannot start the services themselves,
 which need their whole composition, and the SSH provider needs wolfSSH. This check covers that part
 statically: which entry calls which identifier, the Kconfig defaults, the map from identifier to
-symbol, the SSH provider's two thread priorities, that no service creates a thread outside this
+symbol, the SSH provider's two thread priorities, the native threads at a setting of their own, that no service creates a thread outside this
 list, that each worker reports its progress with its own identifier, and that every Zephyr CMake file
 that compiles a worker links the placement's interface. It is a lexical check of the sources as they are written, not a C parser.
 """
@@ -41,6 +42,10 @@ SSH_THREADS = (
 )
 # -1 keeps today's K_LOWEST_APPLICATION_THREAD_PRIO, whatever CONFIG_NUM_PREEMPT_PRIORITIES is.
 SSH_DEFAULT = "-1"
+# A native thread that K_THREAD_DEFINE starts at its own setting: source, Kconfig symbol, default.
+NATIVE_THREADS = (
+    ("components/logging/file/ports/zephyr/log_file_zephyr.c", "CRUX_LOG_FILE_PRIORITY", "13"),
+)
 # Where Crux creates threads on purpose: the Thread port itself, and the SSH provider.
 THREAD_CREATORS = ("components/thread/", SSH_PROVIDER)
 
@@ -139,9 +144,28 @@ def ssh_errors(root, kconfig):
     return errors
 
 
+def native_errors(root, kconfig):
+    errors = []
+    for source, symbol, wanted in NATIVE_THREADS:
+        path = root / source
+        if not path.is_file():
+            errors.append(f"{source}: missing")
+            continue
+        text = strip_comments(path.read_text())
+        calls = re.findall(r"\bK_THREAD_DEFINE\s*\(([^;]*)\)\s*;", text)
+        if (len(calls) != 1 or re.search(r"\bk_thread_create\b", text)
+                or not re.search(r"\bK_PRIO_PREEMPT\s*\(\s*CONFIG_" + symbol + r"\s*\)", calls[0])):
+            errors.append(f"{source}: must define one thread, at K_PRIO_PREEMPT(CONFIG_{symbol})")
+        default = kconfig_default(kconfig, symbol)
+        if default != wanted:
+            errors.append(f"zephyr/Kconfig: {symbol} must default to {wanted}, not {default}")
+    return errors
+
+
 def creator_errors(root):
     errors = []
     workers = {source for source, _, _ in WORKERS}
+    native = {SSH_PROVIDER} | {source for source, _, _ in NATIVE_THREADS}
     paths = sorted((root / "components").rglob("*.c")) + sorted((root / "zephyr").rglob("*.c"))
     for path in paths:
         relative = path.relative_to(root).as_posix()
@@ -151,7 +175,7 @@ def creator_errors(root):
         if re.search(r"\bcrux_thread_create\s*\(", text) and relative not in workers:
             errors.append(f"{relative}: creates a Crux Thread worker that has no per-service priority: "
                           "add it to WORKERS, zephyr/Kconfig and the placement")
-        if re.search(r"\b(?:k_thread_create|K_THREAD_DEFINE)\b", text) and relative != SSH_PROVIDER:
+        if re.search(r"\b(?:k_thread_create|K_THREAD_DEFINE)\b", text) and relative not in native:
             errors.append(f"{relative}: creates a native thread that has no per-service priority")
     return errors
 
@@ -201,8 +225,8 @@ def errors(root):
     placement_path = root / PLACEMENT
     placement = placement_path.read_text() if placement_path.is_file() else ""
     found = [] if placement else [f"{PLACEMENT}: missing"]
-    return (found + worker_errors(root, kconfig, placement) + ssh_errors(root, kconfig) + creator_errors(root)
-            + wiring_errors(root))
+    return (found + worker_errors(root, kconfig, placement) + ssh_errors(root, kconfig)
+            + native_errors(root, kconfig) + creator_errors(root) + wiring_errors(root))
 
 
 def main():
@@ -213,7 +237,8 @@ def main():
     for error in found:
         print(error, file=sys.stderr)
     if not found:
-        print(f"Per-service priorities: {len(WORKERS)} Crux Thread workers and {len(SSH_THREADS)} SSH threads placed.")
+        print(f"Per-service priorities: {len(WORKERS)} Crux Thread workers, {len(SSH_THREADS)} SSH threads "
+              f"and {len(NATIVE_THREADS)} native thread placed.")
     return 1 if found else 0
 
 

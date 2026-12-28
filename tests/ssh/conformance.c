@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 #include "conformance.h"
 
 #include <stdio.h>
@@ -67,6 +68,7 @@ typedef struct {
     bool withhold_attachment;
     bool sftp_withhold_handle;
     bool session_alive_result;
+    int session_over_attachment; /* This attachment's session is over. Zero names none. */
 } crux_state_t;
 
 static crux_state_t state;
@@ -122,6 +124,16 @@ static const event_t *find_event(event_kind_t kind)
         }
     }
     return NULL;
+}
+
+static bool has_event_of(event_kind_t kind, int attachment_id)
+{
+    for (size_t i = 0; i < state.event_count; ++i) {
+        if (state.events[i].kind == kind && state.events[i].attachment_id == attachment_id) {
+            return true;
+        }
+    }
+    return false;
 }
 
 static crux_ssh_attachment_t *new_attachment(void)
@@ -276,7 +288,8 @@ static bool on_session_alive(void *context, crux_ssh_attachment_t *attachment)
 {
     (void)context;
     record(EVENT_SESSION_ALIVE, attachment);
-    return state.session_alive_result;
+    return state.session_alive_result &&
+           (attachment == NULL || attachment->id != state.session_over_attachment);
 }
 
 static void on_connection_closed(void *context, crux_ssh_attachment_t *attachment)
@@ -465,6 +478,30 @@ static void case_start_copies_its_arguments(const crux_ssh_test_client_t *client
 
     connection = connect_ok(client, &client->peer_a);
     CHECK(!client->password(connection, "operator", 8, "wrong"));
+    CHECK(count_events(EVENT_PASSWORD) == 1);
+    CHECK(client->is_connected(connection));
+}
+
+/* The caller wipes its copy of the host key once start() returns, and the server still serves:
+ * the provider holds its own copy (crux_ssh_server.c relies on this). */
+static void case_start_copies_the_host_key(const crux_ssh_test_client_t *client)
+{
+    uint8_t host_key[128];
+    crux_ssh_config_t config = valid_config(client);
+    crux_ssh_callbacks_t callbacks = all_callbacks();
+    int connection;
+
+    CHECK(client->host_key_length <= sizeof(host_key));
+    if (client->host_key_length > sizeof(host_key)) {
+        return;
+    }
+    memcpy(host_key, client->host_key, client->host_key_length);
+    config.host_key = host_key;
+    state.client = client;
+    CHECK(client->provider->start(&config, &callbacks) == CRUX_OK);
+    memset(host_key, 0, sizeof(host_key));
+
+    connection = session_connection(client, &client->peer_a);
     CHECK(count_events(EVENT_PASSWORD) == 1);
     CHECK(client->is_connected(connection));
 }
@@ -971,6 +1008,31 @@ static void case_connections_are_bounded(const crux_ssh_test_client_t *client)
     CHECK(client->is_connected(second));
 }
 
+/*
+ * A provider may end a connection that has not logged in to make room, but no other. One login is
+ * by password and one by key, because a provider can learn of the two in different places, and the
+ * login limit has passed, so that age protects neither.
+ */
+static void case_a_new_client_never_ends_a_login(const crux_ssh_test_client_t *client)
+{
+    int by_password;
+    int by_key;
+    int refused = -1;
+
+    start(client);
+    by_password = session_connection(client, &client->peer_a);
+    by_key = connect_ok(client, &client->peer_b);
+    state.key_check_result = CRUX_SSH_AUTH_ACCEPTED;
+    state.key_verified_result = CRUX_SSH_AUTH_ACCEPTED;
+    CHECK(client->key_login(by_key, "operator", ed25519, ED25519_KEY(client), true));
+    client->pass_auth_time(by_password);
+    CHECK(!client->connect(&client->peer_a, &refused));
+    CHECK(!client->connect(&client->peer_b, &refused));
+    CHECK(client->is_connected(by_password));
+    CHECK(client->is_connected(by_key));
+    CHECK(count_events(EVENT_CONNECTION_CLOSED) == 0);
+}
+
 /* ---- Public keys ---- */
 
 static void case_key_types(const crux_ssh_test_client_t *client)
@@ -1243,8 +1305,8 @@ static void case_shell_is_told_about_a_terminal(const crux_ssh_test_client_t *cl
 }
 
 /*
- * The shape of crux_cli_io_t in components/cli/adapter/crux_cli_adapter.h, which arrives with #238
- * and which the SSH adapter of #193 fills from a channel. This case proves that the channel
+ * The shape of crux_cli_io_t in components/cli/adapter/crux_cli_adapter.h,
+ * which the SSH adapter fills from a channel. This case proves that the channel
  * functions can carry it: bytes on success, 0 on timeout, negative when the transport has ended,
  * one byte per read, and echo from the terminal. The timeout argument cannot shorten the provider's
  * io_timeout_ms, so an adapter ignores it.
@@ -1878,16 +1940,15 @@ static void case_session_alive_belongs_to_its_connection(const crux_ssh_test_cli
     CHECK(client->channel_request(first, "subsystem", "sftp", 4));
     CHECK(client->channel_request(second, "subsystem", "sftp", 4));
 
-    /* The poll names the connection that waited, and its answer ends that connection alone. */
-    state.session_alive_result = false;
+    /* The poll names its connection, and the answer ends that connection alone. A provider may poll
+     * the first connection too meanwhile, and gets another answer for it. */
+    state.session_over_attachment = 2;
     client->pass_read_timeout(second);
-    event = last_event(EVENT_SESSION_ALIVE);
-    CHECK(event != NULL && event->attachment_id == 2);
+    CHECK(has_event_of(EVENT_SESSION_ALIVE, 2));
     CHECK(!client->is_connected(second));
     CHECK(client->is_connected(first));
     CHECK(client->file_handle(first) == &state.handles[0]);
 
-    state.session_alive_result = true;
     client->pass_read_timeout(first);
     event = last_event(EVENT_SESSION_ALIVE);
     CHECK(event != NULL && event->attachment_id == 1);
@@ -1939,6 +2000,7 @@ const crux_ssh_conformance_case_t crux_ssh_conformance_cases[] = {
     CASE(start_rejects_bad_arguments),
     CASE(start_and_stop_lifecycle),
     CASE(start_copies_its_arguments),
+    CASE(start_copies_the_host_key),
     CASE(password_accept_attaches),
     CASE(password_denied_keeps_trying),
     CASE(unknown_result_denies),
@@ -1955,6 +2017,7 @@ const crux_ssh_conformance_case_t crux_ssh_conformance_cases[] = {
     CASE(callbacks_get_their_own_peer),
     CASE(auth_time_is_bounded),
     CASE(connections_are_bounded),
+    CASE(a_new_client_never_ends_a_login),
     CASE(key_types),
     CASE(rsa_keys_are_refused),
     CASE(malformed_key_blobs_are_refused),

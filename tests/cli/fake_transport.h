@@ -40,6 +40,8 @@ typedef struct {
     /* Run on a timeout, from inside the read or write. */
     cli_fake_hook_t on_read_timeout;
     cli_fake_hook_t on_write_timeout;
+    /* Run after a write that took bytes, from inside it. */
+    cli_fake_hook_t on_write;
     /* Run once when input_position first reaches hook_position. */
     cli_fake_hook_t on_position;
     size_t hook_position;

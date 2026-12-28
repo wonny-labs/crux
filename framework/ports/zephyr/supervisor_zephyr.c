@@ -328,6 +328,18 @@ void crux_framework_supv_port_latch(boot_fault_reason_t reason, const char *name
     k_spin_unlock(&lock, key);
 }
 
+bool crux_framework_supv_port_fault(boot_fault_reason_t *reason, char name[BOOT_NAME_SIZE])
+{
+    const uint64_t now = (uint64_t)k_uptime_get();
+    const k_spinlock_key_t key = k_spin_lock(&lock);
+    const supervision_channels_t channels = {channel_names, channel_count,
+                                             (uint32_t)atomic_get(&expired)};
+    const bool found = crux_framework_supervision_fault(&state, now, &channels, reason, name);
+
+    k_spin_unlock(&lock, key);
+    return found;
+}
+
 bool crux_framework_supv_port_stack_min(char *name, size_t size, uint32_t *unused_bytes)
 {
     char copy[BOOT_NAME_SIZE];

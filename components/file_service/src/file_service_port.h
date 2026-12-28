@@ -18,7 +18,7 @@
 #define CRUX_FILE_SERVICE_TEMP_SLOTS 8
 #endif
 
-/* The identifiers of Issue #182, 0x0300 to 0x0307. */
+/* The event identifiers, 0x0300 to 0x0307. */
 typedef enum {
     CRUX_FILE_SERVICE_EVENT_CREATED,
     CRUX_FILE_SERVICE_EVENT_REMOVED,

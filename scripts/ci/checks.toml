@@ -70,12 +70,9 @@ cli = [
   "tests/zephyr/cli_serial_compile/**",
   "tests/native/cli_console/**",
 ]
-controller = [
-  "tests/controller/**",
-  "tests/controller_integrated/**",
-  "tests/controller_probe/**",
-  "tests/controller_network/**",
-  "tests/controller_network_stack/**",
+periodic-and-probe = [
+  "tests/time_periodic_core/**",
+  "tests/integration_probe/**",
   "tests/integrated_smoke/**",
 ]
 credential = ["components/credential/**", "tests/credential/**", "tests/credential_consumer/**"]
@@ -211,16 +208,16 @@ description = "The large cases of the Python tooling tests, listed in scripts/ci
 description = "Zephyr eMMC stack, power-cut replay and Reliance Edge on native_sim"
 env = { CRUX_BOARD_TARGET = "mimxrt1060_evk@B//qspi" }
 [jobs.zephyr-storage]
-description = "Zephyr patch style, storage simulators, Flash fault paths and Time"
+description = "Zephyr patch style, storage simulators, Flash fault paths, TRNG driver model and Time"
 env = { CRUX_BOARD_TARGET = "mimxrt1060_evk@B//qspi" }
 [jobs.zephyr-file]
 description = "Zephyr File compile and link checks for the RT1060, eMMC included"
 env = { CRUX_BOARD_TARGET = "mimxrt1060_evk@B//qspi" }
-[jobs.zephyr-controller]
-description = "Zephyr smoke builds, execution candidates, controller, product template and networking"
+[jobs.zephyr-smoke]
+description = "Zephyr smoke builds, execution candidates, periodic scenario, integration probe, product template and networking"
 env = { CRUX_BOARD_TARGET = "mimxrt1060_evk@B//qspi" }
 [jobs.zephyr-integration]
-description = "Zephyr controller integration, reboot sanitizers and Time busy-wait"
+description = "Zephyr integration probe, reboot sanitizers and Time busy-wait"
 env = { CRUX_BOARD_TARGET = "mimxrt1060_evk@B//qspi" }
 [jobs.zephyr-runtime]
 description = "Zephyr portable execution, messaging, Logging and boot composition"
@@ -285,7 +282,7 @@ description = "Static analysis: clang-tidy"
 [jobs.framework-budget-minimal]
 description = "Budget minimal"
 env = { BOARD = "mimxrt1060_evk@B//qspi", CONFIG = "minimal", CONF = "", OVERLAY = "", REQUIRE = "" }
-# The base image is the controller framework with no application, on the network, the Mbed TLS
+# The base image is the framework with no application, on the network, the Mbed TLS
 # profile and the RAM disk. Its fragment would build silently without the framework
 # or one of its services if a Kconfig dependency were unmet, so the build is checked. It needs the
 # Mbed TLS group, which its first check switches on in its own workspace.
@@ -529,12 +526,40 @@ scope = "not-docs"
 run = "scripts/test-storage-simulators.sh"
 fast = ["file"]
 
+# The security event store on LittleFS over a RAM disk: lines found after a remount, and a torn last
+# line closed. Software evidence only: one process, no power cut, no board.
+[[check]]
+id = "security-event-store-native-sim"
+job = "zephyr-storage"
+scope = "not-docs"
+run = "scripts/test-security-event-store.sh"
+fast = ["security-event"]
+
 # Uses the already-fetched pinned sources and host C compiler.
 [[check]]
 id = "flash-poc-fault-paths"
 job = "zephyr-storage"
 scope = "not-docs"
 run = "ZEPHYR_BASE=\"$CRUX_WORKSPACE/zephyr\" python3 tests/native/flash_safety/test_driver.py"
+
+# The host model of the i.MX RT TRNG driver copy (patches/zephyr/README.md), with the host C compiler,
+# CMake, the pinned Zephyr and its hal_nxp. The test also reads the driver of Zephyr v4.4.2, which a
+# depth-1 workspace lacks, so the check fetches that commit into a temporary clone of the workspace's
+# Zephyr and checks out the one file. A missing tree fails the test; nothing is skipped.
+[[check]]
+id = "entropy-mcux-trng-model"
+job = "zephyr-storage"
+scope = "not-docs"
+run = """
+source scripts/lib/zephyr-tree-modules.sh
+revision=dccb09599635bdff17633fa7e9dab014b91dce90
+tree="$(mktemp -d)"
+trap 'rm -rf "$tree"' EXIT
+git clone -q --shared --no-checkout "$CRUX_WORKSPACE/zephyr" "$tree"
+crux_git_fetch_missing "$tree" https://github.com/zephyrproject-rtos/zephyr "$revision"
+git -C "$tree" checkout -q "$revision" -- drivers/entropy/entropy_mcux_trng.c
+ZEPHYR_BASE="$CRUX_WORKSPACE/zephyr" CRUX_ZEPHYR_V4_4_2="$tree" python3 tests/native/entropy_mcux_trng/test_driver.py -v
+"""
 
 # The prototype flash-API driver over the MMC disk against the eMMC simulator, its build guards and
 # the trailer replay through it. Software evidence only: no board, no eMMC device.
@@ -554,11 +579,22 @@ run = "scripts/test-zephyr-time.sh \"$CRUX_BOARD_TARGET\""
 # driver above. The script enables the optional west group crux-boot itself, so it is the last
 # check of this job. Build only: the EVKB has no eMMC, the application is signed with MCUboot's
 # published public test key, and nothing is programmed or booted. No output is uploaded.
+# The MCUboot image of that build is then HAB-signed with throwaway keys and verified
+# (scripts/check-hab-signing.py, which deletes the keys and the signed image). This runs here and not
+# in the job hab-signing, which has no Zephyr workspace. SPSDK has the pins of hab-spsdk-install, in an
+# environment of this job's own workspace: on Jenkins, parallel jobs share the cache folder.
 [[check]]
 id = "boot-composition-emmc"
 job = "zephyr-storage"
 scope = "not-docs"
-run = "scripts/test-boot-composition-emmc.sh"
+run = """
+scripts/test-boot-composition-emmc.sh
+venv="$CRUX_WORKSPACE/.hab-tools"
+python3 -m venv "$venv"
+"$venv/bin/pip" install --disable-pip-version-check -r tests/target/hab-requirements.txt -c tests/target/hab-constraints.txt
+build=build/zephyr/boot-composition-emmc
+PATH="$venv/bin:$PATH" python3 scripts/check-hab-signing.py "$build/mcuboot.emmc.bin" --medium emmc --mcuboot-config "$build/mcuboot/zephyr/.config"
+"""
 
 # --- zephyr-file --------------------------------------------------------------------------------
 
@@ -579,46 +615,46 @@ run = """
 scripts/test-file-emmc-compile.sh
 """
 
-# --- zephyr-controller --------------------------------------------------------------------------
+# --- zephyr-smoke -------------------------------------------------------------------------------
 
 [[check]]
 id = "zephyr-smoke"
-job = "zephyr-controller"
+job = "zephyr-smoke"
 scope = "not-docs"
 run = "scripts/check-zephyr-smoke.sh"
 fast = "always"
 
 [[check]]
 id = "execution-candidates"
-job = "zephyr-controller"
+job = "zephyr-smoke"
 scope = "not-docs"
 run = "scripts/test-execution.sh"
-fast = ["execution", "controller"]
+fast = ["execution", "periodic-and-probe"]
 
 [[check]]
-id = "early-controller"
-job = "zephyr-controller"
+id = "early-time-periodic"
+job = "zephyr-smoke"
 scope = "not-docs"
-run = "scripts/test-controller.sh"
-fast = ["controller"]
+run = "scripts/test-time-periodic.sh"
+fast = ["periodic-and-probe"]
 
 [[check]]
 id = "rt1170-cross-build"
-job = "zephyr-controller"
+job = "zephyr-smoke"
 scope = "not-docs"
-run = "CRUX_BOARD_TARGET=mimxrt1170_evk@A/mimxrt1176/cm7 scripts/test-controller-probe-rt1170.sh"
-fast = ["controller"]
+run = "CRUX_BOARD_TARGET=mimxrt1170_evk@A/mimxrt1176/cm7 scripts/test-integration-probe-rt1170.sh"
+fast = ["periodic-and-probe"]
 
 [[check]]
 id = "integrated-smoke"
-job = "zephyr-controller"
+job = "zephyr-smoke"
 scope = "not-docs"
 run = "./scripts/test-integrated-smoke.sh"
-fast = ["controller"]
+fast = ["periodic-and-probe"]
 
 [[check]]
 id = "product-template"
-job = "zephyr-controller"
+job = "zephyr-smoke"
 scope = "not-docs"
 run = "scripts/test-product-template.sh \"$CRUX_BOARD_TARGET\""
 
@@ -626,7 +662,7 @@ run = "scripts/test-product-template.sh \"$CRUX_BOARD_TARGET\""
 # scripts/bootstrap-networking-tests.sh fetches, so both stay in this job, in this order.
 [[check]]
 id = "networking"
-job = "zephyr-controller"
+job = "zephyr-smoke"
 scope = "not-docs"
 run = """
 scripts/bootstrap-networking-tests.sh
@@ -636,7 +672,7 @@ fast = ["networking"]
 
 [[check]]
 id = "networking-physical-fixture"
-job = "zephyr-controller"
+job = "zephyr-smoke"
 scope = "not-docs"
 run = "scripts/test-networking-physical.sh"
 fast = ["networking"]
@@ -644,11 +680,11 @@ fast = ["networking"]
 # --- zephyr-integration -------------------------------------------------------------------------
 
 [[check]]
-id = "controller-integration"
+id = "integration-probe"
 job = "zephyr-integration"
 scope = "not-docs"
-run = "scripts/test-controller-integration.sh"
-fast = ["controller", "networking"]
+run = "scripts/test-integration-probe.sh"
+fast = ["periodic-and-probe", "networking"]
 
 [[check]]
 id = "reboot-native-sanitizers"
@@ -771,6 +807,13 @@ scope = "not-docs"
 run = "scripts/test-web-assets.sh native"
 fast = ["web", "web-ui"]
 
+# The Zephyr apply port of the network settings service on native_sim, on the loopback interface.
+[[check]]
+id = "network-settings-native"
+job = "zephyr-io"
+scope = "not-docs"
+run = "scripts/test-network-settings-native.sh"
+
 # SEGGER RTT is the optional west group crux-rtt, so the script enables the group itself. It is the
 # last zephyr-io check, so that no earlier check runs with the group enabled. Build only: nothing is
 # flashed or run.
@@ -802,6 +845,15 @@ scope = "psa-crypto"
 id = "tcp-isn-native-sim"
 job = "psa-crypto"
 run = "scripts/test-tcp-isn.sh"
+scope = "psa-crypto"
+fast = ["networking"]
+
+# The stack of the network receive thread for an incoming TCP connection, on the emulated Cortex-M3 of
+# the Zephyr SDK's QEMU, with TF-PSA-Crypto only: this job must not select the GPL stacks.
+[[check]]
+id = "net-rx-stack-qemu"
+job = "psa-crypto"
+run = "scripts/test-net-rx-stack.sh tf-psa-crypto"
 scope = "psa-crypto"
 fast = ["networking"]
 
@@ -1390,7 +1442,7 @@ echo "Built for $BOARD. No flash, reset or hardware command was run."
 '''
 
 # --- framework-base ------------------------------------------------------------------------------
-# The base image: the controller framework with no application. The scenario of tests/framework
+# The base image: the framework with no application. The scenario of tests/framework
 # builds the framework from the Zephyr module and runs its start function on native_sim; then the
 # image is built for the board. The job switches the Mbed TLS group on in its own workspace after
 # the project list is checked. scripts/ci/prepare-job.sh runs the default update.
@@ -1723,6 +1775,52 @@ west spdx -d crux/build/base
 python crux/scripts/framework/release/parse_spdx.py --dir crux/build/base/spdx
 python crux/scripts/framework/release/check_sbom.py --report --dir crux/build/base/spdx \
   | tee -a "${GITHUB_STEP_SUMMARY:-/dev/stdout}"
+'''
+
+# The measurement build of the base image (tests/board_images/base_measurement/README.md): the base
+# build above with the measurement module and fragment, in a folder of its own. Build only: nothing
+# is programmed or run, and no output is uploaded. An unmet Kconfig dependency only warns and would
+# leave the source out, so the resolved options and the linked report thread are checked.
+[[check]]
+id = "base-measurement-build"
+job = "framework-base"
+run = '''
+cd ..
+export ZEPHYR_BASE="$PWD/zephyr"
+west build -p always -b "$BOARD" -d crux/build/base-measurement \
+  crux/tests/framework/fixture/image -- -DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON \
+  "-DZEPHYR_EXTRA_MODULES=$PWD/crux/tests/board_images/base_measurement" \
+  "-DEXTRA_CONF_FILE=conf/base.conf;$PWD/crux/tests/board_images/base_measurement/measurement.conf" \
+  "-DEXTRA_DTC_OVERLAY_FILE=boards/net.overlay;boards/management.overlay;boards/retained.overlay"
+build=crux/build/base-measurement/zephyr
+for option in CONFIG_CRUX_BASE_MEASUREMENT=y CONFIG_THREAD_ANALYZER=y CONFIG_SYS_HEAP_RUNTIME_STATS=y; do
+  grep -qxF "$option" "$build/.config" || { echo "missing $option" >&2; exit 1; }
+done
+nm=$(find "$ZEPHYR_SDK_INSTALL_DIR" -name 'arm-zephyr-eabi-nm' -type f | head -n 1)
+test -n "$nm" || { echo "no nm in the SDK" >&2; exit 1; }
+"$nm" "$build/zephyr.elf" > measurement-symbols.txt
+grep -qE ' [BbDd] _k_thread_obj_crux_base_measurement$' measurement-symbols.txt \
+  || { echo "not linked: the report thread of src/base_measurement.c" >&2; exit 1; }
+'''
+
+# The update commands of a framework image (CONFIG_CRUX_FRAMEWORK_UPDATE): the scenario
+# tests/framework/update on native_sim, and a build that must refuse product code that calls the
+# update agent. The script fetches MCUboot (west group crux-boot) for its own time.
+[[check]]
+id = "update-image-native-sim"
+job = "framework-base"
+run = '''
+cd ..
+crux/scripts/framework/check-update-image.sh native-sim
+'''
+
+# The base image with the update commands for the board. Build only: nothing is programmed or run.
+[[check]]
+id = "update-image-board-build"
+job = "framework-base"
+run = '''
+cd ..
+crux/scripts/framework/check-update-image.sh board
 '''
 
 # Known vulnerabilities of the base image (criterion 36, delivery stage 2): every night, the SBOM of

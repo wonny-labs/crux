@@ -29,6 +29,9 @@ PLANNED_ANCHORS = set()
 # The board records of the framework, moved unchanged from the removed findings folder. Only the folder README is
 # written for the new place; the records keep their text, so their relative links name the old folder.
 BOARD_RECORDS = "docs/evidence/framework/README.md"
+# The design documents dropped this file-name prefix. The board record index is accepted evidence and keeps
+# its links to the old names, so such a link is checked against the document's current name.
+RETIRED_DESIGN_PREFIX = "docs/framework/design/" + "controller-"
 FIVE = ("docs/framework/repository-readme.md", "docs/framework/roadmap.md", "docs/framework/architecture.md", "docs/framework/getting-started.md",
         "docs/framework/contributing.md")
 
@@ -160,6 +163,9 @@ class Links(unittest.TestCase):
     def test_every_link_of_the_board_record_index_resolves(self):
         name = BOARD_RECORDS
         for path, anchor, target in links(name):
+            if path.startswith(RETIRED_DESIGN_PREFIX):
+                self.assertFalse((ROOT / path).exists(), f"{name}: {target}")
+                path = "docs/framework/design/" + path[len(RETIRED_DESIGN_PREFIX):]
             self.assertTrue((ROOT / path).exists(), f"{name}: {target}")
             if anchor and (ROOT / path).suffix == ".md":
                 self.assertIn(anchor, anchors(path), f"{name}: {target}")
@@ -299,7 +305,7 @@ class Terminology(unittest.TestCase):
     # Approved behaviour change: the README is an entry page. The role sentence lives in CONTRIBUTING.md,
     # the README keeps "no release" in its introduction, and the board record is on the roadmap.
     def test_the_role_sentence_and_the_pinned_readme_facts_stay(self):
-        # Approved behaviour change: "the framework", not "a controller framework".
+        # Approved behaviour change: "the framework", not the former name.
         self.assertIn("The framework is the optional layer of Crux for building products", flat("docs/framework/contributing.md"))
         text = flat("docs/framework/repository-readme.md")
         self.assertIn("There is no release.", text)
@@ -312,7 +318,7 @@ class Terminology(unittest.TestCase):
 class EntryPageHomes(unittest.TestCase):
     """The README says what the repository is; the details and the contributor rules have their own homes."""
 
-    # Approved behaviour change: the opening says what the framework is of, not "a controller framework".
+    # Approved behaviour change: the opening says what the framework is of, not the former name.
     OPENING = ("The framework is the optional layer of [Crux](https://github.com/wonny-labs/crux), "
                "a reusable embedded software platform, for building devices.")
 
@@ -589,7 +595,7 @@ class BaseResetButtonRecord(unittest.TestCase):
             self.assertIn(needle, part, needle)
 
     def test_the_rule_pages_link_the_record(self):
-        for page in ("docs/framework/board-bring-up.md", "docs/framework/design/controller-framework-spec.md", "docs/framework/roadmap.md"):
+        for page in ("docs/framework/board-bring-up.md", "docs/framework/design/framework-spec.md", "docs/framework/roadmap.md"):
             self.assertIn("evidence/framework/base-reset-buttons.md)", read(page), page)
 
 

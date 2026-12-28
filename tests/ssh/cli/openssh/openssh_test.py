@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """The command line against a real OpenSSH client, on native_sim over the native socket offload.
 
-The image holds the real entry points of #193, the real CLI, the real access core and the provider of #192.
-Its Access ports and host key are #192's test ones, and its commands are test commands. It borrows the image
-and client helpers of #192's OpenSSH test. Each case boots the image. These are native_sim results only.
+The image holds the real entry points, the real CLI, the real access core and the wolfSSH provider.
+Its Access ports and host key are the provider's test ones, and its commands are test commands. It borrows the image
+and client helpers of the provider's OpenSSH test. Each case boots the image. These are native_sim results only.
 """
 import argparse
 import importlib.util

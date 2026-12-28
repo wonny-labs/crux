@@ -1,8 +1,10 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* What the parts of this test image share. Test only. */
 #ifndef CRUX_SSH_PROVIDER_TEST_SUPPORT_H
 #define CRUX_SSH_PROVIDER_TEST_SUPPORT_H
 
 #include "crux_ssh_provider.h"
+#include "ssh_test_client.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -31,12 +33,22 @@ void test_key_print_fingerprint(const test_key_t *key);
  * credential store on its PSA ports. format makes a file system on a disk that does not mount. */
 bool test_stored_host_key_load(crux_ssh_key_type_t type, bool format, test_key_t *key);
 
-/* test_sessions.c: stand-ins for the CLI of #193 and the SFTP adapter of #194. */
+/* test_sessions.c: stand-ins for the CLI and the SFTP adapter. */
 void test_sessions_fill(crux_ssh_callbacks_t *callbacks);
 void test_sessions_wait_for_stop(void);
 void test_print_measurements(void);
 
 /* conformance_client.c */
 int test_conformance_run(const char *only);
+/* The scripted client for another set of cases, or NULL if it could not make its keys. */
+const crux_ssh_test_client_t *test_client(void);
+/* Closes every connection of the client and stops the server. */
+void test_client_reset(void);
+/* Whether SSH_MSG_DISCONNECT has reached the client on this connection. */
+bool test_client_saw_disconnect(int id);
+
+/* close_cases.c, in an image built with native_stack.conf: how the provider closes on Zephyr's TCP.
+ */
+int test_closes_run(const char *only);
 
 #endif /* CRUX_SSH_PROVIDER_TEST_SUPPORT_H */

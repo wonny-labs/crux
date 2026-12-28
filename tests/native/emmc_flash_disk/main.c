@@ -25,6 +25,7 @@
 #define FLASH_DEV DEVICE_DT_GET(DT_NODELABEL(mmcflash))
 #define CACHED (CONFIG_CRUX_EMMC_SIM_CACHE_KB > 0)
 #define READ_ONLY IS_ENABLED(CONFIG_CRUX_FLASH_DISK_READ_ONLY)
+#define REFUSE_ERASE IS_ENABLED(CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE)
 #define FLUSH_CONTROL IS_ENABLED(CONFIG_CRUX_FLASH_DISK_FLUSH_CONTROL)
 #define SDHC_ALIGN CONFIG_SDHC_BUFFER_ALIGNMENT
 /* Whether a returned write or erase is on the medium: not in the control that skips the flush. */
@@ -96,6 +97,14 @@ static void skip_if_read_only(void)
     }
 }
 
+/* For a case that needs an erase to succeed. */
+static void skip_if_no_erase(void)
+{
+    if (READ_ONLY || REFUSE_ERASE) {
+        ztest_test_skip();
+    }
+}
+
 ZTEST(emmc_flash_disk, test_parameters_and_page_layout)
 {
     const struct device *dev = FLASH_DEV;
@@ -106,6 +115,8 @@ ZTEST(emmc_flash_disk, test_parameters_and_page_layout)
     zassert_true(device_is_ready(dev));
     zassert_equal(params->write_block_size, SECTOR);
     zassert_equal(params->erase_value, 0xFF, "the driver reports 0xFF, not what the medium reads");
+    /* In every profile, also when erase is refused: without this property a caller such as
+     * MCUboot's bootutil overwrites a range by writes instead of erasing it. */
     zassert_equal(flash_params_get_erase_cap(params), FLASH_ERASE_C_EXPLICIT);
     zassert_equal(flash_get_size(dev, &size), 0);
     zassert_equal(size, MEDIUM_SIZE);
@@ -237,7 +248,7 @@ ZTEST(emmc_flash_disk, test_write_rejects_misaligned_and_out_of_range_access)
 
 ZTEST(emmc_flash_disk, test_erase_writes_the_erase_value_over_whole_pages)
 {
-    skip_if_read_only();
+    skip_if_no_erase();
     seed_medium(REGION_ERASE - PAGE, 4U * PAGE, 9);
     zassert_equal(flash_erase(FLASH_DEV, REGION_ERASE, 2U * PAGE), 0);
 
@@ -276,7 +287,7 @@ ZTEST(emmc_flash_disk, test_erase_rejects_misaligned_and_out_of_range_access)
         {PAGE, SIZE_MAX - PAGE + 1U},
     };
 
-    skip_if_read_only();
+    skip_if_no_erase();
     seed_medium(REGION_ERASE, PAGE, 4);
     emmc_sim_reset_stats();
     for (size_t c = 0; c < ARRAY_SIZE(cases); c++) {
@@ -302,6 +313,9 @@ ZTEST(emmc_flash_disk, test_each_write_and_erase_call_is_flushed_before_it_retur
     zassert_equal(stats().flush_commands, CACHED ? 1U : 0U, "one flush for a multi-sector write");
     persistent(REGION_FLUSH, 3U * SECTOR, actual);
     zassert_mem_equal(actual, source, 3U * SECTOR);
+    if (REFUSE_ERASE) {
+        return;
+    }
 
     before_stats = stats();
     zassert_equal(flash_erase(FLASH_DEV, REGION_FLUSH, PAGE), 0);
@@ -362,11 +376,52 @@ ZTEST(emmc_flash_disk, test_read_only_driver_refuses_write_and_erase)
     zassert_mem_equal(actual, expected, SECTOR);
 }
 
+ZTEST(emmc_flash_disk, test_a_refused_erase_leaves_every_byte_of_the_slot)
+{
+    const struct flash_area *fa;
+
+    if (!REFUSE_ERASE) {
+        ztest_test_skip();
+    }
+    seed_medium(SLOT1_OFFSET, SLOT1_SIZE, 17);
+    emmc_sim_reset_stats();
+    zassert_equal(flash_area_open(PARTITION_ID(emmc_slot1), &fa), 0);
+    zassert_equal(flash_area_erase(fa, 0, SLOT1_SIZE), -ENOTSUP);
+    zassert_equal(flash_area_erase(fa, SLOT1_SIZE - PAGE, PAGE), -ENOTSUP);
+    zassert_equal(flash_area_flatten(fa, 0, SLOT1_SIZE), -ENOTSUP,
+                  "flatten does not fall back to writes");
+    flash_area_close(fa);
+    zassert_equal(flash_erase(FLASH_DEV, SLOT1_OFFSET, PAGE), -ENOTSUP);
+    zassert_equal(stats().writes, 0, "no command is issued for a refused erase");
+    zassert_equal(stats().flush_commands, 0);
+    persistent(SLOT1_OFFSET, SLOT1_SIZE, actual);
+    zassert_mem_equal(actual, expected, SLOT1_SIZE);
+    zassert_equal(flash_read(FLASH_DEV, SLOT1_OFFSET, actual, SLOT1_SIZE), 0);
+    zassert_mem_equal(actual, expected, SLOT1_SIZE);
+}
+
+ZTEST(emmc_flash_disk, test_a_block_that_holds_data_is_overwritten_without_an_erase)
+{
+    skip_if_read_only();
+    seed_medium(REGION_WRITE, 3U * SECTOR, 18);
+    emmc_sim_reset_stats();
+    pattern(source, SECTOR, 19);
+    zassert_equal(flash_write(FLASH_DEV, REGION_WRITE + SECTOR, source, SECTOR), 0);
+    memcpy(&expected[SECTOR], source, SECTOR);
+    zassert_equal(flash_read(FLASH_DEV, REGION_WRITE, actual, 3U * SECTOR), 0);
+    zassert_mem_equal(actual, expected, 3U * SECTOR, "the block changed, its neighbours did not");
+    if (ON_MEDIUM_AFTER_CALL) {
+        zassert_equal(stats().flush_commands, CACHED ? 1U : 0U);
+        persistent(REGION_WRITE, 3U * SECTOR, actual);
+        zassert_mem_equal(actual, expected, 3U * SECTOR);
+    }
+}
+
 ZTEST(emmc_flash_disk, test_slot_through_the_flash_map_erases_writes_and_reads)
 {
     const struct flash_area *fa;
 
-    skip_if_read_only();
+    skip_if_no_erase();
     zassert_equal(flash_area_open(PARTITION_ID(emmc_slot1), &fa), 0);
     zassert_equal(flash_area_erase(fa, 0, SLOT1_SIZE), 0);
     zassert_equal(flash_area_read(fa, 100, actual, 3000), 0);
@@ -406,6 +461,9 @@ ZTEST(emmc_flash_disk, test_a_failed_command_fails_the_call_stops_it_and_is_not_
     emmc_sim_clear_faults();
     zassert_equal(flash_write(FLASH_DEV, REGION_ERRORS, source, 64U * SECTOR), 0,
                   "the lock is released and the device works again");
+    if (REFUSE_ERASE) {
+        return;
+    }
 
     /* An erase that fails on its first chunk issues nothing more and no flush. */
     emmc_sim_reset_stats();
@@ -421,7 +479,7 @@ ZTEST(emmc_flash_disk, test_a_multi_page_erase_puts_its_first_page_on_the_medium
 {
     uint8_t first_page[PAGE];
 
-    skip_if_read_only();
+    skip_if_no_erase();
     if (!CACHED || FLUSH_CONTROL) {
         ztest_test_skip();
     }
@@ -451,6 +509,9 @@ ZTEST(emmc_flash_disk, test_a_failed_flush_fails_the_call)
     zassert_equal(flash_write(FLASH_DEV, REGION_ERRORS, source, SECTOR), -EIO,
                   "the data is not on the medium, so the call must not succeed");
     emmc_sim_clear_faults();
+    if (REFUSE_ERASE) {
+        return;
+    }
 
     emmc_sim_fail(EMMC_SIM_OP_FLUSH, 1, UINT32_MAX);
     zassert_equal(flash_erase(FLASH_DEV, REGION_ERRORS, PAGE), -EIO);
@@ -551,6 +612,9 @@ ZTEST(emmc_flash_disk, test_access_succeeds_up_to_the_last_byte_of_the_device)
     zassert_equal(flash_write(FLASH_DEV, MEDIUM_SIZE - SECTOR, source, SECTOR), 0);
     zassert_equal(flash_read(FLASH_DEV, MEDIUM_SIZE - SECTOR, actual, SECTOR), 0);
     zassert_mem_equal(actual, source, SECTOR);
+    if (REFUSE_ERASE) {
+        return;
+    }
     zassert_equal(flash_erase(FLASH_DEV, MEDIUM_SIZE - PAGE, PAGE), 0);
     zassert_equal(flash_read(FLASH_DEV, MEDIUM_SIZE - PAGE, actual, PAGE), 0);
     for (size_t i = 0; i < PAGE; i++) {

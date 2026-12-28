@@ -1,9 +1,9 @@
-/* The flow control probe of Issue #184: can the single server thread hold back a large upload?
+/* The flow control probe: can the single server thread hold back a large upload?
  *
  * The server reads whenever a socket is readable and calls back with what it read, and it offers no
  * way to pause one client. So the only back-pressure a callback has is to wait for room in a
  * bounded queue to a worker, and every other client waits with it. This is a bare resource on the
- * same service, because the public contract has no streaming route until Issue #188 chooses one.
+ * same service, because the public contract has no streaming route.
  * The worker simulates storage: a chunk takes a little time, and every sixteenth a sector write's
  * stall.
  */

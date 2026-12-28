@@ -122,8 +122,9 @@ def srk_table(bits, count=4):
 
 
 def csf_blob(bits, csfk_bits=None, img_bits=None, csf_signature=None, img_signature=None, srk_bits=None,
-             blocks=()):
-    """A CSF laid out as SPSDK 3.13.0 writes it: header, five commands, then the key and signature data."""
+             blocks=(), srk_index=0):
+    """A CSF laid out as SPSDK 3.13.0 writes it: header, five commands, then the key and signature data.
+    srk_index is the source index of Install SRK: the SRK of the table that the certificates chain to."""
     data = [srk_table(srk_bits or bits),
             record(0xD7, 0x42, certificate(csfk_bits or bits)),
             record(0xD8, 0x42, cms(csf_signature or bits // 8)),
@@ -135,7 +136,7 @@ def csf_blob(bits, csfk_bits=None, img_bits=None, csf_signature=None, img_signat
         offsets.append(offset)
         offset += len(item) + (-len(item) % 4)
     commands = [
-        struct.pack(">BHB4BI", 0xBE, 12, 0x00, 0x03, 0x17, 0, 0, offsets[0]),
+        struct.pack(">BHB4BI", 0xBE, 12, 0x00, 0x03, 0x17, srk_index, 0, offsets[0]),
         struct.pack(">BHB4BI", 0xBE, 12, 0x02, 0x09, 0x00, 0, 1, offsets[1]),
         struct.pack(">BHB4BI", 0xCA, 12, 0x00, 1, 0xC5, 0, 0, offsets[2]),
         struct.pack(">BHB4BI", 0xBE, 12, 0x00, 0x09, 0x00, 0, 2, offsets[3]),
@@ -281,6 +282,22 @@ class CsfInspection(unittest.TestCase):
             self.assertEqual(2, tool.main(["inspect", str(Path(work) / "missing.bin"), "--medium", "nor",
                                            "--key-size", "3072"]))
             self.assertEqual(2, tool.main(base + ["--key-size", "1024"]))
+
+    def test_reads_the_srk_index_that_install_srk_selects(self):
+        for index in range(4):
+            with self.subTest(index=index):
+                self.assertEqual(index, tool.read_csf(container(srk_index=index), "nor", "container")["srk_index"])
+
+    def test_inspect_names_the_srk_in_use(self):
+        with tempfile.TemporaryDirectory(prefix="crux-hab-inspect-") as work:
+            path = Path(work) / "signed.bin"
+            path.write_bytes(container(srk_index=1))
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = tool.main(["inspect", str(path), "--medium", "nor", "--layout", "container",
+                                  "--key-size", "3072"])
+            self.assertEqual(0, code)
+            self.assertIn("Install SRK selects SRK 1 of 4", out.getvalue())
 
 
 # --- The Zephyr header and the signing input ------------------------------------------------------
@@ -431,17 +448,26 @@ class PinnedVersion(unittest.TestCase):
                 self.assertFalse(tool.version_matches(other, "3.13.0"))
 
 
-KEY_SET_FILES = ("srk_table.bin", "crts/CSF0_0_rsa3072_cert.pem", "keys/CSF0_0_rsa3072_key.pem",
-                 "crts/IMG0_0_rsa3072_cert.pem", "keys/IMG0_0_rsa3072_key.pem")
+def key_set_files(index=0):
+    """The files of the keys command that signing with SRK `index` uses: `nxpcrypto pki-tree hab` names the
+    CSF and IMG keys that SRK N issues CSF<N>_0 and IMG<N>_0 (SPSDK 3.14.1 spsdk/crypto/utils.py,
+    generate_key_pair and generate_srk_keys)."""
+    return ("srk_table.bin", f"crts/CSF{index}_0_rsa3072_cert.pem", f"keys/CSF{index}_0_rsa3072_key.pem",
+            f"crts/IMG{index}_0_rsa3072_cert.pem", f"keys/IMG{index}_0_rsa3072_key.pem")
 
 
-def fake_key_set(keys):
+KEY_SET_FILES = key_set_files(0)
+
+
+def fake_key_set(keys, indices=(0,)):
     """An RSA-3072 key folder in the layout of the keys command, with placeholder PEM text and a real
-    synthetic SRK table. Only stand-ins for the SPSDK commands may be used with it."""
-    for name in KEY_SET_FILES[1:]:
-        (keys / name).parent.mkdir(parents=True, exist_ok=True)
-        label = "PRIVATE KEY" if name.startswith("keys/") else "CERTIFICATE"
-        (keys / name).write_text(f"-----BEGIN {label}-----\n{name}\n-----END {label}-----\n")
+    synthetic SRK table. Only stand-ins for the SPSDK commands may be used with it. Each PEM file holds its
+    own name, so a test can tell which file was used."""
+    for index in indices:
+        for name in key_set_files(index)[1:]:
+            (keys / name).parent.mkdir(parents=True, exist_ok=True)
+            label = "PRIVATE KEY" if name.startswith("keys/") else "CERTIFICATE"
+            (keys / name).write_text(f"-----BEGIN {label}-----\n{name}\n-----END {label}-----\n")
     (keys / "srk_table.bin").write_bytes(srk_table(3072))
 
 
@@ -460,7 +486,7 @@ class StandInSigning(unittest.TestCase):
         self.output = self.work / "signed.bin"
         self.calls = []
 
-    def sign(self, stand_in, medium="nor", keys=None):
+    def sign(self, stand_in, medium="nor", keys=None, extra=()):
         """Run the sign command with `stand_in(argv, cwd)` in place of each SPSDK command."""
         image = self.work / f"mcuboot.{medium}.bin"
         image.write_bytes(zephyr_image(medium))
@@ -470,11 +496,160 @@ class StandInSigning(unittest.TestCase):
             return stand_in(argv, cwd)
 
         err = io.StringIO()
+        # The build-tests check has no `cryptography`; the check after signing is tested in
+        # test_hab_sign_provider.py.
         with mock.patch.object(tool, "_tool", lambda name: name), mock.patch.object(tool, "_run", record), \
-                contextlib.redirect_stderr(err):
+                mock.patch.object(tool, "require_cryptography", lambda: None), contextlib.redirect_stderr(err):
             code = tool.main(["sign", str(image), "--medium", medium, "--keys", str(keys or self.keys),
-                              "--key-size", "3072", "-o", str(self.output)])
+                              "--key-size", "3072", "-o", str(self.output), *extra])
         return code, err.getvalue()
+
+    def exported(self, extra=(), medium="nor"):
+        """The config and the work folder files that `nxpimage hab export` would read, for these options."""
+        seen = {}
+
+        def stand_in(argv, cwd):
+            if "verify" in argv:
+                return 0, "Keys match."
+            if "export" in argv:
+                seen["config"] = (Path(cwd) / "config.yaml").read_text()
+                seen["files"] = {path.name: path.read_text(errors="replace") for path in Path(cwd).iterdir()}
+                return 1, "stopped by the test"
+            self.fail(f"{argv[:3]} ran after export failed")
+
+        code, err = self.sign(stand_in, medium=medium, extra=extra)
+        self.assertEqual(1, code, err)
+        self.assertIn("config", seen, err)
+        return seen
+
+    def test_the_default_signs_with_srk_0_and_its_keys(self):
+        seen = self.exported()
+        self.assertIn("InstallSRK_SourceIndex: 0\n", seen["config"])
+        self.assertIn("keys/CSF0_0_rsa3072_key.pem", seen["files"][tool.CSF_KEY])
+        self.assertIn("crts/IMG0_0_rsa3072_cert.pem", seen["files"][tool.IMG_CERT])
+
+    def test_the_default_config_is_the_srk_0_config(self):
+        parts = tool.split_image(zephyr_image("nor"), "nor")
+        default = tool.make_config(parts, "nor", True)
+        self.assertEqual(default, tool.make_config(parts, "nor", True, srk_index=0))
+        # Pinned: the default selects SRK 0, as every config did before --srk-index existed.
+        self.assertEqual(["      InstallSRK_SourceIndex: 0"],
+                         [line for line in default.splitlines() if "InstallSRK_SourceIndex" in line])
+
+    # The whole config for zephyr_image(), as make_config wrote it before --unlock-srk-revocation existed. Only
+    # the four addresses differ between the media.
+    CONFIG_WITHOUT_UNLOCK = """\
+options:
+  flags: 8
+  startAddress: {start}
+  ivtOffset: {ivt}
+  initialLoadSize: {load}
+  entryPointAddress: {entry}
+  family: mimxrt1060
+  signatureTimestamp: 01/01/2026 00:00:00
+  DCDFilePath: dcd.bin
+inputImageFile: payload.bin
+output_format: bin
+sections:
+  - Header:
+      Header_Version: '4.2'
+      Header_HashAlgorithm: sha256
+      Header_Engine: ANY
+      Header_EngineConfiguration: 0
+      Header_CertificateFormat: x509
+      Header_SignatureFormat: CMS
+  - InstallSRK:
+      InstallSRK_Table: srk_table.bin
+      InstallSRK_SourceIndex: 0
+  - InstallCSFK:
+      InstallCSFK_File: csfk_cert.pem
+      InstallCSFK_CertificateFormat: x509
+  - AuthenticateCSF:
+      AuthenticateCSF_EngineConfiguration: 0
+      AuthenticateCSF_CertificateFormat: x509
+      AuthenticateCSF_SignatureFormat: CMS
+      Signer: type=file;file_path=csf_key.pem
+  - InstallKey:
+      InstallKey_File: img_cert.pem
+      InstallKey_VerificationIndex: 0
+      InstallKey_TargetIndex: 2
+  - AuthenticateData:
+      AuthenticateData_VerificationIndex: 2
+      AuthenticateData_Engine: ANY
+      AuthenticateData_EngineConfiguration: 0
+      Signer: type=file;file_path=img_key.pem
+"""
+    CONFIG_ADDRESSES = {
+        "nor": {"start": "0x60000000", "ivt": "0x1000", "load": "0x2000", "entry": "0x60002000"},
+        "emmc": {"start": "0x20210000", "ivt": "0x400", "load": "0x1000", "entry": "0x20212000"},
+    }
+
+    def test_without_the_unlock_option_the_config_is_unchanged(self):
+        for medium, addresses in self.CONFIG_ADDRESSES.items():
+            with self.subTest(medium=medium):
+                self.assertEqual(self.CONFIG_WITHOUT_UNLOCK.format(**addresses), self.exported(medium=medium)["config"])
+
+    def test_the_unlock_option_adds_one_last_unlock_of_srk_revocation_only(self):
+        for medium in ("nor", "emmc"):
+            with self.subTest(medium=medium):
+                default = self.exported(medium=medium)["config"]
+                config = self.exported(medium=medium, extra=("--unlock-srk-revocation",))["config"]
+                self.assertEqual(default + "  - Unlock:\n"
+                                           "      Unlock_Engine: OCOTP\n"
+                                           "      Unlock_Features: SRK REVOKE\n", config)
+
+    def test_the_unlock_option_takes_no_engine_or_feature(self):
+        for extra in (("--unlock-srk-revocation=SCS",), ("--unlock-srk-revocation", "SCS")):
+            with self.subTest(extra=extra):
+                code, err = self.sign(lambda argv, cwd: self.fail("ran"), extra=extra)
+                self.assertEqual(2, code)
+                self.assertIn("usage:", err)
+                self.assertFalse(self.output.exists())
+
+    def test_an_abbreviated_option_is_a_usage_error(self):
+        """Only the whole name asks for the Unlock command, so --unlock or a slip such as --u does not."""
+        for option in ("--u", "--unlock", "--unlock-srk"):
+            with self.subTest(option=option):
+                code, err = self.sign(lambda argv, cwd: self.fail("ran"), extra=(option,))
+                self.assertEqual(2, code)
+                self.assertIn(f"unrecognized arguments: {option}", err)
+                self.assertFalse(self.output.exists())
+
+    def test_the_other_commands_take_no_abbreviated_option(self):
+        for argv in (["keys", "--out", str(self.work / "new-keys"), "--key-size", "3072"],
+                     ["inspect", str(self.output), "--medium", "nor", "--key", "3072"]):
+            with self.subTest(argv=argv[:2]):
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    self.assertEqual(2, tool.main(argv))
+                self.assertIn("usage:", err.getvalue())
+
+    def test_an_srk_index_selects_that_srk_and_the_keys_it_issued(self):
+        fake_key_set(self.keys, indices=(0, 1, 2, 3))
+        for index in range(4):
+            with self.subTest(index=index):
+                seen = self.exported(extra=("--srk-index", str(index)))
+                self.assertIn(f"InstallSRK_SourceIndex: {index}\n", seen["config"])
+                self.assertIn(f"keys/CSF{index}_0_rsa3072_key.pem", seen["files"][tool.CSF_KEY])
+                self.assertIn(f"crts/CSF{index}_0_rsa3072_cert.pem", seen["files"][tool.CSFK_CERT])
+                self.assertIn(f"keys/IMG{index}_0_rsa3072_key.pem", seen["files"][tool.IMG_KEY])
+                self.assertIn(f"crts/IMG{index}_0_rsa3072_cert.pem", seen["files"][tool.IMG_CERT])
+
+    def test_a_key_folder_without_the_keys_of_the_chosen_srk_is_refused(self):
+        def stand_in(argv, cwd):
+            self.fail(f"{argv[:3]} ran for a key set without the keys of SRK 2")
+
+        code, err = self.sign(stand_in, extra=("--srk-index", "2"))
+        self.assertEqual(1, code)
+        self.assertIn("crts/CSF2_0_rsa3072_cert.pem", err)
+        self.assertIn("SRK 2", err)
+        self.assertFalse(self.output.exists())
+
+    def test_an_srk_index_outside_0_to_3_is_a_usage_error(self):
+        for value in ("4", "-1", "x"):
+            with self.subTest(value=value):
+                code, _ = self.sign(lambda argv, cwd: self.fail("ran"), extra=("--srk-index", value))
+                self.assertEqual(2, code)
 
     def test_a_failed_parse_is_refused_for_emmc_too(self):
         def stand_in(argv, cwd):

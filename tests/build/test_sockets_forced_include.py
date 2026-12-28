@@ -16,9 +16,9 @@ REPO = Path(__file__).resolve().parents[2]
 CMAKE = shutil.which("cmake")
 
 SOURCES = {
-    # Issue #636: the forced C declaration must not reach the assembler.
+    # The forced C declaration must not reach the assembler.
     "probe.S": ".text\n.globl crux_sockets_assembly_probe\ncrux_sockets_assembly_probe:\n",
-    # Issue #634: gethostname() and close() are declared without any include.
+    # gethostname() and close() are declared without any include.
     "probe.c": ("int crux_sockets_c_probe(char *name, int descriptor)\n"
                 "{\n    return gethostname(name, 8) + close(descriptor);\n}\n"),
     "probe.cpp": ('extern "C" int crux_sockets_cpp_probe(char *name, int descriptor)\n'

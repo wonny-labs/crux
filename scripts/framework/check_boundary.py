@@ -33,7 +33,8 @@ application of the starter image.
   ``FRAMEWORK_OS_ZEPHYR_HEADERS``: ``zephyr/kernel.h``, ``zephyr/net/sntp.h`` (for the library's
   string-based query, so the zone includes no socket header itself) and the headers of the
   framework's health supervision, ``zephyr/task_wdt/task_wdt.h``, ``zephyr/retention/retention.h``,
-  ``zephyr/fatal.h``, ``zephyr/device.h`` and ``zephyr/devicetree.h``. It may not include the Sockets
+  ``zephyr/fatal.h``, ``zephyr/sys/reboot.h`` (for the reset in the fatal error handler),
+  ``zephyr/device.h`` and ``zephyr/devicetree.h``. It may not include the Sockets
   profile or other POSIX headers, any composition interface, any other Zephyr header, or a vendor or
   third-party header. Neither zone reaches ``tests/framework/fixture/image/src`` or the other zone. See
   ``docs/framework/composition-zone.md``.
@@ -114,7 +115,7 @@ COMPOSITION_ZEPHYR_HEADERS = frozenset(
 # The exact allow-list of Zephyr headers of the adapter zone of the framework module, framework/ports/zephyr
 # (docs/framework/composition-zone.md justifies each one): the kernel, the SNTP library, and the headers of the
 # framework's health supervision: the task watchdog, the retention API over the retained region, the
-# fatal error handler, and the devicetree lookup of the retained region. There are no wildcards: a
+# fatal error handler and its reset, and the devicetree lookup of the retained region. There are no wildcards: a
 # name is a header or it is not. Adding a name is a reviewed change of this file, of
 # tests/framework/tooling/test_boundary.py and of that document.
 FRAMEWORK_OS_ZEPHYR_HEADERS = frozenset(
@@ -124,6 +125,7 @@ FRAMEWORK_OS_ZEPHYR_HEADERS = frozenset(
         "zephyr/task_wdt/task_wdt.h",
         "zephyr/retention/retention.h",
         "zephyr/fatal.h",
+        "zephyr/sys/reboot.h",
         "zephyr/device.h",
         "zephyr/devicetree.h",
     }
@@ -145,12 +147,15 @@ FROZEN_CRUX_HEADERS = frozenset({"crux/thread.h", "crux/sync.h", "crux/serial.h"
 # web_zephyr.h binds the Web server for the HTTPS management composition, cli_zephyr.h starts
 # the serial console with its first-account setup on the UART of the alias crux-serial0, and
 # service_priority_zephyr.h registers the one progress function of the Crux service threads, which
-# the supervision of those threads feeds its task watchdog channels from (gap C8), and
+# the supervision of those threads feeds its task watchdog channels from (gap C8),
 # credential_store_zephyr.h erases the accounts of the credential store for the factory reset
-# (gap C9).
+# (gap C9), configuration_zephyr.h makes the Settings File provider of Crux Configuration ready
+# for configuration saving (gap C22), and ssh_zephyr.h starts the Crux SSH server with the
+# command line over SSH and SFTP (gap C7).
 COMPOSITION_CRUX_HEADERS = frozenset(
     {"crux/file_zephyr.h", "crux/web_zephyr.h", "crux/cli_zephyr.h",
-     "crux/service_priority_zephyr.h", "crux/credential_store_zephyr.h"}
+     "crux/service_priority_zephyr.h", "crux/credential_store_zephyr.h",
+     "crux/configuration_zephyr.h", "crux/ssh_zephyr.h"}
 )
 
 CRUX_PUBLIC = re.compile(r"^crux/[A-Za-z0-9_]+\.h$")

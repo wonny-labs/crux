@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""What a real client sees of a packaged example on native_sim, with no browser (Issue #220).
+"""What a real client sees of a packaged example on native_sim, with no browser.
 
 The image is tests/native/management_services/e2e with one example packaged in it. This client checks what only
 a real server shows, and that the browser cases in web/e2e do not show as directly:
@@ -56,7 +56,7 @@ CACHE = {"immutable": "max-age=31536000, immutable", "revalidate": "no-cache"}
 # The paths that the examples route in their fragment. A server with a fallback would answer them with the index.
 FRAGMENT_ROUTES = ("/config", "/home", "/network", "/signin", "/password", "/reboot", "/index.html/config")
 # The image's bounds: TLS connect timeout, inactivity timer, and the slack of the emulated container, which
-# the HTTPS precedent declares as 1.5 s, and 2.5 s on Wolf for W1 (#280).
+# the HTTPS precedent declares as 1.5 s, and 2.5 s on Wolf for W1.
 HANDSHAKE_TIMEOUT_S = 2.0
 INACTIVITY_S = 3.0
 SLACK_S = {"mbed": 1.5, "wolf": 2.5}

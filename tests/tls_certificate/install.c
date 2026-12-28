@@ -1,5 +1,5 @@
 /*
- * The acceptance criteria of #190 on installation: invalid, mismatched and malformed uploads are
+ * The acceptance criteria on installation: invalid, mismatched and malformed uploads are
  * refused and logged, the previous certificate stays active, and each result states what was
  * checked.
  */

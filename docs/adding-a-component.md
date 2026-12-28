@@ -61,5 +61,6 @@ python3 scripts/check_docs.py
 ```
 
 Then run the component's Zephyr script. The [test guide](../tests/README.md) shows how to run one test while you
-work. The pull request lists each check with its revision and who ran it
+work. The pull request lists each check that you or a reviewer ran, with who ran it,
+and a pull request comment records the revision
 ([CONTRIBUTING.md](../CONTRIBUTING.md#pull-requests-and-review)).

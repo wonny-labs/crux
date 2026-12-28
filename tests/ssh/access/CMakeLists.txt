@@ -1,4 +1,4 @@
-# Owned by #192. Its tests go here, so it has no need to change tests/ssh/CMakeLists.txt.
+# The tests of the access adapter go here, so it has no need to change tests/ssh/CMakeLists.txt.
 
 # The entry points call crux_access, which needs a provider. Every test that links them, such as the
 # callback table's, gets the test composition. This runs only when Crux builds its own tests.
