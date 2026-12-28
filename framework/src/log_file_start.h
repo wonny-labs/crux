@@ -84,7 +84,8 @@ void crux_framework_log_file_state(log_file_state_t *state);
 
 /* Before a factory reset removes the files: stop the file log for good in this boot. False when a
  * change of an operator runs or when a write has not ended after this long; the caller then removes
- * nothing. A starting value, not measured on a target. */
+ * nothing. The caller erases the lines that a reset keeps (crux_log_file_erase_kept()). A starting
+ * value, not measured on a target. */
 #define LOG_FILE_CLOSE_MS 5000u
 bool crux_framework_log_file_close(void);
 
