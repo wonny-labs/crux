@@ -617,7 +617,7 @@ static void report_dependencies(void)
 /* The alarm of the application's report-only channel with this registration index. */
 static service_alarm_t channel_alarm(size_t index)
 {
-    return (service_alarm_t)((size_t)SERVICE_ALARM_CHANNEL + index);
+    return SERVICE_ALARM_CHANNEL + (service_alarm_t)index;
 }
 _Static_assert(SERVICE_ALARM_CHANNELS == APP_CONTRACT_CHANNELS_MAX,
                "every channel of the application has an alarm");
@@ -627,20 +627,20 @@ _Static_assert(SERVICE_ALARM_CHANNELS == APP_CONTRACT_CHANNELS_MAX,
  * progress returns. */
 static void report_alarms(uint64_t now_ms)
 {
-    for (int alarm = 0; alarm < SERVICE_ALARM_COUNT; alarm++) {
+    for (service_alarm_t alarm = 0u; alarm < SERVICE_ALARM_COUNT; alarm++) {
         service_alarm_report_t report;
         char text[CRUX_LOG_TEXT_MAX];
 
-        if (!crux_framework_alarm_check((service_alarm_t)alarm, now_ms, &report)) {
+        if (!crux_framework_alarm_check(alarm, now_ms, &report)) {
             continue;
         }
         const char *kind = "service";
         const char *name = report.name;
 
-        if (alarm >= (int)SERVICE_ALARM_CHANNEL) {
+        if (alarm >= SERVICE_ALARM_CHANNEL) {
             kind = "channel";
             name = crux_framework_contract_name_requirement(
-                &fw.app, (size_t)(alarm - (int)SERVICE_ALARM_CHANNEL));
+                &fw.app, (size_t)(alarm - SERVICE_ALARM_CHANNEL));
         }
         if (name == NULL) {
             /* The application was stopped and released since the check. */

@@ -24,7 +24,7 @@ _Static_assert(SERVICE_ALARM_CHANNEL == 2, "names lists every service of the fra
 
 static bool known(service_alarm_t alarm)
 {
-    return (unsigned int)alarm < (unsigned int)SERVICE_ALARM_COUNT;
+    return alarm < SERVICE_ALARM_COUNT;
 }
 
 void crux_framework_alarm_start(service_alarm_t alarm, uint32_t limit_ms)

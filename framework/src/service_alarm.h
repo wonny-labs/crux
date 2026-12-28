@@ -20,12 +20,16 @@
 /* One per channel that an application can register, whatever its kind. */
 #define SERVICE_ALARM_CHANNELS 8
 
-typedef enum {
+/* What an alarm watches: a service by its name below, or a channel as SERVICE_ALARM_CHANNEL plus
+ * its registration index. No enumeration type, because most channels have no name here. */
+typedef unsigned int service_alarm_t;
+
+enum {
     SERVICE_ALARM_TIME = 0, /* the time synchronisation thread */
     SERVICE_ALARM_SSH,      /* the SSH listener and its live connections, SFTP included */
     SERVICE_ALARM_CHANNEL,  /* the first of the application's channels, by registration index */
     SERVICE_ALARM_COUNT = SERVICE_ALARM_CHANNEL + SERVICE_ALARM_CHANNELS,
-} service_alarm_t;
+};
 
 typedef struct {
     const char *name; /* NULL for a channel, which the application's contract names */

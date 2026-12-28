@@ -405,7 +405,7 @@ static const crux_mgmt_status_item_t *framework_item(const char *name)
 /* Whether the item needs the read permission and shows the text of its source. */
 static bool shows(const crux_mgmt_status_item_t *item, const char *text)
 {
-    crux_mgmt_status_value_t value = {0};
+    crux_mgmt_status_value_t value = {.type = CRUX_MGMT_STATUS_BOOL};
 
     return item != NULL && strcmp(item->permission, CRUX_MGMT_STATUS_PERMISSION_READ) == 0 &&
            item->read(item->context, &value) == CRUX_OK && value.type == CRUX_MGMT_STATUS_TEXT &&

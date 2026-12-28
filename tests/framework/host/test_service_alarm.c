@@ -165,7 +165,7 @@ static void test_the_progress_of_one_service_does_not_hide_another(void)
 static void test_each_channel_has_an_alarm_of_its_own(void)
 {
     const service_alarm_t first = SERVICE_ALARM_CHANNEL;
-    const service_alarm_t last = (service_alarm_t)(SERVICE_ALARM_COUNT - 1);
+    const service_alarm_t last = SERVICE_ALARM_COUNT - 1;
     service_alarm_report_t report = {.name = "not written"};
 
     CHECK((int)last - (int)first + 1 == (int)SERVICE_ALARM_CHANNELS);
