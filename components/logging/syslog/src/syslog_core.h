@@ -7,8 +7,9 @@
  * waits in between for as long as it says or until a new message comes.
  *
  * A message is numbered when it leaves the queue. The queue keeps the place where messages were
- * dropped, and their numbers are left out there. So the numbers are those that the messages would
- * have got when they came to the queue, and the server sees a gap of the right size.
+ * dropped, and their numbers are left out there. For messages dropped from the full queue, the
+ * server sees a gap of the exact size. For messages dropped in Zephyr's log buffer, the gap is an
+ * upper bound: Zephyr also counts messages that this output would not have sent.
  *
  * TLS gives no receipt. The message whose sending failed is kept and sent first by the next
  * connection, with the same number: the server can tell a second copy, but not a lost message. */

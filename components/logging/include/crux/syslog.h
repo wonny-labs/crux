@@ -102,10 +102,13 @@ typedef struct {
     crux_syslog_error_t error; /**< Of the last attempt or connection. NONE while connected. */
     uint32_t messages_sent;    /**< Handed to the connection since the start of the system, modulo
                                     2^32. It does not say that the server has them. */
-    uint32_t messages_dropped; /**< Lost before that since the start of the system, saturating. */
+    uint32_t messages_dropped; /**< Lost before that since the start of the system, saturating.
+                                    Exact for drops from this output's own queue. With drops in
+                                    Zephyr's log buffer it is an upper bound, because Zephyr also
+                                    counts messages that this output would not have sent. */
     uint32_t queued_bytes;     /**< Of CONFIG_CRUX_SYSLOG_QUEUE_BYTES. */
     uint32_t progress_age_ms;  /**< Since the sending thread last showed progress, saturating. It
-                                  does  so at least once a minute, unless a network call hangs. */
+                                  does so at least once a minute, unless a network call hangs. */
 } crux_syslog_status_t;
 
 /**

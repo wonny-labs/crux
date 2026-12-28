@@ -3,7 +3,8 @@
 Status: **approved for implementation** by the user on 24 October 2026, at
 proposal commit `ed6f3bd`. Approval includes the completed-text contract and
 TDD outline; hardware, merge and issue closure remain excluded. The
-[file log amendment](#file-log-amendment) is approved too.
+[file log amendment](#file-log-amendment) is approved too. The
+[remote syslog amendment](#remote-syslog-amendment) is proposed.
 
 ## Intent, baseline and scope
 
@@ -27,6 +28,8 @@ instances, dynamic backend switching, file/network persistence, panic/fatal
 logging, hexdump, public flush/drain, per-module filter registry or timestamps.
 The [file log amendment](#file-log-amendment) lifts this for one output: persistence
 in files, with its own queue, thread, times and sync.
+The proposed [remote syslog amendment](#remote-syslog-amendment) lifts it for a second
+output, to a server over the network.
 The native logging worker and buffer remain owned by Zephyr. No dependency on
 `crux::serial`, `crux::thread`, `crux::sync` or `crux::queue` is needed.
 
@@ -169,7 +172,9 @@ new registry or runtime API. Initial Zephyr profile:
 - Native maximum level DEBUG and an explicit DEBUG-capable Crux source; native
   runtime filtering disabled so it cannot silently override the Crux threshold.
 - All other pinned native logging backends, including native_posix/RTT/file/network,
-  disabled. The backend of the [file log](#file-log-amendment) is Crux's own and allowed. Reject additional/unsupported selections at build/configuration time.
+  disabled. The backends of the [file log](#file-log-amendment) and of the proposed
+  [remote syslog output](#remote-syslog-amendment) are Crux's own and allowed. Reject
+  additional/unsupported selections at build/configuration time.
 - Explicit `zephyr,log-uart` chosen list containing exactly one enabled UART;
   no implicit Console fallback in the initial Crux profile. Reject missing,
   disabled or unsupported bindings.
@@ -281,7 +286,7 @@ queue, the native thread and the drop rule are those of the [file log](#file-log
 
 | Choice | Reason | Main alternative rejected | Label and source |
 | --- | --- | --- | --- |
-| RFC 5424 messages over TLS, each behind its length | Any syslog server reads it, and nobody on the network can read or change it | Zephyr's `log_backend_net`: UDP in clear text, RFC 3164 or a fixed RFC 5424 header, and network calls on the log thread | Standard: [RFC 5424](https://www.rfc-editor.org/rfc/rfc5424), [RFC 5425](https://www.rfc-editor.org/rfc/rfc5425) section 4.3 |
+| RFC 5424 messages over TLS, each behind its length | Any syslog server reads it, and nobody on the network can read or change it | Zephyr's `log_backend_net`: UDP or TCP in clear text, no TLS, and network calls on the log thread (`subsys/logging/backends/log_backend_net.c`, Zephyr v4.5.0) | Standard: [RFC 5424](https://www.rfc-editor.org/rfc/rfc5424), [RFC 5425](https://www.rfc-editor.org/rfc/rfc5425) section 4.3 |
 | No UDP | A log with account names must not cross a network in clear text by a wrong setting | A UDP option that is off | Project-specific |
 | The server is checked by a fingerprint, or by an authority with its name | A fingerprint needs no authority and no clock, and an authority lets a site change certificates | Accept any certificate at first and keep it: the first connection can be the attacker's | Standard: RFC 5425 sections 4.2.2 and 5.2. Two fingerprints at a time are project-specific, for a change of certificate |
 | ECDSA certificates only, no client certificate, and fingerprints with SHA-256 only | Crux's HTTPS server uses the same certificates. A client certificate needs a key and its renewal on every device. SHA-1 is broken | RSA, client certificates and SHA-1 fingerprints, which the standards ask for | Project-specific. It departs from RFC 5425 sections 4.2.1 and 4.2.2 and from [RFC 9662](https://www.rfc-editor.org/rfc/rfc9662) section 4 |

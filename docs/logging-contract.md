@@ -44,9 +44,9 @@ the qualified composition.
 The initial Zephyr provider maps to native LOG_ERR/WRN/INF/DBG with an explicit
 DEBUG source ceiling, visible severity, a native line boundary and the common Crux filter. It requires deferred native
 processing, UART TEXT output, autostart, drop-new, no capacity wait and no runtime
-native filter. The [file log](#file-log) is the only extra backend. Each tag that Crux's own code writes prints as its
-own native source, `crux.<tag>`, or the tag itself when it starts with `crux.`:
-for example `<inf> crux.framework: text`. Crux's tags are `framework`, `time`, `cli`,
+native filter. The [file log](#file-log) and the [remote syslog output](#remote-syslog) are the only extra backends.
+Each tag that Crux's own code writes prints as its own native source, `crux.<tag>`, or the tag itself when it starts
+with `crux.`: for example `<inf> crux.framework: text`. Crux's tags are `framework`, `time`, `cli`,
 `mgmt`, `network`, `recovery`, `supervisor`, `ssh`, `update` and `crux.security`; each has its
 own source. A line that a product writes with one of these tags, such as `network` or
 `ssh`, prints under that Crux source. Any other tag prints under the source
@@ -269,10 +269,11 @@ Each message is one [RFC 5424](https://www.rfc-editor.org/rfc/rfc5424) message b
 | `sysUpTime` | Hundredths of a second from the start of the system to the message |
 | Text | As in the [file log](#what-the-files-hold): at most 512 bytes, on one line |
 
-Dropped messages keep their numbers, so the server sees a gap of the right size. A warning `--- N log messages
-dropped ---` without a `sequenceId` stands in the gap. When Zephyr's own log buffer overflows, Zephyr reports the number
-only with a later message, in a flood minutes later, and the gap is there. A number that comes twice is a copy of one
-message: after a failure the output sends the last message again.
+Dropped messages keep their numbers, so the server sees a gap. A warning `--- N log messages dropped ---` without a
+`sequenceId` stands in it. For messages dropped from the output's own full queue, the gap is exact. When Zephyr's own
+log buffer overflows, the gap is an upper bound: Zephyr also counts messages that this output would not have sent.
+Zephyr reports that number only with a later message, in a flood minutes later, and the gap is there. A number that
+comes twice is a copy of one message: after a failure the output sends the last message again.
 
 The level is `CRUX_LOG_INFO` until `crux_syslog_set_level()` changes it. `crux_syslog_set_security_events(false)` keeps
 the lines of security events, with their account names and network addresses, away from the server.
