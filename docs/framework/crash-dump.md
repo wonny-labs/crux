@@ -57,8 +57,9 @@ last crash dump=379 bytes in RAM
 ## Store the record as files
 
 `CONFIG_CRUX_FRAMEWORK_CRASH_DUMP_STORE=y` copies the record to the volume at the next start, so that nobody needs a debug
-probe. It is off by default until a board has shown the retention; read [Secrets](#secrets) before you turn it on. It
-needs [Access](capabilities.md) on the image, and the [file area](capabilities.md#file-area) for the download.
+probe. Off by default; a product may turn it on. No board has shown yet that its RAM keeps the record. Read
+[Secrets](#secrets) before you turn it on. It needs [Access](capabilities.md) on the image, and the
+[file area](capabilities.md#file-area) for the download.
 
 The storage worker begins about 10 seconds after the start, in safe mode too. Each record is two files in the directory
 `crashes`:
@@ -79,7 +80,11 @@ two commands, over serial and SSH:
 - **How many stay.** `CONFIG_CRUX_FRAMEWORK_CRASH_DUMP_FILES`, 5 by default. The oldest goes only when a newer one is
   complete. The volume needs room for one record more than that.
 - **The same fault again.** Two records of one place in one image are stored, a third is only logged. A device that fails
-  at every start then neither wears the medium nor loses the record of another fault.
+  at every start then neither wears the medium nor loses the record of another fault. The place is the reason, `pc` and
+  `lr`, and the thread when `pc` is zero.
+- **Failed assertions are one place.** Zephyr reports all of them from one function, so `pc` and `lr` are the same for
+  each. After two, a third is stored only when one of those is gone, for example after `crash clear`. Until then it stays
+  in RAM.
 - **What is not stored stays in RAM** for the next start, for example when the volume is full. When two starts in a row
   reset while they store a record, the third erases its dump and keeps the cause.
 - **After it is stored**, the RAM is erased on a volume that keeps its files (`CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP`). On a
@@ -126,9 +131,9 @@ differ. Release images come from clean trees.
 ## Secrets
 
 A dump can hold any data of the thread that failed: a password during a login, a session key, user data. It stays in RAM
-until the next fault, a power cycle or a [factory reset](capabilities.md), which overwrites it. Whoever can connect a debug
-probe can read it. The log shows no general register for that reason. Treat a saved area as confidential, and delete it
-after use.
+until the next fault, a power cycle, or a [factory reset](capabilities.md) or `crash clear`, which overwrite it. A volume
+that keeps its files also lets the store overwrite it, once the record is a file. Whoever can connect a debug probe can
+read it. The log shows no general register for that reason. Treat a saved area as confidential, and delete it after use.
 
 A stored record is at more risk: it outlives a power cycle, it is not encrypted, and whoever has the medium can read it.
 Over the device only a user with `access.manage` reaches it. It stays until `crash clear`, a newer record or a factory

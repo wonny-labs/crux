@@ -161,15 +161,18 @@ bool crux_framework_crash_line(const crash_report_t *report, unsigned line, char
  * The text that stands beside the record in a file, a line for each of these:
  *
  *   crux crash record 1
- *   reason=25 pc=0x00009b3a           or pc=none and the thread, without an address
+ *   reason=25 pc=0x00009b3a lr=0x...  or pc=none and the thread, without an address
  *   image=...
  *   sequence=1 uptime_ms=6023 dump=379 full=379 crc32=0x...
- *   thread=... lr=0x... exception=0   or registers=none
+ *   thread=... exception=0            or registers=none
  *   cfsr=0x... hfsr=0x... mmfar=0x... bfar=0x...   when the fault status is valid
  *   end
  *
  * The bytes before place are the same for each crash of one image at one place, and the bytes
- * before crash for one crash only. It holds no general register, as the lines above.
+ * before crash for one crash only. The link register, valid with the registers, is part of the
+ * place: a damaged stack canary always fails in Zephyr's __stack_chk_fail(), and only its caller
+ * tells which function it was. A failed assertion has zassert_fail() there and not its caller, so
+ * all of them are one place. The text holds no general register, as the lines above.
  */
 #define CRASH_TEXT_SIZE 512u
 typedef struct {

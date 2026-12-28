@@ -443,14 +443,19 @@ void crux_framework_crash_text(const crash_report_t *report, crash_text_t *text)
     put_printable(name, sizeof name, cause->name[0] != '\0' ? cause->name : "unknown");
     put_printable(image, sizeof image, cause->image);
     text->length = 0u;
+    ADD(text, "crux crash record 1\nreason=%" PRIu32, cause->reason);
     if (pc != 0u) {
-        ADD(text, "crux crash record 1\nreason=%" PRIu32 " pc=0x%08" PRIx32 "\n", cause->reason,
-            pc);
+        ADD(text, " pc=0x%08" PRIx32, pc);
     } else {
-        ADD(text, "crux crash record 1\nreason=%" PRIu32 " pc=none thread=%s\n", cause->reason,
-            name);
+        ADD(text, " pc=none");
     }
-    ADD(text, "image=%s\n", image);
+    if (cause->registers_valid) {
+        ADD(text, " lr=0x%08" PRIx32, cause->registers[CRASH_REG_LR]);
+    }
+    if (pc == 0u) {
+        ADD(text, " thread=%s", name);
+    }
+    ADD(text, "\nimage=%s\n", image);
     text->place = text->length;
     ADD(text, "sequence=%" PRIu32 " uptime_ms=%" PRIu32, cause->sequence, cause->uptime_ms);
     if (report->dump_valid) {
@@ -461,8 +466,8 @@ void crux_framework_crash_text(const crash_report_t *report, crash_text_t *text)
     }
     text->crash = text->length;
     if (cause->registers_valid) {
-        ADD(text, "thread=%s lr=0x%08" PRIx32 " exception=%" PRIu32 "\n", name,
-            cause->registers[CRASH_REG_LR], cause->registers[CRASH_REG_XPSR] & 0x1ffu);
+        ADD(text, "thread=%s exception=%" PRIu32 "\n", name,
+            cause->registers[CRASH_REG_XPSR] & 0x1ffu);
     } else {
         ADD(text, "thread=%s registers=none\n", name);
     }

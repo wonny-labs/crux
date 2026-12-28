@@ -537,9 +537,10 @@ static void text_for_the_file(void)
     report.cause.registers[CRASH_REG_XPSR] = 0x01000003u;
     crux_framework_crash_text(&report, &text);
     (void)snprintf(wanted, sizeof wanted,
-                   "crux crash record 1\nreason=26 pc=0x60012344\nimage=commit-1-config\n"
+                   "crux crash record 1\nreason=26 pc=0x60012344 lr=0x60012301\n"
+                   "image=commit-1-config\n"
                    "sequence=8 uptime_ms=123457 dump=100 full=100 crc32=0x%08lx\n"
-                   "thread=worker-1 lr=0x60012301 exception=3\n"
+                   "thread=worker-1 exception=3\n"
                    "cfsr=0x00008201 hfsr=0x40000000 mmfar=0xe000ed34 bfar=0xdead0001\nend\n",
                    (unsigned long)report.dump_checksum);
     CHECK(strcmp(text.text, wanted) == 0);
@@ -552,9 +553,9 @@ static void text_for_the_file(void)
     report.status_valid = false;
     report.dump_valid = false;
     crux_framework_crash_text(&report, &text);
-    CHECK(strcmp(text.text, "crux crash record 1\nreason=26 pc=none thread=worker-1\n"
+    CHECK(strcmp(text.text, "crux crash record 1\nreason=26 pc=none lr=0x60012301 thread=worker-1\n"
                             "image=commit-1-config\nsequence=8 uptime_ms=123457 dump=none\n"
-                            "thread=worker-1 lr=0x60012301 exception=3\nend\n") == 0);
+                            "thread=worker-1 exception=3\nend\n") == 0);
     report.cause.registers_valid = false;
     crux_framework_crash_text(&report, &text);
     CHECK(strcmp(text.text, "crux crash record 1\nreason=26 pc=none thread=worker-1\n"

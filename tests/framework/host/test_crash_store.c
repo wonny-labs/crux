@@ -46,6 +46,7 @@ static struct {
     uint32_t ram_writes;
     uint32_t ram_limit; /* writes of the RAM before the reset */
     bool ram_broken;
+    size_t ram_readable; /* a read that ends behind this byte fails */
     int failures;
     int checks;
     char log[2048];
@@ -71,6 +72,9 @@ static void reset_now(void)
 static bool ram_read(size_t offset, uint8_t *bytes, size_t size)
 {
     CHECK(offset <= AREA && size <= AREA - offset);
+    if (offset + size > shared->ram_readable) {
+        return false;
+    }
     memcpy(bytes, &shared->ram[offset], size);
     return true;
 }
@@ -126,6 +130,9 @@ typedef struct {
     size_t dump;
 } crash_t;
 
+/* The link register of the next crashes: where the function that failed was called from. */
+static uint32_t caller = 0x2001u;
+
 static void crash(crash_t kind)
 {
     crash_writer_t writer;
@@ -138,6 +145,7 @@ static void crash(crash_t kind)
     uint8_t bytes[AREA];
 
     cause.registers[CRASH_REG_PC] = kind.pc;
+    cause.registers[CRASH_REG_LR] = caller;
     for (size_t index = 0u; index < sizeof bytes; index++) {
         bytes[index] = (uint8_t)(index * 7u + kind.sequence);
     }
@@ -211,6 +219,8 @@ static void blank_device(void)
     shared->ram_writes = 0u;
     shared->ram_limit = NO_LIMIT;
     shared->ram_broken = false;
+    shared->ram_readable = AREA;
+    caller = 0x2001u;
     waited_ms = 0u;
 }
 
@@ -363,6 +373,27 @@ static void of_one_place_two_records_stay(void)
     EXPECT_STORED(3u, {0x2000u, 4u, 100u});
 }
 
+/* Every damaged stack canary has the program counter of one function of Zephyr, and its caller
+ * tells which function failed. */
+static void the_caller_is_part_of_the_place(void)
+{
+    blank_device();
+    for (uint32_t sequence = 1u; sequence <= KEPT; sequence++) {
+        caller = 0x2001u + 0x100u * sequence;
+        crash((crash_t){0x1000u, sequence, 100u});
+        start(work_to_the_end);
+        CHECK(logged("crash record stored as crash-"));
+        EXPECT_STORED(sequence, {0x1000u, sequence, 100u});
+    }
+    /* One caller still has two at most. */
+    crash((crash_t){0x1000u, 8u, 100u});
+    start(work_to_the_end);
+    CHECK(logged("crash record stored as crash-"));
+    crash((crash_t){0x1000u, 9u, 100u});
+    start(work_to_the_end);
+    CHECK(logged("crash record not stored: 2 of the same place are stored"));
+}
+
 static void the_newest_record_replaces_the_oldest(void)
 {
     blank_device();
@@ -479,6 +510,58 @@ static void a_text_that_the_medium_lost_leaves_no_record(void)
     crash((crash_t){0x1000u, 1u, 700u});
     start(work_with_a_lost_text);
     crux_file_fake_drop_writes(false);
+    CHECK(logged("crash record not stored, it stays in RAM: storage result=-8"));
+    CHECK(absent(1u) && !ram_is_blank());
+}
+
+static void make_the_ram_unreadable(void)
+{
+    shared->ram_readable = CRASH_DUMP_AT + 512u;
+}
+
+static void work_with_ram_that_fails(void)
+{
+    crux_file_fake_on_call(CRUX_FILE_FAKE_OPEN, 0u, make_the_ram_unreadable);
+    work_to_the_end();
+}
+
+/* The part before is written and reads back well, but it is not the record. */
+static void a_ram_that_reads_in_part_is_not_stored(void)
+{
+    blank_device();
+    crash((crash_t){0x1000u, 1u, 700u});
+    start(work_with_ram_that_fails);
+    shared->ram_readable = AREA;
+    CHECK(logged("crash record not stored, it stays in RAM: storage result=-8"));
+    CHECK(absent(1u) && !ram_is_blank());
+}
+
+/* The volume cuts the record to what the RAM still reads: its file is short, and so is the RAM. */
+static void cut_the_file(void)
+{
+    static uint8_t bytes[CRASH_DUMP_AT + 512u];
+    crux_file_t *file = NULL;
+    size_t length = 0u;
+
+    memcpy(bytes, shared->ram, sizeof bytes);
+    CHECK(crux_file_open_at(ROOT, "crash-1.bin", CRUX_FILE_CREATE_REPLACE, &file) == CRUX_FILE_OK);
+    CHECK(crux_file_write(file, bytes, sizeof bytes, &length) == CRUX_FILE_OK);
+    CHECK(crux_file_close(&file) == CRUX_FILE_OK);
+    make_the_ram_unreadable();
+}
+
+static void work_with_two_faults(void)
+{
+    crux_file_fake_on_call(CRUX_FILE_FAKE_OPEN, 1u, cut_the_file); /* the open for the compare */
+    work_to_the_end();
+}
+
+static void a_file_and_a_ram_that_end_together_are_not_the_record(void)
+{
+    blank_device();
+    crash((crash_t){0x1000u, 1u, 700u});
+    start(work_with_two_faults);
+    shared->ram_readable = AREA;
     CHECK(logged("crash record not stored, it stays in RAM: storage result=-8"));
     CHECK(absent(1u) && !ram_is_blank());
 }
@@ -757,7 +840,8 @@ static void list_the_records(void)
 
     CHECK(crux_framework_crash_store_next(0u, &entry) == CRASH_STORE_DONE);
     CHECK(entry.number == 1u && entry.bytes == CRASH_DUMP_AT + 100u);
-    CHECK(strncmp(entry.text, "crux crash record 1\nreason=25 pc=0x00001000\n", 44u) == 0);
+    CHECK(strncmp(entry.text, "crux crash record 1\nreason=25 pc=0x00001000 lr=0x00002001\n",
+                  58u) == 0);
     CHECK(crux_framework_crash_store_next(1u, &entry) == CRASH_STORE_DONE && entry.number == 2u);
     CHECK(crux_framework_crash_store_next(2u, &entry) == CRASH_STORE_DONE && entry.number == 0u);
     crux_file_fake_fail(CRUX_FILE_FAKE_DIR_READ, 1u, CRUX_FILE_ERR_IO);
@@ -885,11 +969,14 @@ int main(void)
     a_record_without_a_dump_is_stored_too();
     a_full_area_is_stored_whole();
     of_one_place_two_records_stay();
+    the_caller_is_part_of_the_place();
     the_newest_record_replaces_the_oldest();
     a_failed_write_costs_no_record();
     what_the_medium_lost_is_not_stored();
     a_file_that_differs_from_the_ram_is_not_stored();
     a_text_that_the_medium_lost_leaves_no_record();
+    a_ram_that_reads_in_part_is_not_stored();
+    a_file_and_a_ram_that_end_together_are_not_the_record();
     without_the_volume_the_ram_keeps_it();
     a_reset_at_any_change_loses_nothing();
     a_store_that_crashes_ends();

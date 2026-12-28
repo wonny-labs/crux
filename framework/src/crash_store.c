@@ -429,7 +429,8 @@ static void tidy(void)
     decide(&found);
 }
 
-/* The size of the next piece, whose bytes are then in piece. 0 at the end. */
+/* The size of the next piece, whose bytes are then in piece. 0 at the end, and before it when the
+ * RAM does not read. */
 static size_t next_piece(void)
 {
     const crash_memory_t *const memory = crux_framework_crash_port_memory();
@@ -456,6 +457,8 @@ static void write_piece(void)
     if (take > 0u) {
         result = crux_file_write(store.file, piece, take, &written);
         store.at += take;
+    } else if (store.at < store.size) {
+        result = CRUX_FILE_ERR_IO; /* the RAM does not read */
     } else {
         const name_t name = name_of(store.number, FILE_RECORD);
 
@@ -478,7 +481,8 @@ static void compare_piece(void)
     size_t length = 0u;
     crux_file_result_t result = read_whole(store.file, other, take > 0u ? take : 1u, &length);
 
-    if (result == CRUX_FILE_OK && (length != take || memcmp(piece, other, take) != 0)) {
+    if (result == CRUX_FILE_OK && ((take == 0u && store.at < store.size) || length != take ||
+                                   memcmp(piece, other, take) != 0)) {
         result = CRUX_FILE_ERR_IO;
     }
     store.at += take;
