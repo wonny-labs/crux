@@ -200,7 +200,7 @@ None implies another.
 **Bench image.** The management image built for the RT1060 EVKB board (`tests/zephyr/management_rt1060_compile`), described in [the bench image plan](rt1060-bench-image-plan.md).
 Not a product image.
 
-**west groups `crux-boot`, `crux-reliance`, `crux-secure-management`.** Optional groups of projects in `west.yml`, all off by default: MCUboot (`crux-boot`); the Reliance Edge file system, GPLv2 (`crux-reliance`); and the TLS, PSA and SSH stacks of the management services, Mbed TLS, TF-PSA-Crypto, wolfSSL, wolfSSH and wolfPSA (`crux-secure-management`, off by default so that an ordinary workspace fetches no GPLv3 source).
+**west groups `crux-boot`, `crux-reliance`, `crux-secure-management`.** Optional groups of projects in `west.yml`, all off by default: MCUboot, with zcbor for its serial recovery (`crux-boot`); the Reliance Edge file system, GPLv2 (`crux-reliance`); and the TLS, PSA and SSH stacks of the management services, Mbed TLS, TF-PSA-Crypto, wolfSSL, wolfSSH and wolfPSA (`crux-secure-management`, off by default so that an ordinary workspace fetches no GPLv3 source).
 
 **RAM load, trailer.** The MCUboot mode that copies the signed application to RAM and starts it there.
 The trailer is the state area at the end of an image slot (magic, `image_ok`, `copy_done`) that MCUboot and the image-state contract read and write.

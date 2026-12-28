@@ -4,7 +4,7 @@ manifest:
   # ordinary workspace fetches no GPLv3 stack. See patches/zephyr/README.md.
   # The crux-reliance group is off by default for the same reason: an ordinary
   # workspace does not fetch the GPLv2 Reliance Edge source.
-  # The crux-boot group holds MCUboot (Apache-2.0). It is off by default only to
+  # The crux-boot group holds MCUboot and zcbor (Apache-2.0). It is off by default only to
   # keep an ordinary workspace's fetch small.
   # The crux-rtt group holds the SEGGER RTT sources, which only development images
   # use (docs/rtt-development-console.md). It is off so that an ordinary workspace
@@ -43,6 +43,14 @@ manifest:
       remote: zephyrproject-rtos
       revision: d7a6b3d9f4e3c3781c27bf7b6c401fff9c6d4b46
       path: bootloader/mcuboot
+      groups:
+        - crux-boot
+    # MCUboot's serial recovery needs zcbor (Apache-2.0); no other Crux image does. The revision is the
+    # one in Zephyr's own west.yml at the tag above.
+    - name: zcbor
+      remote: zephyrproject-rtos
+      revision: 9164bd18dcd88ff9d9ef98279501fc1093571017
+      path: modules/lib/zcbor
       groups:
         - crux-boot
     # SEGGER RTT follows the revision in Zephyr's own west.yml at the tag above. Zephyr
