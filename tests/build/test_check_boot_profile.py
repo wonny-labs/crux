@@ -4,8 +4,8 @@
 
 The check reads the resolved `.config` of MCUboot and of the application, the MCUboot ELF and, optionally, the
 eMMC boot image or signed binary made from it. The profile named by --profile lists the settings it forbids and
-requires, the existing secure-boot rules it applies, and its key rules. Only `bench` is defined; `qualification`
-and `shipping` are refused until they are.
+requires, the existing secure-boot rules it applies, and its key rules. `bench` and `qualification` are defined;
+`shipping` is refused until it is.
 
 The bench profile fails a build with
 * MCUboot serial recovery (CONFIG_MCUBOOT_SERIAL and the options of Kconfig.serial_recovery),
@@ -20,9 +20,14 @@ The bench profile fails a build with
 * a published MCUboot test key or a development key named in the MCUboot .config or embedded in an MCUboot
   image.
 
+The qualification profile fails a build for each of these reasons, and also with
+* MCUboot's fault-injection hardening at any level but medium (CONFIG_BOOT_FIH_PROFILE_MEDIUM not y),
+* fewer than two different trusted keys (rule "trusted-keys": the active and the standby key).
+
 Sources read for the option names, at the pins of west.yml (MCUboot d7a6b3d9, Zephyr 41d10b59):
 * MCUboot boot/zephyr/Kconfig: MCUBOOT_HW_DOWNGRADE_PREVENTION ("HW based downgrade prevention"); no symbol of
-  that file names a shell.
+  that file names a shell. The choice BOOT_FAULT_INJECTION_HARDENING_PROFILE: BOOT_FIH_PROFILE_OFF (the default),
+  _LOW, _MEDIUM and _HIGH.
 * MCUboot boot/zephyr/Kconfig.serial_recovery: MCUBOOT_SERIAL and the BOOT_SERIAL_*, BOOT_MGMT_* and
   ENABLE_MGMT_PERUSER options.
 * Zephyr subsys/shell/Kconfig: SHELL ("Shell"); it defines no login.
@@ -142,6 +147,8 @@ class ProfileCase(unittest.TestCase):
     """A good bench build in a temporary directory: two stand-in keys, both .config files, an ELF holding the
     two public keys, and a development-key digest file that names a third key."""
 
+    profile = "bench"
+
     def setUp(self):
         self.assertIsNotNone(CHECK, f"{SCRIPT.relative_to(REPO)} does not exist")
         self.tmp = Path(tempfile.mkdtemp())
@@ -178,7 +185,8 @@ class ProfileCase(unittest.TestCase):
             path.write_text(content, encoding="utf-8")
         return str(path)
 
-    def arguments(self, profile="bench", mcuboot=None, app=None, elf=None, images=(), dev=True, extra=()):
+    def arguments(self, profile=NOT_SET, mcuboot=None, app=None, elf=None, images=(), dev=True, extra=()):
+        profile = self.profile if profile is NOT_SET else profile
         mcuboot_path = self.write("build/mcuboot.config", config_text({**self.mcuboot_options, **(mcuboot or {})}))
         app_path = self.write("build/app.config", config_text({**self.app_options, **(app or {})}))
         elf_path = self.write("build/zephyr.elf", elf if elf is not None else elf_bytes(spki(POINT_A),
@@ -373,6 +381,63 @@ class KeyTest(ProfileCase):
             self.assertNotRegex(path.read_text(encoding="utf-8"), r"[0-9a-fA-F]{64}", path.name)
 
 
+class QualificationCase(ProfileCase):
+    """The same build with MCUboot's fault-injection hardening at medium, judged by the qualification profile."""
+
+    profile = "qualification"
+
+    def setUp(self):
+        super().setUp()
+        self.mcuboot_options.update({"CONFIG_BOOT_FIH_PROFILE_OFF": NOT_SET, "CONFIG_BOOT_FIH_PROFILE_LOW": NOT_SET,
+                                     "CONFIG_BOOT_FIH_PROFILE_MEDIUM": "y", "CONFIG_BOOT_FIH_PROFILE_HIGH": NOT_SET})
+
+
+class QualificationForbiddenTest(QualificationCase, BenchForbiddenTest):
+    """Every item that the bench profile forbids fails the qualification profile too."""
+
+
+class QualificationKeyTest(QualificationCase, KeyTest):
+    """The key rules of the bench profile hold for the qualification profile too."""
+
+
+class QualificationTest(QualificationCase):
+    """The pass, and the rules that the bench profile does not have."""
+
+    def test_the_qualification_fixture_build_passes(self):
+        code, out, err = self.run_main(self.arguments())
+        self.assertEqual(0, code, err)
+        self.assertIn("qualification", out)
+        self.assertIn("not booted", out)
+
+    def test_a_hardening_level_other_than_medium_fails(self):
+        medium = "CONFIG_BOOT_FIH_PROFILE_MEDIUM"
+        for level in ("CONFIG_BOOT_FIH_PROFILE_OFF", "CONFIG_BOOT_FIH_PROFILE_LOW", "CONFIG_BOOT_FIH_PROFILE_HIGH"):
+            with self.subTest(level=level):
+                self.assertVerdict(1, self.arguments(mcuboot={medium: NOT_SET, level: "y"}), medium)
+        with self.subTest(level="none named"):
+            self.assertVerdict(1, self.arguments(mcuboot={medium: None}), medium)
+
+    def test_the_bench_profile_does_not_judge_the_hardening_level(self):
+        for level in ("OFF", "MEDIUM"):
+            with self.subTest(level=level):
+                self.assertVerdict(0, self.arguments(profile="bench", mcuboot={
+                    "CONFIG_BOOT_FIH_PROFILE_MEDIUM": NOT_SET, f"CONFIG_BOOT_FIH_PROFILE_{level}": "y"}))
+
+    def test_one_trusted_key_fails(self):
+        self.assertVerdict(1, self.arguments(mcuboot={"CONFIG_BOOT_SIGNATURE_KEY_FILE": f'"{self.active}"'}),
+                           "CONFIG_BOOT_SIGNATURE_KEY_FILE", "standby")
+
+    def test_every_rule_of_the_bench_profile_is_in_the_qualification_profile(self):
+        bench, qualification = (json.loads((PROFILES / f"{name}.json").read_text(encoding="utf-8"))
+                                for name in ("bench", "qualification"))
+        self.assertLessEqual(set(bench["checks"]), set(qualification.get("checks", [])))
+        self.assertEqual(bench["keys"], qualification.get("keys"))
+        for image in ("mcuboot", "application"):
+            for kind, options in bench[image].items():
+                with self.subTest(image=image, kind=kind):
+                    self.assertLessEqual(set(options), set(qualification.get(image, {}).get(kind, {})))
+
+
 class ProfileSelectionTest(ProfileCase):
     def test_a_missing_profile_is_refused_with_the_known_names(self):
         err = self.assertVerdict(2, self.arguments(profile=None), "bench", "qualification", "shipping")
@@ -382,9 +447,7 @@ class ProfileSelectionTest(ProfileCase):
         self.assertVerdict(2, self.arguments(profile="lab"), "lab", "bench", "qualification", "shipping")
 
     def test_an_undefined_profile_is_refused(self):
-        for name in ("qualification", "shipping"):
-            with self.subTest(profile=name):
-                self.assertVerdict(2, self.arguments(profile=name), "not yet defined")
+        self.assertVerdict(2, self.arguments(profile="shipping"), "not yet defined")
 
     def test_the_profiles_in_the_repository(self):
         self.assertEqual({"bench", "qualification", "shipping"}, {path.stem for path in PROFILES.glob("*.json")})
