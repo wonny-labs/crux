@@ -390,8 +390,10 @@ GPL-3.0-or-later or commercial. A product builds it as [the template says](../..
   leaves SSH off. That option (`CONFIG_CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY`) needs web management, so at the
   pinned Zephyr no image has both.
 - **Commands.** An SSH session has the built-in commands of Crux and, with [network settings](#network-address), `network show` and `network set`. Of the framework's own commands, only
-  those of the [log files](#log-files) run over SSH. A product command runs over SSH only with `CONFIG_CRUX_FRAMEWORK_APP_COMMANDS_SSH`.
-- **Files.** SFTP serves the [file area](#file-area), with its roles and limits, and the [log files](#log-files) to read. An area has no subdirectories over
+  those of the [log files](#log-files) and of the [stored crash records](crash-dump.md#store-the-record-as-files)
+  (`crash list`, `crash clear`) run over SSH. A product command runs over SSH only with `CONFIG_CRUX_FRAMEWORK_APP_COMMANDS_SSH`.
+- **Files.** SFTP serves the [file area](#file-area), with its roles and limits, and to read the [log files](#log-files)
+  (area `logs`) and the stored crash records (area `crashes`, for `access.manage` only). An area has no subdirectories over
   SFTP, and a path of 256 bytes or more ends the connection ([SFTP design](../sftp-design.md)).
 
 The scenario `tests/framework/ssh` runs SSH on `native_sim`; no CI job runs it. Status:

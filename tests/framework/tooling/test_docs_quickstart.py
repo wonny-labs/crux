@@ -356,6 +356,8 @@ class Counts(NativePage):
         self.assertEqual(75, sum(ztest_count(d) + len(harness_configurations(d)) for d in folders))
         self.assertIn("31 of 31 executed test configurations passed", self.text)
         self.assertIn("75 of 75 executed test cases passed", self.text)
+        for page in ("tutorial.md", "native-setup.md"):
+            self.assertIn("All 31 Twister ids", read(ROOT / "docs" / "framework" / page), page)
 
     def test_the_page_lists_every_twister_id_of_the_framework_directory(self):
         for identifier in self.twister_ids():

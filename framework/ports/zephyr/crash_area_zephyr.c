@@ -6,8 +6,8 @@
  * (crash_zephyr.c) writes it in a fault, and the next start reads, stores and erases it. It is
  * apart from the backend, so that a native_sim image, which has no core dump, can run the store.
  *
- * Status: run in host tests, on native_sim and on an emulated Cortex-M7 (QEMU); never run on a
- * board. That a reset of a board keeps this memory has not been shown.
+ * Status: run in host tests and on native_sim, where a test driver stands for the RAM; never run on
+ * a Cortex-M, emulated or real. That a reset of a board keeps this memory has not been shown.
  */
 
 #include "../../src/crash_port.h"

@@ -145,7 +145,8 @@ config CRUX_FRAMEWORK_SSH
 	  device's, from the credential store, made at the first start; the log shows its
 	  public fingerprint. With CONFIG_CRUX_SSH_CLI an SSH session has the commands of the
 	  serial console that allow the SSH channel, so that console must be on. Of the
-	  framework's own commands, "log status" and "log file" allow it. With CONFIG_CRUX_SSH_SFTP the step
+	  framework's own commands, "log status", "log file", "crash list" and "crash clear"
+	  allow it. With CONFIG_CRUX_SSH_SFTP the step
 	  first starts the file area (CRUX_FRAMEWORK_FILE_AREA), and SFTP serves it. A factory
 	  reset stops SSH, which ends every session, before it empties the area. A refused
 	  start leaves the device running without SSH. The SSH threads have no task watchdog
@@ -159,7 +160,9 @@ config CRUX_FRAMEWORK_FILE_AREA
 	help
 	  Start the Crux File service with one area, "files", on the directory "sftp" of the
 	  framework's volume (framework/compose/file_area_start.c), and with
-	  CRUX_FRAMEWORK_LOG_FILE the read-only area "logs". SFTP needs the area, so an
+	  CRUX_FRAMEWORK_LOG_FILE the read-only area "logs", and with
+	  CRUX_FRAMEWORK_CRASH_DUMP_STORE the read-only area "crashes", which needs
+	  access.manage. SFTP needs the area "files", so an
 	  image with SSH and CONFIG_CRUX_SSH_SFTP always has it, and the ssh step starts it. The
 	  update commands (CRUX_FRAMEWORK_UPDATE) need it too, and it then starts before the command
 	  line. Without either a product may turn it on for its own commands; it starts before the
@@ -479,10 +482,10 @@ config CRUX_FRAMEWORK_CRASH_DUMP_STORE
 	  that manages accounts reads the files over SFTP in the area "crashes" and uses the
 	  commands "crash list" and "crash clear" (docs/framework/crash-dump.md).
 
-	  Off by default: no board has shown yet that a reset keeps the record. And a file
-	  stays where a power cycle erases the RAM: it can hold passwords and keys of the
-	  thread that failed, unencrypted, until it is cleared, replaced by a newer record or
-	  removed by a factory reset.
+	  Off by default; a product may turn it on. No board has shown yet that its RAM
+	  keeps the record. A file stays where a power cycle erases the RAM: it can hold
+	  passwords and keys of the thread that failed, unencrypted, until it is cleared,
+	  replaced by a newer record or removed by a factory reset.
 
 config CRUX_FRAMEWORK_CRASH_DUMP_FILES
 	int "Crash records that stay on the volume"
