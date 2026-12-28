@@ -623,13 +623,11 @@ static void after_a_close_nothing_starts_it_again(void)
     blank();
     start();
     CHECK(crux_framework_log_file_close());
-    CHECK(!fake.running && fake.erased == 1);
+    CHECK(!fake.running && fake.erased == 0); /* The factory reset erases the lines in RAM. */
     CHECK(crux_framework_log_file_enable(true) == LOG_FILE_BUSY);
     CHECK(crux_framework_log_file_clear(&cleared) == LOG_FILE_BUSY);
     CHECK(!fake.running && fake.saves == 0);
     CHECK(crux_framework_log_file_close()); /* the operator repeats the factory reset */
-    fake.erase = CRUX_ERR_IO;
-    CHECK(!crux_framework_log_file_close()); /* a factory reset leaves nothing unsaid */
 }
 
 int main(void)

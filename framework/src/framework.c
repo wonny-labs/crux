@@ -1803,6 +1803,28 @@ void crux_framework_control_image_health(image_health_inputs_t *inputs)
 }
 #endif
 
+/* What a password or a key can still be in: the RAM that a reset keeps. False when a part of it was
+ * not erased. The factory reset then goes on, because a memory that fails for good must not block
+ * it, and ends as failed. */
+static bool erase_kept_ram(void)
+{
+    bool erased = true;
+
+#ifdef CONFIG_CRUX_FRAMEWORK_LOG_FILE
+    if (crux_log_file_erase_kept() != CRUX_OK) {
+        say(CRUX_LOG_ERROR, "factory reset: log lines in RAM not erased, cut the power");
+        erased = false;
+    }
+#endif
+#ifdef CONFIG_CRUX_FRAMEWORK_CRASH_DUMP
+    if (!crux_framework_crash_port_erase()) {
+        say(CRUX_LOG_ERROR, "factory reset: crash record in RAM not erased, cut the power");
+        erased = false;
+    }
+#endif
+    return erased;
+}
+
 /* The factory reset on the reboot thread. An application that is still running fails it before
  * anything is removed: its stop returned an error, which the supervisor handles as a hang
  * (run_stop()), or the reset could not be planned, so nothing stopped it, and one of its threads
@@ -1813,7 +1835,8 @@ void crux_framework_control_image_health(image_health_inputs_t *inputs)
  * it; a server that does not stop fails the reset before anything is removed. So does a file log
  * whose write does not end in time (LOG_FILE_CLOSE_MS). With the update commands a restart that
  * goes on over an update that hangs also fails it first, because the stop of SSH would wait for
- * that update's session. */
+ * that update's session. The kept RAM goes before the accounts, whose erase ends the factory
+ * reset, so a reset in between leaves a device that still needs a login. */
 static management_port_status_t factory_reset(void)
 {
 #ifdef CONFIG_CRUX_FRAMEWORK_UPDATE
@@ -1840,14 +1863,10 @@ static management_port_status_t factory_reset(void)
         return MANAGEMENT_PORT_ERR_STEP_FAILED;
     }
 #endif
-#ifdef CONFIG_CRUX_FRAMEWORK_CRASH_DUMP
-    /* A dump can hold a password or a key. */
-    if (!crux_framework_crash_port_erase()) {
-        say(CRUX_LOG_ERROR, "factory reset: the crash record was not erased, nothing was removed");
-        return MANAGEMENT_PORT_ERR_STEP_FAILED;
-    }
-#endif
-    return crux_framework_mgmt_port_factory_reset();
+    const bool erased = erase_kept_ram();
+    const management_port_status_t result = crux_framework_mgmt_port_factory_reset();
+
+    return result == MANAGEMENT_PORT_OK && !erased ? MANAGEMENT_PORT_ERR_STEP_FAILED : result;
 }
 
 /* Apart and not inlined, so that its text is not on the stack during the factory reset. */

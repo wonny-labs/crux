@@ -226,8 +226,10 @@ The command answers `restart requested`. The reset then runs before the restart,
 `!setup` at the login prompt.
 
 It removes every entry below the application data root, below the [file area](#file-area) (after it stops SSH,
-which ends every SSH and SFTP session) and below the [log files](#log-files)' directory (after it stops the file log and erases the lines that a reset keeps),
+which ends every SSH and SFTP session) and below the [log files](#log-files)' directory (after it stops the file log),
 in every image with Access, then the settings file, and then erases the accounts.
+Before that it overwrites what the image keeps in RAM over a reset: the last log lines and the
+[crash record](crash-dump.md).
 The address of the device goes back to [the default one](#network-address).
 Before it removes anything it waits for a save that is running, saves the changes that nobody had saved, and ends
 saving until the restart; the settings file that it then removes holds them. Open console and
@@ -243,11 +245,12 @@ its blocks; the erase method is a product decision ([specification section 5.3](
 | An ordinary restart was requested and has not begun | The factory reset joins it: that restart removes the data | Nothing |
 | The reset call itself returns (not expected on a target) | The factory reset has already run: after `factory reset done` the data is gone, after `factory reset failed` some or all of it may remain. The device does not restart, and until it does, no setting can be shown, changed or saved, and SSH stays stopped | Reset the device; repeat the factory reset if the log says that it failed |
 | The application's stop returned an error, or nothing stopped it | Nothing is removed; the log says `application not stopped, nothing removed; see safe mode`; the device restarts | Repeat it; if it is refused again, use safe mode (below) |
-| Running saves do not end within 10 seconds in all (5 seconds for one), or a changed setting cannot be saved | Nothing is removed (`a save could not be ended`); the device restarts. Some or all of the changes that nobody had saved may now be saved: the factory reset saves them in the order of the configuration table and stops at the first failure. The others are lost | Repeat it |
+| Running saves do not end within 10 seconds in all (5 seconds for one), or a changed setting cannot be saved | Nothing is removed (`a save could not be ended`); the device restarts. Some or all of the changes that nobody had saved may now be saved: the factory reset saves them in the order of the configuration table and stops at the first failure. The others are lost. The log lines and the crash record in RAM are gone already | Repeat it |
 | The settings store did not become ready at the start (`configuration saving not ready`) | No setting can be saved in this boot, so the factory reset goes on without the save | Nothing |
 | An update has hung, in an image with the [update commands](#update-commands) (`an update hangs, nothing was removed`) | Nothing is removed; the device restarts | Repeat it after the restart |
 | SSH does not stop, or is still starting | Nothing is removed (`ssh did not stop`) | Repeat it |
 | The file log does not stop: a write does not end within 5 seconds, for example because the volume hangs, or an operator is changing or clearing the log files (`the file log did not stop, nothing was removed`) | Nothing is removed; the device restarts. When the volume hangs, the watchdog can reset the device first, and that reset counts towards safe mode | Repeat it after the restart |
+| The log lines or the crash record in RAM cannot be overwritten (`... in RAM not erased, cut the power`) | Everything else is removed, and the factory reset ends as failed | Cut the power, which clears RAM. When the message comes back, the memory or its driver is at fault |
 | An entry or the settings file cannot be removed, a directory cannot be read (for example a file named `sftp`), or a path is 256 bytes or longer | The reset fails before the accounts are erased; some data may already be gone | Repeat it; if it fails again, the volume needs repair or preparation |
 | A root holds more than 1024 entries, files and directories together | The reset removes 1024 and fails before the accounts are erased | Repeat it; each repeat removes the next 1024 |
 | The account erase fails, or power is lost during it | Accounts can come back | Repeat it until it ends with `result=0` |
@@ -327,7 +330,8 @@ says what a file holds, when lines are written and what can be lost. This sectio
   reset cause.
 - **Last lines before a reset.** With the devicetree node `crux_log_file_kept` the lines that were not in a file yet stay
   in RAM, and the next start writes them first ([rules](../logging-contract.md#lines-that-a-reset-keeps)). No board has
-  run it.
+  run it. With `CONFIG_CRUX_LOG_FILE=y` and `CONFIG_CRUX_FRAMEWORK_LOG_FILE=n` the product runs the file log, and a factory
+  reset does not erase these lines: the product calls `crux_log_file_stop()` and `crux_log_file_erase_kept()` itself.
 - **Safe mode.** The file log runs there too.
 - **Restart.** A planned restart waits up to 500 ms for the last lines. A reset by the watchdog or a fatal error does not.
 

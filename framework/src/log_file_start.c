@@ -394,7 +394,7 @@ bool crux_framework_log_file_close(void)
     if (crux_log_file_sync(LOG_FILE_CLOSE_MS) == CRUX_ERR_TIMEOUT) {
         return false;
     }
-    return crux_log_file_stop() == CRUX_OK && crux_log_file_erase_kept() == CRUX_OK;
+    return crux_log_file_stop() == CRUX_OK;
 }
 
 void crux_framework_log_file_sync(void)
