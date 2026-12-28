@@ -74,7 +74,7 @@ ADR-0001 is Accepted. Not every interface has an assigned tier, and only some pu
 
 ### Template board run
 
-The application template (`templates/product/app`), built with `-DFILE_SUFFIX=wolf_ssh` and `development.conf`, ran on an RT1060-EVKB with its files on a RAM disk. It ran in three rounds, each built from a different state of a copy of this source, not from a revision of this repository. The results come from builds with a 4096-byte network receive stack, the default of this source for this configuration (`zephyr/Kconfig`); one round set it by hand. Its log is not published, so it is not counted as E4. Not run: `test fault`, `crux_app_restart()`, the update commands and web management.
+The application template (`templates/product/app`), built with `-DFILE_SUFFIX=wolf_ssh` and `development.conf`, ran on an RT1060-EVKB with its files on a RAM disk. It ran in three rounds, each built from a different state of a copy of this source, not from a revision of this repository. The results come from builds with a 4096-byte network receive stack, the default of this source for this configuration (`zephyr/Kconfig`); one round set it by hand. Its log is not published, so it is not counted as E4. Not run: `test fault`, `crux_app_restart()`, the update commands, web management and an interactive SSH shell.
 
 ## Readiness table
 

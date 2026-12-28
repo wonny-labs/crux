@@ -25,7 +25,7 @@ frontend tracks rebase onto.
 | A composition that serves these routes | **Not in #187.** [The services image](native-management-services.md) of #242 does, over HTTPS. | `native_sim` |
 | `native_sim` | **Not run by #187.** Run later in [the services image](native-management-services.md), and in the browser cases of [#220](web-e2e-native.md). | `native_sim` |
 | RT1060 compile of the new sources | **Compiled in CI.** The [Mbed management image](rt1060-mbed-management-image.md), which `psa-crypto.yml` cross-builds, compiles them. | |
-| Anything on a board | Not run. No hardware was operated. | |
+| Anything on a board | No published board record. | |
 
 ## Routes
 
