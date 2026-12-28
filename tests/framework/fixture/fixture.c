@@ -44,6 +44,8 @@ static crux_app_channel_t worker_channel;
 static crux_app_channel_t monitor_channel;
 static atomic_t stop_requested;
 static atomic_t fault_wanted;
+static atomic_t worker_silent;
+static atomic_t monitor_silent;
 static atomic_t counter;
 static atomic_t inits;
 static atomic_t starts;
@@ -97,7 +99,9 @@ static void worker_run(void *unused0, void *unused1, void *unused2)
         const uint32_t loops = (uint32_t)atomic_inc(&counter) + 1u;
 
         if (behaviour != FIXTURE_THREAD_STALLS || loops <= STALL_AFTER) {
-            crux_app_channel_feed(context, worker_channel);
+            if (atomic_get(&worker_silent) == 0) {
+                crux_app_channel_feed(context, worker_channel);
+            }
         } else if (loops == STALL_AFTER + 1u) {
             say(CRUX_LOG_WARN, "worker stops feeding its channel");
         }
@@ -127,7 +131,9 @@ static void monitor_run(void *unused0, void *unused1, void *unused2)
     ARG_UNUSED(unused1);
     ARG_UNUSED(unused2);
     while (atomic_get(&stop_requested) == 0) {
-        crux_app_channel_feed(context, monitor_channel);
+        if (atomic_get(&monitor_silent) == 0) {
+            crux_app_channel_feed(context, monitor_channel);
+        }
         k_msleep(LOOP_MS);
     }
 }
@@ -157,7 +163,9 @@ static int fixture_init(crux_app_context_t *given)
     const crux_app_result_t worker =
         crux_app_channel_register(given, "worker", RELOAD_MS, &worker_channel);
     const crux_app_result_t monitor =
-        crux_app_channel_register(given, "monitor", RELOAD_MS, &monitor_channel);
+        behaviour == FIXTURE_REPORT_ONLY
+            ? crux_app_channel_register_report_only(given, "monitor", RELOAD_MS, &monitor_channel)
+            : crux_app_channel_register(given, "monitor", RELOAD_MS, &monitor_channel);
     const crux_app_result_t status = crux_app_status_register(given, items, 1u);
     const crux_config_result_t initialised = crux_config_init(&period, &period_spec);
     /* No save provider in this image: a load gives the default (section 5.4, stage 4). */
@@ -295,6 +303,12 @@ int fixture_last_stop_reason(void)
 void fixture_report_fault(void)
 {
     atomic_set(&fault_wanted, 1);
+}
+
+void fixture_feed(bool worker, bool monitor)
+{
+    atomic_set(&worker_silent, worker ? 0 : 1);
+    atomic_set(&monitor_silent, monitor ? 0 : 1);
 }
 
 unsigned fixture_inits(void)

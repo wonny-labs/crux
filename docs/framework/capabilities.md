@@ -110,25 +110,43 @@ and cleared.
 
 ### Alarm without a reset
 
-A hang of time synchronisation, or of the SSH server or one of its connections (SFTP included), does not reset the
-device. It raises an alarm, which ends when the service makes progress again or the device restarts:
+A hang of time synchronisation, of the SSH server or one of its connections (SFTP included), or of an application
+thread with a [report-only channel](#report-only-channel-of-an-application) does not reset the device. It raises an alarm,
+which ends when progress returns, when an operator stops the application (its channels only) or when the device restarts:
 
 | Where | What it shows |
 |---|---|
-| Log, warning, once per hang | `no progress service=<time or ssh> age=<ms> ms: alarm only, no reset` |
-| Log, information, when progress returns | `progress again service=<time or ssh> after=<ms> ms` |
+| Log, warning, once per hang | `no progress service=<time or ssh> age=<ms> ms: alarm only, no reset`; for an application thread `channel=<name>` in place of the service |
+| Log, information, when progress returns | `progress again service=<time or ssh> after=<ms> ms`, or `channel=<name>` |
 | Status items `device.health.time` and `device.health.ssh` (with SSH only) | `degraded` meanwhile |
+| Status item `device.late_channel` | The name of the first late application channel, otherwise `none` |
 
-The alarm comes after the query timeout plus 5.6 s for time synchronisation and after 60 s for SSH, plus up to one pass
-of the supervisor. These limits are not measured. The hung thread is not stopped, so a hung SSH connection keeps its
-place until a restart. `device.health.time` is `healthy` while the clock is synchronised by a recent answer.
+The alarm comes after the query timeout plus 5.6 s for time synchronisation, after 60 s for SSH and after the reload
+period of an application channel, plus up to two passes of the supervisor. The first two limits are not measured. The
+hung thread is not stopped, so a hung SSH connection keeps its place until a restart. `device.health.time` is `healthy`
+while the clock is synchronised by a recent answer.
 
 A running update prevents the alarm for SSH, because an update over SSH holds its connection for longer than 60 s. It
 does not end an alarm that is already raised.
 
 The alarm for SSH needs Crux's progress reports. When the framework cannot register for them, the log has the error
 `crux service progress not registered: those threads are supervised indirectly only` once at the start. There is then no
-alarm for SSH, and `device.health.ssh` stays `healthy` during a hang. The alarm for time synchronisation is not affected.
+alarm for SSH, and `device.health.ssh` stays `healthy` during a hang. The other alarms are not affected.
+
+### Report-only channel of an application
+
+An application chooses the alarm for one of its threads when it registers the channel in `init`, with
+`crux_app_channel_register_report_only()` of `<crux/app.h>` (Experimental) in place of `crux_app_channel_register()`.
+Every other channel still resets the device. Use it only for a thread that the application can lose:
+
+- The hung thread keeps its stack, locks and sockets. When another thread waits for it and that thread has a normal
+  channel, the device resets.
+- `stop` must still end every thread. When it cannot end the hung one, an operator stop, a planned restart or a reported
+  fault of the application ends in a fault reset. `crux_app_restart()` does not call `stop`.
+- A new image can be confirmed while such a channel is late, because the device state does not change.
+- A thread that gets no processor time looks like one that hangs, and a thread that is often late writes a line each time.
+
+The scenario `tests/framework/application` shows it on `native_sim`. No board has run it.
 
 ## Web management
 

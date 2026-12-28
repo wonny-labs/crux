@@ -20,7 +20,7 @@ static struct {
 } seen[SERVICE_ALARM_COUNT];
 
 static const char *const names[SERVICE_ALARM_COUNT] = {"time", "ssh"};
-_Static_assert(SERVICE_ALARM_COUNT == 2, "names lists every service");
+_Static_assert(SERVICE_ALARM_CHANNEL == 2, "names lists every service of the framework");
 
 static bool known(service_alarm_t alarm)
 {

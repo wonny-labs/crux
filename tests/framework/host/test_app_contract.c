@@ -47,6 +47,7 @@ static struct {
     int start_result;
     int stop_result;
     unsigned channels_in_init; /* channels init registers: "a", "b", ... */
+    unsigned report_only;      /* one bit per channel that init registers as report only */
     bool status_in_init;
     app_contract_status_t last_register;
     app_stop_reason_t last_reason;
@@ -83,8 +84,11 @@ static int fake_init(void *argument)
     for (unsigned index = 0; index < app.channels_in_init; index++) {
         size_t got = 99u;
 
-        app.last_register =
-            crux_framework_contract_add_channel(app.contract, channel_names[index], 100u, &got);
+        app.last_register = (app.report_only & (1u << index)) != 0u
+                                ? crux_framework_contract_add_report_only(
+                                      app.contract, channel_names[index], 100u, &got)
+                                : crux_framework_contract_add_channel(
+                                      app.contract, channel_names[index], 100u, &got);
         if (app.last_register == APP_CONTRACT_OK) {
             CHECK(got == index);
         }
@@ -123,8 +127,8 @@ static void fake_safe_state(void *argument)
     note("safe");
 }
 
-/* The fake task watchdog: handles count up from 10, so that a test can tell a handle from an index.
- */
+/* The fake of what watches the channels: handles count up from 10, so that a test can tell a handle
+ * from an index. */
 static struct {
     int next_handle;
     int fail_at; /* the add with this number (from 1) fails; 0 for none */
@@ -133,19 +137,21 @@ static struct {
     int last_fed;
 } port;
 
-static int fake_add(void *context, const char *name, uint32_t reload_ms)
+static int fake_add(void *context, size_t index, const app_requirement_t *requirement)
 {
     char word[48];
 
     CHECK(context == &port);
-    CHECK(reload_ms > 0u);
+    CHECK(requirement->reload_ms > 0u);
+    CHECK(strcmp(requirement->name, channel_names[index]) == 0);
     port.adds++;
     if (port.adds == port.fail_at) {
-        (void)snprintf(word, sizeof word, "add-%s-refused", name);
+        (void)snprintf(word, sizeof word, "add-%s-refused", requirement->name);
         note(word);
         return -1;
     }
-    (void)snprintf(word, sizeof word, "add-%s", name);
+    (void)snprintf(word, sizeof word, "%s-%s", requirement->report_only ? "report" : "add",
+                   requirement->name);
     note(word);
     port.active++;
     return port.next_handle++;
@@ -297,7 +303,9 @@ static void test_capacity_and_duplicates_are_refused_in_init(void)
 
 static app_contract_t *registering;
 static app_contract_status_t duplicate_result;
+static app_contract_status_t duplicate_report_result;
 static app_contract_status_t zero_result;
+static app_contract_status_t zero_report_result;
 static app_contract_status_t long_result;
 static app_contract_status_t table_twice_result;
 static app_contract_status_t empty_table_result;
@@ -309,7 +317,10 @@ static int init_with_bad_registrations(void *argument)
     (void)argument;
     CHECK(crux_framework_contract_add_channel(registering, "same", 10u, &index) == APP_CONTRACT_OK);
     duplicate_result = crux_framework_contract_add_channel(registering, "same", 20u, &index);
+    duplicate_report_result =
+        crux_framework_contract_add_report_only(registering, "same", 20u, &index);
     zero_result = crux_framework_contract_add_channel(registering, "zero", 0u, &index);
+    zero_report_result = crux_framework_contract_add_report_only(registering, "zero", 0u, &index);
     long_result = crux_framework_contract_add_channel(
         registering, "a name that is longer than thirty-one bytes", 10u, &index);
     CHECK(crux_framework_contract_add_channel(registering, NULL, 10u, &index) ==
@@ -336,7 +347,9 @@ static void test_bad_registrations_are_refused(void)
     crux_framework_contract_init(&contract, &given, &channel_port, 4u);
     CHECK(crux_framework_contract_run_init(&contract) == 0);
     CHECK(duplicate_result == APP_CONTRACT_ERR_DUPLICATE);
+    CHECK(duplicate_report_result == APP_CONTRACT_ERR_DUPLICATE);
     CHECK(zero_result == APP_CONTRACT_ERR_INVALID);
+    CHECK(zero_report_result == APP_CONTRACT_ERR_INVALID);
     CHECK(long_result == APP_CONTRACT_ERR_INVALID);
     CHECK(table_twice_result == APP_CONTRACT_ERR_DUPLICATE);
     CHECK(empty_table_result == APP_CONTRACT_ERR_INVALID);
@@ -432,6 +445,47 @@ static void test_operator_stop_and_start(void)
     CHECK(crux_framework_contract_starts(&contract) == 2u);
     /* A second operator start while running is not a start. */
     CHECK(crux_framework_contract_start(&contract, &go, true) == APP_RUN_NOT_NOW);
+}
+
+/* A report-only channel (section 4.4) has the lifecycle of every other channel, and only its own
+ * registration says so. */
+static void test_a_report_only_channel_follows_the_same_lifecycle(void)
+{
+    app_contract_t contract;
+
+    reset(&contract, 4u);
+    app.channels_in_init = 3u;
+    app.report_only = 1u << 1;
+    CHECK(crux_framework_contract_run_init(&contract) == 0);
+    CHECK(app.last_register == APP_CONTRACT_OK);
+    CHECK(strcmp(crux_framework_contract_name_requirement(&contract, 1u), "b") == 0);
+    CHECK(crux_framework_contract_start(&contract, &go, false) == APP_RUN_STARTED);
+    CHECK(strcmp(trace, "init add-a report-b add-c start") == 0);
+    crux_framework_contract_feed(&contract, 1u);
+    CHECK(port.last_fed == 11);
+
+    trace_clear();
+    CHECK(crux_framework_contract_stop(&contract, APP_STOP_OPERATOR) == APP_STOPPED_OK);
+    CHECK(crux_framework_contract_start(&contract, &go, true) == APP_RUN_STARTED);
+    CHECK(strcmp(trace, "stop safe remove-10 remove-11 remove-12 add-a report-b add-c start") == 0);
+}
+
+static void test_a_report_only_channel_is_refused_like_any_other(void)
+{
+    app_contract_t contract;
+    size_t index = 0u;
+
+    /* Both kinds share one capacity. */
+    reset(&contract, 2u);
+    app.channels_in_init = 3u;
+    app.report_only = 1u << 2;
+    CHECK(crux_framework_contract_run_init(&contract) == 0);
+    CHECK(app.last_register == APP_CONTRACT_ERR_FULL);
+    CHECK(crux_framework_contract_requirements(&contract) == 2u);
+    CHECK(crux_framework_contract_add_report_only(&contract, "x", 10u, &index) ==
+          APP_CONTRACT_ERR_CLOSED);
+    CHECK(crux_framework_contract_add_report_only(NULL, "x", 10u, &index) ==
+          APP_CONTRACT_ERR_INVALID);
 }
 
 /* An operator start from stopped with a start prerequisite that is not healthy does nothing. */
@@ -711,6 +765,8 @@ int main(void)
     test_a_failed_activation_deletes_what_it_activated();
     test_a_failed_start_cleans_up_and_enters_fault();
     test_operator_stop_and_start();
+    test_a_report_only_channel_follows_the_same_lifecycle();
+    test_a_report_only_channel_is_refused_like_any_other();
     test_operator_start_checks_the_prerequisites();
     test_a_hold_and_the_operator_start_that_ends_it();
     test_a_failed_operator_start_from_held_enters_fault();

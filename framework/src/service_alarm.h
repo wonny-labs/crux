@@ -3,9 +3,10 @@
 #define SERVICE_ALARM_H
 
 /*
- * The alarm for a service whose hang is reported and does not reset the device (specification
- * section 4.3): time synchronisation, and SSH with file transfer. Every other supervised thread has
- * a task watchdog channel, whose expiry resets.
+ * The alarm for a hang that is reported and does not reset the device (specification section 4.3):
+ * of time synchronisation, of SSH with file transfer, and of an application thread whose channel is
+ * registered as report only. They are the services below. Every other supervised thread has a task
+ * watchdog channel, whose expiry resets.
  *
  * A service reports its progress with one atomic store, on any thread. It reads no clock, takes no
  * lock and never waits. The supervisor thread checks each service once per period and stamps the
@@ -16,16 +17,20 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+/* One per channel that an application can register, whatever its kind. */
+#define SERVICE_ALARM_CHANNELS 8
+
 typedef enum {
     SERVICE_ALARM_TIME = 0, /* the time synchronisation thread */
     SERVICE_ALARM_SSH,      /* the SSH listener and its live connections, SFTP included */
-    SERVICE_ALARM_COUNT,
+    SERVICE_ALARM_CHANNEL,  /* the first of the application's channels, by registration index */
+    SERVICE_ALARM_COUNT = SERVICE_ALARM_CHANNEL + SERVICE_ALARM_CHANNELS,
 } service_alarm_t;
 
 typedef struct {
-    const char *name;
-    uint64_t age_ms; /* since the last progress before this report */
-    bool late;       /* true when the hang is found, false when progress returned */
+    const char *name; /* NULL for a channel, which the application's contract names */
+    uint64_t age_ms;  /* since the last progress before this report */
+    bool late;        /* true when the hang is found, false when progress returned */
 } service_alarm_report_t;
 
 /* Watch the service from now on, with a limit above zero. On any thread. */

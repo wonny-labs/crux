@@ -588,8 +588,17 @@ static void report_dependencies(void)
     }
 }
 
-/* The services whose hang does not reset the device (section 4.3): one warning when one makes no
- * progress for its limit, and one line when the progress returns. */
+/* The alarm of the application's report-only channel with this registration index. */
+static service_alarm_t channel_alarm(size_t index)
+{
+    return (service_alarm_t)((size_t)SERVICE_ALARM_CHANNEL + index);
+}
+_Static_assert(SERVICE_ALARM_CHANNELS == APP_CONTRACT_CHANNELS_MAX,
+               "every channel of the application has an alarm");
+
+/* The hangs that do not reset the device (section 4.3), of a service or of a report-only channel of
+ * the application: one warning when one makes no progress for its limit, and one line when the
+ * progress returns. */
 static void report_alarms(uint64_t now_ms)
 {
     for (int alarm = 0; alarm < SERVICE_ALARM_COUNT; alarm++) {
@@ -599,10 +608,22 @@ static void report_alarms(uint64_t now_ms)
         if (!crux_framework_alarm_check((service_alarm_t)alarm, now_ms, &report)) {
             continue;
         }
+        const char *kind = "service";
+        const char *name = report.name;
+
+        if (alarm >= (int)SERVICE_ALARM_CHANNEL) {
+            kind = "channel";
+            name = crux_framework_contract_name_requirement(
+                &fw.app, (size_t)(alarm - (int)SERVICE_ALARM_CHANNEL));
+        }
+        if (name == NULL) {
+            /* The application was stopped and released since the check. */
+            continue;
+        }
         (void)snprintf(text, sizeof text,
-                       report.late ? "no progress service=%s age=%lu ms: alarm only, no reset"
-                                   : "progress again service=%s after=%lu ms",
-                       report.name, (unsigned long)report.age_ms);
+                       report.late ? "no progress %s=%s age=%lu ms: alarm only, no reset"
+                                   : "progress again %s=%s after=%lu ms",
+                       kind, name, (unsigned long)report.age_ms);
         say(report.late ? CRUX_LOG_WARN : CRUX_LOG_INFO, text);
     }
 }
@@ -755,25 +776,31 @@ static void entry_safe_state(void *argument)
     context->app->safe_state(context);
 }
 
-/* The application's channels through the supervisor's table, each activation in the log. A scenario
- * can refuse one. */
-static int channel_add(void *port, const char *name, uint32_t reload_ms)
-{
-    (void)port;
-    if (crux_framework_inject_channel_refused(name)) {
-        char text[CRUX_LOG_TEXT_MAX];
+/* The application's channels, each activation in the log: a report-only one through its alarm,
+ * which needs no task watchdog channel, any other one through the supervisor's table. The handles
+ * of the alarms follow those of that table. A scenario can refuse a channel. */
+#define HANDLE_REPORT_ONLY ((int)SUPERVISION_CHANNELS_MAX)
 
-        (void)snprintf(text, sizeof text, "fault injection: channel %s refused", name);
+static int channel_add(void *port, size_t index, const app_requirement_t *requirement)
+{
+    char text[CRUX_LOG_TEXT_MAX];
+    int handle = HANDLE_REPORT_ONLY + (int)index;
+
+    (void)port;
+    if (crux_framework_inject_channel_refused(requirement->name)) {
+        (void)snprintf(text, sizeof text, "fault injection: channel %s refused", requirement->name);
         say(CRUX_LOG_WARN, text);
         return -1;
     }
-    const int handle = crux_framework_supv_port_add_channel(name, reload_ms);
-
+    if (requirement->report_only) {
+        crux_framework_alarm_start(channel_alarm(index), requirement->reload_ms);
+    } else {
+        handle = crux_framework_supv_port_add_channel(requirement->name, requirement->reload_ms);
+    }
     if (handle >= 0) {
-        char text[CRUX_LOG_TEXT_MAX];
-
-        (void)snprintf(text, sizeof text, "application channel %s activated reload=%lu", name,
-                       (unsigned long)reload_ms);
+        (void)snprintf(text, sizeof text, "application channel %s activated reload=%lu%s",
+                       requirement->name, (unsigned long)requirement->reload_ms,
+                       requirement->report_only ? " report only" : "");
         say(CRUX_LOG_INFO, text);
     }
     return handle;
@@ -782,13 +809,21 @@ static int channel_add(void *port, const char *name, uint32_t reload_ms)
 static void channel_remove(void *port, int handle)
 {
     (void)port;
-    crux_framework_supv_port_delete_channel(handle);
+    if (handle >= HANDLE_REPORT_ONLY) {
+        crux_framework_alarm_stop(channel_alarm((size_t)(handle - HANDLE_REPORT_ONLY)));
+    } else {
+        crux_framework_supv_port_delete_channel(handle);
+    }
 }
 
 static void channel_feed(void *port, int handle)
 {
     (void)port;
-    crux_framework_supv_port_feed_channel(handle);
+    if (handle >= HANDLE_REPORT_ONLY) {
+        crux_framework_alarm_progress(channel_alarm((size_t)(handle - HANDLE_REPORT_ONLY)));
+    } else {
+        crux_framework_supv_port_feed_channel(handle);
+    }
 }
 
 static const app_channel_port_t channel_port = {channel_add, channel_remove, channel_feed, NULL};
@@ -1743,6 +1778,18 @@ void crux_framework_status_stack(char *text, size_t size)
     }
 }
 
+void crux_framework_status_late_channel(char *text, size_t size)
+{
+    const char *late = NULL;
+
+    for (size_t index = 0; late == NULL && index < (size_t)SERVICE_ALARM_CHANNELS; index++) {
+        if (crux_framework_alarm_late(channel_alarm(index))) {
+            late = crux_framework_contract_name_requirement(&fw.app, index);
+        }
+    }
+    (void)snprintf(text, size, "%s", late != NULL ? late : "none");
+}
+
 void crux_framework_status_health(int service, char *text, size_t size)
 {
     const service_health_t health =
@@ -1983,18 +2030,22 @@ void *crux_app_user_data(const crux_app_context_t *context)
 crux_app_result_t crux_app_channel_register(crux_app_context_t *context, const char *name,
                                             uint32_t reload_ms, crux_app_channel_t *channel)
 {
-    size_t index = 0u;
-
     if (!context_valid(context) || channel == NULL) {
         return CRUX_APP_ERR_INVALID;
     }
-    const app_contract_status_t status =
-        crux_framework_contract_add_channel(&fw.app, name, reload_ms, &index);
+    return result_of(
+        crux_framework_contract_add_channel(&fw.app, name, reload_ms, &channel->index));
+}
 
-    if (status == APP_CONTRACT_OK) {
-        channel->index = index;
+crux_app_result_t crux_app_channel_register_report_only(crux_app_context_t *context,
+                                                        const char *name, uint32_t reload_ms,
+                                                        crux_app_channel_t *channel)
+{
+    if (!context_valid(context) || channel == NULL) {
+        return CRUX_APP_ERR_INVALID;
     }
-    return result_of(status);
+    return result_of(
+        crux_framework_contract_add_report_only(&fw.app, name, reload_ms, &channel->index));
 }
 
 void crux_app_channel_feed(crux_app_context_t *context, crux_app_channel_t channel)

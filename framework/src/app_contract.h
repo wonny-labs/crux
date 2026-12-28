@@ -59,10 +59,18 @@ typedef struct {
  */
 bool crux_framework_app_entries_complete(const app_entries_t *entries);
 
-/* The task watchdog behind the active channels. add returns a handle of zero or more, or a negative
+typedef struct {
+    const char *name; /* borrowed for the program's life */
+    uint32_t reload_ms;
+    bool report_only;  /* a hang raises an alarm and does not reset the device */
+    atomic_int handle; /* the port's handle while active, otherwise -1 */
+} app_requirement_t;
+
+/* What watches the active channels: the task watchdog, or the alarm for a report-only one. add gets
+ * the requirement with its registration index, and returns a handle of zero or more, or a negative
  * value for a refusal; it feeds the new channel at once. */
 typedef struct {
-    int (*add)(void *port, const char *name, uint32_t reload_ms);
+    int (*add)(void *port, size_t index, const app_requirement_t *requirement);
     void (*remove)(void *port, int handle);
     void (*feed)(void *port, int handle);
     void *port;
@@ -75,12 +83,6 @@ typedef enum {
     APP_CONTRACT_ERR_DUPLICATE = -3, /* the name or the table is registered already */
     APP_CONTRACT_ERR_FULL = -4,      /* beyond the free channel capacity */
 } app_contract_status_t;
-
-typedef struct {
-    const char *name; /* borrowed for the program's life */
-    uint32_t reload_ms;
-    atomic_int handle; /* the port's handle while active, otherwise -1 */
-} app_requirement_t;
 
 typedef struct {
     app_entries_t entries;
@@ -114,10 +116,14 @@ void crux_framework_contract_init(app_contract_t *contract, const app_entries_t 
 
 /* Registrations, inside init only. A channel's index goes to *index. A reload period of zero, a
  * name already registered, a name longer than APP_CONTRACT_NAME_MAX, or one more than the capacity
- * is refused. Status items and parameters are one table each, with at least one entry. */
+ * is refused; report-only channels share the names and the capacity of the others. Status items and
+ * parameters are one table each, with at least one entry. */
 app_contract_status_t crux_framework_contract_add_channel(app_contract_t *contract,
                                                           const char *name, uint32_t reload_ms,
                                                           size_t *index);
+app_contract_status_t crux_framework_contract_add_report_only(app_contract_t *contract,
+                                                              const char *name, uint32_t reload_ms,
+                                                              size_t *index);
 app_contract_status_t crux_framework_contract_add_status(app_contract_t *contract,
                                                          const void *items, size_t count);
 app_contract_status_t crux_framework_contract_add_parameters(app_contract_t *contract,

@@ -387,28 +387,47 @@ static void test_an_update_prevents_the_alarm_of_ssh_and_does_not_end_it(void)
 }
 #endif
 
-/* SSH is no service that an application can require, so it has an item of its own. */
-static void test_the_status_shows_ssh_only_in_an_image_with_it(void)
+/* The framework's item of that name, or NULL. */
+static const crux_mgmt_status_item_t *framework_item(const char *name)
 {
     size_t count = 0u;
     const crux_mgmt_status_item_t *items = crux_framework_compose_status_items(NULL, 0u, &count);
-    const crux_mgmt_status_item_t *ssh = NULL;
 
     CHECK(items != NULL);
     for (size_t index = 0u; items != NULL && index < count; index++) {
-        if (strcmp(items[index].name, "device.health.ssh") == 0) {
-            ssh = &items[index];
+        if (strcmp(items[index].name, name) == 0) {
+            return &items[index];
         }
     }
-#ifdef CONFIG_CRUX_FRAMEWORK_SSH
-    crux_mgmt_status_value_t value = {.type = CRUX_MGMT_STATUS_BOOL};
+    return NULL;
+}
 
-    CHECK(ssh != NULL && strcmp(ssh->permission, CRUX_MGMT_STATUS_PERMISSION_READ) == 0);
-    CHECK(ssh != NULL && ssh->read(ssh->context, &value) == CRUX_OK);
-    CHECK(value.type == CRUX_MGMT_STATUS_TEXT && strcmp(value.data.text, "ssh health") == 0);
+/* Whether the item needs the read permission and shows the text of its source. */
+static bool shows(const crux_mgmt_status_item_t *item, const char *text)
+{
+    crux_mgmt_status_value_t value = {0};
+
+    return item != NULL && strcmp(item->permission, CRUX_MGMT_STATUS_PERMISSION_READ) == 0 &&
+           item->read(item->context, &value) == CRUX_OK && value.type == CRUX_MGMT_STATUS_TEXT &&
+           strcmp(value.data.text, text) == 0;
+}
+
+/* SSH is no service that an application can require, so it has an item of its own. */
+static void test_the_status_shows_ssh_only_in_an_image_with_it(void)
+{
+    const crux_mgmt_status_item_t *ssh = framework_item("device.health.ssh");
+
+#ifdef CONFIG_CRUX_FRAMEWORK_SSH
+    CHECK(shows(ssh, "ssh health"));
 #else
     CHECK(ssh == NULL);
 #endif
+}
+
+/* The alarm of a report-only channel of the application (specification section 4.3). */
+static void test_the_status_shows_a_late_channel(void)
+{
+    CHECK(shows(framework_item("device.late_channel"), "late channel"));
 }
 
 #ifdef CONFIG_CRUX_FRAMEWORK_FAULT_COMMAND
@@ -465,6 +484,7 @@ int main(void)
     test_an_update_prevents_the_alarm_of_ssh_and_does_not_end_it();
 #endif
     test_the_status_shows_ssh_only_in_an_image_with_it();
+    test_the_status_shows_a_late_channel();
     test_the_policy_gives_crux_reboot_its_reason();
     test_the_help_of_a_factory_reset_fits_the_image();
     test_an_accepted_factory_reset_says_so();

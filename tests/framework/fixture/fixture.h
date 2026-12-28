@@ -30,6 +30,7 @@ typedef enum {
     FIXTURE_STOP_FAILS,    /* stop ends nothing and returns an error */
     FIXTURE_STOP_HANGS,    /* stop never returns */
     FIXTURE_THREAD_STALLS, /* the worker stops feeding its channel after a second and stays */
+    FIXTURE_REPORT_ONLY,   /* init registers the monitor's channel as report only */
 } fixture_behaviour_t;
 
 /* The descriptor, with the behaviour for this boot. */
@@ -40,6 +41,10 @@ const crux_app_t *fixture_incomplete_descriptor(void);
 
 /* Ask the worker thread to report a fault of the application (section 4.8). */
 void fixture_report_fault(void);
+
+/* Whether each thread feeds its channel; both do from the start on. A thread that does not runs on.
+ */
+void fixture_feed(bool worker, bool monitor);
 
 /* Counts of the entries' calls in this boot. */
 unsigned fixture_inits(void);

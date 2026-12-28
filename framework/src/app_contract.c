@@ -73,9 +73,8 @@ static bool name_valid(const char *name)
     return false;
 }
 
-app_contract_status_t crux_framework_contract_add_channel(app_contract_t *contract,
-                                                          const char *name, uint32_t reload_ms,
-                                                          size_t *index)
+static app_contract_status_t add_requirement(app_contract_t *contract, const char *name,
+                                             uint32_t reload_ms, bool report_only, size_t *index)
 {
     if (contract == NULL || !contract->registration_open) {
         return contract == NULL ? APP_CONTRACT_ERR_INVALID : APP_CONTRACT_ERR_CLOSED;
@@ -95,10 +94,25 @@ app_contract_status_t crux_framework_contract_add_channel(app_contract_t *contra
     }
     contract->requirements[count].name = name;
     contract->requirements[count].reload_ms = reload_ms;
+    contract->requirements[count].report_only = report_only;
     atomic_store(&contract->requirements[count].handle, -1);
     atomic_store(&contract->requirement_count, count + 1u);
     *index = count;
     return APP_CONTRACT_OK;
+}
+
+app_contract_status_t crux_framework_contract_add_channel(app_contract_t *contract,
+                                                          const char *name, uint32_t reload_ms,
+                                                          size_t *index)
+{
+    return add_requirement(contract, name, reload_ms, false, index);
+}
+
+app_contract_status_t crux_framework_contract_add_report_only(app_contract_t *contract,
+                                                              const char *name, uint32_t reload_ms,
+                                                              size_t *index)
+{
+    return add_requirement(contract, name, reload_ms, true, index);
 }
 
 static app_contract_status_t register_table(const app_contract_t *contract, const void **table,
@@ -211,8 +225,7 @@ static bool activate(app_contract_t *contract)
 
     for (size_t index = 0; index < count; index++) {
         app_requirement_t *requirement = &contract->requirements[index];
-        const int handle = contract->channels.add(contract->channels.port, requirement->name,
-                                                  requirement->reload_ms);
+        const int handle = contract->channels.add(contract->channels.port, index, requirement);
 
         if (handle < 0) {
             return false;

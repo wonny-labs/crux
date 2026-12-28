@@ -148,6 +148,28 @@ tests:
         - "application scenario: TLS certificate refused: no answer on the web port"
         - "application scenario: TLS certificate refused: the status service shows web failed and the others healthy"
         - "application scenario: TLS certificate refused: the status service shows the certificate refused"
+        - "application scenario: restart requested"
+        # Boot 12: a report-only channel (specification section 4.3) raises an alarm for longer than
+        # the watchdog's timeout, and another channel still resets.
+        - "application scenario boot 12"
+        - "application channel worker activated reload=[0-9]+"
+        - "application channel monitor activated reload=[0-9]+ report only"
+        - "no progress channel=monitor age=[0-9]+ ms: alarm only, no reset"
+        - "application scenario: report-only channel late: device operational, the status service names it"
+        - "progress again channel=monitor after=[0-9]+ ms"
+        - "application scenario: report-only channel fed again: the alarm ended"
+        - "no progress channel=monitor age=[0-9]+ ms: alarm only, no reset"
+        - "application stopped state=stopped"
+        - "application started by an operator state=running"
+        - "application scenario: report-only channel after an operator stop and start: no alarm"
+        - "no progress channel=monitor age=[0-9]+ ms: alarm only, no reset"
+        - "application scenario: report-only channel late: the worker hangs too"
+        - "application safe state requested by the supervisor"
+        - "fault latched reason=channel name=worker"
+        - "Crux simulated watchdog expired"
+        # Boot 13: the record names the worker.
+        - "application scenario boot 13"
+        - "last fault channel worker"
         - "application scenario done"
   # The commands of a product module (specification section 3.2). The id does not start with that of
   # the scenario above, because CI finds the compile database of that one by its id.

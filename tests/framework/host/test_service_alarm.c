@@ -160,6 +160,28 @@ static void test_the_progress_of_one_service_does_not_hide_another(void)
     crux_framework_alarm_stop(SERVICE_ALARM_SSH);
 }
 
+/* The report-only channels of the application have an entry each. The application's contract holds
+ * their names, so a report has none. */
+static void test_each_channel_has_an_alarm_of_its_own(void)
+{
+    const service_alarm_t first = SERVICE_ALARM_CHANNEL;
+    const service_alarm_t last = (service_alarm_t)(SERVICE_ALARM_COUNT - 1);
+    service_alarm_report_t report = {.name = "not written"};
+
+    CHECK((int)last - (int)first + 1 == (int)SERVICE_ALARM_CHANNELS);
+    crux_framework_alarm_start(first, LIMIT_MS);
+    crux_framework_alarm_start(last, LIMIT_MS);
+    CHECK(quiet(first, 0u));
+    CHECK(quiet(last, 0u));
+    crux_framework_alarm_progress(first);
+    CHECK(quiet(first, LIMIT_MS + 1u));
+    CHECK(crux_framework_alarm_check(last, LIMIT_MS + 1u, &report));
+    CHECK(report.late && report.name == NULL);
+    CHECK(crux_framework_alarm_late(last) && !crux_framework_alarm_late(first));
+    crux_framework_alarm_stop(first);
+    crux_framework_alarm_stop(last);
+}
+
 static void test_an_unknown_service_is_refused(void)
 {
     const service_alarm_t unknown = SERVICE_ALARM_COUNT;
@@ -181,6 +203,7 @@ int main(void)
     test_a_new_start_is_not_late();
     test_an_excuse_prevents_an_alarm_and_ends_none();
     test_the_progress_of_one_service_does_not_hide_another();
+    test_each_channel_has_an_alarm_of_its_own();
     test_an_unknown_service_is_refused();
     printf("service alarm: %d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

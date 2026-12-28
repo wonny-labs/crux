@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
 /* The application scenario of the framework on native_sim (specification sections 3 and
- * 4, delivery stage 3). One run, eleven boots of the fixture application (../fixture): the
+ * 4, delivery stage 3). One run, thirteen boots of the fixture application (../fixture): the
  * simulated watchdog of Crux System restarts the simulated process after a missed feed, Crux Reboot
  * restarts it on the reboot command, and the retained region over the test-only retained memory of
  * ../common survives both. Each boot picks the fixture's behaviour, starts the framework with the
@@ -34,9 +34,14 @@
  *      the start prerequisites behave as after a successful start. The start is wrapped at link
  *      time (CMakeLists.txt), because no public Crux interface can store a certificate of another
  *      key; the wrapper returns before Crux's module runs, so the module's own state and event are
- *      not those of a real refusal.
+ *      not those of a real refusal. Then the reboot command.
+ *  12. The monitor's channel is report only. The monitor stops feeding it for longer than the
+ *      watchdog allows: the device runs on, with a warning and a status item, until the monitor
+ *      feeds again. The alarm of a second hang ends with an operator stop. In a third one the
+ *      worker stops feeding too, and the image restarts (criterion 9).
+ *  13. The record names the worker and not the monitor.
  *
- * The safe-mode threshold is above the four fault resets of the run, so no boot enters safe mode.
+ * The safe-mode threshold is above the five fault resets of the run, so no boot enters safe mode.
  */
 
 #include <stdbool.h>
@@ -702,6 +707,68 @@ static void tls_certificate_refused(void)
     say("TLS certificate refused: the status service shows the certificate refused");
 }
 
+#define LATE_CHANNEL_IS(name)                                                                      \
+    "{\"name\":\"device.late_channel\",\"status\":\"ok\",\"type\":\"text\","                       \
+    "\"value\":\"" name "\"}"
+
+/* Let the monitor stop feeding, and wait for its reload period (3 s), the watchdog's timeout (2 s)
+ * and two periods of the supervisor (500 ms), with a margin. */
+static bool monitor_hangs(void)
+{
+    const unsigned safe_before = fixture_safe_states();
+
+    fixture_feed(true, false);
+    k_msleep(8000);
+    if (fixture_safe_states() != safe_before || !worker_counts() ||
+        fixture_device_state() != CRUX_FRAMEWORK_STATE_OPERATIONAL) {
+        fail("the device while the report-only channel is late");
+        return false;
+    }
+    return command("status", LATE_CHANNEL_IS("monitor"));
+}
+
+/* Boot 12: a hang of the thread with the report-only channel. */
+static void report_only_channel(void)
+{
+    if (!device_is(CRUX_FRAMEWORK_STATE_OPERATIONAL) || !worker_counts() || !account_and_login() ||
+        !command("status", LATE_CHANNEL_IS("none")) || !monitor_hangs()) {
+        return;
+    }
+    say("report-only channel late: device operational, the status service names it");
+    fixture_feed(true, true);
+    k_msleep(1500);
+    if (!command("status", LATE_CHANNEL_IS("none"))) {
+        return;
+    }
+    say("report-only channel fed again: the alarm ended");
+
+    /* An operator stop ends the alarm, and a new start is not late. */
+    if (!monitor_hangs() || !command("application stop", "application stop requested") ||
+        !count_reaches(fixture_stops, 1u)) {
+        fail("the operator stop with a late channel");
+        return;
+    }
+    k_msleep(1500);
+    if (!command("status", LATE_CHANNEL_IS("none"))) {
+        return;
+    }
+    fixture_feed(true, true);
+    if (!command("application start", "application start requested") ||
+        !count_reaches(fixture_starts, 2u) || !worker_counts() ||
+        !command("status", LATE_CHANNEL_IS("none"))) {
+        fail("the operator start after a late channel");
+        return;
+    }
+    say("report-only channel after an operator stop and start: no alarm");
+
+    /* The alarm of one thread hides no hang of another. */
+    if (!monitor_hangs()) {
+        return;
+    }
+    say("report-only channel late: the worker hangs too");
+    fixture_feed(false, false);
+}
+
 static void start_or_fail(fixture_behaviour_t behaviour)
 {
     if (crux_framework_start(fixture_descriptor(behaviour)) != CRUX_FRAMEWORK_OK) {
@@ -803,6 +870,20 @@ int main(void)
         tls_refused = true;
         start_or_fail(FIXTURE_NORMAL);
         tls_certificate_refused();
+        if (command("reboot", "restart requested")) {
+            say("restart requested");
+        }
+        break;
+    case 12:
+        start_or_fail(FIXTURE_REPORT_ONLY);
+        report_only_channel();
+        break;
+    case 13:
+        start_or_fail(FIXTURE_NORMAL);
+        if (!device_is(CRUX_FRAMEWORK_STATE_OPERATIONAL) || !worker_counts()) {
+            fail("the boot after the hang of the worker");
+            break;
+        }
         scenario_say("application scenario done");
         break;
     default:

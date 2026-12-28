@@ -5,12 +5,12 @@
 /*
  * What the framework shows through the status service (specification section 4.3, "Reporting"):
  * the device state, the application state, safe mode, the boot counter and how the boot was
- * classified, the watchdog state, the last-fault record, the thread with the least unused stack and
- * the health of each service. The start function implements these (framework/src/framework.c); the
- * composition zone adds them to the status service as project items
- * (framework/compose/supervision_start.c). Each call copies a value that the framework keeps, does
- * not block and touches no storage, as a status item source must. The texts use lower-case words,
- * digits, spaces and hyphens only.
+ * classified, the watchdog state, the last-fault record, the thread with the least unused stack,
+ * the application's report-only channel that is late and the health of each service. The start
+ * function implements these (framework/src/framework.c); the composition zone adds them to the
+ * status service as project items (framework/compose/supervision_start.c). Each call copies a value
+ * that the framework keeps, does not block and touches no storage, as a status item source must.
+ * The texts use lower-case words, digits, spaces and hyphens only.
  */
 
 #include <stdbool.h>
@@ -25,6 +25,10 @@ void crux_framework_status_boot(char *text, size_t size);
 void crux_framework_status_watchdog(char *text, size_t size);
 void crux_framework_status_last_fault(char *text, size_t size);
 void crux_framework_status_stack(char *text, size_t size);
+
+/* The name of the application's first report-only channel, in the order of registration, that is
+ * not fed within its reload period (service_alarm.h), or none. */
+void crux_framework_status_late_channel(char *text, size_t size);
 
 /* The health of one service (service_id_t of device_state.h) as the status service shows it:
  * absent, healthy, degraded or failed. */

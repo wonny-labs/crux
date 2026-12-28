@@ -82,6 +82,18 @@ typedef struct {
 crux_app_result_t crux_app_channel_register(crux_app_context_t *context, const char *name,
                                             uint32_t reload_ms, crux_app_channel_t *channel);
 
+/*
+ * Register a channel, as above, whose hang raises an alarm and does not reset the device (section
+ * 4.3): the log gets one warning, and the status item device.late_channel shows the name until the
+ * thread feeds again. Only for a thread that the application can lose, and that holds no lock or
+ * other resource that another thread waits for: the hung thread stays as it is, and stop still has
+ * to end it. The alarm comes up to two supervisor periods after the reload period. Such a channel
+ * counts towards the capacity. Experimental, as the rest of this interface.
+ */
+crux_app_result_t crux_app_channel_register_report_only(crux_app_context_t *context,
+                                                        const char *name, uint32_t reload_ms,
+                                                        crux_app_channel_t *channel);
+
 /* Feed a channel from the thread that it supervises. Does nothing while it is not active. */
 void crux_app_channel_feed(crux_app_context_t *context, crux_app_channel_t channel);
 

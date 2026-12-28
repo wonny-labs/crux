@@ -528,9 +528,11 @@ config CRUX_FRAMEWORK_APP_THREAD_STACK
 config CRUX_FRAMEWORK_APP_STATUS_ITEMS
 	int "Most status items of the application"
 	default 8
-	range 0 15
+	range 0 13 if CRUX_FRAMEWORK_SSH
+	range 0 14
 	help
-	  The status service holds at most 32 project items, and the framework uses 17.
+	  The status service holds at most 32 project items. The framework uses 18, and 19 in an
+	  image with SSH.
 
 menu "Start prerequisites of the application"
 

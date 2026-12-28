@@ -96,6 +96,7 @@ static const text_source_t sources[] = {
     crux_framework_status_device,         crux_framework_status_app,
     crux_framework_status_boot,           crux_framework_status_watchdog,
     crux_framework_status_last_fault,     crux_framework_status_stack,
+    crux_framework_status_late_channel,
 #ifdef CONFIG_CRUX_FRAMEWORK_MANAGEMENT
     crux_framework_mgmt_port_certificate,
 #endif
@@ -159,6 +160,7 @@ static const crux_mgmt_status_item_t framework_items[] = {
     TEXT_ITEM("device.watchdog", 3),
     TEXT_ITEM("device.last_fault", 4),
     TEXT_ITEM("device.stack_min", 5),
+    TEXT_ITEM("device.late_channel", 6),
     HEALTH_ITEM("device.health.network", SERVICE_NETWORK),
     HEALTH_ITEM("device.health.storage", SERVICE_STORAGE),
     HEALTH_ITEM("device.health.access", SERVICE_ACCESS),
@@ -173,7 +175,7 @@ static const crux_mgmt_status_item_t framework_items[] = {
 #ifdef CONFIG_CRUX_FRAMEWORK_MANAGEMENT
     /* How the TLS certificate started: stored, made at boot, refused or not started (section 5.5).
      */
-    TEXT_ITEM("device.certificate", 6),
+    TEXT_ITEM("device.certificate", 7),
 #endif
 };
 

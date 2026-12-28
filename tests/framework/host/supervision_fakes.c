@@ -76,6 +76,11 @@ TEXT_SOURCE(crux_framework_status_watchdog)
 TEXT_SOURCE(crux_framework_status_last_fault)
 TEXT_SOURCE(crux_framework_status_stack)
 
+void crux_framework_status_late_channel(char *text, size_t size)
+{
+    (void)snprintf(text, size, "late channel");
+}
+
 void crux_framework_status_ssh(char *text, size_t size)
 {
     (void)snprintf(text, size, "ssh health");
