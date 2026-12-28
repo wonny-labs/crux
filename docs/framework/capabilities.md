@@ -76,7 +76,7 @@ Limits:
 Health supervision (`CRUX_FRAMEWORK_SUPERVISION`) arms the hardware watchdog of Crux System on the alias
 `crux-watchdog0` with one timeout, keeps a boot counter, enters safe mode after consecutive fault resets and keeps the
 last-fault record in the retained region. The supervisor feeds the watchdog only while every startup step is within its
-deadline and no Zephyr task watchdog channel of a framework thread has expired. The reset cause is read once at boot
+deadline and no Zephyr task watchdog channel has expired. The reset cause is read once at boot
 and cleared.
 
 - Without a watchdog behind `crux-watchdog0`, the watchdog is not armed and the device reports degraded; a product
@@ -107,6 +107,21 @@ and cleared.
   that no board check has shown ([specification section 5.6](design/framework-spec.md#56-board-facts) says
   what one board has shown). Once armed, the watchdog resets the board whenever the supervisor stops feeding it, so
   a board run of the image needs the owner's approval for that task ([board route](board-bring-up.md)).
+
+### Alarm without a reset
+
+A hang of time synchronisation, or of the SSH server or one of its connections (SFTP included), does not reset the
+device. It raises an alarm, which ends when the service makes progress again or the device restarts:
+
+| Where | What it shows |
+|---|---|
+| Log, warning, once per hang | `no progress service=<time or ssh> age=<ms> ms: alarm only, no reset` |
+| Log, information, when progress returns | `progress again service=<time or ssh> after=<ms> ms` |
+| Status items `device.health.time` and `device.health.ssh` (with SSH only) | `degraded` meanwhile |
+
+The alarm comes after the query timeout plus 5.6 s for time synchronisation and after 60 s for SSH, plus up to one pass
+of the supervisor. These limits are not measured. The hung thread is not stopped, so a hung SSH connection keeps its
+place until a restart. `device.health.time` is `healthy` while the clock is synchronised by a recent answer.
 
 ## Web management
 
@@ -367,7 +382,9 @@ GPL-3.0-or-later or commercial. A product builds it as [the template says](../..
 - **Start.** The `ssh` step follows the command line step: with SFTP it starts the [file area](#file-area), unless an
   earlier step did, and then the server on `CONFIG_CRUX_SSH_PORT` (default 22); the other settings are the `CONFIG_CRUX_SSH_*` symbols
   (`framework/compose/ssh_start.c`). It also starts in safe mode. A refused start logs
-  `ssh start refused at ...` and leaves the device running without SSH. The SSH threads have no task watchdog channel.
+  `ssh start refused at ...` and leaves the device running without SSH. The SSH threads have no task watchdog
+  channel: a server or a connection that makes no progress for 60 s raises an [alarm](#alarm-without-a-reset) and does not
+  reset the device.
 - **Host key.** The device's, from the credential store, made at the first start; the log shows its public
   fingerprint. A factory reset keeps it.
 - **Device identity.** A boot that enters safe mode because a required identity is missing or not established also
@@ -428,7 +445,7 @@ call of MCUboot or a direct write to flash, so a review still has to. The
 **The build stops** when a needed option is missing (it names the option), when
 `CONFIG_CRUX_UPDATE_AGENT_MANAGEMENT` is set without this one, when the header size is 0, when the trial deadline is not
 longer than the stable period, when time synchronisation is a start prerequisite or a runtime dependency and the health
-check is on (its health is never `healthy`, so every update would go back), and when product code calls the agent. For slots on a disk, the driver of the flash disk refuses
+check is on (its health needs an answer of the time server, so a good image would go back while the server cannot be reached), and when product code calls the agent. For slots on a disk, the driver of the flash disk refuses
 [volumes that can cover a partition](../file-contract.md#littlefs-on-a-flash-disk-partition).
 
 **Evidence.** The scenario `tests/framework/update` is for `native_sim`, with a hand model of the bootloader. An operator

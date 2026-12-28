@@ -10,8 +10,9 @@
  *      watchdog restarts the image (criterion 7).
  *   2. The record names the step and the reset counts (counter 1). The supervisor thread raises a
  *      fatal error: the handler writes the minimal record and restarts the image (criterion 16).
- *   3. The record names the fatal error and the reset counts (counter 2). The time synchronisation
- *      thread stops feeding its channel: the expiry is recorded and the image restarts.
+ *   3. The record names the fatal error and the reset counts (counter 2). The reports of the Crux
+ *      security event drain stop feeding its channel: the expiry is recorded and the image
+ * restarts.
  *   4. Counter 3 = N: safe mode, with no time synchronisation and no application. The framework's
  *      reboot thread, a safe-mode service, stalls: the image restarts (criterion 17).
  *   5. Safe mode again, the counter saturated. Device management answers: first-account setup and
@@ -243,7 +244,7 @@ int main(void)
         (void)crux_framework_inject(CRUX_FRAMEWORK_FAULT_FATAL, NULL);
         break;
     case 3:
-        (void)crux_framework_inject(CRUX_FRAMEWORK_FAULT_THREAD_STALL, "time");
+        (void)crux_framework_inject(CRUX_FRAMEWORK_FAULT_THREAD_STALL, "event drain");
         break;
     case 4:
         (void)crux_framework_inject(CRUX_FRAMEWORK_FAULT_THREAD_STALL, "reboot");

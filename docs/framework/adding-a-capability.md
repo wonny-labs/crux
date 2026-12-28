@@ -45,7 +45,7 @@ Answer these before writing any file. The answers of time synchronisation are in
    (The decision what an answer may do to the clock: `framework/src/time_sync_policy.[ch]`.)
 6. Where does it start, and what happens when it fails? Startup is a table of steps
    (`framework/src/startup.c`); a failure of a service step is logged and the device runs without it. (Its own
-   step after the command line; left out in safe mode; a task watchdog channel of its thread.)
+   step after the command line; left out in safe mode; an alarm for a hang of its thread.)
 
 ## 2. The order of work
 
@@ -123,7 +123,8 @@ the capability has no logic of its own.
   run the step, log its name and result, and go on without the service when it fails. A start prerequisite on a
   service that the build leaves out fails the build with a clear message (`framework/CMakeLists.txt`), and the check
   `base-prerequisite-refused` shows it.
-- **Supervision.** A framework thread gets a task watchdog channel, and the count of channels is checked at build
+- **Supervision.** A framework thread gets a task watchdog channel, or an alarm (`framework/src/service_alarm.h`) when
+  the device can do its work without it, and the count of channels is checked at build
   time (`TASK_WDT_CHANNELS` in `framework/Kconfig`).
 
 Then run the checks that do not need Zephyr:

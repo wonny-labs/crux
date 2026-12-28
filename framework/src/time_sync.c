@@ -2,6 +2,7 @@
 
 #include "time_sync.h"
 
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -51,6 +52,14 @@ static struct {
     /* The last answer that set the clock or agreed with it, or the start of the service. */
     crux_monotonic_time_t last_good;
 } state;
+
+/* What the last round left, for crux_framework_time_sync_healthy(). */
+static atomic_bool healthy;
+
+bool crux_framework_time_sync_healthy(void)
+{
+    return atomic_load(&healthy);
+}
 
 static void say(crux_log_level_t level, const char *text)
 {
@@ -166,6 +175,11 @@ void crux_framework_time_sync_poll(void)
     if (decision.refresh_good && write_status == CRUX_OK && have_monotonic) {
         state.last_good = now_monotonic;
     }
+    /* The clock as this round left it: a write decides it, and else it is as the snapshot said. */
+    const bool synchronized =
+        decision.action == TIME_SYNC_APPLY_SET ? write_status == CRUX_OK : input.time_synchronized;
+
+    atomic_store(&healthy, synchronized && !decision.clear_synchronized);
 
     char text[200];
 

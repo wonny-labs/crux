@@ -271,7 +271,7 @@ class SntpSources(unittest.TestCase):
 
     def test_the_glue_includes_public_crux_headers_its_own_headers_and_iso_c_only(self):
         allowed = {
-            "<stdbool.h>", "<stddef.h>", "<stdint.h>", "<stdio.h>", "<crux/logging.h>",
+            "<stdatomic.h>", "<stdbool.h>", "<stddef.h>", "<stdint.h>", "<stdio.h>", "<crux/logging.h>",
             "<crux/status.h>", "<crux/time.h>", "<crux/time_authority.h>", '"time_sync.h"',
             '"time_sync_policy.h"', '"time_sync_port.h"',
             # The security event of a step of the wall time, in the framework module only

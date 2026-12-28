@@ -13,9 +13,11 @@ typedef enum {
     CRUX_FRAMEWORK_FAULT_NONE = 0,
     /* The startup step of that name stalls inside its deadline window and never returns. */
     CRUX_FRAMEWORK_FAULT_STEP_STALL,
-    /* The framework thread of that name ("time" or "reboot") stops feeding its channel, or the
-     * reports of the Crux service thread of that name ("event drain", "web session", "web
-     * management" or "console") stop feeding its channel (gap C8). */
+    /* The framework's reboot thread ("reboot") stops feeding its channel, or the reports of the
+     * Crux service thread of that name ("event drain", "web session", "web management" or
+     * "console") stop feeding its channel (gap C8). For "time" the thread of time synchronisation
+     * runs on and only its progress reports stop, which raises an alarm; this one can be armed and
+     * taken back with CRUX_FRAMEWORK_FAULT_NONE at any time. */
     CRUX_FRAMEWORK_FAULT_THREAD_STALL,
     /* The supervisor thread raises a fatal error once startup has ended. */
     CRUX_FRAMEWORK_FAULT_FATAL,
