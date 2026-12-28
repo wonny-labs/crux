@@ -81,7 +81,8 @@ static void begin_panic(void)
     panicked = true;
 }
 
-static const crux_log_file_ports_t ports = {up_ms, wall_ms, crux_realtime_to_utc, take, halted};
+static const crux_log_file_ports_t ports = {up_ms, wall_ms, crux_realtime_to_utc,
+                                            take,  halted,  NULL};
 
 /* Does what the thread does until this time. */
 static void run_until(uint64_t end_ms)
