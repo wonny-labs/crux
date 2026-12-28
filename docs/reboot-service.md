@@ -32,7 +32,7 @@ application refuse, records the request, gives events and saves a bounded time, 
 | A composition that serves the routes, links the service or states a policy | **Not in this component.** The framework links the service and states a callback policy. The Mbed management image states the always-allow policy and serves the routes. | |
 | `native_sim` | **The service only**, through the framework's `reboot` command. No image there serves the routes. | `tests/framework/application` |
 | RT1060 compile | The Mbed management image links the service and the routes. Nothing ran. | `scripts/test-management-mbed-rt1060.sh build` |
-| A real reset on RT1060-EVKB | The serial `reboot` command restarted the board in the [template board run](component-readiness.md#template-board-run), without a published record. The routes have not run on a board. | |
+| A real reset on RT1060-EVKB | The serial `reboot` command restarted the board in the [template board run](component-readiness.md#template-board-run), without a published record. The routes have no published board record. | |
 | The mock and the TypeScript client | **Unchanged.** They already follow this behaviour: [Specification, mock and client](#specification-mock-and-client). | |
 
 ## Structure
