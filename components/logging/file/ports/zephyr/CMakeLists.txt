@@ -23,7 +23,8 @@ add_library(crux::log_file ALIAS crux_log_file)
 # <crux/log_file.h> is beside <crux/logging.h>, in the include directory of crux::logging.
 target_link_libraries(crux_log_file INTERFACE crux::base crux::logging crux::file)
 
-add_library(crux_log_file_zephyr STATIC ../../src/log_file_core.c log_file_zephyr.c)
+add_library(crux_log_file_zephyr STATIC ../../src/log_file_core.c ../../src/log_file_ring.c
+    log_file_zephyr.c)
 # The core uses the types of Crux Time also in an image without CONFIG_CRUX_TIME, which has no crux::time.
 target_include_directories(crux_log_file_zephyr PRIVATE ../../src ../../../src ../../../ports/zephyr
     ../../../../file/src ../../../../time/include)

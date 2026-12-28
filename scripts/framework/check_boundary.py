@@ -34,7 +34,8 @@ application of the starter image.
   string-based query, so the zone includes no socket header itself) and the headers of the
   framework's health supervision, ``zephyr/task_wdt/task_wdt.h``, ``zephyr/retention/retention.h``,
   ``zephyr/fatal.h``, ``zephyr/sys/reboot.h`` (for the reset in the fatal error handler),
-  ``zephyr/device.h`` and ``zephyr/devicetree.h``. It may not include the Sockets
+  ``zephyr/device.h``, ``zephyr/devicetree.h``, ``zephyr/debug/coredump.h`` and
+  ``zephyr/drivers/retained_mem.h`` (both for the crash record). It may not include the Sockets
   profile or other POSIX headers, any composition interface, any other Zephyr header, or a vendor or
   third-party header. Neither zone reaches ``tests/framework/fixture/image/src`` or the other zone. See
   ``docs/framework/composition-zone.md``.
@@ -115,7 +116,8 @@ COMPOSITION_ZEPHYR_HEADERS = frozenset(
 # The exact allow-list of Zephyr headers of the adapter zone of the framework module, framework/ports/zephyr
 # (docs/framework/composition-zone.md justifies each one): the kernel, the SNTP library, and the headers of the
 # framework's health supervision: the task watchdog, the retention API over the retained region, the
-# fatal error handler and its reset, and the devicetree lookup of the retained region. There are no wildcards: a
+# fatal error handler and its reset, the devicetree lookup of the retained region, and the core dump
+# backend with the memory that holds the crash record. There are no wildcards: a
 # name is a header or it is not. Adding a name is a reviewed change of this file, of
 # tests/framework/tooling/test_boundary.py and of that document.
 FRAMEWORK_OS_ZEPHYR_HEADERS = frozenset(
@@ -128,6 +130,8 @@ FRAMEWORK_OS_ZEPHYR_HEADERS = frozenset(
         "zephyr/sys/reboot.h",
         "zephyr/device.h",
         "zephyr/devicetree.h",
+        "zephyr/debug/coredump.h",
+        "zephyr/drivers/retained_mem.h",
     }
 )
 

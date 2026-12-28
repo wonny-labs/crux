@@ -74,6 +74,9 @@ void crux_framework_recovery_marker(bool set);
 /* The counter as the region holds it now. */
 uint8_t crux_framework_recovery_counter(void);
 
+/* The number of the last fault record, for the crash record that belongs to it. */
+uint32_t crux_framework_recovery_fault_sequence(void);
+
 /* The record that this boot reported in step 1, as "reason name uptime_ms", or "none". */
 void crux_framework_recovery_last_fault_text(char *text, size_t size);
 

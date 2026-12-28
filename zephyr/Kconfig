@@ -348,8 +348,8 @@ config CRUX_LOG_FILE_QUEUE_BYTES
 	default 8192
 	range 1024 65536
 	help
-	  Static memory for the messages that wait to be written. Each takes its text and 16 bytes, or
-	  24 on a 64-bit system. The default holds about 70 messages of 100 bytes.
+	  Static memory for the messages that wait to be written. Each takes its text and 24 bytes. The
+	  default holds about 65 messages of 100 bytes.
 
 config CRUX_LOG_FILE_FILE_BYTES
 	int "Bytes at which the file log starts a new file"
@@ -364,6 +364,26 @@ config CRUX_LOG_FILE_FILES
 	range 2 32
 	help
 	  The total is at most this times CONFIG_CRUX_LOG_FILE_FILE_BYTES: 512 KiB with the defaults.
+
+config CRUX_LOG_FILE_KEEP
+	bool "Keep the last lines in RAM over a reset"
+	# Not selected: Zephyr's settings can depend on it, and CRUX_LOG_FILE on them, a Kconfig loop.
+	depends on RETAINED_MEM
+	depends on $(dt_nodelabel_enabled,crux_log_file_kept)
+	default y
+	help
+	  Puts each line also into RAM that a reset does not clear. The next start writes the lines that
+	  no file holds yet before its own first line, so that the files show what came before a crash.
+	  Lines of another image are read as well.
+
+	  The devicetree node label crux_log_file_kept names the memory: a zephyr,retained-ram node of
+	  at least 2048 bytes, which neither the boot ROM, the boot loader nor the image uses for
+	  anything else. 4 KiB hold about 25 lines of 100 bytes; the oldest go first. The option also
+	  takes the same size of normal RAM. A power loss clears the memory.
+
+	  A line gets there when Zephyr's log thread takes it over. With Zephyr's defaults that can be
+	  a second after it was logged, or when ten messages wait. What still waits at a crash is lost;
+	  CONFIG_LOG_PROCESS_TRIGGER_THRESHOLD=1 makes that time shorter.
 
 config CRUX_LOG_FILE_PRIORITY
 	int "Zephyr priority of the file log thread"
@@ -416,8 +436,8 @@ config CRUX_SYSLOG_QUEUE_BYTES
 	default 8192
 	range 1024 65536
 	help
-	  Static memory for the messages that wait to be sent. Each takes its text and 16 bytes, or 24
-	  on a 64-bit system. The default holds about 70 messages of 100 bytes.
+	  Static memory for the messages that wait to be sent. Each takes its text and 24 bytes. The
+	  default holds about 65 messages of 100 bytes.
 
 config CRUX_SYSLOG_PRIORITY
 	int "Zephyr priority of the syslog thread"

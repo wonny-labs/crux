@@ -12,6 +12,7 @@
 typedef struct {
     uint64_t up_ms;
     const char *source;
+    uint32_t seq;
     uint16_t length;
     uint8_t level;
 } record_header_t;
@@ -233,6 +234,7 @@ bool crux_log_queue_put_record(crux_log_queue_t *queue, const crux_log_record_t 
     }
     header.up_ms = record->up_ms;
     header.source = record->source;
+    header.seq = record->seq;
     header.length = (uint16_t)length;
     header.level = record->level;
     ring_write(queue, &header, sizeof(header));
@@ -259,8 +261,8 @@ bool crux_log_queue_get_record(crux_log_queue_t *queue, crux_log_record_t *recor
         return true;
     }
     ring_read(queue, text, header.length);
-    *record =
-        (crux_log_record_t){.up_ms = header.up_ms, .source = header.source, .level = header.level};
+    *record = (crux_log_record_t){
+        .up_ms = header.up_ms, .source = header.source, .level = header.level, .seq = header.seq};
     *length = header.length;
     return true;
 }
