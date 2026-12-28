@@ -1,7 +1,9 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* The apply port of <crux/network_settings_apply_port.h> on Zephyr's default interface, which
- * CONFIG_CRUX_NETWORK_SETTINGS_APPLY_ZEPHYR builds. It uses the public IPv4 calls and structures
- * of <zephyr/net/net_if.h> only, and no Crux header names a Zephyr type.
+ * CONFIG_CRUX_NETWORK_SETTINGS_APPLY_ZEPHYR builds, and with CONFIG_CRUX_NETWORK_SETTINGS_DHCP the
+ * DHCP port of <crux/network_settings_dhcp_port.h> on the same interface. It uses the public IPv4
+ * calls and structures of <zephyr/net/net_if.h> and <zephyr/net/dhcpv4.h> only, and no Crux header
+ * names a Zephyr type.
  *
  * apply makes the settings the only IPv4 configuration of the interface. It stops DHCPv4 when the
  * image has it, clears the gateway, removes every IPv4 address, adds the address as a manual
@@ -17,9 +19,18 @@
  * running reports, from one pass over the interface with its lock held, the first preferred
  * address, a link-local one only when there is no other, its netmask as a prefix length, and the
  * gateway. An address under conflict detection (CONFIG_NET_IPV4_ACD) is not preferred yet, so it
- * reads as no running values until the check ends. */
+ * reads as no running values until the check ends.
+ *
+ * dhcp_start clears the gateway and removes every IPv4 address, as apply does, and starts Zephyr's
+ * DHCPv4 client, which sends its first message 1 to 10 s later. The gateway is cleared first
+ * because the client puts the earlier one back when a lease ends. dhcp_lease reads the client's
+ * state from the interface, as Zephyr's own shell does: Zephyr has no call for it. */
 #include <crux/network_settings_apply_port.h>
+#if defined(CRUX_NETWORK_SETTINGS_DHCP)
+#include <crux/network_settings_dhcp_port.h>
+#endif
 
+#include <zephyr/kernel.h>
 #include <zephyr/net/net_if.h>
 #include <zephyr/net/net_ip.h>
 #if defined(CONFIG_NET_DHCPV4)
@@ -228,3 +239,108 @@ bool crux_network_settings_port_running(crux_network_settings_t *settings)
     settings->has_gateway = settings->gateway != 0u;
     return true;
 }
+
+#if defined(CRUX_NETWORK_SETTINGS_DHCP)
+
+#define LEASE_READS 3
+
+bool crux_network_settings_port_dhcp_start(void)
+{
+    struct net_if *iface = net_if_get_default();
+    struct net_in_addr none = to_zephyr(0u);
+
+    if (iface == NULL) {
+        return false;
+    }
+    /* The network configuration of the image may have started the client already. */
+    net_dhcpv4_stop(iface);
+    net_if_ipv4_set_gw(iface, &none);
+    if (!remove_addresses(iface)) {
+        return false;
+    }
+    net_dhcpv4_start(iface);
+    /* The call has no result. It leaves the client disabled when the interface has no IPv4. */
+    return iface->config.dhcpv4.state != NET_DHCPV4_DISABLED;
+}
+
+/* What the client wrote about its lease. Its lock is private to Zephyr. */
+struct client_view {
+    enum net_dhcpv4_state state;
+    int64_t since_ms;
+    uint32_t lease_s;
+};
+
+static struct client_view client_of(const struct net_if *iface)
+{
+    const struct net_if_dhcpv4 *client = &iface->config.dhcpv4;
+    struct client_view view = {client->state, client->timer_start, client->lease_time};
+
+    return view;
+}
+
+static bool same_client(const struct client_view *left, const struct client_view *right)
+{
+    return left->state == right->state && left->since_ms == right->since_ms &&
+           left->lease_s == right->lease_s;
+}
+
+static bool client_holds(const struct client_view *client)
+{
+    return client->state == NET_DHCPV4_BOUND || client->state == NET_DHCPV4_RENEWING ||
+           client->state == NET_DHCPV4_REBINDING;
+}
+
+static uint32_t remaining_of(const struct client_view *client)
+{
+    int64_t left_ms;
+
+    if (client->lease_s == UINT32_MAX) {
+        return CRUX_NETWORK_LEASE_NO_END; /* RFC 2131, section 3.3 */
+    }
+    left_ms = client->since_ms + ((int64_t)client->lease_s * 1000) - k_uptime_get();
+    if (left_ms <= 0) {
+        return 0u;
+    }
+    left_ms = (left_ms + 999) / 1000;
+    return left_ms > (int64_t)client->lease_s ? client->lease_s : (uint32_t)left_ms;
+}
+
+void crux_network_settings_port_dhcp_lease(crux_network_lease_t *lease)
+{
+    const crux_network_lease_t none = {0};
+    struct net_if *iface = net_if_get_default();
+    struct client_view client;
+    struct client_view again;
+    bool has_values;
+
+    if (lease == NULL) {
+        return;
+    }
+    *lease = none;
+    if (iface == NULL || iface->config.dhcpv4.state == NET_DHCPV4_DISABLED) {
+        return;
+    }
+    if (!net_if_is_up(iface)) {
+        lease->state = CRUX_NETWORK_LEASE_LINK_DOWN;
+        return;
+    }
+    /* The client can change its lease between these reads, so they count when two agree. */
+    again = client_of(iface);
+    for (int reads = 0; reads < LEASE_READS; ++reads) {
+        client = again;
+        has_values = crux_network_settings_port_running(&lease->values);
+        again = client_of(iface);
+        if (same_client(&client, &again)) {
+            if (client_holds(&client) && has_values) {
+                lease->state = CRUX_NETWORK_LEASE_HELD;
+                lease->remaining_s = remaining_of(&client);
+                return;
+            }
+            break;
+        }
+    }
+    *lease = none;
+    lease->state = CRUX_NETWORK_LEASE_SEARCHING;
+}
+
+#endif
