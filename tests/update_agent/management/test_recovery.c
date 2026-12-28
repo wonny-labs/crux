@@ -106,6 +106,7 @@ static void without_the_word_yes_nothing_is_requested(void)
         cli_test_grant(CRUX_UPDATE_PERMISSION_INSTALL);
         CHECK(run(lines[i]) == 1);
         CHECK(said("without a login"));
+        CHECK(said("also an older one if the bootloader does not check the security counter"));
         CHECK(said("update recovery yes"));
         CHECK(requests == 0u);
         CHECK(events == 0u);

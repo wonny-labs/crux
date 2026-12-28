@@ -197,10 +197,16 @@ By itself, MCUboot stops when it finds no image that it can start, or waits in s
 - **Settings:** recovery stays off by default. A build with it needs the profile `with-serial-recovery` and
   `scripts/check-secure-boot-settings.py --allow-serial-recovery` ([test suites](../tests/suites.md)). Both are for
   builds that do not ship.
-- **Not covered:** a fault inside `boot_go()` that makes MCUboot panic, which only the watchdog ends; and a boot mode
-  that cannot be stored, after which the session has no time limit.
+- **Not covered:** a fault inside `boot_go()`, and a recovery port that does not start (`boot_console_init()` fails).
+  MCUboot panics in both cases, and only a running watchdog ends that; without the port the unit cannot be repaired
+  over it. Also a boot mode that cannot be stored, after which the session has no time limit.
+- **Risk, to check on the board:** the hook trusts the reset cause. If a restart by software is missing from it, also
+  after many restarts in a row, each failure looks like the first one. The unit then restarts for ever and never opens
+  recovery.
 - **Not verified:** a build for a target, the reset cause and the retained boot mode on a board, and the watchdog there.
-  The host tests run MCUboot's own `main.c`, loader and upload code over slots in memory.
+  The host tests run MCUboot's own `main.c`, loader and upload code over slots in memory. They cut an upload in each
+  write and erase, with and without `CONFIG_BOOT_ERASE_PROGRESSIVELY`, and send damaged images and images with a wrong
+  ECDSA P-256 signature. A cut leaves half of a write or an erase; how a flash device or an eMMC fails is not in them.
 
 **Label:** the hook, the boot mode and the timeout are *documented but optional* (`boot/zephyr/Kconfig` and
 `boot/zephyr/Kconfig.serial_recovery` of the pinned MCUboot); the rule when to restart is *project-specific*. Rejected

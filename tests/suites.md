@@ -57,7 +57,7 @@ Each tool has a `tests/build/test_<tool>.py` that runs on throwaway repositories
 | `tests/target/compare_boot_builds.py`, `check_boot_reproducibility.sh` | [Boot reproducibility](../docs/boot-reproducibility.md) |
 | `scripts/check-boot-config.py` | [Boot composition](../docs/boot-composition.md) |
 | `zephyr/patches.yml`, the patch of MCUboot (`test_mcuboot_ram_load_patch.py`; the runs of MCUboot need its checkout and skip without it, as in the CI job of these tests) | [Patches applied with `west patch`](../zephyr/patches/README.md) |
-| `zephyr/boot/hooks/boot_go.c`, the restart without an image (`test_boot_go_hook.py`; its runs of MCUboot need the checkout as above) | [Without an image that starts](../docs/boot-emmc-backend-prototype.md#without-an-image-that-starts) |
+| `zephyr/boot/hooks/boot_go.c`, the restart without an image, and uploads in serial recovery that are cut, damaged or wrongly signed (`test_boot_go_hook.py`; its runs of MCUboot need the checkout as above) | [Without an image that starts](../docs/boot-emmc-backend-prototype.md#without-an-image-that-starts) |
 | `scripts/check-secure-boot-settings.py`, `scripts/check-hab-signing.py` | [Secure boot settings and HAB signing checks](#secure-boot-settings-and-hab-signing-checks) |
 | `tests/target/compare-mcuboot-crypto-backends.sh` | [Comparison record](../docs/plans/mcuboot-crypto-backend-comparison.md) |
 
