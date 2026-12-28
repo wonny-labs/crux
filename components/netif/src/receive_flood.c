@@ -3,8 +3,10 @@
 
 #define MS_PER_S 1000u
 
-/* What a counter gained. It may have wrapped. A gain of half its range or more is a counter that
- * started again, for example with its driver, and gives nothing. */
+/* What a counter gained. It may have wrapped. A gain above half its range is taken as a counter
+ * that started again, and gives nothing. That holds only for a counter that started again from
+ * below half its range: from a higher count it looks like a wrap, and can show as one false flood.
+ */
 static uint32_t gained(uint32_t now, uint32_t before)
 {
     const uint32_t gain = now - before;

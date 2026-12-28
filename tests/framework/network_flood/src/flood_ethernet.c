@@ -189,6 +189,7 @@ static void interface_init(struct net_if *iface)
     static uint8_t address[NET_ETH_ADDR_LEN] = {0x00, 0x00, 0x5E, 0x00, 0x53, 0x01};
 
     interface = iface;
+    net_if_set_default(iface);
     (void)net_if_set_link_addr(iface, address, sizeof address, NET_LINK_ETHERNET);
     ethernet_init(iface);
 }
@@ -199,5 +200,55 @@ static const struct ethernet_api driver_api = {
     .get_stats = driver_statistics,
 };
 
+static int no_send(const struct device *device, struct net_pkt *packet)
+{
+    ARG_UNUSED(device);
+    ARG_UNUSED(packet);
+    return -ENETDOWN;
+}
+
+static struct net_if *conduit;
+static struct net_if *spare;
+
+static void conduit_init(struct net_if *iface)
+{
+    static uint8_t address[NET_ETH_ADDR_LEN] = {0x00, 0x00, 0x5E, 0x00, 0x53, 0x03};
+
+    conduit = iface;
+    (void)net_if_set_link_addr(iface, address, sizeof address, NET_LINK_ETHERNET);
+    ethernet_init(iface);
+    net_if_flag_clear(iface, NET_IF_IPV4);
+    net_if_carrier_off(iface);
+}
+
+static void spare_init(struct net_if *iface)
+{
+    static uint8_t address[NET_ETH_ADDR_LEN] = {0x00, 0x00, 0x5E, 0x00, 0x53, 0x04};
+
+    spare = iface;
+    (void)net_if_set_link_addr(iface, address, sizeof address, NET_LINK_ETHERNET);
+    ethernet_init(iface);
+    net_if_carrier_off(iface);
+}
+
+struct net_if *flood_ethernet_conduit(void)
+{
+    return conduit;
+}
+
+struct net_if *flood_ethernet_spare(void)
+{
+    return spare;
+}
+
+static const struct ethernet_api conduit_api = {.iface_api.init = conduit_init, .send = no_send};
+static const struct ethernet_api spare_api = {.iface_api.init = spare_init, .send = no_send};
+
+/* The linker sorts the interfaces by these names: the conduit is before the flooded interface, and
+ * the spare one is after it. */
+ETH_NET_DEVICE_INIT(a_conduit, "a_conduit", NULL, NULL, NULL, NULL, CONFIG_ETH_INIT_PRIORITY,
+                    &conduit_api, NET_ETH_MTU);
+ETH_NET_DEVICE_INIT(z_spare, "z_spare", NULL, NULL, NULL, NULL, CONFIG_ETH_INIT_PRIORITY,
+                    &spare_api, NET_ETH_MTU);
 ETH_NET_DEVICE_INIT(flood_ethernet, "flood_ethernet", NULL, NULL, NULL, NULL,
                     CONFIG_ETH_INIT_PRIORITY, &driver_api, NET_ETH_MTU);

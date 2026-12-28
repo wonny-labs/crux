@@ -318,9 +318,27 @@ static void *start_device(void)
     return NULL;
 }
 
+/* The image has IPv4 for one interface. The conduit has no IPv4 and takes no place, and the log
+ * says once that the spare interface has none. */
+ZTEST(network_flood, test_0_an_interface_without_a_place_is_named_once)
+{
+    const int conduit = net_if_get_by_iface(flood_ethernet_conduit());
+    const int flooded = net_if_get_by_iface(net_if_get_default());
+    const int spare = net_if_get_by_iface(flood_ethernet_spare());
+    char expected[64];
+
+    zassert_true(conduit < flooded && flooded < spare, "%d %d %d", conduit, flooded, spare);
+    (void)snprintf(expected, sizeof expected, "receive flood not watched interface=%d:", spare);
+    zassert_equal(lines_with(expected), 1u, "%s", log_text);
+    zassert_equal(lines_with("receive flood"), 1u, "%s", log_text);
+}
+
 ZTEST(network_flood, test_1_normal_traffic_is_no_flood)
 {
     uint8_t frame[FLOOD_FRAME_BYTES];
+
+    read_log();
+    const unsigned int before = all_lines();
 
     expect_healthy("before a flood");
     arp_frame(frame, (const uint8_t[]){0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}, ARP_REQUEST, peer_ip,
@@ -332,7 +350,7 @@ ZTEST(network_flood, test_1_normal_traffic_is_no_flood)
     zassert_between_inclusive(answer, 0, 50, "answer after %lld ms", (long long)answer);
     k_msleep(20000);
     read_log();
-    zassert_equal(lines_with("receive flood"), 0u, "%s", log_text);
+    zassert_equal(all_lines(), before, "%s", log_text);
 }
 
 /* The essential functions go on, the log gets two lines, and the network comes back by itself. */

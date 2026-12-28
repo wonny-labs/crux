@@ -121,10 +121,10 @@ A pass ends with lines like these, in the form of the log of the `base` job of t
 
 ```text
 INFO    - 31 of 31 executed test configurations passed (100.00%), 0 built (not run), 0 ...
-INFO    - 79 of 79 executed test cases passed (100.00%) on 1 out of total ... platforms ...
+INFO    - 80 of 80 executed test cases passed (100.00%) on 1 out of total ... platforms ...
 ```
 
-Counts change when a scenario is added, so read them as an example. All 30 Twister ids of the table below must be
+Counts change when a scenario is added, so read them as an example. All 31 Twister ids of the table below must be
 present and passed; a lower count means that a scenario did not run. The scenario `interactive` runs a pytest file,
 which needs the run-test requirements installed above.
 

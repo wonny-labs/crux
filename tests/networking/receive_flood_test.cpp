@@ -85,6 +85,16 @@ TEST_F(ReceiveFlood, RateBetweenHalfAndTheLimitKeepsAFlood)
     EXPECT_EQ(ended, 0u);
 }
 
+TEST_F(ReceiveFlood, RateJustBelowHalfTheLimitEndsAFlood)
+{
+    step({limit});
+    seconds(9, {limit / 2 - 1});
+    EXPECT_TRUE(state.active);
+    EXPECT_EQ(step({limit / 2 - 1}), RECEIVE_FLOOD_ENDED);
+    EXPECT_EQ(state.duration_ms, 1000u);
+    EXPECT_EQ(state.frames, limit);
+}
+
 TEST_F(ReceiveFlood, EndsAfterTheQuietTimeAndLeavesItOut)
 {
     for (int second = 0; second < 5; ++second) {

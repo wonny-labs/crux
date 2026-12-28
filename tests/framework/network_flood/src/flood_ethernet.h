@@ -16,6 +16,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <zephyr/net/net_if.h>
+
 #define FLOOD_FRAME_BYTES 60u /* the smallest Ethernet frame without its checksum */
 
 typedef struct {
@@ -34,6 +36,12 @@ bool flood_ethernet_receive(const uint8_t *frame, size_t length);
 /* Frames that found the ring full since the start. The controller drops them, and no counter of
  * the driver shows them. */
 uint32_t flood_ethernet_overruns(void);
+
+/* Two more Ethernet interfaces, which carry no frame: one without IPv4, as Zephyr leaves the
+ * conduit of a switch (subsys/net/l2/ethernet/dsa/dsa_core.c), and one more than the image has IPv4
+ * for. */
+struct net_if *flood_ethernet_conduit(void);
+struct net_if *flood_ethernet_spare(void);
 
 /* The test's: called for each frame that the device sends, on the sending thread. */
 void flood_ethernet_sent(const uint8_t *frame, size_t length);

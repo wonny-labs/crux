@@ -27,12 +27,14 @@
 
 #define LOG_TAG "network"
 #define SAMPLE_PERIOD K_SECONDS(1)
-/* Zephyr holds IPv4 on this many interfaces, and Crux serves no other. */
+/* Zephyr holds IPv4 on this many interfaces, and Crux serves no other. The conduit of a switch has
+ * no IPv4 and takes no place (subsys/net/l2/ethernet/dsa/dsa_core.c). */
 #define INTERFACES CONFIG_NET_IF_MAX_IPV4_COUNT
 
 BUILD_ASSERT(CONFIG_CRUX_NETIF_FLOOD_FRAMES_PER_S > 0, "the product states the rate of a flood");
 
 struct watched_interface {
+    struct net_if *iface;
     bool refused; /* its driver has no counters, which is said once */
     receive_flood_t flood;
 };
@@ -42,6 +44,7 @@ struct watched_interface {
 static struct watched_interface watched[INTERFACES];
 static struct net_stats_eth statistics;
 static char text[160];
+static bool left_out; /* an interface found no place, which is said once */
 
 /* A number for the log. The largest value stands for itself and for everything above. */
 static uint32_t shown(uint64_t value)
@@ -67,7 +70,9 @@ static void sample_interface(int index, struct net_if *iface, struct watched_int
         say(CRUX_LOG_WARN);
         return;
     }
-    /* Zephyr counts each frame in one of the three. An unknown protocol is no error there. */
+    /* Zephyr's Ethernet layer counts a frame in one of the three, and an unknown protocol is no
+     * error there. eth_native_tap.c and eth_nxp_imx_netc.c (v4.5.0) add an error only for a frame
+     * that they do not pass on. Other drivers were not checked, and could count a frame twice. */
     const receive_count_t count = {
         .frames = statistics.pkts.rx + statistics.errors.rx + statistics.unknown_protocol,
         .dropped = statistics.errors.rx,
@@ -95,19 +100,40 @@ static void sample_interface(int index, struct net_if *iface, struct watched_int
     }
 }
 
+/* The place of an interface, a free one the first time, or NULL. */
+static struct watched_interface *place_of(struct net_if *iface)
+{
+    for (size_t place = 0u; place < ARRAY_SIZE(watched); place++) {
+        if (watched[place].iface == NULL) {
+            watched[place].iface = iface;
+        }
+        if (watched[place].iface == iface) {
+            return &watched[place];
+        }
+    }
+    return NULL;
+}
+
 static void sample(struct k_work *work)
 {
-    size_t used = 0u;
+    struct net_if *iface;
 
-    for (int index = 1; used < ARRAY_SIZE(watched); index++) {
-        struct net_if *iface = net_if_get_by_index(index);
-
-        if (iface == NULL) {
-            break;
+    for (int index = 1; (iface = net_if_get_by_index(index)) != NULL; index++) {
+        if (net_if_l2(iface) != &NET_L2_GET_NAME(ETHERNET) ||
+            !net_if_flag_is_set(iface, NET_IF_IPV4)) {
+            continue;
         }
-        if (net_if_l2(iface) == &NET_L2_GET_NAME(ETHERNET)) {
-            sample_interface(index, iface, &watched[used]);
-            used++;
+        struct watched_interface *place = place_of(iface);
+
+        if (place != NULL) {
+            sample_interface(index, iface, place);
+        } else if (!left_out) {
+            left_out = true;
+            (void)snprintf(
+                text, sizeof text,
+                "receive flood not watched interface=%d: CONFIG_NET_IF_MAX_IPV4_COUNT=%d", index,
+                INTERFACES);
+            say(CRUX_LOG_WARN);
         }
     }
     (void)k_work_schedule(k_work_delayable_from_work(work), SAMPLE_PERIOD);

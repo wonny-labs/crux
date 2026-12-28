@@ -19,7 +19,7 @@
 /* Counters of the interface since its start. They may wrap. */
 typedef struct {
     uint32_t frames;  /* every frame that the driver took, the dropped ones included */
-    uint32_t dropped; /* those that did not reach a protocol */
+    uint32_t dropped; /* those that count as errors */
 } receive_count_t;
 
 typedef enum {
