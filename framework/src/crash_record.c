@@ -3,7 +3,6 @@
 #include "crash_record.h"
 
 #include <inttypes.h>
-#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -412,18 +411,19 @@ bool crux_framework_crash_line(const crash_report_t *report, unsigned line, char
     }
 }
 
-__attribute__((format(printf, 2, 3))) static void add(crash_text_t *text, const char *format, ...)
+/* Count what snprintf() wrote at the end of the text, or would have written with more room. */
+static void added(crash_text_t *text, int length)
 {
     const size_t room = sizeof text->text - text->length;
-    va_list arguments;
 
-    va_start(arguments, format);
-    const int length = vsnprintf(&text->text[text->length], room, format, arguments);
-    va_end(arguments);
     if (length > 0) {
         text->length += (size_t)length < room ? (size_t)length : room - 1u;
     }
 }
+
+#define ADD(text, ...)                                                                             \
+    added((text), snprintf(&(text)->text[(text)->length], sizeof(text)->text - (text)->length,     \
+                           __VA_ARGS__))
 
 void crux_framework_crash_text(const crash_report_t *report, crash_text_t *text)
 {
@@ -436,33 +436,33 @@ void crux_framework_crash_text(const crash_report_t *report, crash_text_t *text)
     put_printable(image, sizeof image, cause->image);
     text->length = 0u;
     if (pc != 0u) {
-        add(text, "crux crash record 1\nreason=%" PRIu32 " pc=0x%08" PRIx32 "\n", cause->reason,
+        ADD(text, "crux crash record 1\nreason=%" PRIu32 " pc=0x%08" PRIx32 "\n", cause->reason,
             pc);
     } else {
-        add(text, "crux crash record 1\nreason=%" PRIu32 " pc=none thread=%s\n", cause->reason,
+        ADD(text, "crux crash record 1\nreason=%" PRIu32 " pc=none thread=%s\n", cause->reason,
             name);
     }
-    add(text, "image=%s\n", image);
+    ADD(text, "image=%s\n", image);
     text->place = text->length;
-    add(text, "sequence=%" PRIu32 " uptime_ms=%" PRIu32, cause->sequence, cause->uptime_ms);
+    ADD(text, "sequence=%" PRIu32 " uptime_ms=%" PRIu32, cause->sequence, cause->uptime_ms);
     if (report->dump_valid) {
-        add(text, " dump=%zu full=%zu crc32=0x%08" PRIx32 "\n", report->dump_stored,
+        ADD(text, " dump=%zu full=%zu crc32=0x%08" PRIx32 "\n", report->dump_stored,
             report->dump_full, report->dump_checksum);
     } else {
-        add(text, " dump=none\n");
+        ADD(text, " dump=none\n");
     }
     text->crash = text->length;
     if (cause->registers_valid) {
-        add(text, "thread=%s lr=0x%08" PRIx32 " exception=%" PRIu32 "\n", name,
+        ADD(text, "thread=%s lr=0x%08" PRIx32 " exception=%" PRIu32 "\n", name,
             cause->registers[CRASH_REG_LR], cause->registers[CRASH_REG_XPSR] & 0x1ffu);
     } else {
-        add(text, "thread=%s registers=none\n", name);
+        ADD(text, "thread=%s registers=none\n", name);
     }
     if (report->status_valid) {
-        add(text,
+        ADD(text,
             "cfsr=0x%08" PRIx32 " hfsr=0x%08" PRIx32 " mmfar=0x%08" PRIx32 " bfar=0x%08" PRIx32
             "\n",
             report->status.cfsr, report->status.hfsr, report->status.mmfar, report->status.bfar);
     }
-    add(text, "end\n");
+    ADD(text, "end\n");
 }
