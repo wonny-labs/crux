@@ -49,6 +49,17 @@ static bool put(uint64_t up_ms, const char *source, uint8_t level, const char *m
     return crux_log_queue_put_record(&queue, &record, message, strlen(message));
 }
 
+static void a_record_keeps_its_number_in_the_ring(void)
+{
+    const crux_log_record_t in = {.source = "net", .seq = 0xFEDCBA98u};
+    crux_log_record_t out = {0};
+    size_t length = 0;
+    CHECK(crux_log_queue_init(&queue, storage, sizeof(storage)));
+    CHECK(crux_log_queue_put_record(&queue, &in, "a", 1u));
+    CHECK(crux_log_queue_get_record(&queue, &out, text, sizeof(text), &length));
+    CHECK(out.seq == in.seq);
+}
+
 static bool next_is(uint64_t up_ms, const char *source, uint8_t level, const char *message)
 {
     crux_log_record_t record = {0};
@@ -127,6 +138,7 @@ int main(void)
     a_message_becomes_one_line();
     a_long_message_is_cut_and_marked();
     a_record_keeps_its_time_level_and_source();
+    a_record_keeps_its_number_in_the_ring();
     a_drop_is_reported_where_the_gap_is();
     printf("log_file_queue: %u checks, %u failures\n", checks, failures);
     return failures == 0u ? 0 : 1;

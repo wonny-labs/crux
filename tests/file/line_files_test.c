@@ -143,6 +143,35 @@ static void a_failed_sync_or_close_of_a_pass_is_reported(void)
     CHECK(crux_file_lines_close(&pass) == CRUX_FILE_ERR_IO);
 }
 
+static unsigned syncs_told;
+
+static void count_sync(void *context)
+{
+    CHECK(context == &pass);
+    ++syncs_told;
+}
+
+/* Told after each sync that worked: at a change of the file and at the close. */
+static void a_caller_can_learn_that_its_lines_are_synced(void)
+{
+    start();
+    CHECK(pass.synced == NULL);
+    pass.synced = count_sync;
+    pass.context = &pass;
+    syncs_told = 0;
+    for (unsigned index = 0; index < 3u; ++index) {
+        CHECK(put(&pass, "ten bytes.") == CRUX_FILE_OK);
+    }
+    CHECK(syncs_told == 0u);
+    CHECK(put(&pass, "ten bytes.") == CRUX_FILE_OK); /* In a new file. */
+    CHECK(syncs_told == 1u);
+    CHECK(crux_file_lines_close(&pass) == CRUX_FILE_OK && syncs_told == 2u);
+    CHECK(crux_file_lines_close(&pass) == CRUX_FILE_OK && syncs_told == 2u);
+    CHECK(put(&pass, "one") == CRUX_FILE_OK);
+    crux_file_fake_fail(CRUX_FILE_FAKE_SYNC, 0, CRUX_FILE_ERR_IO);
+    CHECK(crux_file_lines_close(&pass) == CRUX_FILE_ERR_IO && syncs_told == 2u);
+}
+
 /* Starting over gives up a held file, so it must not hide that lines may be lost. */
 static void starting_over_reports_a_failed_sync_or_close(void)
 {
@@ -380,6 +409,7 @@ int main(void)
     a_pass_is_synced_once_when_it_closes();
     a_rotation_inside_a_pass_syncs_the_full_file();
     a_failed_sync_or_close_of_a_pass_is_reported();
+    a_caller_can_learn_that_its_lines_are_synced();
     starting_over_reports_a_failed_sync_or_close();
     a_failed_write_keeps_the_lines_before_it();
     lines_whose_sync_failed_are_counted();
