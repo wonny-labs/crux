@@ -286,11 +286,15 @@ if(CONFIG_CRUX_SECURITY_EVENT_STORE OR CONFIG_CRUX_LOG_FILE)
     zephyr_library_link_libraries(crux::file)
 endif()
 
-# The queue of log text, a private part of Logging with two users, which can be in one image: a
-# library of its own, so that the image holds it once.
+# The queue of log text, a private part of Logging whose users can be in one image: a library of its
+# own, so that the image holds it once.
 if(CONFIG_CRUX_LOGGING_CONSOLE_BACKEND OR CONFIG_CRUX_LOG_FILE)
     zephyr_library_named(crux_log_queue)
     zephyr_library_sources(../components/logging/src/logging_console_queue.c)
+    if(CONFIG_CRUX_LOG_FILE)
+        zephyr_library_sources(../components/logging/ports/zephyr/log_message.c)
+        zephyr_library_include_directories(../components/logging/src)
+    endif()
     zephyr_library_link_libraries(crux::logging)
     zephyr_library_compile_options(-Wall -Wextra -Werror)
 endif()

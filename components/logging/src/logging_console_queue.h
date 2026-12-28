@@ -1,15 +1,16 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Private to Logging: the bounded queue between a Logging backend and the thread that writes the
- * text out. It has two users: a console that shares its UART with Logging
- * (CONFIG_CRUX_LOGGING_CONSOLE_BACKEND, which CONFIG_CRUX_CLI_CONSOLE_UART_SHARED selects), and
- * the file log (CONFIG_CRUX_LOG_FILE). Each has a queue of its own.
+ * text out. It has three users: a console that shares its UART with Logging
+ * (CONFIG_CRUX_LOGGING_CONSOLE_BACKEND, which CONFIG_CRUX_CLI_CONSOLE_UART_SHARED selects), the
+ * file log (CONFIG_CRUX_LOG_FILE) and the remote syslog output (CONFIG_CRUX_SYSLOG). Each has a
+ * queue of its own.
  *
  * A Logging backend formats each message into a stage and puts it in the queue; the other thread
  * takes entries out and writes them. Portable, so that it is tested on the Host. It holds no lock
  * of its own: the caller holds one lock around each queue call, and uses the stage for one message
  * at a time. It never waits and never allocates.
  *
- * The console's queue holds text (crux_log_queue_put and _get). The file log's holds records: the
+ * The console's queue holds text (crux_log_queue_put and _get). The others hold records: the
  * text of one line with its time, level and source (crux_log_queue_put_record and _get_record).
  * One queue holds one of the two kinds.
  *
@@ -76,7 +77,7 @@ void crux_log_queue_add_dropped(crux_log_queue_t *queue, uint32_t count);
  */
 size_t crux_log_queue_get(crux_log_queue_t *queue, char *text, size_t capacity, bool in_session);
 
-/* What the file log keeps with a text. */
+/* What the file log and the syslog output keep with a text. */
 typedef struct {
     uint64_t up_ms;     /* When the message was logged, in milliseconds since the start. */
     const char *source; /* A string that stays, because only the pointer is queued. */
@@ -92,5 +93,10 @@ bool crux_log_queue_put_record(crux_log_queue_t *queue, const crux_log_record_t 
  * False when there is nothing, or when the capacity is below CRUX_LOG_QUEUE_ENTRY_MAX. */
 bool crux_log_queue_get_record(crux_log_queue_t *queue, crux_log_record_t *record, char *text,
                                size_t capacity, size_t *length);
+
+/* When a message was logged, from the 32-bit counter that stamped it. It holds when the message is
+ * younger than one turn of the counter. */
+uint64_t crux_log_record_up_ms(uint64_t now_ms, uint32_t now_ticks, uint32_t message_ticks,
+                               uint32_t ticks_per_second);
 
 #endif
