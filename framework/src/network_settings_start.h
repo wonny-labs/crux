@@ -55,7 +55,9 @@ void crux_framework_network_boot(const network_defaults_t *texts);
 /* The same after a failed core part, when no saved settings can be read. Zephyr's network
  * configuration has set the default address before main() and, in an image with DHCP, has started
  * the client, whose lease would replace that address. So such an image applies the default address,
- * which ends the client. An image without DHCP has nothing to do, and nothing happens. */
+ * which ends the client. An image with a second interface applies it too, because the apply port
+ * then also makes the gateway Zephyr's default router. An image with neither has nothing to do, and
+ * nothing happens. */
 void crux_framework_network_boot_default(const network_defaults_t *texts);
 
 /* With DHCP, look at the lease: log a lease that came, changed or went, once each, and keep the

@@ -3,7 +3,8 @@
 /* The framework's part of the second network interface (framework/src/network_second_start.h), and
  * what the table and the listener of network_settings_start.h do in an image that has it. The
  * address rules are Crux's own; the service, Logging, the interfaces and the filter are fakes. The
- * file is built twice, without and with management on the second interface. */
+ * file is built three times: without and with management on the second interface, and in an image
+ * without DHCP. */
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -42,6 +43,8 @@ static struct {
     int filters;       /* calls of the filter */
     int filters_first; /* the calls that came before the interface could get an address */
     int applies;
+    int first_applies; /* of the first interface, past the service */
+    crux_network_settings_t first;
     bool refuses;
     crux_network_refused_t refused;
     uint64_t checked_at;
@@ -106,7 +109,9 @@ void crux_network_settings_port_dhcp_stop(void)
 
 bool crux_network_settings_port_apply(const crux_network_settings_t *settings)
 {
-    (void)settings;
+    fake.first_applies++;
+    fake.first = *settings;
+    CHECK(fake.applies == 0); /* the first interface comes first */
     return true;
 }
 
@@ -254,6 +259,20 @@ static void test_without_storage_the_default_address_applies(void)
     CHECK(fake.level == CRUX_LOG_ERROR && logged("port 2: no address applied"));
 }
 
+/* The apply port makes the gateway of the first interface the way out, so the first one's settings
+ * go through it also when Zephyr has set the same address already. */
+static void test_without_storage_the_first_interface_gets_its_gateway_again(void)
+{
+    static const network_defaults_t with_gateway = {"192.0.2.1", "255.255.255.0", "192.0.2.254"};
+
+    memset(&fake, 0, sizeof fake);
+    crux_framework_network_boot_default(&with_gateway);
+    crux_framework_port2_boot_default(&defaults);
+    CHECK(fake.first_applies == 1 && fake.applies == 1);
+    CHECK(fake.first.address == 0xC0000201u && fake.first.prefix_length == 24u);
+    CHECK(fake.first.has_gateway && fake.first.gateway == 0xC00002FEu);
+}
+
 static void test_each_change_of_its_lease_is_logged_once(void)
 {
     boot(CRUX_NETWORK_BOOT_SAVED_DHCP, true, 0u);
@@ -337,6 +356,7 @@ int main(void)
     test_a_refused_boot_call_says_so();
     test_it_never_changes_the_health_of_the_network();
     test_without_storage_the_default_address_applies();
+    test_without_storage_the_first_interface_gets_its_gateway_again();
     test_each_change_of_its_lease_is_logged_once();
     test_a_refused_lease_is_logged_once_for_its_port();
     test_the_table_holds_the_entry_of_both();

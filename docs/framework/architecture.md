@@ -111,7 +111,8 @@ name and result of each:
    configuration saving, the credential store and Access, then, with web management, the TLS certificate (the
    core part of `framework/src/management_port.h`). With `CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS`, the step then
    applies the saved or the default IPv4 address, or starts the DHCP client when DHCP is saved. After a failed core
-   part, an image with DHCP applies the default address, which stops the client that Zephyr started. With
+   part, an image with DHCP applies the default address, which stops the client that Zephyr started, and so does an
+   image with a second interface, which makes its gateway the default router. With
    `CONFIG_CRUX_FRAMEWORK_LOG_FILE`, the file log starts last, in safe mode too.
 4. app init: the application's `init`, which registers its channel requirements, status items and parameter table;
    left out with no application, and the application is held in safe mode.

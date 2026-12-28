@@ -3,8 +3,10 @@
 #include "network_settings_start.h"
 
 #include <crux/logging.h>
-#ifdef CONFIG_CRUX_NETWORK_SETTINGS_DHCP
+#if defined(CONFIG_CRUX_NETWORK_SETTINGS_DHCP) || defined(CONFIG_CRUX_NETWORK_SETTINGS_SECOND)
 #include <crux/network_settings_apply_port.h>
+#endif
+#ifdef CONFIG_CRUX_NETWORK_SETTINGS_DHCP
 #include <crux/network_settings_dhcp_port.h>
 #endif
 
@@ -163,7 +165,7 @@ void crux_framework_network_boot(const network_defaults_t *texts)
 
 void crux_framework_network_boot_default(const network_defaults_t *texts)
 {
-#ifdef CONFIG_CRUX_NETWORK_SETTINGS_DHCP
+#if defined(CONFIG_CRUX_NETWORK_SETTINGS_DHCP) || defined(CONFIG_CRUX_NETWORK_SETTINGS_SECOND)
     crux_network_settings_t settings;
     char text[CRUX_LOG_TEXT_MAX];
     char address[CRUX_NETWORK_SETTINGS_IPV4_TEXT_SIZE];

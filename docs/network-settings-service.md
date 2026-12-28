@@ -330,7 +330,7 @@ commands, its five parameters and their meaning in both, so settings that are al
 | Item | Rule | Reason |
 | --- | --- | --- |
 | Gateway | Only the first interface has one. A router that a DHCP server names on the second is not used. | One way out to a host outside both networks: [the default router](#second-interface-router) |
-| Forwarding | None between the two. The option excludes `CONFIG_NET_IPV4_FORWARDING` and `CONFIG_NET_IPV6_FORWARDING`. | The two networks stay apart |
+| Forwarding | No IP unicast forwarding between the two. The option excludes `CONFIG_NET_IPV4_FORWARDING` and `CONFIG_NET_IPV6_FORWARDING`. | The two networks stay apart |
 | Networks | The two must not overlap | A sender chooses its interface by the network ([RFC 1122](https://www.rfc-editor.org/rfc/rfc1122) section 3.3.1.1), so an overlap would send answers to the wrong one |
 | Default | A static address that the composition gives, in a network of its own | A known address without a server |
 | Save, recovery and events | One of its own, with the same permissions and worker. An event of it has the subject `port2`. | |
@@ -371,6 +371,8 @@ the build requires. Limits:
 - While the first interface has no gateway or no address, that choice remains too, and such a host cannot be reached.
 - With DHCP on the second interface, the router that its server names stays set as its gateway until the same next read.
 - The default router takes one place of `CONFIG_NET_MAX_ROUTERS`, which IPv6 routers share. Without a free place the port logs an error.
+- A reply on the second interface to a host outside both networks asks for the first interface's gateway on the second one's
+  network, so it does not arrive.
 - An application with its own apply port registers the router itself.
 
 **Services on the second interface.** A listener on every address answers on both interfaces, and Zephyr also accepts a packet for the

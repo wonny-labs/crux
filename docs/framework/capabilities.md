@@ -173,7 +173,7 @@ framework stops the client.
 | Nothing saved, or `network recover` ran | The default one | Not changed |
 | The saved set is damaged, incomplete, not readable, or refused by the interface | The default one; the log says why | Degraded |
 | No default interface, or it refuses the default address too | None; the log says `no address applied` | Failed |
-| The storage or Access did not start, in an image with DHCP | The default one, whatever is saved; the log says `no saved settings could be read` | Degraded |
+| The storage or Access did not start, in an image with DHCP or a [second port](#second-network-port) | The default one, whatever is saved; the log says `no saved settings could be read` | Degraded |
 | The defaults are not a usable address | None: the service stays off, the address of Zephyr stays, and no DHCP client runs | Failed |
 | The service or its worker does not start | As above; no change can be saved | At least degraded |
 
@@ -214,7 +214,7 @@ A product with a second network interface gives it an address of its own with `C
 ```
 
 The operator changes it with `network set port2 <address>/<prefix length>`, `network set port2 dhcp` in an image with
-[DHCP](#dhcp), and `network recover port2`. The port has no gateway, the device forwards nothing between the two ports, and their networks must differ;
+[DHCP](#dhcp), and `network recover port2`. The port has no gateway, the device does no IP unicast forwarding between the two ports, and their networks must differ;
 the build refuses two defaults in one network. A host outside both networks is reached through the gateway of the first port, with
 [limits](../network-settings-service.md#second-interface-router) while that port waits for a DHCP lease or has no gateway. The rules are in [the service's document](../network-settings-service.md#second-interface).
 
