@@ -185,13 +185,15 @@ config CRUX_NETIF_FLOOD_LOG
 	depends on NET_STATISTICS_ETHERNET && NET_STATISTICS_USER_API
 	help
 	  Experimental tier (ADR-0001 Decision 4). Once a second, Zephyr's system work queue reads the
-	  receive counters of each Ethernet interface, and the log gets one line when a flood starts and
-	  one when it ends, with the time, the frames and the number of floods. It only observes: it
-	  limits no frame and protects nothing.
+	  receive counters of the Ethernet interfaces with IPv4, up to NET_IF_MAX_IPV4_COUNT, and the log
+	  gets one line when a flood starts and one when it ends, with the time, the frames and the number
+	  of floods. It only observes: it limits no frame and protects nothing.
 
 	  The counters come from the interface's driver through Zephyr's Ethernet statistics. Zephyr's
-	  driver for the RT1060 (ETH_NXP_ENET, v4.5.0) has none, and then one line says that the
-	  interface is not watched. docs/networking-contract.md has the rules and the limits.
+	  driver for the RT1060 (ETH_NXP_ENET, v4.5.0) and the ports of a switch (NET_DSA) have none, and
+	  then one line says that the interface is not watched. Frames dropped because the controller's
+	  ring is full are not included, so a flood that the device cannot keep up with can stay below the
+	  limit. docs/networking-contract.md has the rules and the limits.
 
 config CRUX_NETIF_FLOOD_FRAMES_PER_S
 	int "Received frames per second at which a flood starts"
