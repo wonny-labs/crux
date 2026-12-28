@@ -681,6 +681,28 @@ static void one_failed_check_of_the_previous_image_is_repeated(void)
     CHECK_INT(1, device.failed_events);
     CHECK_INT(1, device.resets);
     CHECK_INT(0, slot_after_a_reset());
+
+    CASE("a repeat that finds the agent busy is no second failure, and is made later");
+    boot_on_trial();
+    damage_the_previous_image();
+    device.health.device = CRUX_FRAMEWORK_DEVICE_DEGRADED;
+    run_to(DEADLINE_MS - 500u);
+    device.health.application = APP_ABSENT;
+    device.health.device = CRUX_FRAMEWORK_DEVICE_OPERATIONAL;
+    pass_at(DEADLINE_MS + 2000u);
+    CHECK_INT(CRUX_UPDATE_OK, crux_update_reset_prepare());
+    run_to(DEADLINE_MS + 2000u + UPDATE_TRIAL_RETRY_MS);
+    CHECK_INT(1, device.failed_events); /* not_healthy, and none for previous_image */
+    CHECK(strcmp(device.subject, "not_healthy") == 0);
+    CHECK_INT(0, device.confirmed_events);
+    CHECK_INT(0, device.resets);
+    crux_update_reset_abandon();
+    repair_the_previous_image();
+    run_to(DEADLINE_MS + 2000u + 2u * UPDATE_TRIAL_RETRY_MS);
+    CHECK_INT(1, device.failed_events);
+    CHECK_INT(0, device.confirmed_events);
+    CHECK_INT(1, device.resets);
+    CHECK_INT(0, slot_after_a_reset());
 }
 
 static void a_damaged_previous_image_keeps_the_device_running(void)
@@ -727,6 +749,8 @@ static void a_damaged_previous_image_keeps_the_device_running(void)
     pass_at(DEADLINE_MS + 2000u);
     CHECK_INT(0, device.confirmed_events);
     CHECK_INT(0, device.resets);
+    run_to(DEADLINE_MS + 2000u + UPDATE_TRIAL_RETRY_MS - 1u);
+    CHECK_INT(0, device.confirmed_events);
     run_to(DEADLINE_MS + 2000u + UPDATE_TRIAL_RETRY_MS);
     CHECK_INT(1, device.confirmed_events);
     CHECK_INT(2, device.failed_events); /* not_healthy, then previous_image */

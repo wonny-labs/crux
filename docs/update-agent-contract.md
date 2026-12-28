@@ -43,7 +43,7 @@ The state of a slot comes from the trailer and the image header. It does not sho
 
 The function reads the whole image in the inactive slot and checks the SHA-256 (G6) and the signature (G7) with the agent's trusted keys. It also requires the key-hash entry from which MCUboot takes the key. It writes nothing and works in `TESTING` only. It does not read the state of the slot. Each call reads the image again.
 
-The health check of a new image checks the previous image at most twice in a boot. After a first `CRUX_UPDATE_ERR_VERIFY` it neither resets nor confirms, and it repeats the check about 10 s later. The second result is final.
+The health check of a new image checks the previous image at most twice in a boot. After a first `CRUX_UPDATE_ERR_VERIFY` it neither resets nor confirms, and it repeats the check about 10 s after the first check started. The second result is final.
 
 | Result | Meaning |
 | --- | --- |
