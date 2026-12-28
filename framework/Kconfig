@@ -482,6 +482,27 @@ config CRUX_FRAMEWORK_FATAL_RESET
 	  handler then halts, an armed watchdog still resets the device, and with none
 	  armed the halt is final.
 
+config CRUX_FRAMEWORK_CRASH_DUMP
+	bool "Keep the registers and the stack of a fatal error over the reset"
+	depends on ARCH_SUPPORTS_COREDUMP
+	# The record has the registers in the order of Zephyr's dump of this architecture.
+	depends on CPU_CORTEX_M
+	depends on RETAINED_MEM
+	depends on $(dt_nodelabel_enabled,crux_framework_crash)
+	select DEBUG_COREDUMP
+	help
+	  A fatal error writes the registers, the fault status and Zephyr's core dump of
+	  the failed thread to the retained memory of the devicetree node label
+	  crux_framework_crash, before the reset. The next start logs which code failed,
+	  and a PC reads the dump through a debug probe (docs/framework/crash-dump.md).
+	  32 KiB hold a thread stack of 16 KiB. The framework is then the core dump
+	  backend of the image. A dump can hold any data of the failed thread, passwords
+	  and keys included: whoever can connect a debug probe can read it until the next
+	  power cycle or factory reset.
+
+	  The option turns off Zephyr's own report of a fatal error on the console, which
+	  runs before the dump and reads the thread that failed.
+
 config CRUX_FRAMEWORK_STABLE_PERIOD_S
 	int "Seconds of operation that make a successful boot"
 	default 300
@@ -711,6 +732,30 @@ configdefault TASK_WDT_CHANNELS
 # theirs. The RV3028 driver starts at 52, so an image with it keeps Zephyr's default.
 configdefault RETENTION_INIT_PRIORITY
 	default 41 if CRUX_FRAMEWORK_SUPERVISION && !RETAINED_MEM_RV3028
+
+# What the crash record needs of Zephyr. crash_zephyr.c refuses a build with other values and says why.
+choice DEBUG_COREDUMP_BACKEND
+	default DEBUG_COREDUMP_BACKEND_OTHER if CRUX_FRAMEWORK_CRASH_DUMP
+endchoice
+
+choice DEBUG_COREDUMP_MEMORY_DUMP
+	default DEBUG_COREDUMP_MEMORY_DUMP_MIN if CRUX_FRAMEWORK_CRASH_DUMP
+endchoice
+
+configdefault EXTRA_EXCEPTION_INFO
+	default y if CRUX_FRAMEWORK_CRASH_DUMP
+
+configdefault ARCH_STACKWALK
+	default n if CRUX_FRAMEWORK_CRASH_DUMP
+
+configdefault EXCEPTION_DUMP
+	default n if CRUX_FRAMEWORK_CRASH_DUMP
+
+configdefault EXCEPTION_DEBUG
+	default n if CRUX_FRAMEWORK_CRASH_DUMP
+
+configdefault SIMPLIFIED_EXCEPTION_CODES
+	default n if CRUX_FRAMEWORK_CRASH_DUMP
 
 # The options of time synchronisation.
 

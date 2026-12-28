@@ -14,8 +14,10 @@
  *   3. A line logged just before the planned restart is in the files. A write to the medium then
  *      never ends: the console and the application's thread go on, and the reset comes from the
  *      framework's storage worker, which waits for the same volume.
- *   4. What was written before the hang is there. While a write hangs again, log status answers,
- * and a factory reset gives up before it removes anything. Its restart goes on.
+ *   4. What was written before the hang is there, and so are the lines that the hang kept out of
+ * the files: they were in RAM that the reset did not clear, and stand before this start. While a
+ * write hangs again, log status answers, and a factory reset gives up before it removes anything.
+ * Its restart goes on.
  *   5. The account and the files are still there. The factory reset now removes them.
  *   6. The files hold this start only, and the settings have their defaults.
  *
@@ -485,6 +487,16 @@ static void boot_4(void)
     require(holds_text(MARKER_KEPT), "the line that was written before the hang");
     scenario_say("log scenario: the files kept what was written before the hang");
 
+    /* An earlier, planned restart can have left such a marker too, so look behind the line. */
+    const char *const last = strstr(content, MARKER_HANGS);
+    const char *const marker =
+        last != NULL ? strstr(last, " lines above kept in RAM over a reset, start: boot ") : NULL;
+
+    require(marker != NULL && strstr(marker, "crux_log_file: start: boot ") != NULL,
+            "the last lines of the start before, from RAM");
+    require(strstr(last + 1, MARKER_HANGS) == NULL, "a line that came twice");
+    scenario_say("log scenario: the lines that the hang kept out of the files came from RAM");
+
     (void)crux_log_write(CRUX_LOG_WARN, "scenario", "for the write that hangs");
     hold_the_next_write(MEDIUM_HANGS);
     scenario_console_type("log status");
@@ -519,7 +531,7 @@ static void boot_6(void)
     admin = session_of(USER, FIRST_PASSWORD);
     write_and_read();
     require(strncmp(content, "up=", 3u) == 0 && holds_text(" crux ") && !holds_text(MARKER_LAST) &&
-                !holds_text(MARKER_KEPT),
+                !holds_text(MARKER_KEPT) && !holds_text("over a reset"),
             "a line of an earlier start");
     scenario_console_type("log status");
     expect("file log: running");

@@ -198,7 +198,8 @@ class StaticAnalysisSection(unittest.TestCase):
         # retained_zephyr.c, which a host test builds now, and that test added two.
         # app_restart.c and its test added two.
         # network_second_start.c and its test added two.
-        self.assertEqual(88, len(analysed))
+        # crash_record.c, crash_zephyr.c, a test of each and the fuzz target added five.
+        self.assertEqual(93, len(analysed))
         # access_start.c, the scenarios serial_only and identity_required and their variants
         # status_refused, store_unusable and certificate_unread added six; ssh_start.c and the
         # source of the scenario ssh added two.
@@ -217,7 +218,7 @@ class StaticAnalysisSection(unittest.TestCase):
         for family in ("bugprone", "clang-analyzer", "performance", "portability"):
             self.assertIn(f"`{family}`", body)
         self.assertIn("warnings are errors", body)
-        self.assertIn("the 88 sources", body)
+        self.assertIn("the 93 sources", body)
         self.assertIn("`scripts/framework/analyze_host.py`", body)
         self.assertIn("did not analyse, 56:", body)
         self.assertIn("of the 56 sources above", body)

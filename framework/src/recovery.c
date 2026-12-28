@@ -200,6 +200,15 @@ uint8_t crux_framework_recovery_counter(void)
     return counter;
 }
 
+uint32_t crux_framework_recovery_fault_sequence(void)
+{
+    const unsigned int key = crux_framework_retained_port_lock();
+    const uint32_t sequence = region.fault.sequence;
+
+    crux_framework_retained_port_unlock(key);
+    return sequence;
+}
+
 void crux_framework_recovery_last_fault_text(char *text, size_t size)
 {
     if (text == NULL || size == 0u) {

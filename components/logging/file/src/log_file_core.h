@@ -12,11 +12,16 @@
  *
  * A message leaves the queue only when no earlier one is left to write. After a failure the line
  * that failed is kept and written first by the next pass, and the queue behind it fills up and
- * drops what is new. Lines that were written and then lost by a failed sync are counted. */
+ * drops what is new. Lines that were written and then lost by a failed sync are counted.
+ *
+ * The lines that a reset kept (log_file_ring.h) go before everything else, and the first pass
+ * starts at once for them, so that a device that resets again soon still leaves them in a file.
+ * After the lines of each earlier start stands a line that says so. */
 #ifndef CRUX_LOG_FILE_CORE_H
 #define CRUX_LOG_FILE_CORE_H
 
 #include "line_files.h"
+#include "log_file_ring.h"
 #include "logging_console_queue.h"
 
 #include <crux/log_file.h>
@@ -71,8 +76,8 @@ typedef struct {
     uint64_t (*up_ms)(void);
     /* Milliseconds since 1970 in UTC. False while the clock is not set. */
     bool (*wall_ms)(int64_t *wall_ms);
-    /* crux_realtime_to_utc(), or NULL where wall_ms() is always false: an image can leave out Crux
-     * Time. */
+    /* crux_realtime_to_utc(), or NULL in an image without Crux Time. wall_ms() is always false
+     * there, and a line that an image with it kept is written without its wall time. */
     crux_status_t (*to_utc)(crux_realtime_t time, crux_datetime_t *utc);
     /* crux_log_file_inbox_take() under the caller's lock. */
     bool (*take)(crux_log_record_t *record, char *text, size_t capacity, size_t *length);
@@ -80,18 +85,25 @@ typedef struct {
      * change to a new file that it needs, is finished. No other line, sync or close begins. The
      * state is OFF after that. */
     bool (*halted)(void);
+    /* The files hold every line up to this number (crux_log_file_ring_saved()), or NULL when no
+     * lines are kept. Called between two File calls. */
+    void (*saved)(uint32_t seq);
 } crux_log_file_ports_t;
 
 /* What a line holds, so that a lost line can be counted or written again. */
 typedef struct {
     uint32_t messages;
-    uint32_t dropped; /* The sum of the drop lines. */
+    uint32_t dropped; /* The sum of the drop lines, and the lines of earlier starts. */
+    uint32_t seq;     /* The last line of the ring, or 0. */
+    bool kept;        /* Of an earlier start: it goes before the start line. */
     bool start;
     bool clock;
 } crux_log_file_content_t;
 
 typedef struct {
     const crux_log_file_ports_t *ports;
+    crux_log_file_kept_t *kept; /* The lines of earlier starts, or NULL. The caller sets it before
+                                   the first start. */
     crux_file_lines_t files;
     crux_log_file_state_t state;
     crux_file_result_t error;
@@ -106,6 +118,8 @@ typedef struct {
     bool start_due;   /* The first line of this start is not written. It goes before any other. */
     bool clock_due;   /* A line was written without the wall time. */
     bool line_held;   /* The line below is not written. */
+    bool kept_due;    /* Kept lines may be left. */
+    uint32_t kept_lines; /* Of the earlier start that they are from, so far. */
     crux_log_file_content_t line_content;
     size_t line_start;
     size_t line_length;
@@ -122,6 +136,9 @@ void crux_log_file_core_start(crux_log_file_core_t *core, const crux_log_file_po
                               const crux_file_lines_config_t *config, crux_file_root_t root,
                               const char *start_text);
 void crux_log_file_core_stop(crux_log_file_core_t *core);
+
+/* Forgets the lines of earlier starts that are not written yet. Only while it is stopped. */
+void crux_log_file_core_forget_kept(crux_log_file_core_t *core);
 /* When the next pass starts, or UINT64_MAX when there is nothing to write. */
 uint64_t crux_log_file_core_due(const crux_log_file_core_t *core,
                                 const crux_log_file_inbox_t *inbox);

@@ -1,8 +1,9 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* The devicetree of the product on the reference board, the RT1060-EVKB. The nodes are those of the
  * framework's base image on this board (the overlays of tests/framework/fixture/image/boards of Crux at the commit
- * that the copy was made from). The wiring of LPUART3 to a terminal and the retained region's
- * behaviour across resets have not been checked on a board. */
+ * that the copy was made from), and the RAM for the crash record and the last log lines. The wiring of
+ * LPUART3 to a terminal and the behaviour of the kept RAM across resets have not been checked on a
+ * board. */
 
 /* Crux Logging writes to LPUART1; the Crux serial console owns LPUART3 through the alias
  * crux-serial0. The two do not share a UART here; the SSH build's overlay, which includes this file,
@@ -75,15 +76,40 @@
     };
 };
 
-/* The retained region of health supervision: the boot counter, the operator reset marker and the
- * last-fault record, as a Zephyr retention area of 48 bytes with a prefix and a CRC-32, over a
- * retained RAM area at the end of OCRAM2. OCRAM2 shrinks by the 256 bytes of the area, so that the
- * link never places anything there. */
+/* The RAM that a reset keeps, at the end of OCRAM2. OCRAM2 shrinks by the 36,864 + 256 bytes, so that
+ * the link never places anything there; MCUboot has the same end (sysbuild/mcuboot.overlay). In order:
+ * - The crash record of a fatal error, 32 KiB: it holds a thread stack of 16 KiB. It is used with
+ *   CONFIG_CRUX_FRAMEWORK_CRASH_DUMP=y, which is off by default, because a dump can hold secrets.
+ * - The last lines of the file log, 4 KiB, in an image with CONFIG_CRUX_LOG_FILE.
+ * - The retained region of health supervision: the boot counter, the operator reset marker and the
+ *   last-fault record, as a Zephyr retention area of 48 bytes with a prefix and a CRC-32. */
 &ocram2 {
-    reg = <0x20200000 0x7ff00>;
+    reg = <0x20200000 0x76f00>;
 };
 
 / {
+    crash_ram: retained-ram@20276f00 {
+        compatible = "mmio-sram";
+        reg = <0x20276f00 0x8000>;
+        status = "okay";
+
+        crux_framework_crash: crash-record {
+            compatible = "zephyr,retained-ram";
+            status = "okay";
+        };
+    };
+
+    log_ram: retained-ram@2027ef00 {
+        compatible = "mmio-sram";
+        reg = <0x2027ef00 0x1000>;
+        status = "okay";
+
+        crux_log_file_kept: retained-log {
+            compatible = "zephyr,retained-ram";
+            status = "okay";
+        };
+    };
+
     crux_framework_retained_ram: retained-ram@2027ff00 {
         compatible = "mmio-sram";
         reg = <0x2027ff00 0x100>;

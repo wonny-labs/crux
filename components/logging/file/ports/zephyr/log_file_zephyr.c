@@ -10,8 +10,10 @@
  * pass, so a start or a stop waits for the pass that is running. inbox_lock, a spinlock, is
  * innermost: it guards the inbox and the published status, and it is held only to copy one message
  * of at most CRUX_LOG_QUEUE_ENTRY_MAX bytes or a few numbers. sync_lock, a mutex, guards the
- * callers that wait in crux_log_file_sync(), and nothing is taken under it. The log thread takes
- * inbox_lock only, so it never waits for a File call.
+ * callers that wait in crux_log_file_sync(), and nothing is taken under it. ring_lock, a mutex,
+ * guards the lines that a reset keeps; it is held only to copy a line or to erase them, and nothing
+ * is taken under it. The log thread takes ring_lock and then inbox_lock, one after the other, so it
+ * never waits for a File call.
  *
  * Panic. After log_panic() the backend ignores every message and touches no lock, because the panic
  * can have stopped a holder. What was still queued is lost. The console or UART still shows those
@@ -20,7 +22,12 @@
  * and a half-written file system is worse than missing lines. A File operation that is running,
  * such as the write of a line with the change to a new file that it needs, is not interrupted: if
  * the system goes on after the panic, it is finished and the thread ends. The file stays open,
- * because closing it can write too. */
+ * because closing it can write too.
+ *
+ * Kept lines (CONFIG_CRUX_LOG_FILE_KEEP). The log thread puts each line into the ring of
+ * log_file_ring.h as well, in the retained RAM that the devicetree node label crux_log_file_kept
+ * names. A line gets there when the log thread takes it over, not when it is logged. After a panic
+ * nothing is put there either: the ring reads correctly wherever it was stopped. */
 #include "log_file_core.h"
 
 #include <crux/log_file.h>
@@ -30,6 +37,12 @@
 
 #include <string.h>
 
+#if defined(CONFIG_CRUX_LOG_FILE_KEEP)
+#include <zephyr/device.h>
+#include <zephyr/devicetree.h>
+#include <zephyr/drivers/retained_mem.h>
+#include <zephyr/init.h>
+#endif
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/logging/log_backend.h>
@@ -40,7 +53,13 @@
 #include <zephyr/sys/slist.h>
 #include <zephyr/sys/util.h>
 
+#if CONFIG_CRUX_LOG_FILE_LOG_LEVEL >= LOG_LEVEL_ERR
 LOG_MODULE_REGISTER(crux_log_file, CONFIG_CRUX_LOG_FILE_LOG_LEVEL);
+#else
+/* Products turn off the logs of Zephyr's modules with CONFIG_LOG_DEFAULT_LEVEL=0, which this level
+ * follows. An error is logged all the same. */
+LOG_MODULE_REGISTER(crux_log_file, LOG_LEVEL_ERR);
+#endif
 
 BUILD_ASSERT(CONFIG_CRUX_LOG_FILE_QUEUE_BYTES >= CRUX_LOG_QUEUE_MIN,
              "CONFIG_CRUX_LOG_FILE_QUEUE_BYTES is below the smallest queue");
@@ -105,6 +124,135 @@ static bool in_thread(void)
     return !k_is_in_isr() && !k_is_pre_kernel();
 }
 
+static uint64_t up_ms(void)
+{
+    return (uint64_t)k_uptime_get();
+}
+
+static bool wall_ms(int64_t *wall)
+{
+#if defined(CONFIG_CRUX_TIME)
+    crux_realtime_snapshot_t now;
+    if (crux_realtime_get_snapshot(&now) != CRUX_OK || !now.is_valid) {
+        return false;
+    }
+    *wall =
+        now.timestamp.seconds * MSEC_PER_SEC + (int64_t)(now.timestamp.nanoseconds / NSEC_PER_MSEC);
+    return true;
+#else
+    ARG_UNUSED(wall);
+    return false;
+#endif
+}
+
+/* The lines that a reset keeps. */
+
+#if defined(CONFIG_CRUX_LOG_FILE_KEEP)
+#define KEPT_NODE DT_NODELABEL(crux_log_file_kept)
+/* A zephyr,retained-ram node has the size of its parent. A node of another driver has a size. */
+#define KEPT_BYTES DT_PROP_OR(KEPT_NODE, size, DT_REG_SIZE(DT_PARENT(KEPT_NODE)))
+BUILD_ASSERT(KEPT_BYTES >= CRUX_LOG_FILE_RING_MIN,
+             "the memory of crux_log_file_kept is below the smallest ring, 2048 bytes");
+/* Zephyr's driver writes a dirty cache line back only with cache management. */
+BUILD_ASSERT(!DT_NODE_HAS_COMPAT(KEPT_NODE, zephyr_retained_ram) || !IS_ENABLED(CONFIG_DCACHE) ||
+                 IS_ENABLED(CONFIG_CACHE_MANAGEMENT),
+             "a reset could lose lines in the cache: set CONFIG_CACHE_MANAGEMENT=y");
+
+static const struct device *const kept_device = DEVICE_DT_GET(KEPT_NODE);
+
+/* Asked at each call: a driver that starts late can still erase what an earlier start left. */
+static bool kept_ready(void)
+{
+    return device_is_ready(kept_device) && retained_mem_size(kept_device) >= (ssize_t)KEPT_BYTES;
+}
+
+static bool kept_read(size_t offset, void *data, size_t length)
+{
+    return kept_ready() && retained_mem_read(kept_device, (off_t)offset, data, length) == 0;
+}
+
+static bool kept_write(size_t offset, const void *data, size_t length)
+{
+    return kept_ready() && retained_mem_write(kept_device, (off_t)offset, data, length) == 0;
+}
+
+static const crux_log_file_memory_t kept_memory = {KEPT_BYTES, kept_read, kept_write};
+static K_MUTEX_DEFINE(ring_lock);
+static crux_log_file_ring_t ring; /* ring_lock */
+static bool ring_erased;          /* ring_lock. Until the next start of the file log. */
+static crux_log_file_kept_t kept; /* core_lock */
+static uint8_t kept_copy[KEPT_BYTES] __aligned(4);
+
+/* Before the first thread and after the driver, which must start in PRE_KERNEL_1, as that of
+ * zephyr,retained-ram does. */
+static int open_ring(void)
+{
+    if (!crux_log_file_ring_open(&ring, &kept_memory, kept_copy, &kept)) {
+        LOG_ERR("no line is kept over a reset: the memory crux_log_file_kept %s",
+                kept_ready() ? "failed" : "was not ready in time");
+    }
+    core.kept = &kept;
+    return 0;
+}
+SYS_INIT(open_ring, PRE_KERNEL_2, 0);
+
+/* On the log thread. */
+static void keep_line(crux_log_record_t *record, const char *text, size_t length)
+{
+    int64_t wall = 0;
+    const bool set = wall_ms(&wall);
+    wall -= (int64_t)(up_ms() - record->up_ms); /* When it was logged. */
+    (void)k_mutex_lock(&ring_lock, K_FOREVER);
+    if (!ring_erased) {
+        record->seq = crux_log_file_ring_put(&ring, record, set ? &wall : NULL, text, length);
+    }
+    (void)k_mutex_unlock(&ring_lock);
+}
+
+static void lines_saved(uint32_t seq)
+{
+    (void)k_mutex_lock(&ring_lock, K_FOREVER);
+    crux_log_file_ring_saved(&ring, seq);
+    (void)k_mutex_unlock(&ring_lock);
+}
+
+static void describe_start(const char *start_text)
+{
+    (void)k_mutex_lock(&ring_lock, K_FOREVER);
+    ring_erased = false;
+    crux_log_file_ring_describe(&ring, start_text);
+    (void)k_mutex_unlock(&ring_lock);
+}
+
+/* Under core_lock. */
+static bool erase_kept(void)
+{
+    crux_log_file_core_forget_kept(&core);
+    (void)k_mutex_lock(&ring_lock, K_FOREVER);
+    ring_erased = true;
+    bool erased = crux_log_file_ring_erase(&ring);
+    (void)k_mutex_unlock(&ring_lock);
+    return erased;
+}
+#else
+static void keep_line(crux_log_record_t *record, const char *text, size_t length)
+{
+    ARG_UNUSED(record);
+    ARG_UNUSED(text);
+    ARG_UNUSED(length);
+}
+
+static void describe_start(const char *start_text)
+{
+    ARG_UNUSED(start_text);
+}
+
+static bool erase_kept(void)
+{
+    return true;
+}
+#endif
+
 /* The backend, on the log thread. */
 
 static crux_log_stage_t stage;
@@ -168,6 +316,7 @@ static void queue_message(struct log_msg *message)
         return; /* A line end on its own. */
     }
     record.up_ms = message_up_ms(message);
+    keep_line(&record, stage.bytes, length);
 
     k_spinlock_key_t key = k_spin_lock(&inbox_lock);
     bool changed = crux_log_file_inbox_put(&inbox, &record, stage.bytes, length);
@@ -233,27 +382,6 @@ LOG_BACKEND_DEFINE(crux_log_file_backend, api, true);
 
 /* The core's ports, on the file log's thread or under core_lock. */
 
-static uint64_t up_ms(void)
-{
-    return (uint64_t)k_uptime_get();
-}
-
-static bool wall_ms(int64_t *wall)
-{
-#if defined(CONFIG_CRUX_TIME)
-    crux_realtime_snapshot_t now;
-    if (crux_realtime_get_snapshot(&now) != CRUX_OK || !now.is_valid) {
-        return false;
-    }
-    *wall =
-        now.timestamp.seconds * MSEC_PER_SEC + (int64_t)(now.timestamp.nanoseconds / NSEC_PER_MSEC);
-    return true;
-#else
-    ARG_UNUSED(wall);
-    return false;
-#endif
-}
-
 static bool take(crux_log_record_t *record, char *text, size_t capacity, size_t *length)
 {
     if (halted()) {
@@ -274,6 +402,9 @@ static const crux_log_file_ports_t ports = {
 #endif
     .take = take,
     .halted = halted,
+#if defined(CONFIG_CRUX_LOG_FILE_KEEP)
+    .saved = lines_saved,
+#endif
 };
 
 /* Under core_lock. */
@@ -421,6 +552,7 @@ crux_status_t crux_log_file_start(crux_file_root_t root, const char *start_text)
     bool off = core.state == CRUX_LOG_FILE_OFF;
     if (off && !stopped) {
         session += 1u;
+        describe_start(start_text);
         crux_log_file_core_start(&core, &ports, &files_config, root, start_text);
         publish();
     }
@@ -448,6 +580,22 @@ crux_status_t crux_log_file_stop(void)
     answer_syncs(CRUX_ERR_NOT_READY);
     (void)k_mutex_unlock(&core_lock);
     return CRUX_OK;
+}
+
+crux_status_t crux_log_file_erase_kept(void)
+{
+    if (!in_thread()) {
+        return CRUX_ERR_NOT_SUPPORTED;
+    }
+    crux_status_t result = CRUX_ERR_NOT_READY;
+    (void)k_mutex_lock(&core_lock, K_FOREVER);
+    if (core.state != CRUX_LOG_FILE_OFF) {
+        result = CRUX_ERR_INVALID_STATE;
+    } else if (!halted()) {
+        result = erase_kept() ? CRUX_OK : CRUX_ERR_IO;
+    }
+    (void)k_mutex_unlock(&core_lock);
+    return result;
 }
 
 /* Waits until process() has seen every message that was logged before this call. False when the
