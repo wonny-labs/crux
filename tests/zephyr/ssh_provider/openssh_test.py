@@ -269,9 +269,12 @@ class Flood:
 
 
 class Reconnecting:
-    """Six clients that never log in, shared among the addresses. Each connects again as soon as the
+    """Six clients that never log in, shared among the addresses. Each connects again 50 ms after the
     server ends or refuses its connection. Six keep four slots taken, and leave room in the
     listener's TCP backlog of four: a full backlog drops a user before the provider sees one.
+
+    Without the pause, refused clients connect again so fast that the image's clock almost stops,
+    because CPU work takes no simulated time, and its sleeps and limits do not end.
 
     A socket error only makes a client try again, so the case fails unless every client connects
     at the start and the clients connect at least `minimum` more times while it runs."""
@@ -295,7 +298,8 @@ class Reconnecting:
                     while self.running and not closed_within(connection, 0.2):
                         pass
             except OSError:
-                time.sleep(0.05)
+                pass
+            time.sleep(0.05)
 
     def __enter__(self):
         for thread in self.threads:
@@ -599,7 +603,7 @@ class Cases:
         # Four slots and no session, so clients at three addresses are as many as the rule covers.
         for sources in ["127.0.0.2"], ["127.0.0.2", "127.0.0.3", "127.0.0.4"]:
             with self.image("connections=4", "auth-ms=20000") as image:
-                # A low bound: 15 logins took about 7 s on Linux, with over 200 connections.
+                # A low bound: about 65 connections in all were seen with 15 logins.
                 with Reconnecting(sources, minimum=15) as others:
                     slowest = max(self.timed_login(image, 3.0) for _ in range(15))
                 print(f"    {others.connections} connections from {len(sources)} addresses: the "
@@ -617,12 +621,21 @@ class Cases:
             session = self.client.popen("sleep 9000", key)
             image.wait_for(r"^ACCESS event type=LOGIN_SUCCESS ", start=mark)
             time.sleep(0.5)
-            with Reconnecting(["127.0.0.2", "127.0.0.3"], minimum=1):
-                login = self.client.run("whoami", self.client.password_options())
+            with Reconnecting(["127.0.0.2", "127.0.0.3"], minimum=30) as others:
+                started = time.monotonic()
+                try:
+                    login = self.client.run("whoami", self.client.password_options(), timeout=10)
+                except subprocess.TimeoutExpired as error:
+                    raise AssertionError("a login with a password check of 3 s took over 10 s: the "
+                                         "server hangs, or the image's clock falls behind the "
+                                         "host's") from error
+                elapsed = time.monotonic() - started
                 check(login.returncode == 0, f"a slow login was ended: {login.stderr}")
                 check(session.poll() is None, "the session ended early")
                 _, errors = session.communicate(timeout=30)
                 check(session.returncode == 0, f"the session was ended: {errors}")
+            print(f"    {others.connections} connections, and a login with a password check of 3 s "
+                  f"took {elapsed:.2f} s")
 
     def case_ended_clients_leave_nothing_behind(self):
         with self.image("connections=4", "auth-ms=20000") as image:
