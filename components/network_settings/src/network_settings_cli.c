@@ -91,6 +91,31 @@ static crux_cli_result_t say_settings(crux_cli_call_t *call, const char *label, 
     return say(call, line);
 }
 
+/* The lines of an image with DHCP, after those that every image prints. */
+static crux_cli_result_t say_mode(crux_cli_call_t *call, const crux_network_state_t *state)
+{
+    char line[LINE_SIZE];
+
+    if (!state->dhcp) {
+        return say(call, "mode: static\n");
+    }
+    switch (state->lease.state) {
+    case CRUX_NETWORK_LEASE_HELD:
+        if (state->lease.remaining_s == CRUX_NETWORK_LEASE_NO_END) {
+            return say(call, "mode: dhcp\nlease: held, no end\n");
+        }
+        (void)snprintf(line, sizeof(line), "mode: dhcp\nlease: held, %lu s left\n",
+                       (unsigned long)state->lease.remaining_s);
+        return say(call, line);
+    case CRUX_NETWORK_LEASE_LINK_DOWN:
+        return say(call, "mode: dhcp\nlease: none, link down\n");
+    case CRUX_NETWORK_LEASE_NONE:
+    case CRUX_NETWORK_LEASE_SEARCHING:
+    default:
+        return say(call, "mode: dhcp\nlease: none, searching\n");
+    }
+}
+
 static crux_cli_result_t show(crux_cli_call_t *call, size_t argc, const char *const *argv,
                               void *context)
 {
@@ -124,7 +149,8 @@ static crux_cli_result_t show(crux_cli_call_t *call, size_t argc, const char *co
     }
     result = say_settings(call, "running", state.has_running, &state.running);
     if (result == CRUX_CLI_OK) {
-        result = say_settings(call, "saved", state.has_saved, &state.saved);
+        result = state.saved_dhcp ? say(call, "saved: dhcp\n")
+                                  : say_settings(call, "saved", state.has_saved, &state.saved);
     }
     if (result == CRUX_CLI_OK) {
         result = say(call, state.source == CRUX_NETWORK_SOURCE_SAVED ? "source: saved\n"
@@ -139,6 +165,9 @@ static crux_cli_result_t show(crux_cli_call_t *call, size_t argc, const char *co
 
         (void)snprintf(line, sizeof(line), "last save: %s\n", save);
         result = say(call, line);
+    }
+    if (result == CRUX_CLI_OK && crux_network_settings_dhcp_supported()) {
+        result = say_mode(call, &state);
     }
     return result;
 }
@@ -233,17 +262,27 @@ static crux_cli_result_t set(crux_cli_call_t *call, size_t argc, const char *con
 {
     crux_network_settings_t settings;
     crux_network_findings_t findings = {0};
-    char values[SETTINGS_TEXT_SIZE];
+    crux_network_result_t result;
+    char values[SETTINGS_TEXT_SIZE] = "dhcp";
     char line[LINE_SIZE];
+    const bool dhcp = argc == 1u && strcmp(argv[0], "dhcp") == 0;
 
     (void)context;
-    if (!parse_settings(argc, argv, &settings)) {
-        return CRUX_CLI_ERR_USAGE;
+    if (dhcp) {
+        if (!crux_network_settings_dhcp_supported()) {
+            return refuse(call, "DHCP is not available in this image\n");
+        }
+        result = crux_network_settings_request_dhcp(crux_cli_session(call));
+    } else {
+        if (!parse_settings(argc, argv, &settings)) {
+            return CRUX_CLI_ERR_USAGE;
+        }
+        format_settings(&settings, values);
+        result = crux_network_settings_request(crux_cli_session(call), &settings, &findings);
     }
-    switch (crux_network_settings_request(crux_cli_session(call), &settings, &findings)) {
+    switch (result) {
     case CRUX_NETWORK_OK:
         /* The values are what the service accepted, so the session sees what the next boot gets. */
-        format_settings(&settings, values);
         (void)snprintf(line, sizeof(line), "accepted: %s applies at the next restart\n", values);
         return say(call, line);
     case CRUX_NETWORK_ERR_REJECTED:
@@ -263,6 +302,12 @@ static crux_cli_result_t set(crux_cli_call_t *call, size_t argc, const char *con
     }
 }
 
+#ifdef CRUX_NETWORK_SETTINGS_DHCP
+#define SET_SUMMARY "dhcp, or <address>/<prefix length> [<gateway>], for the next restart"
+#else
+#define SET_SUMMARY "<address>/<prefix length> [<gateway>], for the next restart"
+#endif
+
 const crux_cli_command_t crux_network_settings_commands[NETWORK_SETTINGS_COMMAND_COUNT] = {
     CRUX_CLI_COMMAND("network recover", "ignore the saved address at the next boot",
                      CRUX_CLI_PERMISSION(CRUX_NETWORK_SETTINGS_PERMISSION_WRITE), 0, 0,
@@ -271,7 +316,7 @@ const crux_cli_command_t crux_network_settings_commands[NETWORK_SETTINGS_COMMAND
                      "show the running and saved address, and whether a restart is needed",
                      CRUX_CLI_PERMISSION(CRUX_NETWORK_SETTINGS_PERMISSION_READ), 0, 0,
                      CRUX_CLI_CHANNEL_SERIAL | CRUX_CLI_CHANNEL_SSH, show, NULL),
-    CRUX_CLI_COMMAND("network set", "<address>/<prefix length> [<gateway>], for the next restart",
+    CRUX_CLI_COMMAND("network set", SET_SUMMARY,
                      CRUX_CLI_PERMISSION(CRUX_NETWORK_SETTINGS_PERMISSION_WRITE), 1, 2,
                      CRUX_CLI_CHANNEL_SERIAL | CRUX_CLI_CHANNEL_SSH, set, NULL),
 };

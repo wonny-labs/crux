@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* The network commands on the real registry, with the scripted access control of the command line
  * suites, the real Configuration service over the fake provider, and the real service. */
 #include "../support/child_exit/child_exit.h"
@@ -359,6 +360,20 @@ static void set_refuses_a_malformed_line_as_usage(void)
     CHECK(config_fault_writes() == 0u);
 }
 
+/* This image is built without DHCP. */
+static void set_dhcp_says_that_it_is_not_available(void)
+{
+    int status = -1;
+
+    start_everything();
+    cli_test_grant("network.write");
+    cli_test_output_clear();
+    CHECK(cli_test_exec("network set dhcp", CRUX_ACCESS_CHANNEL_SSH, &status) == CRUX_CLI_OK);
+    CHECK(status == 1);
+    CHECK_TEXT(cli_test_output(), "DHCP is not available in this image\ncommand failed\n");
+    CHECK(config_fault_writes() == 0u && !crux_network_settings_save_pending());
+}
+
 static void set_while_a_save_runs_is_busy(void)
 {
     int status = -1;
@@ -437,6 +452,7 @@ int main(void)
     run_case("a remote session goes on after a set", a_remote_session_goes_on_after_a_set);
     run_case("set refuses what PUT refuses", set_refuses_what_put_refuses);
     run_case("set refuses a malformed line as usage", set_refuses_a_malformed_line_as_usage);
+    run_case("set dhcp says that it is not available", set_dhcp_says_that_it_is_not_available);
     run_case("set while a save runs is busy", set_while_a_save_runs_is_busy);
     run_case("a failed save shows in show", a_failed_save_shows_in_show);
     printf("network_settings_cli: %u cases, %u failed\n", cases_run, cases_failed);

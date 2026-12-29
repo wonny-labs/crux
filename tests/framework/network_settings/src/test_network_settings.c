@@ -21,7 +21,11 @@
  *   6. Neither the address nor the parameter came back: the default address is applied because
  *      nothing is saved, and the parameter has its default.
  *
- * What this scenario cannot show: a link, a remote client, a gateway, or conflict detection. */
+ * With CONFIG_CRUX_NETWORK_SETTINGS_DHCP three other boots run: DHCP is chosen, it starts without a
+ * server, and network recover brings the static default back.
+ *
+ * What this scenario cannot show: a link, a remote client, a gateway, conflict detection, or a
+ * lease (tests/framework/network_dhcp). */
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -530,9 +534,60 @@ static void boot_6(void)
     scenario_say("network scenario done");
 }
 
+/* --- the boots of an image with DHCP --- */
+
+static void dhcp_boot_1(void)
+{
+    if (!setup_first_account() || !address_in_use(DEFAULT_ADDRESS) ||
+        !command("network set dhcp", "accepted: dhcp applies at the next restart")) {
+        return;
+    }
+    restart("network scenario: DHCP is chosen, restart requested");
+}
+
+static void dhcp_boot_2(void)
+{
+    struct net_in_addr later;
+
+    if (!login(USER, PASSWORD) || !network_shows("none", "dhcp", "saved") ||
+        !command("network show", "lease: none, searching") || !network_health_is("degraded")) {
+        return;
+    }
+    if (interface_has(DEFAULT_ADDRESS) || !application_started) {
+        fail("an address without a lease, or no application");
+        return;
+    }
+    scenario_say("network scenario: no address, and the application runs");
+    /* An address that the interface gets while the listener runs, as a lease gives it. */
+    if (!parsed(SECOND_ADDRESS, &later) ||
+        net_if_ipv4_addr_add(net_if_get_default(), &later, NET_ADDR_MANUAL, 0u) == NULL ||
+        !listener_answers_on(SECOND_ADDRESS)) {
+        fail("the listener on a later address");
+        return;
+    }
+    scenario_say("network scenario: the listener answers on an address that comes later");
+    if (!command("network recover", "saved address ignored at the next boot")) {
+        return;
+    }
+    restart("network scenario: recovery saved, restart requested");
+}
+
+static void dhcp_boot_3(void)
+{
+    if (!login(USER, PASSWORD) || !address_in_use(DEFAULT_ADDRESS) ||
+        !command("network show", "mode: static")) {
+        return;
+    }
+    scenario_say("network scenario done");
+}
+
 int main(void)
 {
-    static void (*const boots[])(void) = {boot_1, boot_2, boot_3, boot_4, boot_5, boot_6};
+    static void (*const static_boots[])(void) = {boot_1, boot_2, boot_3, boot_4, boot_5, boot_6};
+    static void (*const dhcp_boots[])(void) = {dhcp_boot_1, dhcp_boot_2, dhcp_boot_3};
+    const bool dhcp = IS_ENABLED(CONFIG_CRUX_NETWORK_SETTINGS_DHCP);
+    void (*const *const boots)(void) = dhcp ? dhcp_boots : static_boots;
+    const int count = (int)(dhcp ? ARRAY_SIZE(dhcp_boots) : ARRAY_SIZE(static_boots));
     char text[64];
 
     boot = scenario_boot_number();
@@ -542,7 +597,7 @@ int main(void)
     if (crux_framework_start(&app) != CRUX_FRAMEWORK_OK) {
         fail("the start function");
     }
-    if (boot >= 1 && boot <= (int)ARRAY_SIZE(boots)) {
+    if (boot >= 1 && boot <= count) {
         boots[boot - 1]();
     } else {
         fail("more boots than planned");
