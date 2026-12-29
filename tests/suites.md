@@ -420,6 +420,7 @@ A scenario that only a test compiles lives with that test, not under `samples/`:
 | `tests/messaging_consumer/scenario/` | A bounded periodic timing scenario, built and run by `scripts/test-messaging.sh` through `tests/messaging_consumer` |
 | `tests/logging_consumer/scenario/`, `tests/serial_consumer/scenario/` | Compiled by `tests/logging_consumer` and `tests/serial_consumer`, which `scripts/test-logging.sh` and `scripts/test-serial.sh` run; `scripts/check-native-interfaces.py` checks their includes |
 | `tests/web/project_sample/project/` | A project's own page and API route beside the management routes. The Host test `tests/web/project_sample` (CTest `Web.project_sample`, run by `scripts/check-host.sh`) compiles it, and `tests/build/test_project_sample.py` checks it |
+| `tests/zephyr/framework_crash_dump_link/` | The framework as Zephyr's core dump backend ([crash record](../docs/framework/crash-dump.md)), linked for the RT1060-EVKB by the CI check `crash-dump-board-build`, because Zephyr has no core dump on `native_sim`. Never flashed or run |
 
 Probe, power-cut and Flash safety images test a board or a procedure.
 They teach no single thing, so they live under `tests/board_images/`, not under `samples/`:
