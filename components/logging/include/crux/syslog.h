@@ -11,8 +11,6 @@
  * own sends them in the format of RFC 5424 over one TLS connection, framed as RFC 5425 says.
  * Logging never waits for the network. Nothing is sent before crux_syslog_start().
  *
- * Crux has no TLS connection for it yet, so the build refuses it in any image but a test.
- *
  * It does not conform to RFC 5425 and RFC 9662: it needs a server with an ECDSA P-256 certificate,
  * sends no client certificate and knows no SHA-1 fingerprints. Messages can be lost, because syslog
  * has no receipt. See docs/logging-contract.md.
@@ -64,7 +62,7 @@ typedef struct {
     const char *server_name;
 
     /** A server with one of these certificates is accepted, whatever name, dates or issuer the
-     * certificate has. */
+     * certificate has. Its key must be an ECDSA key. */
     const crux_syslog_fingerprint_t *fingerprints;
     size_t fingerprint_count; /**< At most CRUX_SYSLOG_TRUST_MAX. */
 
@@ -86,15 +84,16 @@ typedef enum {
 /** Why there is no connection. */
 typedef enum {
     CRUX_SYSLOG_ERROR_NONE = 0,
-    CRUX_SYSLOG_ERROR_NO_CLOCK = 1, /**< Authorities need a set clock. */
-    CRUX_SYSLOG_ERROR_NETWORK = 2,  /**< The server's address and port did not answer. */
-    CRUX_SYSLOG_ERROR_TLS = 3,      /**< The two sides found no common TLS version or cipher, the
-                                         server asked for a client certificate, or TLS failed. */
-    CRUX_SYSLOG_ERROR_CERTIFICATE =
-        4,                          /**< The server is not the one that the configuration names. */
-    CRUX_SYSLOG_ERROR_TIMEOUT = 5,  /**< The server did not answer or read in time. */
-    CRUX_SYSLOG_ERROR_CLOSED = 6,   /**< The server or the network ended the connection. */
-    CRUX_SYSLOG_ERROR_RESOURCES = 7 /**< Out of memory or sockets. */
+    CRUX_SYSLOG_ERROR_NO_CLOCK = 1,    /**< Authorities need a set clock. */
+    CRUX_SYSLOG_ERROR_NETWORK = 2,     /**< The server's address and port did not answer. */
+    CRUX_SYSLOG_ERROR_TLS = 3,         /**< The two sides found no common TLS version or cipher, the
+                                            server asked for a client certificate, or TLS failed.
+                                            Some servers only end the connection then: CLOSED. */
+    CRUX_SYSLOG_ERROR_CERTIFICATE = 4, /**< The server is not the one that the configuration names,
+                                            or its key is not an ECDSA key. */
+    CRUX_SYSLOG_ERROR_TIMEOUT = 5,     /**< The server did not answer or read in time. */
+    CRUX_SYSLOG_ERROR_CLOSED = 6,      /**< The server or the network ended the connection. */
+    CRUX_SYSLOG_ERROR_RESOURCES = 7    /**< Out of memory or sockets. */
 } crux_syslog_error_t;
 
 typedef struct {

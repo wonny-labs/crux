@@ -27,24 +27,33 @@ SERVERS = {
     7105: ("chain", TLS13, "read"),
     7106: ("chain", TLS12, "read"),
     7107: ("server", ssl.TLSVersion.TLSv1_1, "read"),
-    7108: ("server", TLS13, "close the first"),
+    7108: ("server", TLS13, "close when told"),
     7109: ("server", TLS13, "never read"),
     7110: ("server", TLS12, "never read"),
     7111: ("server", None, "never answer"),
+    7112: ("rsa", TLS13, "read"),
+    7113: ("rsa", TLS12, "read"),
+    7114: ("server", TLS13, "send tickets without end"),
+    7115: ("server", TLS13, "ask for a client certificate"),
+    7116: ("server", TLS12, "ask for a client certificate"),
 }
 
 
 def write_certificates(directory):
     from cryptography import x509
     from cryptography.hazmat.primitives import hashes, serialization
-    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.hazmat.primitives.asymmetric import ec, rsa
     from cryptography.x509.oid import NameOID
 
     now = datetime.datetime.now(datetime.timezone.utc)
     pem = serialization.Encoding.PEM
 
-    def make(subject, issuer=None, authority=False, first_day=-1, last_day=30):
-        key = ec.generate_private_key(ec.SECP256R1())
+    # An authority is valid for longer than the times that main.c sets, so that only the date of the server's
+    # certificate can fail.
+    def make(subject, issuer=None, authority=False, first_day=None, last_day=None, rsa_key=False):
+        first_day = first_day if first_day is not None else (-60 if authority else -1)
+        last_day = last_day if last_day is not None else (90 if authority else 30)
+        key = rsa.generate_private_key(65537, 2048) if rsa_key else ec.generate_private_key(ec.SECP256R1())
         issuer_name, issuer_key = (issuer[0].subject, issuer[1]) if issuer else (None, key)
         own_name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, subject)])
         builder = (x509.CertificateBuilder().subject_name(own_name).issuer_name(issuer_name or own_name)
@@ -63,6 +72,7 @@ def write_certificates(directory):
         "server": [make(NAME, root)],
         "expired": [make(NAME, root, first_day=-30, last_day=-1)],
         "chain": [make(NAME, middle), middle],
+        "rsa": [make(NAME, root, rsa_key=True)],
     }
     directory.mkdir(parents=True, exist_ok=True)
     values = {"root_der": root[0], "other_der": other[0]}
@@ -87,7 +97,7 @@ def say(port, text):
     print(f"{port} {text}", flush=True)
 
 
-def read_messages(port, connection):
+def read_messages(port, connection, behaviour):
     """RFC 5425: "MSG-LEN SP SYSLOG-MSG", one after the other."""
     say(port, f"connected {connection.version()} name={connection.asked_name}")
     waiting = b""
@@ -97,12 +107,17 @@ def read_messages(port, connection):
             count, rest = waiting.split(b" ", 1)
             if len(rest) < int(count):
                 break
-            say(port, "message " + rest[:int(count)].decode("utf-8", "replace"))
+            message = rest[:int(count)].decode("utf-8", "replace")
+            say(port, "message " + message)
             waiting = rest[int(count):]
+            if behaviour == "close when told" and message.endswith("close now"):
+                say(port, "closes")
+                connection.unwrap()
+                return
     say(port, f"ended with {len(waiting)} bytes left")
 
 
-def serve_one(port, context, behaviour, number, raw):
+def serve_one(port, context, behaviour, raw):
     try:
         if behaviour == "never answer":
             time.sleep(3600)
@@ -110,10 +125,7 @@ def serve_one(port, context, behaviour, number, raw):
             if behaviour == "never read":
                 say(port, "connected, and does not read")
                 time.sleep(3600)
-            if behaviour == "close the first" and number == 0:
-                connection.unwrap()
-                return
-            read_messages(port, connection)
+            read_messages(port, connection, behaviour)
     except (OSError, ValueError) as error:
         say(port, f"failed: {error}")
 
@@ -133,16 +145,19 @@ def serve(directory):
             if version < TLS12:
                 context.set_ciphers("ALL:@SECLEVEL=0")
             context.minimum_version = context.maximum_version = version
+        if behaviour == "send tickets without end":
+            context.num_tickets = 5_000_000
+        if behaviour == "ask for a client certificate":
+            context.verify_mode = ssl.CERT_REQUIRED
         context.load_cert_chain(directory / f"{certificate}.pem")
         listener = socket.create_server(("127.0.0.1", port))
         if behaviour == "never read":
             listener.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
 
         def accept():
-            for number in range(1000):
+            while True:
                 raw, _ = listener.accept()
-                threading.Thread(target=serve_one, args=(port, context, behaviour, number, raw),
-                                 daemon=True).start()
+                threading.Thread(target=serve_one, args=(port, context, behaviour, raw), daemon=True).start()
 
         threading.Thread(target=accept, daemon=True).start()
 

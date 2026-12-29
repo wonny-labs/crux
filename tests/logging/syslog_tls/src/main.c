@@ -6,10 +6,15 @@
 #include <crux/syslog.h>
 #include <crux/time_authority.h>
 
+#include <stddef.h>
+#include <stdlib.h>
 #include <string.h>
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
+#include <zephyr/logging/log_ctrl.h>
 #include <zephyr/ztest.h>
+
+#include <wolfssl/ssl.h>
 
 LOG_MODULE_REGISTER(syslog_tls_test, LOG_LEVEL_INF);
 
@@ -24,10 +29,15 @@ enum {
     CHAIN_13,
     CHAIN_12,
     OLD_TLS,
-    CLOSES_FIRST,
+    CLOSES_WHEN_TOLD,
     NEVER_READS_13,
     NEVER_READS_12,
     NEVER_ANSWERS,
+    RSA_13,
+    RSA_12,
+    ENDLESS_TICKETS,
+    ASKS_FOR_CERTIFICATE_13,
+    ASKS_FOR_CERTIFICATE_12,
     NOBODY,
 };
 
@@ -68,6 +78,62 @@ static crux_syslog_status_t result(void)
     return now;
 }
 
+/* Until everything that was logged has left the device. */
+static void wait_until_sent(uint32_t sent_before)
+{
+    crux_syslog_status_t now = status();
+    for (int waited = 0; waited < 5000; waited += 10) {
+        if (now.messages_sent != sent_before && !log_data_pending() && now.queued_bytes == 0u) {
+            return;
+        }
+        (void)k_msleep(10);
+        now = status();
+    }
+    zassert_unreachable("%u bytes wait, state %d error %d", now.queued_bytes, (int)now.state,
+                        (int)now.error);
+}
+
+/* The heap that wolfSSL uses. Only the output's thread changes it once the tests run. */
+static size_t used_bytes;
+static size_t most_bytes;
+static size_t base_bytes; /* Of the library itself. */
+
+typedef struct {
+    size_t size;
+    _Alignas(max_align_t) uint8_t data[];
+} counted_block_t;
+
+static void *count_malloc(size_t size)
+{
+    counted_block_t *block = malloc(sizeof(*block) + size);
+    if (block == NULL) {
+        return NULL;
+    }
+    block->size = size;
+    used_bytes += size;
+    most_bytes = MAX(most_bytes, used_bytes);
+    return block->data;
+}
+
+static void count_free(void *data)
+{
+    if (data != NULL) {
+        counted_block_t *block = CONTAINER_OF(data, counted_block_t, data);
+        used_bytes -= block->size;
+        free(block);
+    }
+}
+
+static void *count_realloc(void *data, size_t size)
+{
+    void *moved = count_malloc(size);
+    if (moved != NULL && data != NULL) {
+        memcpy(moved, data, MIN(CONTAINER_OF(data, counted_block_t, data)->size, size));
+        count_free(data);
+    }
+    return moved;
+}
+
 static void set_clock(int64_t seconds)
 {
     const crux_realtime_t time = {.seconds = seconds};
@@ -77,6 +143,9 @@ static void set_clock(int64_t seconds)
 static void *setup(void)
 {
     zassert_equal(crux_realtime_init(), CRUX_OK);
+    zassert_equal(wolfSSL_SetAllocators(count_malloc, count_free, count_realloc), 0);
+    zassert_equal(wolfSSL_Init(), WOLFSSL_SUCCESS);
+    base_bytes = used_bytes;
     return NULL;
 }
 
@@ -106,8 +175,7 @@ static void check(crux_syslog_error_t expected)
     /* scripts/test-syslog-tls.sh looks for it in what the servers got. */
     static unsigned number;
     LOG_INF("accepted %u", ++number);
-    (void)k_msleep(200);
-    zassert_equal(status().queued_bytes, 0u);
+    wait_until_sent(now.messages_sent);
     zassert_equal(crux_syslog_stop(), CRUX_OK);
 }
 
@@ -191,19 +259,92 @@ ZTEST(syslog_tls, test_d_other_failures_are_told_apart)
     zassert_within(k_uptime_get() - begin, 10000, 1000);
 }
 
-/* The server ends the connection between two messages. */
-ZTEST(syslog_tls, test_e_no_message_goes_into_a_closed_connection)
+/* A right fingerprint and a right authority do not make up for the kind of key. In TLS 1.2 the two
+ * sides already find no common cipher suite. */
+ZTEST(syslog_tls, test_e_a_server_with_an_rsa_certificate_is_refused)
 {
-    start(CLOSES_FIRST, &server_fingerprint, 1, NULL, NULL);
-    zassert_equal(result().state, CRUX_SYSLOG_CONNECTED);
-    (void)k_msleep(500);
+    start(RSA_13, &rsa_fingerprint, 1, NULL, NULL);
+    check(CRUX_SYSLOG_ERROR_CERTIFICATE);
+    start(RSA_13, NULL, 0, &root, NAME);
+    check(CRUX_SYSLOG_ERROR_CERTIFICATE);
+    start(RSA_12, &rsa_fingerprint, 1, NULL, NULL);
+    check(CRUX_SYSLOG_ERROR_TLS);
+}
+
+/* The server ends the connection between two messages. */
+ZTEST(syslog_tls, test_f_no_message_goes_into_a_closed_connection)
+{
+    start(CLOSES_WHEN_TOLD, &server_fingerprint, 1, NULL, NULL);
+    crux_syslog_status_t now = result();
+    zassert_equal(now.state, CRUX_SYSLOG_CONNECTED);
+    LOG_INF("close now");
+    wait_until_sent(now.messages_sent);
+    (void)k_msleep(500); /* For the server's answer. */
     LOG_INF("into the closed connection");
-    (void)k_msleep(500);
+    for (int waited = 0; waited < 3000 && status().state == CRUX_SYSLOG_CONNECTED; waited += 10) {
+        (void)k_msleep(10);
+    }
     zassert_equal(status().state, CRUX_SYSLOG_FAILED);
     zassert_equal(status().error, CRUX_SYSLOG_ERROR_CLOSED);
+    uint32_t sent = status().messages_sent;
     (void)k_msleep(7000);
     zassert_equal(status().state, CRUX_SYSLOG_CONNECTED);
-    zassert_equal(status().queued_bytes, 0u);
+    wait_until_sent(sent);
+}
+
+/* wolfSSL would otherwise keep the session with its keys for a resumption. */
+ZTEST(syslog_tls, test_g_a_connection_leaves_nothing_in_memory)
+{
+    static const uint16_t servers[] = {SERVER_13, SERVER_12, CHAIN_13, CHAIN_12};
+    zassert_equal(used_bytes, base_bytes, "%zu bytes stay from the tests before",
+                  used_bytes - base_bytes);
+    for (size_t index = 0; index < 2u * ARRAY_SIZE(servers); ++index) {
+        const crux_syslog_fingerprint_t either[] = {server_fingerprint, chain_fingerprint};
+        most_bytes = 0;
+        start(servers[index % ARRAY_SIZE(servers)], either, 2, NULL, NULL);
+        crux_syslog_status_t now = result();
+        zassert_equal(now.state, CRUX_SYSLOG_CONNECTED);
+        LOG_INF("memory");
+        wait_until_sent(now.messages_sent);
+        zassert_equal(crux_syslog_stop(), CRUX_OK);
+        printk("port %u: at most %zu bytes of heap\n", servers[index % ARRAY_SIZE(servers)],
+               most_bytes);
+        zassert_equal(used_bytes, base_bytes, "%zu bytes stay", used_bytes - base_bytes);
+    }
+}
+
+/* In TLS 1.3 the server refuses after the client has connected, so the first error can come with a
+ * message. The server closes while the client still sends, and the reset can overtake its alert. */
+ZTEST(syslog_tls, test_h_a_server_that_asks_for_a_certificate_fails)
+{
+    static const uint16_t servers[] = {ASKS_FOR_CERTIFICATE_13, ASKS_FOR_CERTIFICATE_12};
+    for (size_t index = 0; index < ARRAY_SIZE(servers); ++index) {
+        start(servers[index], &server_fingerprint, 1, NULL, NULL);
+        for (int count = 0; count < 20 && status().state != CRUX_SYSLOG_FAILED; ++count) {
+            LOG_INF("for nobody");
+            (void)k_msleep(100);
+        }
+        zassert_equal(status().state, CRUX_SYSLOG_FAILED);
+        crux_syslog_error_t error = status().error;
+        zassert_true(error == CRUX_SYSLOG_ERROR_TLS || error == CRUX_SYSLOG_ERROR_CLOSED,
+                     "port %u error %d", servers[index], (int)error);
+        zassert_equal(crux_syslog_stop(), CRUX_OK);
+    }
+}
+
+/* Data that never ends must not hold the thread longer than silence does. */
+ZTEST(syslog_tls, test_i_a_server_that_sends_without_end_holds_the_thread_for_five_seconds)
+{
+    start(ENDLESS_TICKETS, &server_fingerprint, 1, NULL, NULL);
+    zassert_equal(result().state, CRUX_SYSLOG_CONNECTED);
+    LOG_INF("behind the tickets");
+    uint32_t longest = 0;
+    for (int waited = 0; waited < 15000 && status().state == CRUX_SYSLOG_CONNECTED; waited += 10) {
+        (void)k_msleep(10);
+        longest = MAX(longest, status().progress_age_ms);
+    }
+    zassert_true(longest < 6000u, "%u ms", longest);
+    zassert_equal(status().error, CRUX_SYSLOG_ERROR_TIMEOUT, "error %d", (int)status().error);
 }
 
 static void flood(uint16_t port)
@@ -228,7 +369,7 @@ static void flood(uint16_t port)
     zassert_true(k_uptime_get() - stop < 1000);
 }
 
-ZTEST(syslog_tls, test_f_a_server_that_does_not_read_holds_the_thread_for_five_seconds)
+ZTEST(syslog_tls, test_j_a_server_that_does_not_read_holds_the_thread_for_five_seconds)
 {
     flood(NEVER_READS_13);
     flood(NEVER_READS_12);

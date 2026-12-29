@@ -465,6 +465,8 @@ config CRUX_SYSLOG_TRANSPORT_WOLFSSL
 	# The output compares the server's certificate in the callback, so it must always be called.
 	select WOLFSSL_ALWAYS_VERIFY_CB
 	select WOLFSSL_SNI
+	# Without it, the time that AES takes depends on the key (CVE-2026-118098).
+	imply WOLFSSL_AES_CONSTANT_TIME
 	help
 	  The connection uses wolfSSL on a plain TCP socket. wolfSSL has the GPL or a commercial licence
 	  and comes with the crux-secure-management west group: see

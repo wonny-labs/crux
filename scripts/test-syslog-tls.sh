@@ -50,6 +50,12 @@ expect '^7102 message .* accepted 2$'
 expect '^7101 connected TLSv1\.3 name=None$'
 expect '^7102 connected TLSv1\.2 name=a\.name\.that\.is\.only\.sent$'
 expect '^7101 connected TLSv1\.3 name=syslog\.example\.com$'
+expect '^7108 closes$'
 expect '^7108 message .* into the closed connection$'
 expect '^710[1-6] ended with 0 bytes left$'
+# The option brings the AES code whose timing does not depend on the key (the dependency review, section 7).
+if ! grep -q '^CONFIG_WOLFSSL_AES_CONSTANT_TIME=y$' "$build/build/zephyr/.config"; then
+    printf 'test-syslog-tls: the image has no constant-time AES\n' >&2
+    exit 1
+fi
 printf 'test-syslog-tls: passed\n'

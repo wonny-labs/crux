@@ -22,8 +22,10 @@
 
 #include <wolfssl/error-ssl.h>
 #include <wolfssl/ssl.h>
+#include <wolfssl/wolfcrypt/asn.h>
 #include <wolfssl/wolfcrypt/asn_public.h>
 #include <wolfssl/wolfcrypt/error-crypt.h>
+#include <wolfssl/wolfcrypt/hash.h>
 #include <wolfssl/wolfcrypt/sha256.h>
 
 #if !defined(WOLFSSL_ALWAYS_VERIFY_CB) || !defined(HAVE_SNI)
@@ -35,7 +37,7 @@
 #define SEND_MS 5000
 #define CLOSE_MS 1000
 
-/* TLS 1.3 first. ECDSA certificates only: RSA is not in the approved set. */
+/* TLS 1.3 first. The names of TLS 1.3 do not say the kind of certificate: has_ecdsa_key() does. */
 #define CIPHERS                                                                                    \
     "TLS13-AES128-GCM-SHA256:TLS13-AES256-GCM-SHA384:"                                             \
     "ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384"
@@ -81,6 +83,11 @@ static int receive(WOLFSSL *session, char *data, int length, void *unused)
     ARG_UNUSED(session);
     ARG_UNUSED(unused);
     for (;;) {
+        /* wolfSSL reads on by itself, so data without end must not get past the deadline. */
+        if (k_uptime_get() >= connection.deadline_ms) {
+            connection.timed_out = true;
+            return WOLFSSL_CBIO_ERR_GENERAL;
+        }
         ssize_t got = zsock_recv(connection.socket, data, (size_t)length, ZSOCK_MSG_DONTWAIT);
         if (got > 0) {
             return (int)got;
@@ -162,16 +169,29 @@ static bool has_fingerprint(const WOLFSSL_BUFFER_INFO *certificate)
     return false;
 }
 
+static bool has_ecdsa_key(const WOLFSSL_BUFFER_INFO *certificate)
+{
+    DecodedCert decoded;
+    wc_InitDecodedCert(&decoded, certificate->buffer, certificate->length, NULL);
+    bool found =
+        wc_ParseCert(&decoded, CERT_TYPE, NO_VERIFY, NULL) == 0 && decoded.keyOID == (word32)ECDSAk;
+    wc_FreeDecodedCert(&decoded);
+    return found;
+}
+
 /* wolfSSL calls it for an authority of the chain only when that has an error, and always for the
  * server's own certificate: first with the result of the chain, then again with that of the name.
  * The result is whether to go on. */
 static int check_certificate(int valid, WOLFSSL_X509_STORE_CTX *store)
 {
     bool is_server = store->error_depth == 0;
+    bool has_certificate = store->certs != NULL && store->totalCerts > 0;
     bool good = valid != 0;
     if (connection.target->fingerprint_count > 0u) {
-        good = !is_server ||
-               (store->certs != NULL && store->totalCerts > 0 && has_fingerprint(&store->certs[0]));
+        good = !is_server || (has_certificate && has_fingerprint(&store->certs[0]));
+    }
+    if (is_server && good) {
+        good = has_certificate && has_ecdsa_key(&store->certs[0]);
     }
     if (!good) {
         connection.refused = true;
@@ -218,6 +238,8 @@ static bool set_up_context(const crux_syslog_target_t *target)
         wolfSSL_CTX_set_cipher_list(context, CIPHERS) != WOLFSSL_SUCCESS) {
         return false;
     }
+    /* Else wolfSSL keeps the session with its keys after the connection, for a resumption. */
+    (void)wolfSSL_CTX_set_session_cache_mode(context, WOLFSSL_SESS_CACHE_OFF);
     for (size_t index = 0; index < target->authority_count; ++index) {
         const crux_syslog_certificate_t *authority = &target->authorities[index];
         if (wolfSSL_CTX_load_verify_buffer(context, authority->der, (long)authority->length,
@@ -311,9 +333,9 @@ static crux_syslog_error_t read_waiting(void)
     connection.waits = false;
     do {
         result = wolfSSL_read(connection.session, ignored, sizeof(ignored));
-    } while (result > 0 && k_uptime_get() < connection.deadline_ms);
+    } while (result > 0);
     connection.waits = true;
-    int code = result > 0 ? WOLFSSL_ERROR_WANT_READ : wolfSSL_get_error(connection.session, result);
+    int code = wolfSSL_get_error(connection.session, result);
     if (code == WOLFSSL_ERROR_WANT_READ) {
         return CRUX_SYSLOG_ERROR_NONE;
     }
