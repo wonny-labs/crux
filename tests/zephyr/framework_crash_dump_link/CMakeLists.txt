@@ -7,7 +7,9 @@ cmake_minimum_required(VERSION 3.20.0)
 get_filename_component(CRUX_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
 list(APPEND ZEPHYR_EXTRA_MODULES "${CRUX_ROOT}")
 set(crux_base_image "${CRUX_ROOT}/tests/framework/fixture/image")
-set(EXTRA_CONF_FILE "${crux_base_image}/conf/base.conf")
+set(EXTRA_CONF_FILE
+    "${crux_base_image}/conf/base.conf"
+    "${CMAKE_CURRENT_LIST_DIR}/ram_disk.conf")
 # crash.overlay comes last: like retained.overlay it sets the size of OCRAM2.
 set(EXTRA_DTC_OVERLAY_FILE
     "${crux_base_image}/boards/mimxrt1060_evk_mimxrt1062_qspi.overlay"

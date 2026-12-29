@@ -196,6 +196,22 @@ class ArmBuild(unittest.TestCase):
         self.assertRegex(cmake_code(read(f"{self.SCENARIO}/CMakeLists.txt")),
                          rf"if\(NOT CONFIG_{DUMP}\)\s+message\(FATAL_ERROR")
 
+    def test_no_deprecated_crux_symbol_is_on_in_the_image(self):
+        # Twister builds with warnings as errors, and Zephyr then stops at an enabled symbol that selects
+        # DEPRECATED. The files are merged as CMakeLists.txt orders them: a later one wins.
+        deprecated = {name for name, body in re.findall(r"^config (\w+)\n((?:[ \t].*\n|\n)*)", read("zephyr/Kconfig"),
+                                                        flags=re.MULTILINE) if "select DEPRECATED" in body}
+        self.assertIn("CRUX_FILE_FATFS_RT1060_RAM_DISK", deprecated)
+        fragments = re.search(r"set\(EXTRA_CONF_FILE([^)]*)\)", cmake_code(read(f"{self.SCENARIO}/CMakeLists.txt")))
+        folders = {"${crux_base_image}": "tests/framework/fixture/image", "${CMAKE_CURRENT_LIST_DIR}": self.SCENARIO}
+        files = [f"{self.SCENARIO}/prj.conf"]
+        for path in re.findall(r'"([^"]+)"', fragments[1]):
+            variable, _, rest = path.partition("/")
+            files.append(f"{folders[variable]}/{rest}")
+        values = dict(re.findall(r"^CONFIG_(\w+)=(.*)$", "\n".join(map(read, files)), flags=re.MULTILINE))
+        self.assertEqual([], sorted(name for name in deprecated if values.get(name) == "y"))
+        self.assertEqual("y", values["CRUX_FILE_FATFS_RAM_DISK"])
+
     @ci_map.needs_tomllib
     def test_the_check_builds_the_scenario_and_fails_when_twister_filters_it_out(self):
         run = ci_map.run("crash-dump-board-build")
