@@ -120,6 +120,7 @@
 #endif
 
 #ifdef CONFIG_CRUX_FRAMEWORK_SSH
+#include "device_state.h"
 #include "ssh_port.h"
 #endif
 
@@ -156,6 +157,7 @@
 #include "network_settings_start.h"
 #endif
 #include "recovery.h"
+#include "service_alarm.h"
 #include "storage_worker_port.h"
 #include "supervision.h"
 #include "supervision_compose.h"
@@ -210,24 +212,23 @@ _Static_assert((int)CRUX_APP_STOP_FAULT == (int)APP_STOP_FAULT &&
 #define DEADLINE_TIME_SYNC_MS ((uint32_t)CONFIG_CRUX_FRAMEWORK_DEADLINE_TIME_SYNC_MS)
 #ifdef CONFIG_CRUX_FRAMEWORK_SSH
 #define DEADLINE_SSH_MS ((uint32_t)CONFIG_CRUX_FRAMEWORK_DEADLINE_SSH_MS)
+/* How long SSH may make no progress before the alarm: longer than the longest correct step of a
+ * connection, such as a password check, a key exchange or a command that waits for the volume. A
+ * starting value, not measured. */
+#define ALARM_SSH_MS 60000u
 #endif
 #define DEADLINE_INIT_MS ((uint32_t)CONFIG_CRUX_FRAMEWORK_DEADLINE_INIT_MS)
 #define DEADLINE_APPLICATION_MS ((uint32_t)CONFIG_CRUX_FRAMEWORK_DEADLINE_APP_MS)
 #define DEADLINE_STOP_MS ((uint32_t)CONFIG_CRUX_FRAMEWORK_DEADLINE_STOP_MS)
 #define STABLE_PERIOD_MS ((uint64_t)CONFIG_CRUX_FRAMEWORK_STABLE_PERIOD_S * 1000u)
 
-/* The framework's own task watchdog channels, eight at most: the time synchronisation thread, the
- * reboot thread, the storage worker and one per Crux service thread that the framework starts (gap
- * C8: the security event drain with Access, the two web workers with web management, the network
- * settings worker with network settings, the console with the command line). The application's
- * requirements share the rest of the table (section 4.4, "Capacity"). The Crux service channels are
- * reserved whether or not their thread starts, so the application's capacity does not depend on the
- * boot. */
-#ifdef CONFIG_CRUX_FRAMEWORK_TIME_SYNC
-#define CHANNELS_TIME 1u
-#else
-#define CHANNELS_TIME 0u
-#endif
+/* The framework's own task watchdog channels, seven at most: the reboot thread, the storage worker
+ * and one per Crux service thread that the framework starts (gap C8: the security event drain with
+ * Access, the two web workers with web management, the network settings worker with network
+ * settings, the console with the command line). Time synchronisation and SSH have none, because
+ * their hang raises an alarm only (service_alarm.h). The application's requirements share the rest
+ * of the table (section 4.4, "Capacity"). The Crux service channels are reserved whether or not
+ * their thread starts, so the application's capacity does not depend on the boot. */
 #ifdef CONFIG_CRUX_FRAMEWORK_REBOOT
 #define CHANNELS_REBOOT 1u
 #else
@@ -261,8 +262,8 @@ _Static_assert((int)CRUX_APP_STOP_FAULT == (int)APP_STOP_FAULT &&
 #define CHANNELS_STORAGE 0u
 #endif
 #define CHANNELS_FRAMEWORK                                                                         \
-    (CHANNELS_TIME + CHANNELS_REBOOT + CHANNELS_CRUX_MANAGEMENT + CHANNELS_CRUX_CONSOLE +          \
-     CHANNELS_CRUX_NETWORK + CHANNELS_STORAGE)
+    (CHANNELS_REBOOT + CHANNELS_CRUX_MANAGEMENT + CHANNELS_CRUX_CONSOLE + CHANNELS_CRUX_NETWORK +  \
+     CHANNELS_STORAGE)
 #define CHANNELS_LIMIT                                                                             \
     ((size_t)CONFIG_TASK_WDT_CHANNELS < (size_t)SUPERVISION_CHANNELS_MAX                           \
          ? (size_t)CONFIG_TASK_WDT_CHANNELS                                                        \
@@ -371,7 +372,13 @@ static struct {
     atomic_bool startup_done;
     atomic_int state;
     atomic_int health[SERVICE_COUNT];
-    atomic_bool management_step_failed; /* the file area or SSH, which have no health entry */
+    atomic_bool management_step_failed; /* the file area or SSH, which are no service_id_t */
+#ifdef CONFIG_CRUX_FRAMEWORK_SSH
+    atomic_int ssh_health;
+#endif
+#ifdef SERVICE_PROGRESS_ON
+    bool progress_registered; /* the start function's thread only */
+#endif
     boot_stability_t stability;
     crux_framework_device_state_t logged;
     /* The application. */
@@ -488,13 +495,23 @@ static void set_health(service_id_t service, service_health_t health)
 }
 
 /* The health that the device state, the start decision, the status service and the
- * application see: the service's own, unless a scenario injected it down. */
+ * application see: the service's own, unless a scenario injected it down. Time synchronisation that
+ * started is healthy while its last round left the clock synchronised and its thread makes
+ * progress: a thread that hangs cannot say that its clock went stale. */
 static service_health_t health_of(int service)
 {
     if (crux_framework_inject_service_down(service)) {
         return SERVICE_FAILED;
     }
-    return (service_health_t)atomic_load(&fw.health[service]);
+    const service_health_t health = (service_health_t)atomic_load(&fw.health[service]);
+
+#ifdef CONFIG_CRUX_FRAMEWORK_TIME_SYNC
+    if (service == SERVICE_TIME && health == SERVICE_DEGRADED &&
+        crux_framework_time_sync_healthy() && !crux_framework_alarm_late(SERVICE_ALARM_TIME)) {
+        return SERVICE_HEALTHY;
+    }
+#endif
+    return health;
 }
 
 static bool application_present(void)
@@ -605,8 +622,27 @@ static void report_dependencies(void)
     }
 }
 
-/* Once per supervisor period, on the supervisor thread: the network's health, the device state,
- * the runtime dependencies and the successful boot (section 5.2). */
+/* The services whose hang does not reset the device (section 4.3): one warning when one makes no
+ * progress for its limit, and one line when the progress returns. */
+static void report_alarms(uint64_t now_ms)
+{
+    for (int alarm = 0; alarm < SERVICE_ALARM_COUNT; alarm++) {
+        service_alarm_report_t report;
+        char text[CRUX_LOG_TEXT_MAX];
+
+        if (!crux_framework_alarm_check((service_alarm_t)alarm, now_ms, &report)) {
+            continue;
+        }
+        (void)snprintf(text, sizeof text,
+                       report.late ? "no progress service=%s age=%lu ms: alarm only, no reset"
+                                   : "progress again service=%s after=%lu ms",
+                       report.name, (unsigned long)report.age_ms);
+        say(report.late ? CRUX_LOG_WARN : CRUX_LOG_INFO, text);
+    }
+}
+
+/* Once per supervisor period, on the supervisor thread: the alarms, the network's health, the
+ * device state, the runtime dependencies and the successful boot (section 5.2). */
 static void supervisor_tick(uint64_t now_ms)
 {
     crux_framework_device_inputs_t inputs = {
@@ -621,6 +657,7 @@ static void supervisor_tick(uint64_t now_ms)
         .required = prerequisites | dependencies,
     };
 
+    report_alarms(now_ms);
     update_network_health();
     for (int service = 0; service < SERVICE_COUNT; service++) {
         inputs.health[service] = health_of(service);
@@ -700,7 +737,8 @@ static int phase_supervisor(void)
     };
 
     crux_framework_progress_init(&progress_port, (uint32_t)CONFIG_CRUX_FRAMEWORK_SERVICE_RELOAD_MS);
-    if (crux_framework_compose_progress_start() != 0) {
+    fw.progress_registered = crux_framework_compose_progress_start() == 0;
+    if (!fw.progress_registered) {
         /* Nothing would feed their channels, which would expire and reset the device. */
         crux_framework_progress_withdraw();
         say(CRUX_LOG_ERROR, "crux service progress not registered: those threads are supervised "
@@ -1515,14 +1553,33 @@ static int phase_command_line(void)
 #define PHASE_SSH_NO_REGISTRY (-101)
 #define PHASE_SSH_NO_IDENTITY (-102)
 
+/* The health of SSH for the status, and its alarm, which watches the server while it runs. An image
+ * whose progress reports did not register has no alarm, because it would always be raised. */
+static void set_ssh_health(service_health_t health)
+{
+#ifdef CONFIG_CRUX_FRAMEWORK_SUPERVISION
+    atomic_store(&fw.ssh_health, (int)health);
+#ifdef SERVICE_PROGRESS_ON
+    if (health == SERVICE_HEALTHY && fw.progress_registered) {
+        crux_framework_alarm_start(SERVICE_ALARM_SSH, ALARM_SSH_MS);
+        return;
+    }
+#endif
+    crux_framework_alarm_stop(SERVICE_ALARM_SSH);
+#else
+    (void)health;
+#endif
+}
+
 /* The SSH server, after the serial command line: the command line over SSH needs the registry that
  * the command line step fills, and the server needs Access and the configuration and status
  * services. It is a management path, so it also starts in safe mode, except when a required device
  * identity is missing: that boot writes nothing to the credential store
  * (CONFIG_CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY). A refusal leaves the device without SSH and
- * changes nothing else; SSH has no health entry of its own. */
+ * changes nothing else. */
 static int phase_ssh(void)
 {
+    set_ssh_health(SERVICE_FAILED);
     if (!management_services_started) {
         return PHASE_SSH_NO_ACCESS;
     }
@@ -1541,7 +1598,12 @@ static int phase_ssh(void)
         return (int)SSH_PORT_ERR_FILE_SERVICE;
     }
 #endif
-    return (int)crux_framework_ssh_port_start();
+    const int result = (int)crux_framework_ssh_port_start();
+
+    if (result == 0) {
+        set_ssh_health(SERVICE_HEALTHY);
+    }
+    return result;
 }
 #endif
 
@@ -1551,7 +1613,7 @@ static int phase_time_sync(void)
     const int result = crux_framework_time_sync_start();
 
 #ifdef CONFIG_CRUX_FRAMEWORK_SUPERVISION
-    /* Started and not yet synchronised (section 4.7). */
+    /* Started; health_of() makes it healthy once the clock is synchronised (section 4.7). */
     set_health(SERVICE_TIME, result == 0 ? SERVICE_DEGRADED : SERVICE_FAILED);
 #endif
     return result;
@@ -1757,6 +1819,18 @@ void crux_framework_status_health(int service, char *text, size_t size)
     (void)snprintf(text, size, "%s", crux_framework_service_health_name(health));
 }
 
+#ifdef CONFIG_CRUX_FRAMEWORK_SSH
+void crux_framework_status_ssh(char *text, size_t size)
+{
+    service_health_t health = (service_health_t)atomic_load(&fw.ssh_health);
+
+    if (health == SERVICE_HEALTHY && crux_framework_alarm_late(SERVICE_ALARM_SSH)) {
+        health = SERVICE_DEGRADED;
+    }
+    (void)snprintf(text, size, "%s", crux_framework_service_health_name(health));
+}
+#endif
+
 bool crux_framework_status_app_items(void)
 {
     return crux_framework_contract_items_available(&fw.app);
@@ -1899,6 +1973,7 @@ static management_port_status_t factory_reset(void)
         say(CRUX_LOG_ERROR, "factory reset: ssh did not stop, nothing was removed");
         return MANAGEMENT_PORT_ERR_STEP_FAILED;
     }
+    set_ssh_health(SERVICE_ABSENT);
 #endif
 #ifdef CONFIG_CRUX_FRAMEWORK_LOG_FILE
     if (!crux_framework_log_file_close()) {

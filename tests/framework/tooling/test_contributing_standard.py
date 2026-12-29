@@ -197,10 +197,11 @@ class StaticAnalysisSection(unittest.TestCase):
         # fatal_zephyr.c, which a host test builds now, that test and test_recovery_early.c added three.
         # retained_zephyr.c, which a host test builds now, and that test added two.
         # app_restart.c and its test added two.
+        # service_alarm.c, its test, time_sync.c, which a host test builds now, and that test added four.
         # crash_record.c, crash_zephyr.c, a test of each and the fuzz target added five.
         # crash_area_zephyr.c, crash_store.c, crash_commands.c, the tests of the last two, and the File
         # fake and Crux's file.c, which the first of them builds, added seven.
-        self.assertEqual(98, len(analysed))
+        self.assertEqual(102, len(analysed))
         # access_start.c, the scenarios serial_only and identity_required and their variants
         # status_refused, store_unusable and certificate_unread added six; ssh_start.c and the
         # source of the scenario ssh added two.
@@ -212,18 +213,19 @@ class StaticAnalysisSection(unittest.TestCase):
         # log_file_record.c, the scenario log_file and the log cases of persistent_volume added three.
         # fatal_zephyr.c left it when a host test built it, and the source of the scenario
         # fatal_reset joined it. retained_zephyr.c left it when a host test built it.
+        # time_sync.c left it when a host test built it.
         # The scenario network_flood and its Ethernet driver added two.
         # crash_commands_record.c and the scenario crash_files added two.
         # The scenario network_dhcp added one, its server and the scenario without storage one each.
-        self.assertEqual(59, len(missing))
+        self.assertEqual(58, len(missing))
         self.assertIn("clang-tidy 18", body)
         for family in ("bugprone", "clang-analyzer", "performance", "portability"):
             self.assertIn(f"`{family}`", body)
         self.assertIn("warnings are errors", body)
-        self.assertIn("the 98 sources", body)
+        self.assertIn("the 102 sources", body)
         self.assertIn("`scripts/framework/analyze_host.py`", body)
-        self.assertIn("did not analyse, 59:", body)
-        self.assertIn("of the 59 sources above", body)
+        self.assertIn("did not analyse, 58:", body)
+        self.assertIn("of the 58 sources above", body)
         # Criterion 41, delivery stage 3: the Zephyr sources from the native_sim compile database.
         self.assertIn("`scripts/framework/analyze_zephyr.py`", body)
         self.assertIn("`static-analysis-zephyr`", body)
@@ -236,7 +238,7 @@ class StaticAnalysisSection(unittest.TestCase):
         body = flat(section())
         # By path: the template's main() and the base image's main() share the basename main.c.
         paths = [path.relative_to(ROOT).as_posix() for path in not_analysed()]
-        self.assertEqual(59, len(paths))
+        self.assertEqual(58, len(paths))
         flagged = product_sources_with_warning_flags()
         # The base image, in the fixture folder, and the starter image are product sources.
         fixtures = ("tests/framework/fixture/image/", "templates/product/app/")
@@ -245,7 +247,7 @@ class StaticAnalysisSection(unittest.TestCase):
         product = {pathlib.PurePosixPath(p).name for p in set(paths) - scenario_paths}
         self.assertEqual(42, len(scenario_paths))
         self.assertEqual(42, len(scenario), "a basename of a scenario source is not unique")
-        self.assertEqual(17, len(set(paths) - scenario_paths))
+        self.assertEqual(16, len(set(paths) - scenario_paths))
         # Each product source is built with the flags by the CMake files that name them.
         self.assertEqual(product, product & flagged, sorted(product - flagged))
         # No scenario source is in a COMPILE_OPTIONS list, and no scenario file sets the flags on
@@ -257,11 +259,11 @@ class StaticAnalysisSection(unittest.TestCase):
         for path in scenario_cmake_files():
             self.assertNotRegex(path.read_text(), r"target_compile_options\(app", path.name)
         # The text says exactly that.
-        self.assertIn("17 of those 59 are product sources", body)
+        self.assertIn("16 of those 58 are product sources", body)
         self.assertIn("`-Wall -Wextra -Werror`", body)
         self.assertIn("The other 42 are the `native_sim` scenario sources", body)
         self.assertIn("not on the scenario source", body)
-        self.assertNotIn("Those 17 sources get compiler warnings only", body)
+        self.assertNotIn("Those 16 sources get compiler warnings only", body)
         self.assertNotRegex(body, r"(?i)twister")
 
     def test_identifier_naming_is_listed_without_options(self):

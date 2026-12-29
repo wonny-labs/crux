@@ -9,8 +9,12 @@
  */
 #include "crux_ssh_wolf_provider.h"
 #include "crux_ssh_admission.h"
+#include "crux_ssh_progress.h"
 #include "crux_ssh_wait.h"
 #include "crux_ssh_wire.h"
+#ifdef CRUX_SERVICE_PRIORITY_PLACEMENT
+#include "service_priority.h"
+#endif
 
 #include <zephyr/kernel.h>
 #include <zephyr/net/socket.h>
@@ -145,6 +149,7 @@ typedef struct {
     atomic_t state;
     atomic_t login;     /* The worker sets it, and the listener reads it to choose. */
     atomic_t make_room; /* The listener asks, and the worker decides: see run_handshake(). */
+    atomic_t passes;    /* The worker counts, and the listener reads: see report_progress(). */
     int64_t accepted_at;
     int socket;
     WOLFSSH *ssh;
@@ -187,6 +192,7 @@ static struct {
     struct k_thread listener;
     connection_t connections[CRUX_SSH_WOLF_CONNECTIONS_MAX];
     refused_socket_t refused[WOLF_REFUSALS_HELD];
+    crux_ssh_progress_slot_t progress[CRUX_SSH_WOLF_CONNECTIONS_MAX]; /* The listener's own. */
 #ifdef CRUX_SSH_WOLF_TESTING
     size_t worker_stack_used;
     size_t listener_stack_used;
@@ -210,6 +216,12 @@ static bool is_stopping(void)
 static connection_t *connection_of(crux_ssh_channel_t *channel)
 {
     return CONTAINER_OF(channel, connection_t, channel);
+}
+
+/* On the worker, at each pass of each of its loops, also when the client keeps it busy. */
+static void count_pass(connection_t *connection)
+{
+    (void)atomic_inc(&connection->passes);
 }
 
 /*
@@ -431,6 +443,7 @@ static int io_send(WOLFSSH *ssh, void *buffer, word32 size, void *context)
     ARG_UNUSED(ssh);
     while (result == WS_CBIO_ERR_WANT_WRITE && connection->flush_until != 0 && !is_stopping() &&
            k_uptime_get() < connection->flush_until) {
+        count_pass(connection);
         wait_socket(connection, true, WOLF_TICK_MS);
         result = send_once(connection, buffer, size);
     }
@@ -637,6 +650,7 @@ static crux_status_t channel_read(crux_ssh_channel_t *channel, void *buffer, siz
         int result;
         int error;
 
+        count_pass(connection);
         if (status != CRUX_OK) {
             return status;
         }
@@ -690,6 +704,7 @@ static crux_status_t channel_write(crux_ssh_channel_t *channel, const void *buff
         int result;
         int error;
 
+        count_pass(connection);
         if (status != CRUX_OK) {
             return status;
         }
@@ -806,6 +821,8 @@ static bool run_handshake(connection_t *connection)
     connection->auth_deadline = connection->accepted_at + server.config.auth_timeout_ms;
     connection->last_poll = k_uptime_get();
     while (true) {
+        count_pass(connection);
+
         int result = wolfSSH_accept(connection->ssh);
         int error = wolfSSH_get_error(connection->ssh);
 
@@ -850,6 +867,8 @@ static void serve_sftp(connection_t *connection)
 {
     connection->last_poll = k_uptime_get();
     while (!is_stopping()) {
+        count_pass(connection);
+
         int result = wolfSSH_SFTP_read(connection->ssh);
         int error = wolfSSH_get_error(connection->ssh);
         bool client_sent = result >= 0 && error != WS_WANT_READ && error != WS_WANT_WRITE;
@@ -884,6 +903,8 @@ static void drain(connection_t *connection)
     int64_t deadline = k_uptime_get() + MAX((int64_t)server.config.io_timeout_ms, WOLF_DRAIN_MS);
 
     while (!is_stopping() && k_uptime_get() < deadline) {
+        count_pass(connection);
+
         int result = wolfSSH_worker(connection->ssh, NULL);
         int error = wolfSSH_get_error(connection->ssh);
 
@@ -1045,21 +1066,42 @@ static void close_refused_sockets(bool all)
     }
 }
 
-/* A free slot, without waiting for one whose worker is still closing its socket. */
+/* Whether the slot is free, without waiting for a worker that is still closing its socket. */
+static bool slot_is_free(connection_t *connection)
+{
+    if (atomic_get(&connection->state) == SLOT_FINISHED &&
+        k_thread_join(&connection->thread, K_NO_WAIT) == 0) {
+        atomic_set(&connection->state, SLOT_FREE);
+    }
+    return atomic_get(&connection->state) == SLOT_FREE;
+}
+
 static connection_t *take_slot(void)
 {
     for (size_t i = 0; i < server.config.max_connections; ++i) {
-        connection_t *connection = &server.connections[i];
-
-        if (atomic_get(&connection->state) == SLOT_FINISHED &&
-            k_thread_join(&connection->thread, K_NO_WAIT) == 0) {
-            atomic_set(&connection->state, SLOT_FREE);
-        }
-        if (atomic_get(&connection->state) == SLOT_FREE) {
-            return connection;
+        if (slot_is_free(&server.connections[i])) {
+            return &server.connections[i];
         }
     }
     return NULL;
+}
+
+/*
+ * One report for the whole server, by the rule of crux_ssh_progress.c: the listener is passing, and
+ * so is every connection whose thread has not ended. A worker that hangs while it closes its socket
+ * is not free yet, so it counts too.
+ */
+static void report_progress(void)
+{
+    for (size_t i = 0; i < ARRAY_SIZE(server.connections); ++i) {
+        server.progress[i].live = !slot_is_free(&server.connections[i]);
+        server.progress[i].passes = (uint32_t)atomic_get(&server.connections[i].passes);
+    }
+    if (crux_ssh_progress_due(server.progress, ARRAY_SIZE(server.progress))) {
+#ifdef CRUX_SERVICE_PRIORITY_PLACEMENT
+        crux_service_progress_report(CRUX_SERVICE_THREAD_SSH);
+#endif
+    }
 }
 
 /*
@@ -1182,6 +1224,7 @@ static void start_connection(int socket, const struct net_sockaddr_storage *addr
 #ifdef CRUX_SSH_WOLF_TESTING
     connection->drop_on_write = false;
 #endif
+    count_pass(connection);
     atomic_set(&connection->state, SLOT_RUNNING);
     (void)k_thread_create(&connection->thread, worker_stacks[index],
                           K_THREAD_STACK_SIZEOF(worker_stacks[index]), connection_thread,
@@ -1216,6 +1259,7 @@ static void listener_thread(void *first, void *second, void *third)
         net_socklen_t address_length = sizeof(address);
         int socket;
 
+        report_progress();
         close_refused_sockets(false);
         if (zsock_poll(&poll_entry, 1, WOLF_TICK_MS) <= 0) {
             continue;

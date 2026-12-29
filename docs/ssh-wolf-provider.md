@@ -178,6 +178,18 @@ To each time, add the step in progress: one wolfSSH call, which takes about 16 K
 
 **Label:** comparing the limit with the clock in every pass of the loop is *documented but optional*: OpenSSH does it for `ChannelTimeout` ([`channel_handler()`](https://github.com/openssh/openssh-portable/blob/V_10_0_P1/channels.c)). [RFC 4254 section 5.2](https://www.rfc-editor.org/rfc/rfc4254#section-5.2) has a sender wait for the window and sets no time limit. What counts as activity is *project-specific*: traffic on a channel moves OpenSSH's limit, in both directions. In Crux only user activity does, through `crux_access_touch` ([`crux_access_adapter.h`](../components/access/adapter/crux_access_adapter.h)), and it never moves the absolute limit.
 
+## Progress for a supervisor
+
+The listener reports `CRUX_SERVICE_THREAD_SSH` to the function that a product registered with `crux_service_progress_register()` ([the interface](composition-interfaces.md#the-service-thread-progress)). It decides in each pass, every 50 ms when idle, by the rule in [`crux_ssh_progress.c`](../components/ssh/src/crux_ssh_progress.c):
+
+- Each worker counts the passes of its loops: the handshake, the wait of a read or a write, the SFTP loop and the close.
+- The listener reports only when every connection whose thread has not ended counted a pass since the last report. So a connection that hangs ends the reports, however busy the others are.
+- One step counts no pass until it ends: a cryptographic operation, a password check, a command that prints nothing, or one file operation. A supervisor allows for the longest of them; the framework allows [60 s](framework/capabilities.md#alarm-without-a-reset), not measured.
+
+A report does not show that a client is served. Without `CONFIG_CRUX_THREAD`, and in the test image, the provider reports nothing.
+
+**Label:** a flag per activity that one monitor checks is *standard* ([firmware watchdog best practices](https://interrupt.nordicsemi.com/blog/firmware-watchdog-best-practices)). One report for all threads of the server is *project-specific*: a report per connection would put the connection limit into the interface.
+
 ## Settings of the provider
 
 | Setting | Default | Note |

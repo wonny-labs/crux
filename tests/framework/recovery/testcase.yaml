@@ -31,7 +31,7 @@ tests:
         - "Crux simulated watchdog expired"
         - "recovery scenario boot 4"
         - "boot class=fault counter=3 threshold=3 safe mode=yes retained region"
-        - "last fault channel time"
+        - "last fault channel event drain"
         - "phase time synchronisation left out: safe mode"
         - "no application: safe mode"
         - "Crux simulated watchdog expired"

@@ -149,9 +149,10 @@ config CRUX_FRAMEWORK_SSH
 	  allow it. With CONFIG_CRUX_SSH_SFTP the step
 	  first starts the file area (CRUX_FRAMEWORK_FILE_AREA), and SFTP serves it. A factory
 	  reset stops SSH, which ends every session, before it empties the area. A refused
-	  start leaves the device running without SSH. The SSH threads have no task watchdog
-	  channel. Licence: wolfSSL, wolfSSH and wolfPSA are GPL-3.0-or-later or commercial, so
-	  an image with SSH links them under one of those licences.
+	  start leaves the device running without SSH. A server or a connection that makes no
+	  progress for 60 s raises an alarm, and the device does not reset. Licence: wolfSSL,
+	  wolfSSH and wolfPSA are GPL-3.0-or-later or commercial, so an image with SSH links
+	  them under one of those licences.
 
 config CRUX_FRAMEWORK_FILE_AREA
 	bool "File area for uploaded files" if !(CRUX_FRAMEWORK_SSH && CRUX_SSH_SFTP) && !CRUX_FRAMEWORK_UPDATE
@@ -591,9 +592,11 @@ config CRUX_FRAMEWORK_APP_THREAD_STACK
 config CRUX_FRAMEWORK_APP_STATUS_ITEMS
 	int "Most status items of the application"
 	default 8
+	range 0 14 if CRUX_FRAMEWORK_SSH && CRUX_FRAMEWORK_MANAGEMENT
 	range 0 15
 	help
-	  The status service holds at most 32 project items, and the framework uses 17.
+	  The status service holds at most 32 project items. The framework uses 17 with SSH or
+	  web management, and 18 in an image with both.
 
 menu "Start prerequisites of the application"
 
@@ -717,9 +720,9 @@ endif # CRUX_FRAMEWORK_SUPERVISION
 configdefault CRUX_LOG_FILE
 	default y if CRUX_FRAMEWORK_STORAGE_KEEP && CRUX_CONFIGURATION_SETTINGS_PROVIDER && CRUX_FRAMEWORK_SUPERVISION && LOG_MODE_DEFERRED && LOG_PROCESS_THREAD && !LOG_TIMESTAMP_USE_REALTIME
 
-# The framework's own task watchdog channels, eight at most (three framework threads: time
-# synchronisation, reboot and storage worker; and up to five Crux service threads, gap C8), and the
-# application's share of the table (specification section 4.4, "Capacity").
+# The framework's own task watchdog channels, seven at most (two framework threads: reboot and storage
+# worker; and up to five Crux service threads, gap C8), and the application's share of the table
+# (specification section 4.4, "Capacity").
 # The module's Kconfig comes before Zephyr's subsys/Kconfig, so this default precedes Zephyr's 5; a
 # product that sets the value itself keeps it, and the framework's build refuses a value below its
 # own channels.

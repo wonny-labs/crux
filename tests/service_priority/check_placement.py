@@ -7,8 +7,9 @@ worker that calls the placement as a service worker does. It cannot start the se
 which need their whole composition, and the SSH provider needs wolfSSH. This check covers that part
 statically: which entry calls which identifier, the Kconfig defaults, the map from identifier to
 symbol, the SSH provider's two thread priorities, the native threads at a setting of their own, that no service creates a thread outside this
-list, that each worker reports its progress with its own identifier, and that every Zephyr CMake file
-that compiles a worker links the placement's interface. It is a lexical check of the sources as they are written, not a C parser.
+list, that each worker and the SSH listener report their progress with their own identifier, that each
+loop of an SSH worker counts its passes, and that every Zephyr CMake file that compiles a worker links
+the placement's interface. It is a lexical check of the sources as they are written, not a C parser.
 """
 import argparse
 import re
@@ -40,6 +41,8 @@ SSH_THREADS = (
     ("CRUX_SSH_WOLF_LISTENER_PRIORITY", "CRUX_SSH_LISTENER_PRIORITY", "listener_stack"),
     ("CRUX_SSH_WOLF_WORKER_PRIORITY", "CRUX_SSH_WORKER_PRIORITY", "worker_stacks"),
 )
+# The provider's functions with a loop that can last. The listener reports progress from their passes.
+SSH_WORKER_LOOPS = ("io_send", "channel_read", "channel_write", "run_handshake", "serve_sftp", "drain")
 # -1 keeps today's K_LOWEST_APPLICATION_THREAD_PRIO, whatever CONFIG_NUM_PREEMPT_PRIORITIES is.
 SSH_DEFAULT = "-1"
 # A native thread that K_THREAD_DEFINE starts at its own setting: source, Kconfig symbol, default.
@@ -69,6 +72,18 @@ def function_body(text, name):
             if depth == 0:
                 return text[start:index]
     return None
+
+
+def body_start(text, name):
+    """The offset after the opening brace of a static function's definition, or None."""
+    match = re.search(r"^static\s[^;{}=]*\b" + re.escape(name) + r"\s*\([^;{}]*\)\s*\{", text, re.M)
+    return match.end() if match else None
+
+
+def static_body(text, name):
+    """The body of a static function whose closing brace is in the first column, or an empty text."""
+    start = body_start(text, name)
+    return "" if start is None else text[start:text.index("\n}", start)]
 
 
 def first_statement(body):
@@ -141,6 +156,39 @@ def ssh_errors(root, kconfig):
         if default != SSH_DEFAULT:
             errors.append(f"zephyr/Kconfig: {symbol} must default to {SSH_DEFAULT}, the lowest application "
                           f"priority as today, not {default}")
+    return errors
+
+
+def ssh_progress_errors(root):
+    """The listener reports, for a supervisor, that every live connection has passed."""
+    errors = []
+    provider = strip_comments((root / SSH_PROVIDER).read_text())
+    report = r"crux_service_progress_report\s*\(\s*CRUX_SERVICE_THREAD_SSH\s*\)\s*;"
+    if (len(re.findall(r"\bcrux_service_progress_report\s*\(", provider)) != 1
+            or not re.search(r"if \(crux_ssh_progress_due\([^{;]*\)\) \{\s*"
+                             r"#ifdef CRUX_SERVICE_PRIORITY_PLACEMENT\s*" + report + r"\s*#endif",
+                             static_body(provider, "report_progress"))):
+        errors.append(f"{SSH_PROVIDER}: report_progress must report CRUX_SERVICE_THREAD_SSH once, only when "
+                      "crux_ssh_progress_due() says so, under #ifdef CRUX_SERVICE_PRIORITY_PLACEMENT")
+    loop = re.search(r"\n    while \(!is_stopping\(\)\) \{\n(.*?)\n    \}",
+                     static_body(provider, "listener_thread"), re.S)
+    if not loop or not re.search(r"^        report_progress\(\);", loop.group(1), re.M):
+        errors.append(f"{SSH_PROVIDER}: listener_thread must call report_progress() in its loop")
+    for name in SSH_WORKER_LOOPS:
+        # Before the first statement of the loop that can leave the pass.
+        head = re.search(r"\n    while \([^{;]*\) \{\n(.*?)(?:\bif\b|\bbreak\b|\bcontinue\b|\breturn\b|\n    \})",
+                         static_body(provider, name), re.S)
+        if not head or "count_pass(connection);" not in head.group(1):
+            errors.append(f"{SSH_PROVIDER}: {name} must call count_pass(connection) at the head of its loop")
+    start = static_body(provider, "start_connection")
+    running = start.find("SLOT_RUNNING")
+    if running < 0 or "count_pass(connection);" not in start[:running]:
+        errors.append(f"{SSH_PROVIDER}: start_connection must call count_pass(connection) before the slot runs")
+    settings = re.sub(r"#[^\n]*", "", (root / SSH_SETTINGS).read_text())
+    if not re.search(r"if\(CONFIG_CRUX_SSH AND CONFIG_CRUX_THREAD\)\s*target_link_libraries\("
+                     r"crux_ssh_wolf_provider PRIVATE " + PLACEMENT_TARGET + r"\)\s*endif\(\)", settings):
+        errors.append(f"{SSH_SETTINGS}: crux_ssh_wolf_provider must link {PLACEMENT_TARGET} with CONFIG_CRUX_SSH "
+                      "and CONFIG_CRUX_THREAD, or it reports no progress")
     return errors
 
 
@@ -226,6 +274,7 @@ def errors(root):
     placement = placement_path.read_text() if placement_path.is_file() else ""
     found = [] if placement else [f"{PLACEMENT}: missing"]
     return (found + worker_errors(root, kconfig, placement) + ssh_errors(root, kconfig)
+            + ssh_progress_errors(root)
             + native_errors(root, kconfig) + creator_errors(root) + wiring_errors(root))
 
 

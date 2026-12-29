@@ -41,6 +41,9 @@
 #endif
 #if defined(CONFIG_CRUX_FRAMEWORK_ACCESS) && defined(CONFIG_CRUX_THREAD)
 #include "../src/service_progress.h"
+#ifdef CONFIG_CRUX_FRAMEWORK_SSH
+#include "../src/service_alarm.h"
+#endif
 #ifdef CONFIG_CRUX_FRAMEWORK_UPDATE
 #include "../src/update_start.h"
 #endif
@@ -97,6 +100,10 @@ static const text_source_t sources[] = {
     crux_framework_mgmt_port_certificate,
 #endif
 };
+
+#ifdef CONFIG_CRUX_FRAMEWORK_SSH
+static const text_source_t ssh_source = crux_framework_status_ssh;
+#endif
 
 static crux_status_t read_text(void *context, crux_mgmt_status_value_t *out)
 {
@@ -160,6 +167,9 @@ static const crux_mgmt_status_item_t framework_items[] = {
     HEALTH_ITEM("device.health.time", SERVICE_TIME),
     HEALTH_ITEM("device.health.web", SERVICE_WEB),
     HEALTH_ITEM("device.health.command-line", SERVICE_COMMAND_LINE),
+#ifdef CONFIG_CRUX_FRAMEWORK_SSH
+    {"device.health.ssh", CRUX_MGMT_STATUS_PERMISSION_READ, read_text, (void *)&ssh_source},
+#endif
 #ifdef CONFIG_CRUX_FRAMEWORK_MANAGEMENT
     /* How the TLS certificate started: stored, made at boot, refused or not started (section 5.5).
      */
@@ -554,12 +564,26 @@ static void on_progress(crux_service_thread_t thread, void *context)
     case CRUX_SERVICE_THREAD_NETWORK_SETTINGS_WORKER:
         crux_framework_progress_report(SERVICE_THREAD_NETWORK_SETTINGS);
         break;
-#ifdef CONFIG_CRUX_FRAMEWORK_UPDATE
+#ifdef CONFIG_CRUX_FRAMEWORK_SSH
+    case CRUX_SERVICE_THREAD_SSH:
+        /* All threads of the server. Their hang raises an alarm, so they have no channel. */
+        crux_framework_alarm_progress(SERVICE_ALARM_SSH);
+        break;
+#endif
+#if defined(CONFIG_CRUX_FRAMEWORK_UPDATE) || defined(CONFIG_CRUX_FRAMEWORK_SSH)
     case CRUX_SERVICE_THREAD_UPDATE:
+#ifdef CONFIG_CRUX_FRAMEWORK_UPDATE
         /* Not a thread, so it has no channel: a call of the update agent, for the interlock with a
          * restart (update_start.h). On the reboot thread it also feeds that thread. */
         crux_framework_update_progress();
         crux_framework_reboot_port_progress();
+#endif
+#ifdef CONFIG_CRUX_FRAMEWORK_SSH
+        /* A command over SSH that applies an update holds its connection for longer than the alarm
+         * allows. The update prevents the alarm, also of another connection that hangs meanwhile,
+         * and it does not end an alarm. */
+        crux_framework_alarm_excuse(SERVICE_ALARM_SSH);
+#endif
         break;
 #endif
     default:

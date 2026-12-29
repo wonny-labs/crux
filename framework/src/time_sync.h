@@ -13,6 +13,8 @@
  * Logging under the tag "time".
  */
 
+#include <stdbool.h>
+
 /*
  * Prepare the realtime provider of Crux Time (crux_realtime_init, once) and start the clock for
  * the staleness age. Writes no time. Returns 0, or a negative crux_status_t when the provider
@@ -34,5 +36,13 @@ void crux_framework_time_sync_poll(void);
  * negative crux_status_t. A failure leaves the product running without time synchronisation.
  */
 int crux_framework_time_sync_start(void);
+
+/*
+ * True when the last round left Crux Time valid and synchronised: after a good answer, and through
+ * failed rounds until the clock is older than the stale age. The rounds publish it, so a clock that
+ * goes stale shows up to one interval late, and it says nothing about a thread that hangs
+ * (service_alarm.h). Reads one atomic, on any thread.
+ */
+bool crux_framework_time_sync_healthy(void);
 
 #endif
