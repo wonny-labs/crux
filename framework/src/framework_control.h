@@ -35,6 +35,10 @@ bool crux_framework_control_app_command(app_command_access_t access);
  * drops a waiting one.
  */
 
+/* True while the application is stopped: by an operator, or by a planned reset that did not happen.
+ * An application in fault is not. Any thread; it never waits. */
+bool crux_framework_control_stopped_app(void);
+
 /*
  * The framework's judgement of a restart through Crux Reboot, on any thread: false while the step
  * table of an image with an application runs, because step 12 may be about to call start or may be

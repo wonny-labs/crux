@@ -167,6 +167,9 @@
 #include <crux/netif.h>
 #endif
 
+#ifdef CONFIG_CRUX_FRAMEWORK_ALARM_RESET
+#include "alarm_reset.h"
+#endif
 #ifdef CONFIG_CRUX_FRAMEWORK_REBOOT
 #include "reboot_port.h"
 #endif
@@ -471,6 +474,16 @@ static void decide_boot(void)
         say(CRUX_LOG_WARN, text);
         say_crash_record(&decision->fault, text);
     }
+#ifdef CONFIG_CRUX_FRAMEWORK_ALARM_RESET
+    /* A record of the last boot tells, or a reset cause that can show a software reset. */
+    const bool told =
+        fw.boot.region_valid || (fw.cause_status == CRUX_OK &&
+                                 (fw.cause.supported & (uint32_t)CRUX_RESET_CAUSE_SOFTWARE) != 0u);
+
+    crux_framework_alarm_reset_init(
+        (uint32_t)CONFIG_CRUX_FRAMEWORK_ALARM_RESET_DELAY_S * 1000u,
+        crux_framework_alarm_reset_after_own(decision->boot_class, told));
+#endif
 }
 #endif
 
@@ -622,8 +635,14 @@ static void report_dependencies(void)
     }
 }
 
-/* The services whose hang does not reset the device (section 4.3): one warning when one makes no
- * progress for its limit, and one line when the progress returns. */
+#ifdef CONFIG_CRUX_FRAMEWORK_ALARM_RESET
+#define ALARM_FOLLOWS "reset if it lasts"
+#else
+#define ALARM_FOLLOWS "alarm only, no reset"
+#endif
+
+/* The services whose hang does not reset the device at once (section 4.3): one warning when one
+ * makes no progress for its limit, and one line when the progress returns. */
 static void report_alarms(uint64_t now_ms)
 {
     for (int alarm = 0; alarm < SERVICE_ALARM_COUNT; alarm++) {
@@ -634,11 +653,14 @@ static void report_alarms(uint64_t now_ms)
             continue;
         }
         (void)snprintf(text, sizeof text,
-                       report.late ? "no progress service=%s age=%lu ms: alarm only, no reset"
+                       report.late ? "no progress service=%s age=%lu ms: " ALARM_FOLLOWS
                                    : "progress again service=%s after=%lu ms",
                        report.name, (unsigned long)report.age_ms);
         say(report.late ? CRUX_LOG_WARN : CRUX_LOG_INFO, text);
     }
+#ifdef CONFIG_CRUX_FRAMEWORK_ALARM_RESET
+    crux_framework_alarm_reset_watch(now_ms);
+#endif
 }
 
 /* Once per supervisor period, on the supervisor thread: the alarms, the network's health, the
@@ -1873,6 +1895,11 @@ bool crux_framework_control_app_command(app_command_access_t access)
         crux_framework_contract_conditions(&fw.app, atomic_load(&fw.safe_mode));
 
     return crux_framework_app_command_allowed(access, &now);
+}
+
+bool crux_framework_control_stopped_app(void)
+{
+    return crux_framework_contract_state(&fw.app) == APP_STOPPED;
 }
 
 bool crux_framework_control_may_restart(void)

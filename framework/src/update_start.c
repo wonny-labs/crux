@@ -186,3 +186,19 @@ bool crux_framework_update_refuses_erase(void)
     }
     return over_stall;
 }
+
+const char *crux_framework_update_holds_reset(void)
+{
+    crux_update_status_t status;
+
+    if (crux_update_status_get(&status) != CRUX_UPDATE_OK) {
+        return "the state of an update cannot be read";
+    }
+    if (status.state == CRUX_UPDATE_STATE_TESTING) {
+        return "a new image is on trial";
+    }
+    if (status.state == CRUX_UPDATE_STATE_WAITING_RESET) {
+        return "an installed update waits for a restart";
+    }
+    return NULL;
+}

@@ -218,6 +218,9 @@ if(CONFIG_CRUX_FRAMEWORK)
                 "${crux_framework_root}/framework/src/reboot_policy.c"
                 "${crux_framework_root}/framework/ports/zephyr/reboot_zephyr.c")
             zephyr_library_link_libraries(crux::reboot)
+            if(CONFIG_CRUX_FRAMEWORK_ALARM_RESET)
+                zephyr_library_sources("${crux_framework_root}/framework/src/alarm_reset.c")
+            endif()
         endif()
         # The update agent: its start and its interlock with a restart, and the health check of a new image.
         if(CONFIG_CRUX_FRAMEWORK_UPDATE)

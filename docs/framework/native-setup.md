@@ -120,18 +120,18 @@ ordinary Twister usage and was not run for this page.
 A pass ends with lines like these, in the form of the log of the `base` job of the `ci` run:
 
 ```text
-INFO    - 36 of 36 executed test configurations passed (100.00%), 0 built (not run), 0 ...
-INFO    - 101 of 101 executed test cases passed (100.00%) on 1 out of total ... platforms ...
+INFO    - 37 of 37 executed test configurations passed (100.00%), 0 built (not run), 0 ...
+INFO    - 102 of 102 executed test cases passed (100.00%) on 1 out of total ... platforms ...
 ```
 
-Counts change when a scenario is added, so read them as an example. All 36 Twister ids of the table below must be
+Counts change when a scenario is added, so read them as an example. All 37 Twister ids of the table below must be
 present and passed; a lower count means that a scenario did not run. The scenario `interactive` runs a pytest file,
 which needs the run-test requirements installed above.
 
 | Directory | Twister ids |
 |---|---|
 | `base` | `crux.framework.native_sim.base` |
-| `application` | `crux.framework.native_sim.application`, `crux.framework.native_sim.commands` |
+| `application` | `crux.framework.native_sim.application`, `crux.framework.native_sim.commands`, `crux.framework.native_sim.alarm_reset` |
 | `application_held` | `crux.framework.native_sim.application_held` |
 | `crash_files` | `crux.framework.native_sim.crash_files` |
 | `fatal_reset` | `crux.framework.native_sim.fatal_reset` |
@@ -203,9 +203,9 @@ The host tests are the programs `tests/framework/host/test_*.c`: `time_sync_poli
 `root_clear`, `boot_record`, `recovery`, `recovery_early`, `fatal_handler` (two tests), `retained_zephyr`, `supervision`, `device_state`, `reboot_policy`, `app_contract`, `app_requests`,
 `app_restart`, `app_commands`, `cli_modules`, `cli_start` (three tests), `file_area_start` (50 tests), `network_settings_start`, `storage_mount` (four tests), `storage_logs`, `log_file_start`, `log_file_commands`,
 `update_start`, `update_interlock`, `update_trial`, `supervision_commands` (four tests),
-`configuration_close` (twelve tests), `factory_reset`, `image_trial`, `service_alarm`, `service_progress`, `crash_record`, `crash_dump`, `crash_store` (two tests) and `crash_commands`, and the three corpus runs of the fuzz targets, `crux_framework_fuzz_boot_record_corpus`,
-`crux_framework_fuzz_crash_record_corpus` and `crux_framework_fuzz_management_text_corpus` (`tests/framework/host/CMakeLists.txt`). CTest lists these 111 and ends with
-`100% tests passed, 0 tests failed out of 111`.
+`configuration_close` (twelve tests), `factory_reset`, `image_trial`, `service_alarm`, `alarm_reset`, `service_progress`, `crash_record`, `crash_dump`, `crash_store` (two tests) and `crash_commands`, and the three corpus runs of the fuzz targets, `crux_framework_fuzz_boot_record_corpus`,
+`crux_framework_fuzz_crash_record_corpus` and `crux_framework_fuzz_management_text_corpus` (`tests/framework/host/CMakeLists.txt`). CTest lists these 112 and ends with
+`100% tests passed, 0 tests failed out of 112`.
 
 ## Run the tooling tests and the boundary check
 

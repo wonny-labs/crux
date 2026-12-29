@@ -19,6 +19,11 @@
  * reset it reads a whole image, for which the progress reports of the update agent feed the
  * channel.
  *
+ * With CONFIG_CRUX_FRAMEWORK_ALARM_RESET it also carries out the reset after an alarm that lasts
+ * (alarm_reset.h), after each pass and on a feed of its own. That reset takes the steps of a
+ * restart, so the reload period covers it. It does not stop SSH, whose stop waits without a bound
+ * for a thread that may hang.
+ *
  * Status: built in CI for the board and run on native_sim; never run on a board.
  */
 
@@ -39,14 +44,24 @@
 #ifdef CONFIG_CRUX_FRAMEWORK_UPDATE
 #include "../../src/update_start.h"
 #endif
+#ifdef CONFIG_CRUX_FRAMEWORK_ALARM_RESET
+#include "../../src/alarm_reset.h"
+#include "../../src/app_restart.h"
+#endif
 #ifdef CONFIG_CRUX_FRAMEWORK_UPDATE_HEALTH_CONFIRM
 #include "../../src/update_trial.h"
+
+#include <crux/system.h>
+#endif
+/* The two resets that no operator asked for wait for the records and the saves under way. */
+#if defined(CONFIG_CRUX_FRAMEWORK_UPDATE_HEALTH_CONFIRM) ||                                        \
+    defined(CONFIG_CRUX_FRAMEWORK_ALARM_RESET)
+#define UNASKED_RESET
 #ifdef CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS
 #include "../../src/network_settings_start.h"
 #endif
 
 #include <crux/security_event.h>
-#include <crux/system.h>
 #endif
 
 #include <crux/reboot.h>
@@ -202,35 +217,90 @@ const reboot_policy_port_t *crux_framework_reboot_policy_port(void)
     return &port;
 }
 
-#ifdef CONFIG_CRUX_FRAMEWORK_UPDATE_HEALTH_CONFIRM
-/* The wait before the reset that ends a trial, as long as Crux Reboot's own settle wait. */
-#define TRIAL_SETTLE_MS 15000u
-#define TRIAL_SETTLE_STEP_MS 100u
+#ifdef UNASKED_RESET
+/* The wait before a reset that no operator asked for, as long as Crux Reboot's own settle wait. */
+#define SETTLE_MS 15000u
+#define SETTLE_STEP_MS 100u
 
-static bool trial_waits(void)
+static bool save_pending(void)
+{
+#ifdef CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS
+    return crux_framework_network_save_pending(NULL);
+#else
+    return false;
+#endif
+}
+
+static bool unsettled(void)
 {
     crux_security_event_stats_t events;
 
-#ifdef CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS
-    if (crux_framework_network_save_pending(NULL)) {
+    if (save_pending()) {
         return true;
     }
-#endif
     /* The records without a result yet, as Crux Reboot counts them. The counts wrap. */
     return crux_security_event_get_stats(&events) == CRUX_OK &&
            (int32_t)(events.emitted - events.delivered - events.log_errors) > 0;
 }
 
-/* Best effort. What still waits at the end is cut by the reset, as by a power loss: a save that can
- * never finish must not keep an image that is not healthy. */
-static void trial_settle(void)
+/* Best effort. What still waits at the end of a trial is cut by the reset, as by a power loss: a
+ * save that can never finish must not keep an image that is not healthy. The reset after an alarm
+ * then waits longer for the save (alarm_hold()). */
+static void settle(void)
 {
-    for (uint32_t waited = 0u; waited < TRIAL_SETTLE_MS && trial_waits();
-         waited += TRIAL_SETTLE_STEP_MS) {
-        k_msleep(TRIAL_SETTLE_STEP_MS);
+    for (uint32_t waited = 0u; waited < SETTLE_MS && unsettled(); waited += SETTLE_STEP_MS) {
+        k_msleep(SETTLE_STEP_MS);
     }
 }
+#endif
 
+#ifdef CONFIG_CRUX_FRAMEWORK_ALARM_RESET
+/* No operator waits for this reset, so everything that a reset would cut holds it back. */
+static const char *alarm_hold(void)
+{
+    boot_fault_reason_t reason;
+    char name[BOOT_NAME_SIZE];
+    const char *held = crux_framework_alarm_reset_hold(crux_framework_supv_port_uptime_ms(),
+                                                       crux_framework_control_stopped_app());
+
+    if (held != NULL) {
+        return held;
+    }
+    if (crux_framework_supv_port_fault(&reason, name)) {
+        return "a fault resets the device";
+    }
+    if (save_pending()) {
+        return "the network settings are being saved";
+    }
+#ifdef CONFIG_CRUX_FRAMEWORK_UPDATE
+    return crux_framework_update_holds_reset();
+#else
+    return NULL;
+#endif
+}
+
+static void alarm_device_reset(void)
+{
+    crux_framework_restart_after_alarm(crux_framework_alarm_reset_name());
+}
+
+static const char *alarm_reset(void)
+{
+    static const reboot_alarm_reset_t alarm = {
+        .hold = alarm_hold,
+        .settle = settle,
+        .begin = crux_framework_alarm_reset_begin,
+        .reset = alarm_device_reset,
+    };
+
+    return crux_framework_reboot_alarm_reset(&port, &alarm);
+}
+
+static const alarm_reset_port_t alarm_reset_port = {crux_framework_supv_port_uptime_ms,
+                                                    alarm_reset};
+#endif
+
+#ifdef CONFIG_CRUX_FRAMEWORK_UPDATE_HEALTH_CONFIRM
 static void trial_device_reset(void)
 {
     (void)crux_system_reset();
@@ -239,7 +309,7 @@ static void trial_device_reset(void)
 static const char *trial_reset(void)
 {
     static const reboot_trial_reset_t trial = {
-        .settle = trial_settle,
+        .settle = settle,
         .wanted = crux_framework_update_trial_wanted,
         .kept = crux_framework_update_trial_kept,
         .reset = trial_device_reset,
@@ -279,6 +349,10 @@ static void reboot_run(void *unused0, void *unused1, void *unused2)
 #ifdef CONFIG_CRUX_FRAMEWORK_UPDATE_HEALTH_CONFIRM
         crux_framework_supv_port_feed_channel(channel);
         crux_framework_update_trial_pass();
+#endif
+#ifdef CONFIG_CRUX_FRAMEWORK_ALARM_RESET
+        crux_framework_supv_port_feed_channel(channel);
+        crux_framework_alarm_reset_pass(&alarm_reset_port);
 #endif
         /* The pass returned, so no reset happened. */
         crux_framework_control_reset_abandoned();

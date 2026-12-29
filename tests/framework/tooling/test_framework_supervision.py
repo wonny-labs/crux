@@ -117,6 +117,49 @@ class StatusItemLimit(unittest.TestCase):
                 self.assertLessEqual(self.framework_count(options) + self.largest_application_count(options), limit)
 
 
+@unittest.skipUnless(KCONFIGLIB, "Kconfiglib is not available (pip kconfiglib, or ZEPHYR_BASE)")
+class AlarmResetOptions(unittest.TestCase):
+    """The reset after an alarm that lasts (specification section 4.3): only a product that asks for it
+    has it, and a time that is too short for a slow but working service is refused."""
+
+    OPTION = "CRUX_FRAMEWORK_ALARM_RESET"
+    DELAY = "CRUX_FRAMEWORK_ALARM_RESET_DELAY_S"
+    NEEDS = ("CRUX_FRAMEWORK_REBOOT", "CRUX_FRAMEWORK_TIME_SYNC", "CRUX_FRAMEWORK_SSH")
+
+    def symbols(self, options):
+        kconfig = (ROOT / "framework" / "Kconfig").read_text()
+        blocks = [re.search(rf"^config {name}\n(?:[\t ].*\n|\n)+", kconfig, re.M).group()
+                  for name in (self.OPTION, self.DELAY)]
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory) / "Kconfig"
+            path.write_text("".join(f'config {name}\n\tbool "{name}"\n' for name in self.NEEDS) + "".join(blocks))
+            kconf = KCONFIGLIB.Kconfig(str(path), warn=False)
+        for name in options:
+            kconf.syms[name].set_value("y")
+        return kconf.syms
+
+    def test_it_is_off_by_default(self):
+        self.assertEqual("n", self.symbols(self.NEEDS)[self.OPTION].str_value)
+
+    def test_it_needs_the_reboot_thread_and_a_service_with_an_alarm(self):
+        reboot, time, ssh = self.NEEDS
+        for options, expected in (((reboot, time), "y"), ((reboot, ssh), "y"), ((reboot,), "n"),
+                                  ((time, ssh), "n")):
+            with self.subTest(options=options):
+                self.assertEqual(expected, self.symbols((*options, self.OPTION))[self.OPTION].str_value)
+
+    def test_the_time_is_at_least_ten_times_the_alarm_limit_of_ssh_and_at_most_a_day(self):
+        code = c_code(ROOT / "framework" / "src" / "framework.c")
+        limit_s = int(re.search(r"#define ALARM_SSH_MS (\d+)u", code).group(1)) // 1000
+        delay = self.symbols((*self.NEEDS, self.OPTION))[self.DELAY]
+        self.assertEqual("3600", delay.str_value)
+        for value, accepted in ((0, False), (10 * limit_s - 1, False), (10 * limit_s, True), (86400, True),
+                                (86401, False)):
+            with self.subTest(value=value):
+                delay.set_value(str(value))
+                self.assertEqual(accepted, delay.str_value == str(value))
+
+
 class FatalErrorReset(unittest.TestCase):
     def test_the_reset_cause_is_kept_for_the_fault_path_before_its_flags_are_cleared(self):
         code = c_code(ROOT / "framework" / "src" / "framework.c")

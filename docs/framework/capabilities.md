@@ -116,7 +116,8 @@ and cleared.
 ### Alarm without a reset
 
 A hang of time synchronisation, or of the SSH server or one of its connections (SFTP included), does not reset the
-device. It raises an alarm, which ends when the service makes progress again or the device restarts:
+device, unless the product [asks for it](#reset-after-a-lasting-alarm). It raises an alarm, which ends when the service
+makes progress again or the device restarts:
 
 | Where | What it shows |
 |---|---|
@@ -134,6 +135,29 @@ does not end an alarm that is already raised.
 The alarm for SSH needs Crux's progress reports. When the framework cannot register for them, the log has the error
 `crux service progress not registered: those threads are supervised indirectly only` once at the start. There is then no
 alarm for SSH, and `device.health.ssh` stays `healthy` during a hang. The alarm for time synchronisation is not affected.
+
+### Reset after a lasting alarm
+
+A product that must get time synchronisation or SSH back without a person sets `CONFIG_CRUX_FRAMEWORK_ALARM_RESET=y`.
+It is off by default. When an alarm has lasted for `CONFIG_CRUX_FRAMEWORK_ALARM_RESET_DELAY_S` (600 to 86400 s, 3600 by
+default, not measured), the framework stops the application as for an operator's restart and resets the device.
+
+**The application cannot refuse this reset.** Leave the option off when the process that the device controls does not
+allow a restart at any time.
+
+| Where | What it shows |
+|---|---|
+| Log, warning, at the alarm | `no progress service=<time or ssh> age=<ms> ms: reset if it lasts` |
+| Log, warning, once per reason, while the reset must wait | `alarm <time or ssh>: the reset waits: <reason>` |
+| Log, warning, before the application stops | `alarm <time or ssh>: it lasts, so the device resets` |
+| Log of the next start | `last restart alarm <time or ssh> <uptime in ms> in a row=<n> limit=<n>` |
+| Status item `device.last_fault` after the restart | `restart alarm <time or ssh> <uptime in ms>` |
+
+The reset waits while an operator has stopped the application, an update runs, a new image is on trial, an installed
+update waits for its restart, or network settings are being saved. An application in fault does not hold it back, and the
+restart starts it again. The reset does not count towards safe mode. After a restart that no operator asked for, or a
+fault, the device waits until it has run for 24 hours, so a hang that comes back causes about one reset a day. The
+reasons are in [specification section 4.3](design/framework-spec.md#43-runtime-supervision).
 
 ## Web management
 
