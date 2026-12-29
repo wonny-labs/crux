@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Actual qualified native builds; opt in with the pinned Zephyr environment."""
 import os
 from pathlib import Path

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 # The remote syslog output with wolfSSL against TLS servers on this computer (tests/logging/syslog_tls), on
 # native_sim. CI does not run it, because CI does not build the wolf libraries.
 #
