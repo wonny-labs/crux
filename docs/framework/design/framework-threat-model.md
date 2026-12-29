@@ -48,7 +48,7 @@ The product assesses what its uploaded files hold.
 | SSH command line and SFTP (build option) | Inbound | The network | Crux Access and SSH on the Wolf profile (C7); SFTP serves the file area `files`, on its own root, with read and write permissions by role, with log files the read-only area `logs`, with `log.read`, and with stored crash records the read-only area `crashes`, with `access.manage` |
 | SNTP client | Outbound | The configured time servers | None: SNTP is unauthenticated |
 | Address resolution (ARP) | Both | The local network | None |
-| DHCP client (off in the reference configuration) | Both | The local network | None |
+| DHCP client (off in the reference configuration) | Both | The local network | None. With Crux's network settings a lease sets only the address, netmask and gateway; the build refuses time, name and log servers from it |
 | DNS client (only when the time server is given by name) | Outbound | The configured DNS server | None |
 | Removable medium (reference board) | Physical | A person who removes the card | Crux credential store tag and device binding (SEC9) |
 | Debug port | Physical | A person at the board | Product lockdown, recorded in the product security documentation (H2) |

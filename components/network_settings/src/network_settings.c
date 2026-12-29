@@ -15,10 +15,16 @@
  * acknowledged, whatever the order of the table. While the store holds parts of two sets its check
  * key is therefore zero, whether the cause is a power loss, a failed write, or another session's
  * save of the configuration landing between two steps. The first phase is needed because a set of
- * mixed parts can have the same 32-bit key as the old set. */
+ * mixed parts can have the same 32-bit key as the old set.
+ *
+ * The choice of DHCP is saved in the same phases, as three values of zero, which no static set
+ * has, and a check key of its own (network_dhcp_check_key()). */
 #include "network_settings_internal.h"
 #include "network_settings_port.h"
 
+#ifdef CRUX_NETWORK_SETTINGS_DHCP
+#include <crux/network_settings_dhcp_port.h>
+#endif
 #include <crux/sync.h>
 #include <crux/thread.h>
 #ifdef CRUX_SERVICE_PRIORITY_PLACEMENT
@@ -87,11 +93,14 @@ static struct {
     bool persistence;
     crux_network_settings_config_t config;
     crux_network_boot_report_t boot;
-    bool stored_valid; /* The next boot would apply `stored`. */
+    bool dhcp;         /* This boot started DHCP. Set at boot only. */
+    bool stored_valid; /* The next boot would apply `stored`, or DHCP. */
+    bool stored_dhcp;  /* With stored_valid: DHCP, and `stored` is zero. */
     crux_network_settings_t stored;
     job_t job;
     bool recovering;
     crux_network_failure_t failure;
+    bool pending_dhcp; /* DHCP, and `pending` is zero. */
     crux_network_settings_t pending;
     crux_access_session_t session;
 } svc;
@@ -132,6 +141,47 @@ static bool same(const crux_network_settings_t *a, const crux_network_settings_t
 
     return x.address == y.address && x.prefix_length == y.prefix_length &&
            x.has_gateway == y.has_gateway && x.gateway == y.gateway;
+}
+
+/* DHCP. Without it in the image nothing here refers to its port. */
+
+bool crux_network_settings_dhcp_supported(void)
+{
+#ifdef CRUX_NETWORK_SETTINGS_DHCP
+    return true;
+#else
+    return false;
+#endif
+}
+
+static bool start_dhcp(void)
+{
+#ifdef CRUX_NETWORK_SETTINGS_DHCP
+    return crux_network_settings_port_dhcp_start();
+#else
+    return false;
+#endif
+}
+
+void crux_network_settings_lease(crux_network_lease_t *lease)
+{
+    if (lease == NULL) {
+        return;
+    }
+    memset(lease, 0, sizeof(*lease));
+#ifdef CRUX_NETWORK_SETTINGS_DHCP
+    if (svc.dhcp) {
+        crux_network_settings_port_dhcp_lease(lease);
+    }
+#endif
+}
+
+/* The stored form of the choice of DHCP. An image without it finds values that it cannot use. */
+static bool is_dhcp(const network_stored_t *stored)
+{
+    return crux_network_settings_dhcp_supported() && stored->address == 0u &&
+           stored->prefix_length == 0u && stored->gateway == 0u &&
+           stored->check == network_dhcp_check_key();
 }
 
 /* The decision. */
@@ -175,6 +225,9 @@ crux_network_boot_reason_t network_decide(const network_stored_t *stored,
     }
     if (missing_count != 0u) {
         return CRUX_NETWORK_BOOT_INCOMPLETE;
+    }
+    if (is_dhcp(stored)) {
+        return CRUX_NETWORK_BOOT_SAVED_DHCP;
     }
     candidate.address = stored->address;
     candidate.prefix_length = stored->prefix_length;
@@ -272,20 +325,22 @@ crux_network_result_t crux_network_settings_boot(const crux_network_settings_con
     load_stored(params, &stored);
     reason = network_decide(&stored, &decided);
     svc.persistence = reason != CRUX_NETWORK_BOOT_NOT_SUPPORTED;
-    svc.stored_valid = reason == CRUX_NETWORK_BOOT_SAVED;
+    svc.stored_dhcp = reason == CRUX_NETWORK_BOOT_SAVED_DHCP;
+    svc.stored_valid = reason == CRUX_NETWORK_BOOT_SAVED || svc.stored_dhcp;
     svc.stored = decided;
 
     svc.boot.source = CRUX_NETWORK_SOURCE_DEFAULT;
     svc.boot.persistence = svc.persistence;
     svc.boot.reason = reason;
     svc.boot.values = defaults;
-    if (reason == CRUX_NETWORK_BOOT_SAVED) {
+    if (svc.stored_valid) {
         svc.boot.values = decided;
-        if (crux_network_settings_port_apply(&decided)) {
+        if (svc.stored_dhcp ? start_dhcp() : crux_network_settings_port_apply(&decided)) {
             svc.boot.source = CRUX_NETWORK_SOURCE_SAVED;
             svc.boot.applied = true;
+            svc.dhcp = svc.stored_dhcp;
         } else {
-            /* The interface refused them, so the defaults run. The values stay saved. */
+            /* The interface refused the choice, so the defaults run. The choice stays saved. */
             svc.boot.reason = CRUX_NETWORK_BOOT_APPLY_FAILED;
             svc.boot.values = defaults;
             svc.boot.applied = crux_network_settings_port_apply(&defaults);
@@ -395,7 +450,9 @@ crux_network_result_t crux_network_settings_get(crux_access_session_t session,
         return CRUX_NETWORK_ERR_BUSY;
     }
     result.source = svc.boot.source;
-    result.has_saved = svc.stored_valid;
+    result.dhcp = svc.dhcp;
+    result.saved_dhcp = svc.stored_valid && svc.stored_dhcp;
+    result.has_saved = svc.stored_valid && !svc.stored_dhcp;
     result.saved = svc.stored;
     result.save = svc.job == JOB_FAILED ? CRUX_NETWORK_SAVE_FAILED
                   : (svc.job == JOB_QUEUED || svc.job == JOB_RUNNING || svc.recovering)
@@ -412,7 +469,14 @@ crux_network_result_t crux_network_settings_get(crux_access_session_t session,
     } else {
         memset(&result.running, 0, sizeof(result.running));
     }
-    result.reboot_required = result.has_running && !same(&next, &result.running);
+    crux_network_settings_lease(&result.lease);
+    if (result.dhcp || result.saved_dhcp) {
+        /* Whatever the interface holds now, a change between static and DHCP needs a boot, and
+         * DHCP that stays needs none. */
+        result.reboot_required = result.dhcp != result.saved_dhcp;
+    } else {
+        result.reboot_required = result.has_running && !same(&next, &result.running);
+    }
     *state = result;
     return CRUX_NETWORK_OK;
 }
@@ -433,6 +497,30 @@ bool crux_network_settings_save_pending(void)
 }
 
 /* PUT. */
+
+/* Queues a choice that has passed its checks: the values, or DHCP with values of zero. */
+static crux_network_result_t queue_save(crux_access_session_t session,
+                                        const crux_network_settings_t *settings, bool dhcp)
+{
+    if (!svc.persistence) {
+        return CRUX_NETWORK_ERR_NOT_SUPPORTED;
+    }
+    if (!lock_state(CRUX_NETWORK_SETTINGS_LOCK_WAIT_MS)) {
+        return CRUX_NETWORK_ERR_BUSY;
+    }
+    if (svc.job == JOB_QUEUED || svc.job == JOB_RUNNING || svc.recovering) {
+        unlock_state();
+        return CRUX_NETWORK_ERR_BUSY;
+    }
+    svc.job = JOB_QUEUED;
+    svc.failure = CRUX_NETWORK_FAILURE_NONE;
+    svc.pending_dhcp = dhcp;
+    svc.pending = normalised(settings);
+    svc.session = session;
+    unlock_state();
+    (void)crux_semaphore_give(work_signal);
+    return CRUX_NETWORK_OK;
+}
 
 crux_network_result_t crux_network_settings_request(crux_access_session_t session,
                                                     const crux_network_settings_t *settings,
@@ -456,23 +544,25 @@ crux_network_result_t crux_network_settings_request(crux_access_session_t sessio
     if (!crux_network_settings_validate(settings, findings)) {
         return CRUX_NETWORK_ERR_REJECTED;
     }
-    if (!svc.persistence) {
+    return queue_save(session, settings, false);
+}
+
+crux_network_result_t crux_network_settings_request_dhcp(crux_access_session_t session)
+{
+    static const crux_network_settings_t no_values = {0u, 0u, false, 0u};
+    crux_network_result_t allowed;
+
+    if (!svc.started) {
+        return CRUX_NETWORK_ERR_NOT_READY;
+    }
+    allowed = check_permission(session, CRUX_NETWORK_SETTINGS_PERMISSION_WRITE);
+    if (allowed != CRUX_NETWORK_OK) {
+        return allowed;
+    }
+    if (!crux_network_settings_dhcp_supported()) {
         return CRUX_NETWORK_ERR_NOT_SUPPORTED;
     }
-    if (!lock_state(CRUX_NETWORK_SETTINGS_LOCK_WAIT_MS)) {
-        return CRUX_NETWORK_ERR_BUSY;
-    }
-    if (svc.job == JOB_QUEUED || svc.job == JOB_RUNNING || svc.recovering) {
-        unlock_state();
-        return CRUX_NETWORK_ERR_BUSY;
-    }
-    svc.job = JOB_QUEUED;
-    svc.failure = CRUX_NETWORK_FAILURE_NONE;
-    svc.pending = normalised(settings);
-    svc.session = session;
-    unlock_state();
-    (void)crux_semaphore_give(work_signal);
-    return CRUX_NETWORK_OK;
+    return queue_save(session, &no_values, true);
 }
 
 /* The save. */
@@ -574,13 +664,15 @@ typedef struct {
     bool flag; /* The flag, set to true. */
 } save_progress_t;
 
-static crux_network_failure_t save_set(const crux_network_settings_t *set, save_progress_t *used)
+static crux_network_failure_t save_set(const crux_network_settings_t *set, bool dhcp,
+                                       save_progress_t *used)
 {
     const size_t values_at[3] = {P_ADDRESS, P_PREFIX, P_GATEWAY};
     const uint32_t values[3] = {set->address, set->prefix_length, set->gateway};
     const size_t check_at[1] = {P_CHECK};
     const uint32_t no_check[1] = {0u};
-    const uint32_t check[1] = {crux_network_settings_check_key(set)};
+    const uint32_t check[1] = {dhcp ? network_dhcp_check_key()
+                                    : crux_network_settings_check_key(set)};
     const size_t flag_at[1] = {P_FLAG};
     const uint32_t flag_number[1] = {0u};
     bool ignored = false; /* The zero and the values need no undoing: they never boot. */
@@ -633,6 +725,7 @@ static bool save_once(bool on_worker)
     crux_access_session_t session;
     crux_network_failure_t failure;
     save_progress_t used;
+    bool dhcp;
 
     if (!svc.started || crux_mutex_lock(op_lock, CRUX_NETWORK_SETTINGS_WORKER_WAIT_MS) != CRUX_OK) {
         return false;
@@ -649,10 +742,11 @@ static bool save_once(bool on_worker)
     worker_saves = on_worker;
     svc.job = JOB_RUNNING;
     set = svc.pending;
+    dhcp = svc.pending_dhcp;
     session = svc.session;
     unlock_state();
 
-    failure = save_set(&set, &used);
+    failure = save_set(&set, dhcp, &used);
     if (failure != CRUX_NETWORK_FAILURE_NONE) {
         /* Before the failure is published, so that it is not told while the set can still boot. */
         invalidate_failed_set(&used);
@@ -665,6 +759,7 @@ static bool save_once(bool on_worker)
     if (failure == CRUX_NETWORK_FAILURE_NONE) {
         svc.job = JOB_NONE;
         svc.stored_valid = true;
+        svc.stored_dhcp = dhcp;
         svc.stored = set;
     } else {
         /* A failed save may have changed stored bytes, so the stored set is not known to be whole.

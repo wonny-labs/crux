@@ -21,6 +21,24 @@ static crux_network_result_t request(crux_access_session_t session,
     return crux_network_settings_request(session, set, &findings);
 }
 
+/* This suite's service is built without DHCP. */
+static void an_image_without_dhcp_refuses_it(void)
+{
+    crux_network_lease_t lease;
+    crux_network_state_t state;
+
+    memset(&lease, 0xA5, sizeof(lease));
+    net_start();
+    CHECK(!crux_network_settings_dhcp_supported());
+    CHECK(crux_network_settings_request_dhcp(s_both) == CRUX_NETWORK_ERR_NOT_SUPPORTED);
+    CHECK(crux_network_settings_request_dhcp(s_reader) == CRUX_NETWORK_ERR_DENIED);
+    CHECK(!crux_network_settings_save_pending() && config_fault_writes() == 0u);
+    crux_network_settings_lease(&lease);
+    CHECK(lease.state == CRUX_NETWORK_LEASE_NONE && lease.remaining_s == 0u);
+    state = state_of(s_both);
+    CHECK(!state.dhcp && !state.saved_dhcp && state.lease.state == CRUX_NETWORK_LEASE_NONE);
+}
+
 static void not_ready_before_start(void)
 {
     crux_network_boot_report_t report;
@@ -436,6 +454,7 @@ static void recovery_on_a_device_that_never_saved(void)
 
 int main(void)
 {
+    net_run_case("an image without DHCP refuses it", an_image_without_dhcp_refuses_it);
     net_run_case("not ready before start", not_ready_before_start);
     net_run_case("starts on the table", start_with_the_table);
     net_run_case("read permission", read_permission);

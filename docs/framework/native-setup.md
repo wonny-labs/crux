@@ -120,11 +120,11 @@ ordinary Twister usage and was not run for this page.
 A pass ends with lines like these, in the form of the log of the `base` job of the `ci` run:
 
 ```text
-INFO    - 31 of 31 executed test configurations passed (100.00%), 0 built (not run), 0 ...
-INFO    - 75 of 75 executed test cases passed (100.00%) on 1 out of total ... platforms ...
+INFO    - 34 of 34 executed test configurations passed (100.00%), 0 built (not run), 0 ...
+INFO    - 88 of 88 executed test cases passed (100.00%) on 1 out of total ... platforms ...
 ```
 
-Counts change when a scenario is added, so read them as an example. All 31 Twister ids of the table below must be
+Counts change when a scenario is added, so read them as an example. All 34 Twister ids of the table below must be
 present and passed; a lower count means that a scenario did not run. The scenario `interactive` runs a pytest file,
 which needs the run-test requirements installed above.
 
@@ -140,7 +140,8 @@ which needs the run-test requirements installed above.
 | `link_down` | `crux.framework.native_sim.link_down` |
 | `log_file` | `crux.framework.native_sim.log_file` |
 | `management_listener` | `crux.framework.native_sim.management_listener` |
-| `network_settings` | `crux.framework.native_sim.network_settings` |
+| `network_dhcp` | `crux.framework.native_sim.network_dhcp` |
+| `network_settings` | `crux.framework.native_sim.network_settings`, `.network_settings.dhcp`, `.network_settings.no_storage` |
 | `no_watchdog` | `crux.framework.native_sim.no_watchdog` |
 | `persistent_volume` | `crux.framework.native_sim.persistent_volume.power_cut`, `.blank`, `.damaged`, `.unreadable`, `.prepare`, `.log_power_cut`, `.log_small`, `.log_blank` |
 | `recovery` | `crux.framework.native_sim.recovery` |

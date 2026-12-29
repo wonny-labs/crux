@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* The checks of the specification, the address text, and the check key: the shared vectors, the
  * rules one by one, deterministic random input, and every way to mix two sets. Pure functions, so
  * this suite needs no service. */
@@ -401,6 +402,17 @@ static void check_key_mixes(void)
     CHECK(crux_network_settings_check_key(&zero) != 0u);
 }
 
+/* The keys are part of the stored format: a release that computes others drops every saved set. */
+static void check_key_values(void)
+{
+    const crux_network_settings_t with_gateway =
+        make(ip(192, 0, 2, 10), 24, true, ip(192, 0, 2, 1));
+    const crux_network_settings_t without = make(ip(192, 0, 2, 10), 24, false, 0);
+
+    CHECK(crux_network_settings_check_key(&with_gateway) == 0x13A28C4Eu);
+    CHECK(crux_network_settings_check_key(&without) == 0xEEACDAFBu);
+}
+
 /* Random sets: a mix of two never passes, over a million tries with a fixed seed. */
 static void check_key_random_mixes(void)
 {
@@ -438,6 +450,7 @@ int main(void)
     net_run_case("the rules one by one", rules_one_by_one);
     net_run_case("random settings against an oracle", random_against_the_oracle);
     net_run_case("random text", random_text);
+    net_run_case("the check key of a set never changes", check_key_values);
     net_run_case("check key refuses every mix", check_key_mixes);
     net_run_case("check key refuses random mixes", check_key_random_mixes);
     return net_finish("network_settings_validation");

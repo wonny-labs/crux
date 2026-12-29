@@ -49,8 +49,13 @@ class Kconfig(unittest.TestCase):
         needed = " ".join(re.findall(r"^\tdepends on (.*)$", entry, flags=re.MULTILINE))
         for symbol in ("CRUX_FRAMEWORK_SUPERVISION", "CRUX_FRAMEWORK_ACCESS", "CRUX_NETWORK_SETTINGS",
                        "!CRUX_NETWORK_SETTINGS_NO_APPLY", "CRUX_CONFIGURATION_SETTINGS_PROVIDER",
-                       "NET_CONFIG_SETTINGS", "NET_NATIVE_IPV4", "!NET_IPV4_AUTO", "!NET_DHCPV4"):
+                       "NET_CONFIG_SETTINGS", "NET_NATIVE_IPV4", "!NET_IPV4_AUTO"):
             self.assertIn(symbol, needed.split(), symbol)
+
+    def test_an_image_with_the_dhcp_client_needs_the_choice_of_dhcp(self):
+        # A client that the network settings do not know would add a second address.
+        self.assertIn("\tdepends on !NET_DHCPV4 || CRUX_NETWORK_SETTINGS_DHCP\n",
+                      kconfig_entry("CRUX_FRAMEWORK_NETWORK_SETTINGS"))
 
     def test_it_selects_the_apply_port_of_the_default_interface(self):
         self.assertIn("\tselect CRUX_NETWORK_SETTINGS_APPLY_ZEPHYR\n",
@@ -117,6 +122,17 @@ class Refusals(unittest.TestCase):
         self.assertNotEqual(0, code)
         self.assertIn("CONFIG_CRUX_WEB_BIND_ADDRESS", text)
 
+    def test_dhcp_with_a_start_that_waits_for_the_network_is_refused(self):
+        # Without a lease the application would never start.
+        code, text = self.run_check(CONFIG_CRUX_NETWORK_SETTINGS_DHCP="y",
+                                    CONFIG_CRUX_FRAMEWORK_PREREQUISITE_NETWORK="y")
+        self.assertNotEqual(0, code)
+        self.assertIn("CONFIG_CRUX_FRAMEWORK_PREREQUISITE_NETWORK=n", text)
+
+    def test_either_one_alone_builds(self):
+        self.assertEqual((0, ""), self.run_check(CONFIG_CRUX_NETWORK_SETTINGS_DHCP="y"))
+        self.assertEqual((0, ""), self.run_check(CONFIG_CRUX_FRAMEWORK_PREREQUISITE_NETWORK="y"))
+
     def test_the_framework_runs_the_check_and_builds_the_source(self):
         text = read("framework/CMakeLists.txt")
         block = text[text.index("if(CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS)"):]
@@ -136,6 +152,8 @@ class Start(unittest.TestCase):
         boot = phase.index("crux_framework_network_boot(&network_defaults)")
         self.assertLess(phase.index("crux_framework_mgmt_port_core_start("), boot)
         self.assertRegex(phase, r"if \(core_started\) \{\s*crux_framework_network_boot\(")
+        # Zephyr's DHCP client may run since before main(), so a failed core part ends it too.
+        self.assertRegex(phase, r"\} else \{\s*crux_framework_network_boot_default\(&network_defaults\);")
 
     def test_the_defaults_are_those_of_zephyrs_network_configuration(self):
         block = self.code[self.code.index("network_defaults_t network_defaults = {"):]
@@ -185,6 +203,11 @@ class Start(unittest.TestCase):
     def test_the_health_of_the_network_includes_the_settings(self):
         update = body(self.code, "static void update_network_health(void)")
         self.assertIn("crux_framework_network_health(health)", update)
+
+    def test_the_lease_is_followed_where_the_health_is_set(self):
+        update = body(self.code, "static void update_network_health(void)")
+        self.assertLess(update.index("crux_framework_network_follow_lease()"),
+                        update.index("crux_framework_network_health(health)"))
 
 
 class Restart(unittest.TestCase):
