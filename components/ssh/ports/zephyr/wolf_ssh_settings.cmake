@@ -121,6 +121,11 @@ function(crux_ssh_wolf_settings)
             "${CRUX_REPOSITORY_DIR}/components/access/include"
             "${CRUX_REPOSITORY_DIR}/components/base/include"
             ${CRUX_SSH_PROVIDER_INCLUDES})
+        # The progress reports for the product's supervisor (<crux/service_priority_zephyr.h>). A test image
+        # that builds the provider itself has no such service, and the provider then reports nothing.
+        if(CONFIG_CRUX_SSH AND CONFIG_CRUX_THREAD)
+            target_link_libraries(crux_ssh_wolf_provider PRIVATE crux_service_priority_placement)
+        endif()
     endif()
 
     if(CONFIG_CRUX_SSH)

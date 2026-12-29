@@ -137,7 +137,8 @@ class PublicHeader(unittest.TestCase):
         names = re.findall(r"^\s*(CRUX_SERVICE_THREAD_\w+)\b", HEADER.read_text(), re.M)
         placement = (COMPONENT / "ports/zephyr/service_priority_zephyr.c").read_text()
         mapped = re.findall(r"\[(CRUX_SERVICE_THREAD_\w+)\]\s*=", placement)
-        self.assertEqual(names, mapped + ["CRUX_SERVICE_THREAD_UPDATE", "CRUX_SERVICE_THREAD_COUNT"])
+        self.assertEqual(names, mapped + ["CRUX_SERVICE_THREAD_UPDATE", "CRUX_SERVICE_THREAD_SSH",
+                                           "CRUX_SERVICE_THREAD_COUNT"])
 
 
 # The targets and the function that Zephyr and Base supply to the component.

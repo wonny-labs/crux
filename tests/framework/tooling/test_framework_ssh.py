@@ -357,6 +357,43 @@ class Start(unittest.TestCase):
         self.assertTrue(guarded(phase, ready, "CONFIG_CRUX_SSH_CLI"))
         self.assertLess(ready, phase.index("crux_framework_ssh_port_start("))
 
+    def test_ssh_reads_healthy_only_after_the_server_started(self):
+        code = c_code(read("framework/src/framework.c"))
+        phase = function_body(code, "static int phase_ssh(void)")
+        self.assertEqual(["SERVICE_FAILED", "SERVICE_HEALTHY"],
+                         re.findall(r"set_ssh_health\((\w+)\)", phase))
+        self.assertLess(phase.index("set_ssh_health(SERVICE_FAILED);"), phase.index("return "))
+        self.assertRegex(phase, r"const int result = \(int\)crux_framework_ssh_port_start\(\);\s*"
+                                r"if \(result == 0\) \{\s*set_ssh_health\(SERVICE_HEALTHY\);\s*\}\s*"
+                                r"return result;")
+
+    def test_the_alarm_of_ssh_runs_only_while_ssh_is_healthy_and_reports(self):
+        code = c_code(read("framework/src/framework.c"))
+        health = function_body(code, "static void set_ssh_health(service_health_t health)")
+        self.assertRegex(health, r"if \(health == SERVICE_HEALTHY && fw\.progress_registered\) \{\s*"
+                                 r"crux_framework_alarm_start\(SERVICE_ALARM_SSH, ALARM_SSH_MS\);\s*"
+                                 r"return;\s*\}")
+        start = health.index("crux_framework_alarm_start(")
+        self.assertTrue(guarded(health, start, "SERVICE_PROGRESS_ON"))
+        self.assertLess(start, health.index("crux_framework_alarm_stop(SERVICE_ALARM_SSH);"))
+        self.assertEqual(1, code.count("crux_framework_alarm_start(SERVICE_ALARM_SSH"))
+
+    def test_a_factory_reset_ends_the_alarm_only_after_ssh_stopped(self):
+        code = c_code(read("framework/src/framework.c"))
+        reset = function_body(code, "static management_port_status_t factory_reset(void)")
+        stop = reset.index("crux_framework_ssh_port_stop()")
+        refused = reset.index("return MANAGEMENT_PORT_ERR_STEP_FAILED;", stop)
+        self.assertLess(refused, reset.index("set_ssh_health(SERVICE_ABSENT);"))
+        self.assertEqual(1, reset.count("set_ssh_health("))
+
+    def test_only_ssh_itself_is_progress_of_ssh(self):
+        # An update over SSH only prevents the alarm (test_supervision_commands.c shows it).
+        code = c_code(read("framework/compose/supervision_start.c"))
+        progress = function_body(code, "static void on_progress(")
+        self.assertRegex(progress, r"case CRUX_SERVICE_THREAD_SSH:\s*(?:#ifdef CONFIG_CRUX_FRAMEWORK_SSH\s*)?"
+                                   r"crux_framework_alarm_progress\(SERVICE_ALARM_SSH\);")
+        self.assertEqual(1, code.count("crux_framework_alarm_progress(SERVICE_ALARM_SSH);"))
+
     def test_the_registry_reads_ready_only_after_the_tables_were_accepted(self):
         self.assertIn("bool crux_framework_cli_port_registry_ready(void);",
                       read("framework/src/cli_port.h"))

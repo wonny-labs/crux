@@ -162,11 +162,12 @@ class Refusals(unittest.TestCase):
         self.assertEqual((0, ""), self.run_check(**{STABLE: "3600"}))  # without the check, no deadline
 
     def test_time_synchronisation_as_a_condition_is_refused(self):
-        # Its health is never "healthy" (framework.c, phase_time_sync()), so every new image would go back.
+        # Its health needs an answer of the time server, so a good image would go back when the server is down.
         times = {DEADLINE: "900", STABLE: "300"}
         for name in ("CRUX_FRAMEWORK_PREREQUISITE_TIME", "CRUX_FRAMEWORK_DEPENDENCY_TIME"):
             with self.subTest(option=name):
-                self.refused(f"CONFIG_{name}", f"CONFIG_{HEALTH}", **{HEALTH: "y", name: "y", **times})
+                self.refused(f"CONFIG_{name}", f"CONFIG_{HEALTH}", "answer of the time server",
+                             **{HEALTH: "y", name: "y", **times})
                 self.assertEqual((0, ""), self.run_check(**{name: "y"}))
         phase = function_body(c_code(read("framework/src/framework.c")), "static int phase_time_sync(void)")
         self.assertIn("set_health(SERVICE_TIME, result == 0 ? SERVICE_DEGRADED : SERVICE_FAILED);", phase)

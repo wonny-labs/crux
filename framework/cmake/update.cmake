@@ -49,12 +49,12 @@ function(crux_framework_update_check)
                             "CONFIG_CRUX_FRAMEWORK_STABLE_PERIOD_S (${CONFIG_CRUX_FRAMEWORK_STABLE_PERIOD_S}), or "
                             "no new image could be confirmed in time")
     endif()
-    # The framework reports time synchronisation as degraded at best, never as healthy.
+    # The health of time synchronisation needs an answer of a server outside the device.
     foreach(option IN ITEMS CRUX_FRAMEWORK_PREREQUISITE_TIME CRUX_FRAMEWORK_DEPENDENCY_TIME)
         if(CONFIG_CRUX_FRAMEWORK_UPDATE_HEALTH_CONFIRM AND CONFIG_${option})
             message(FATAL_ERROR "CONFIG_${option} and CONFIG_CRUX_FRAMEWORK_UPDATE_HEALTH_CONFIRM exclude each "
-                                "other: the health of time synchronisation is never healthy, so every new image "
-                                "would go back")
+                                "other: time synchronisation is healthy only after an answer of the time server, "
+                                "so a good new image would go back while the server cannot be reached")
         endif()
     endforeach()
 endfunction()
