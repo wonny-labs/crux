@@ -8,4 +8,6 @@ endif()
 target_sources(app PRIVATE src/main.c)
 target_include_directories(app PRIVATE "${TEST_CERTIFICATES}")
 target_link_libraries(app PRIVATE crux::syslog crux::time wolfSSL)
+# test_k makes the socket refuse to send.
+target_link_options(app PUBLIC "LINKER:--wrap=z_impl_zsock_sendto")
 target_compile_options(app PRIVATE -Wall -Wextra -Werror)

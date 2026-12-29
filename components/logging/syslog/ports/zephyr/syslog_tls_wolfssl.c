@@ -37,6 +37,9 @@
 #define SEND_MS 5000
 #define CLOSE_MS 1000
 
+/* Between two attempts to get a transmit buffer. Zephyr's own blocking send starts with it too. */
+#define BUFFER_RETRY_MS 10
+
 /* TLS 1.3 first. The names of TLS 1.3 do not say the kind of certificate: has_ecdsa_key() does. */
 #define CIPHERS                                                                                    \
     "TLS13-AES128-GCM-SHA256:TLS13-AES256-GCM-SHA384:"                                             \
@@ -51,7 +54,8 @@ static struct {
     int64_t deadline_ms;
     int socket;
     bool waits;     /* The callbacks may wait until the deadline. */
-    bool timed_out; /* These four are of the connection and stay once set. */
+    bool timed_out; /* These five are of the connection and stay once set. */
+    bool starved;   /* No transmit buffer became free until the deadline. */
     bool ended;     /* By the server or the network. */
     bool refused;   /* The certificate. */
     bool accepted;  /* The certificate. */
@@ -76,6 +80,24 @@ static bool wait_for(short events)
 static bool is_blocked(void)
 {
     return errno == EAGAIN || errno == EWOULDBLOCK;
+}
+
+/* Zephyr's TCP stack has no free transmit buffer. Other socket providers can say ENOMEM. */
+static bool is_out_of_buffers(void)
+{
+    return errno == ENOBUFS || errno == ENOMEM;
+}
+
+/* Gives the stack time to free a buffer. zsock_poll() does not tell when one is free: it would
+ * return at once. */
+static bool wait_for_buffer(void)
+{
+    if (k_uptime_get() >= connection.deadline_ms) {
+        connection.starved = true;
+        return false;
+    }
+    (void)k_msleep(BUFFER_RETRY_MS);
+    return true;
 }
 
 static int receive(WOLFSSL *session, char *data, int length, void *unused)
@@ -114,11 +136,12 @@ static int transmit(WOLFSSL *session, char *data, int length, void *unused)
         if (put > 0) {
             return (int)put;
         }
-        if (put < 0 && !is_blocked()) {
+        bool no_buffer = put < 0 && is_out_of_buffers();
+        if (put < 0 && !no_buffer && !is_blocked()) {
             connection.ended = true;
             return WOLFSSL_CBIO_ERR_CONN_RST;
         }
-        if (!wait_for(ZSOCK_POLLOUT)) {
+        if (!(no_buffer ? wait_for_buffer() : wait_for(ZSOCK_POLLOUT))) {
             return WOLFSSL_CBIO_ERR_GENERAL;
         }
     }
@@ -225,7 +248,7 @@ static crux_syslog_error_t failure_of(int code)
     if (connection.timed_out) {
         return CRUX_SYSLOG_ERROR_TIMEOUT;
     }
-    if (code == MEMORY_E) {
+    if (connection.starved || code == MEMORY_E) {
         return CRUX_SYSLOG_ERROR_RESOURCES;
     }
     return connection.ended ? CRUX_SYSLOG_ERROR_CLOSED : CRUX_SYSLOG_ERROR_TLS;

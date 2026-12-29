@@ -101,9 +101,10 @@ typedef enum {
     CRUX_SYSLOG_ERROR_CERTIFICATE = 4, /**< The server is not the one that the configuration names,
                                             or its key is not an ECDSA key. */
     CRUX_SYSLOG_ERROR_TIMEOUT = 5,     /**< The server did not answer or read in time. */
-    CRUX_SYSLOG_ERROR_CLOSED = 6,      /**< The server or the network ended the connection, or
-                                            the device had no free network transmit buffer. */
-    CRUX_SYSLOG_ERROR_RESOURCES = 7    /**< Out of memory or sockets. */
+    CRUX_SYSLOG_ERROR_CLOSED = 6,      /**< The server or the network ended the connection. */
+    CRUX_SYSLOG_ERROR_RESOURCES = 7    /**< Out of memory, sockets or the device's own network
+                                            transmit buffers. Data that the server does not
+                                            acknowledge can hold the buffers too. */
 } crux_syslog_error_t;
 
 typedef struct {

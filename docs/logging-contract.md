@@ -295,7 +295,7 @@ the lines of security events, with their account names and network addresses, aw
 | --- | --- |
 | Server not reachable, or refused | The state is `FAILED`. The next attempt follows after 5 seconds, then after twice as long each time, up to 5 minutes, each with 20 % of random variation. Messages wait in the queue |
 | Server does not read, or sends TLS data without end | After 5 seconds the connection is closed and made again. Until then `progress_age_ms` grows |
-| No free network transmit buffer when the output sends | The connection is closed and made again, with the error `CLOSED` |
+| No free network transmit buffer | The output tries again for up to 5 seconds, or 10 seconds while it connects. Then the connection is closed and made again, and the error is `RESOURCES` |
 | Full queue | New messages are dropped and counted |
 | Connection or server lost | What was sent and did not arrive is lost, without a count. The output notices only when it sends: with no messages, the state stays `CONNECTED` |
 | Fatal error, `log_panic()` or restart | What was queued is lost, and nothing more is sent. The [file log](#file-log) keeps messages over a restart |

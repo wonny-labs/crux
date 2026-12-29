@@ -6,12 +6,15 @@
 #include <crux/syslog.h>
 #include <crux/time_authority.h>
 
+#include <errno.h>
 #include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/logging/log_ctrl.h>
+#include <zephyr/net/socket.h>
+#include <zephyr/sys/atomic.h>
 #include <zephyr/ztest.h>
 
 #include <wolfssl/ssl.h>
@@ -38,6 +41,7 @@ enum {
     ENDLESS_TICKETS,
     ASKS_FOR_CERTIFICATE_13,
     ASKS_FOR_CERTIFICATE_12,
+    WILDCARD,
     NOBODY,
 };
 
@@ -134,6 +138,28 @@ static void *count_realloc(void *data, size_t size)
     return moved;
 }
 
+/* The linker puts it in front of the socket's own function. While send_failure is an errno value,
+ * nothing can be sent, as when Zephyr's TCP stack finds no free buffer (ENOBUFS). */
+static atomic_t send_failure;
+static atomic_t sends_refused;
+
+ssize_t __real_z_impl_zsock_sendto(int sock, const void *data, size_t length, int flags,
+                                   const struct sockaddr *address, socklen_t address_length);
+ssize_t __wrap_z_impl_zsock_sendto(int sock, const void *data, size_t length, int flags,
+                                   const struct sockaddr *address, socklen_t address_length);
+
+ssize_t __wrap_z_impl_zsock_sendto(int sock, const void *data, size_t length, int flags,
+                                   const struct sockaddr *address, socklen_t address_length)
+{
+    int failure = (int)atomic_get(&send_failure);
+    if (failure != 0) {
+        (void)atomic_inc(&sends_refused);
+        errno = failure;
+        return -1;
+    }
+    return __real_z_impl_zsock_sendto(sock, data, length, flags, address, address_length);
+}
+
 static void set_clock(int64_t seconds)
 {
     const crux_realtime_t time = {.seconds = seconds};
@@ -159,6 +185,7 @@ static void after(void *fixture)
 {
     ARG_UNUSED(fixture);
     (void)crux_syslog_stop();
+    (void)atomic_set(&send_failure, 0);
 }
 
 static void check(crux_syslog_error_t expected)
@@ -233,6 +260,23 @@ ZTEST(syslog_tls, test_b_an_authority_needs_the_name_and_the_dates)
     const crux_syslog_certificate_t broken = {no_certificate, sizeof(no_certificate)};
     start(SERVER_13, NULL, 0, &broken, NAME);
     check(CRUX_SYSLOG_ERROR_CERTIFICATE);
+}
+
+/* wolfSSL compares a full DNS name only. So a name without a dot and an address never connect. */
+ZTEST(syslog_tls, test_b_what_a_server_name_can_be)
+{
+    static const char *const refused[] = {"example.com", "a.syslog.example.com"};
+    static const char *const no_names[] = {"127.0.0.1", "syslog", "*.example.com"};
+    start(WILDCARD, NULL, 0, &root, NAME);
+    check(CRUX_SYSLOG_ERROR_NONE);
+    for (size_t index = 0; index < ARRAY_SIZE(refused); ++index) {
+        start(WILDCARD, NULL, 0, &root, refused[index]);
+        check(CRUX_SYSLOG_ERROR_CERTIFICATE);
+    }
+    for (size_t index = 0; index < ARRAY_SIZE(no_names); ++index) {
+        start(WILDCARD, NULL, 0, &root, no_names[index]);
+        check(CRUX_SYSLOG_ERROR_TLS);
+    }
 }
 
 /* An authority that a fingerprint connection saw must not be trusted by the next connection. */
@@ -373,6 +417,52 @@ ZTEST(syslog_tls, test_j_a_server_that_does_not_read_holds_the_thread_for_five_s
 {
     flood(NEVER_READS_13);
     flood(NEVER_READS_12);
+}
+
+/* No free buffer is a matter of the device: it says nothing about the server or the connection. */
+ZTEST(syslog_tls, test_k_a_shortage_of_buffers_is_waited_for)
+{
+    static const int failures[] = {ENOBUFS, ENOMEM};
+    start(SERVER_13, &server_fingerprint, 1, NULL, NULL);
+    crux_syslog_status_t now = result();
+    zassert_equal(now.state, CRUX_SYSLOG_CONNECTED);
+    LOG_INF("before the shortage");
+    wait_until_sent(now.messages_sent);
+    (void)k_msleep(200); /* For a last message that has left the queue and not the device. */
+    for (size_t index = 0; index < ARRAY_SIZE(failures); ++index) {
+        uint32_t sent = status().messages_sent;
+        (void)atomic_set(&sends_refused, 0);
+        (void)atomic_set(&send_failure, failures[index]);
+        LOG_INF("waits for buffers");
+        (void)k_msleep(1000);
+        now = status();
+        zassert_equal(now.state, CRUX_SYSLOG_CONNECTED, "errno %d: state %d error %d",
+                      failures[index], (int)now.state, (int)now.error);
+        zassert_equal(now.messages_sent, sent);
+        /* It tries again and again, and leaves the processor to others in between. */
+        zassert_between_inclusive(atomic_get(&sends_refused), 3, 200);
+        (void)atomic_set(&send_failure, 0);
+        wait_until_sent(sent);
+        zassert_equal(status().state, CRUX_SYSLOG_CONNECTED);
+    }
+}
+
+ZTEST(syslog_tls, test_l_a_shortage_of_buffers_that_stays_is_told)
+{
+    start(SERVER_13, &server_fingerprint, 1, NULL, NULL);
+    zassert_equal(result().state, CRUX_SYSLOG_CONNECTED);
+    (void)atomic_set(&send_failure, ENOBUFS);
+    LOG_INF("never sent");
+    int64_t begin = k_uptime_get();
+    while (status().state == CRUX_SYSLOG_CONNECTED && k_uptime_get() - begin < 15000) {
+        (void)k_msleep(10);
+    }
+    check(CRUX_SYSLOG_ERROR_RESOURCES);
+    zassert_within(k_uptime_get() - begin, 5000, 1000);
+    begin = k_uptime_get();
+    start(SERVER_13, &server_fingerprint, 1, NULL, NULL);
+    check(CRUX_SYSLOG_ERROR_RESOURCES);
+    zassert_within(k_uptime_get() - begin, 10000, 1000);
 }
 
 ZTEST_SUITE(syslog_tls, NULL, setup, before, after, NULL);

@@ -36,14 +36,14 @@ grep -q '^ready$' "$build/server.log"
 timeout 300 "$build/build/zephyr/zephyr.exe" | tee "$build/client.log"
 grep -q 'PROJECT EXECUTION SUCCESSFUL' "$build/client.log"
 
-# What the servers got: a message on each of the 13 accepted connections.
+# What the servers got: a message on each of the 14 accepted connections.
 expect() {
     if ! grep -Eq "$1" "$build/server.log"; then
         printf 'test-syslog-tls: the servers did not see: %s\n' "$1" >&2
         exit 1
     fi
 }
-for number in $(seq 13); do
+for number in $(seq 14); do
     expect "message <134>1 [0-9T:.-]+Z 127\.0\.0\.1 syslog_tls_test - - \[timeQuality .*\[meta .*\] accepted $number\$"
 done
 expect '^7101 message .* accepted 1$'
@@ -53,6 +53,7 @@ expect '^7102 connected TLSv1\.2 name=a\.name\.that\.is\.only\.sent$'
 expect '^7101 connected TLSv1\.3 name=syslog\.example\.com$'
 expect '^7108 closes$'
 expect '^7108 message .* into the closed connection$'
+expect '^7101 message .* waits for buffers$'
 expect '^710[1-6] ended with 0 bytes left$'
 # The option brings the AES code whose timing does not depend on the key (the dependency review, section 7).
 if ! grep -q '^CONFIG_WOLFSSL_AES_CONSTANT_TIME=y$' "$build/build/zephyr/.config"; then

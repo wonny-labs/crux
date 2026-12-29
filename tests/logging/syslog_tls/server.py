@@ -36,6 +36,7 @@ SERVERS = {
     7114: ("server", TLS13, "send tickets without end"),
     7115: ("server", TLS13, "ask for a client certificate"),
     7116: ("server", TLS12, "ask for a client certificate"),
+    7117: ("wildcard", TLS13, "read"),
 }
 
 
@@ -73,6 +74,7 @@ def write_certificates(directory):
         "expired": [make(NAME, root, first_day=-30, last_day=-1)],
         "chain": [make(NAME, middle), middle],
         "rsa": [make(NAME, root, rsa_key=True)],
+        "wildcard": [make("*.example.com", root)],
     }
     directory.mkdir(parents=True, exist_ok=True)
     values = {"root_der": root[0], "other_der": other[0]}
