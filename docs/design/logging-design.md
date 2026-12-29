@@ -3,8 +3,8 @@
 Status: **approved for implementation** by the user on 24 October 2026, at
 proposal commit `ed6f3bd`. Approval includes the completed-text contract and
 TDD outline; hardware, merge and issue closure remain excluded. The
-[file log amendment](#file-log-amendment) is approved too. The
-[remote syslog amendment](#remote-syslog-amendment) is proposed.
+[file log amendment](#file-log-amendment) is approved too, and so is the
+[remote syslog amendment](#remote-syslog-amendment) (owner, 29 December 2026).
 
 ## Intent, baseline and scope
 
@@ -28,7 +28,7 @@ instances, dynamic backend switching, file/network persistence, panic/fatal
 logging, hexdump, public flush/drain, per-module filter registry or timestamps.
 The [file log amendment](#file-log-amendment) lifts this for one output: persistence
 in files, with its own queue, thread, times and sync.
-The proposed [remote syslog amendment](#remote-syslog-amendment) lifts it for a second
+The [remote syslog amendment](#remote-syslog-amendment) lifts it for a second
 output, to a server over the network.
 The native logging worker and buffer remain owned by Zephyr. No dependency on
 `crux::serial`, `crux::thread`, `crux::sync` or `crux::queue` is needed.
@@ -172,7 +172,7 @@ new registry or runtime API. Initial Zephyr profile:
 - Native maximum level DEBUG and an explicit DEBUG-capable Crux source; native
   runtime filtering disabled so it cannot silently override the Crux threshold.
 - All other pinned native logging backends, including native_posix/RTT/file/network,
-  disabled. The backends of the [file log](#file-log-amendment) and of the proposed
+  disabled. The backends of the [file log](#file-log-amendment) and of the
   [remote syslog output](#remote-syslog-amendment) are Crux's own and allowed. Reject
   additional/unsupported selections at build/configuration time.
 - Explicit `zephyr,log-uart` chosen list containing exactly one enabled UART;
