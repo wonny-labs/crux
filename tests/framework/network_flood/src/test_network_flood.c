@@ -7,8 +7,9 @@
  * second.
  *
  * The processor time of a frame is an input here (src/flood_ethernet.h). The scenario shows that
- * the parts work together while that time leaves room for them, and the last test shows that they
- * stop when it does not. It says nothing about the rate that a board withstands.
+ * the parts work together while that time leaves room for them. When it does not, they stop, and
+ * with CONFIG_CRUX_NETIF_RECEIVE_LIMIT, which the scenario network_flood.receive_limit sets, they
+ * go on. It says nothing about the rate that a board withstands.
  */
 
 #include "flood_ethernet.h"
@@ -19,6 +20,7 @@
 #include <string.h>
 
 #include <crux/app.h>
+#include <posix_board_if.h>
 #include <zephyr/drivers/serial/uart_emul.h>
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log_ctrl.h>
@@ -187,6 +189,26 @@ static crux_app_channel_t control_channel;
 static atomic_t control_ends;
 static atomic_t control_periods;
 static atomic_t control_worst_us;
+static atomic_t control_load_us; /* the processor time of the thread in each period */
+static atomic_t control_worst_burst;
+
+/* The work of a period. The driver may read one frame in each tick of it, so what counts is the
+ * frames beyond that. */
+static void control_job(void)
+{
+    const uint32_t frames = flood_ethernet_frames_read();
+    const int64_t begin = k_uptime_ticks();
+
+    /* Unlike k_busy_wait(), this leaves out the time that other threads take meanwhile. */
+    posix_cpu_hold((uint32_t)atomic_get(&control_load_us));
+
+    const int64_t burst =
+        (int64_t)(flood_ethernet_frames_read() - frames) - (k_uptime_ticks() - begin);
+
+    if (burst > atomic_get(&control_worst_burst)) {
+        (void)atomic_set(&control_worst_burst, (atomic_val_t)burst);
+    }
+}
 
 static void control_run(void *unused0, void *unused1, void *unused2)
 {
@@ -204,6 +226,7 @@ static void control_run(void *unused0, void *unused1, void *unused2)
         if (late_us > atomic_get(&control_worst_us)) {
             (void)atomic_set(&control_worst_us, late_us);
         }
+        control_job();
         (void)atomic_inc(&control_periods);
         crux_app_channel_feed(application, control_channel);
     }
@@ -433,22 +456,85 @@ static enum net_verdict costly_frame(struct net_if *iface, uint16_t type, struct
 {
     ARG_UNUSED(iface);
     ARG_UNUSED(type);
-    k_busy_wait(10u);
+    posix_cpu_hold(10u);
     net_pkt_unref(packet);
     return NET_OK;
 }
 
 NET_L3_REGISTER(&NET_L2_GET_NAME(ETHERNET), costly, ETHERTYPE_EXPERIMENTAL, costly_frame);
 
+static void broadcast_frame(uint8_t frame[FLOOD_FRAME_BYTES], uint16_t type)
+{
+    ethernet_header(frame, (const uint8_t[]){0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}, type);
+}
+
+#ifdef CONFIG_CRUX_NETIF_RECEIVE_LIMIT
+
+#define CONTROL_LOAD_US 3000
+#define TICK_US ((long)(USEC_PER_SEC / CONFIG_SYS_CLOCK_TICKS_PER_SEC))
+
+/* The frames take more than all the processor time, for longer than the watchdog and the channel of
+ * the control thread wait. The thread still gets its time in every period, because the driver finds
+ * no free packet once it has read CONFIG_NET_PKT_RX_COUNT frames. */
+static void overload_case(uint32_t driver_cost_us, const char *kind, uint16_t type)
+{
+    const long most_frames = CONFIG_NET_PKT_RX_COUNT + 1;
+    uint8_t frame[FLOOD_FRAME_BYTES];
+    struct k_mem_slab *packets;
+
+    broadcast_frame(frame, type);
+    (void)atomic_set(&control_load_us, CONTROL_LOAD_US);
+    k_msleep(2 * CONTROL_PERIOD_MS);
+    const uint32_t overruns = flood_ethernet_overruns();
+
+    (void)atomic_set(&control_worst_us, 0);
+    (void)atomic_set(&control_worst_burst, 0);
+    (void)atomic_set(&control_periods, 0);
+    flood_ethernet_start(frame, (flood_load_t){LINE_RATE, driver_cost_us, FLOOD_MS});
+    k_msleep(FLOOD_MS);
+    const long periods = atomic_get(&control_periods);
+    const long worst_us = atomic_get(&control_worst_us);
+    const long burst = atomic_get(&control_worst_burst);
+    const int64_t answer = answer_time_ms();
+
+    (void)atomic_set(&control_load_us, 0);
+    TC_PRINT("overload in %s: control periods=%ld worst late=%ld us, burst=%ld frames, answer "
+             "after %lld ms, overruns=%u\n",
+             kind, periods, worst_us, burst, (long long)answer,
+             flood_ethernet_overruns() - overruns);
+
+    zassert_true(flood_ethernet_overruns() - overruns > LINE_RATE, "this was no overload");
+    zassert_true(periods >= (long)(FLOOD_MS / CONTROL_PERIOD_MS) - 1, "%ld periods", periods);
+    zassert_true(worst_us <= most_frames * (long)driver_cost_us + 2 * TICK_US,
+                 "the control thread ran %ld us late", worst_us);
+    zassert_true(burst <= most_frames, "the driver read %ld frames at once", burst);
+    zassert_between_inclusive(answer, 0, RECOVERY_MS, "answer after %lld ms", (long long)answer);
+    expect_healthy(kind);
+    k_msleep(100);
+    net_pkt_get_info(&packets, NULL, NULL, NULL);
+    zassert_equal(k_mem_slab_num_used_get(packets), 0u, "packets are not free");
+}
+
+ZTEST(network_flood, test_5_the_control_thread_goes_on_when_the_stack_is_overloaded)
+{
+    overload_case(5u, "the stack", ETHERTYPE_EXPERIMENTAL);
+}
+
+ZTEST(network_flood, test_6_the_control_thread_goes_on_when_the_driver_is_overloaded)
+{
+    overload_case(10u, "the driver", ETHERTYPE_ARP);
+}
+
+#else
+
 /* The control thread starves while the frames take all the processor time, which shows that the
- * checks above can fail, and that nothing in the device prevents it today. The time is short enough
- * for the watchdog. A protection changes this test. */
+ * checks above can fail, and that nothing in the device prevents it without
+ * CONFIG_CRUX_NETIF_RECEIVE_LIMIT. The time is short enough for the watchdog. */
 ZTEST(network_flood, test_5_frames_that_take_all_the_time_stop_the_control_thread)
 {
     uint8_t frame[FLOOD_FRAME_BYTES];
 
-    ethernet_header(frame, (const uint8_t[]){0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF},
-                    ETHERTYPE_EXPERIMENTAL);
+    broadcast_frame(frame, ETHERTYPE_EXPERIMENTAL);
     (void)atomic_set(&control_worst_us, 0);
     flood_ethernet_start(frame, (flood_load_t){LINE_RATE, 5u, 300u});
     k_msleep(1000);
@@ -459,5 +545,7 @@ ZTEST(network_flood, test_5_frames_that_take_all_the_time_stop_the_control_threa
     zassert_between_inclusive(answer_time_ms(), 0, RECOVERY_MS);
     expect_healthy("after the overload");
 }
+
+#endif
 
 ZTEST_SUITE(network_flood, NULL, start_device, NULL, NULL, NULL);

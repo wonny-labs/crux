@@ -28,6 +28,7 @@ static uint32_t due; /* the part of a frame that is due, in millionths */
 static bool unmasked = true;
 
 static K_SEM_DEFINE(received, 0, 1);
+static atomic_t frames_read;
 static uint8_t sent_frame[NET_ETH_MAX_FRAME_SIZE];
 
 /* Under the lock: the interrupt, which masks itself until the thread has emptied the ring. */
@@ -98,6 +99,11 @@ uint32_t flood_ethernet_overruns(void)
     return overruns;
 }
 
+uint32_t flood_ethernet_frames_read(void)
+{
+    return (uint32_t)atomic_get(&frames_read);
+}
+
 /* Read one frame: 1 for a frame, 0 for an empty ring, -ENOMEM without a packet buffer, which drops
  * the frame. */
 static int read_frame(void)
@@ -119,6 +125,7 @@ static int read_frame(void)
     if (length == 0u) {
         return 0;
     }
+    (void)atomic_inc(&frames_read);
     if (load.cost_us > 0u) {
         k_busy_wait(load.cost_us);
     }

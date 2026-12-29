@@ -842,11 +842,11 @@ Zephyr priorities, where a lower number is a higher priority; a product tunes th
 | Startup | 8 | The thread that runs the start function |
 | Framework services | 9 to 10 | Time synchronisation, storage worker, status updates |
 | Device management | 11 to 13 | Crux web session and management workers, the console, the network settings worker, the security event drain, the framework's reboot thread (section 5.1) |
-| Zephyr threads | as Zephyr sets them | HTTP server (lowest preemptive), network RX and TX, deferred log processing (14) |
+| Zephyr threads | as Zephyr sets them | Network receive and HTTP server (13 and 14 with [the receive limit](../../networking-contract.md#receive-limit)), deferred log processing (14) |
 
 - Crux's service workers default to priority 6 at the pin (`zephyr/Kconfig:77-141`: security event drain, reboot worker, network settings worker, web session worker, web management worker and console), inside the application band, so an image with the framework sets the Kconfig priority of each worker that the framework starts into the device management band, by default for the network settings worker and in the configuration of the image for the others; it starts no Crux reboot worker (section 5.1).
 - The supervisor sits below the application band, so an application thread that holds the CPU starves the supervisor and ends in a reset.
-- The supervisor sits above the startup thread and device management, so a long step, a TLS handshake or key generation cannot starve it.
+- The supervisor sits above the startup thread and device management, so a long step or key generation there cannot starve it.
 - Zephyr mutexes apply priority inheritance and semaphores do not, so a shared resource between bands uses a mutex.
 - Verification checks the bands against the priorities of Zephyr's network threads and measures jitter under network and TLS load on the board (section 8.1).
 - The framework gives the application no Zephyr userspace or MPU partition.
