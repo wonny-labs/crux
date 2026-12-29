@@ -205,6 +205,34 @@ config CRUX_NETIF_FLOOD_FRAMES_PER_S
 	  default can know, so the build stops at 0. A flood ends when the rate has stayed below half of
 	  this value for 10 seconds. 100 Mbit/s carry at most 148810 frames per second.
 
+config CRUX_NETIF_RECEIVE_LIMIT
+	bool "Keep threads running during a flood of received frames [EXPERIMENTAL]"
+	depends on CRUX_NETIF && NET_L2_ETHERNET && !NET_PKT_FILTER
+	help
+	  Experimental tier (ADR-0001 Decision 4). Runs Zephyr's network receive thread below the threads
+	  that must go on, at NET_TC_RX_THREAD_BASE_PRIO. While one of them has work, no packet goes back
+	  to the Ethernet driver, and the driver stops reading once it has used NET_PKT_RX_COUNT packets.
+	  The network may stop during the flood and comes back by itself.
+
+	  It needs a driver that stops without a free packet, as Zephyr's drivers for the RT1060
+	  (ETH_NXP_ENET) and the RT1180 (ETH_NXP_IMX_NETC) do at v4.5.0. No board has run it. A thread that
+	  never waits and runs above the receive thread stops the network. Zephyr's packet filter gives a
+	  dropped packet back at once, which would end the limit. docs/networking-contract.md has the rules
+	  and what the limit does not cover.
+
+# The module's Kconfig comes before Zephyr's subsys/Kconfig, so these defaults precede Zephyr's.
+# components/netif/ports/zephyr/receive_limit_check.cmake refuses other values that break the limit.
+choice NET_TC_THREAD_TYPE
+	default NET_TC_THREAD_PREEMPTIVE if CRUX_NETIF_RECEIVE_LIMIT
+endchoice
+
+configdefault NET_TC_THREAD_PRIO_CUSTOM
+	default y if CRUX_NETIF_RECEIVE_LIMIT
+
+# Below the framework's reboot thread (12) and the Crux service workers, above the HTTP server and SSH (14).
+configdefault NET_TC_RX_THREAD_BASE_PRIO
+	default 13 if CRUX_NETIF_RECEIVE_LIMIT
+
 config CRUX_SERIAL
 	bool "Bounded UART Serial"
 	depends on CRUX_MODULE && MULTITHREADING && SERIAL

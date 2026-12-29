@@ -120,11 +120,11 @@ ordinary Twister usage and was not run for this page.
 A pass ends with lines like these, in the form of the log of the `base` job of the `ci` run:
 
 ```text
-INFO    - 37 of 37 executed test configurations passed (100.00%), 0 built (not run), 0 ...
-INFO    - 103 of 103 executed test cases passed (100.00%) on 1 out of total ... platforms ...
+INFO    - 38 of 38 executed test configurations passed (100.00%), 0 built (not run), 0 ...
+INFO    - 110 of 110 executed test cases passed (100.00%) on 1 out of total ... platforms ...
 ```
 
-Counts change when a scenario is added, so read them as an example. All 37 Twister ids of the table below must be
+Counts change when a scenario is added, so read them as an example. All 38 Twister ids of the table below must be
 present and passed; a lower count means that a scenario did not run. The scenario `interactive` runs a pytest file,
 which needs the run-test requirements installed above.
 
@@ -141,7 +141,7 @@ which needs the run-test requirements installed above.
 | `log_file` | `crux.framework.native_sim.log_file` |
 | `management_listener` | `crux.framework.native_sim.management_listener` |
 | `network_dhcp` | `crux.framework.native_sim.network_dhcp` |
-| `network_flood` | `crux.framework.native_sim.network_flood` |
+| `network_flood` | `crux.framework.native_sim.network_flood`, `.network_flood.receive_limit` |
 | `network_second` | `crux.framework.native_sim.network_second` |
 | `network_settings` | `crux.framework.native_sim.network_settings`, `.network_settings.dhcp`, `.network_settings.second`, `.network_settings.no_storage` |
 | `no_watchdog` | `crux.framework.native_sim.no_watchdog` |
