@@ -61,7 +61,8 @@
 #define REBOOT_PRIORITY 12
 #ifdef CONFIG_CRUX_NETIF_RECEIVE_LIMIT
 /* The lowest thread of the framework that a flood of received frames must not stop. The others of
- * the framework are above it. */
+ * the framework are above it. It still waits while it waits for a thread below the receive thread,
+ * as for the SSH threads in a factory reset (docs/networking-contract.md, "Receive limit"). */
 BUILD_ASSERT(CONFIG_NET_TC_RX_THREAD_BASE_PRIO > REBOOT_PRIORITY,
              "CONFIG_CRUX_NETIF_RECEIVE_LIMIT: a flood would stop the reboot thread. Set "
              "CONFIG_NET_TC_RX_THREAD_BASE_PRIO to 13 or more");

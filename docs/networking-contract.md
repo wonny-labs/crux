@@ -186,9 +186,9 @@ frames then take all the processor time, and a watchdog resets the device. With 
 
 | Question | Answer |
 | --- | --- |
-| Which threads go on? | Those with a priority number below the receive thread's: the application, the supervisor and the services of the framework, up to its reboot thread at 12. The HTTP server, Zephyr's network event thread, SSH and the log output (14) wait, and the file log (13) shares the time that is left. A flood of more than about a minute can therefore raise the framework's [alarm](framework/capabilities.md#alarm-without-a-reset) about SSH, which does not reset the device |
+| Which threads go on? | Those with a priority number below the receive thread's: the application, the supervisor and the services of the framework, up to its reboot thread at 12, except while one of them waits for a thread below (see below). The HTTP server, Zephyr's network event thread, SSH and the log output (14) wait, and the file log (13) shares the time that is left. A flood of more than about a minute can therefore raise the framework's [alarm](framework/capabilities.md#alarm-without-a-reset) about SSH, which does not reset the device |
 | How much time can a flood still take from them? | The driver reads at most `CONFIG_NET_PKT_RX_COUNT` frames at once, plus one frame for each port and pause. With `c` for the driver's time per frame, a thread on a device with one port starts at most (`CONFIG_NET_PKT_RX_COUNT` + 1) × `c` late, and then loses at most about `c` in each pause. `c` is not measured on any board. Only as an example, with 64 packets and an assumed `c` of 10 µs, the start is at most 0.65 ms late |
-| How long is a pause? | One system tick in `eth_nxp_enet.c` (RT1060), and up to 20 ms in `eth_nxp_imx_netc.c` (RT1180), both at v4.5.0. A shorter tick gives the RT1060 more to do in a flood |
+| How long is a pause? | One system tick in `eth_nxp_enet.c` (RT1060), and up to 20 ms in `eth_nxp_imx_netc.c` (RT1180), both at v4.5.0. With a short tick the RT1060 driver spends a noticeable share of processor time during the flood (by reading; not measured) |
 | Which drivers does it need? | One that stops reading when no packet is free. The two above do. **Others were not checked, and the build does not refuse them** |
 | What does it change without a flood? | A busy thread above the receive thread now delays the network, and one that never waits stops it. With the option, Zephyr's HTTP server and event thread run at 14, and its TCP work queue at 2, preemptible: above the application band (3 to 6), but below a thread at 0 or 1. Two or more transmit threads (`CONFIG_NET_TC_TX_COUNT`) need a higher `CONFIG_NET_TC_TX_THREAD_BASE_PRIO`; the build says which |
 | Can the product choose the priority? | Yes, with `CONFIG_NET_TC_RX_THREAD_BASE_PRIO`. It must stay below every thread that has to go on. The build refuses a value that would stop a Crux service worker or the framework's reboot thread, and other settings with which the limit does not hold. It does not know the threads of the application |
@@ -198,6 +198,13 @@ frames then take all the processor time, and a watchdog resets the device. With 
 - Frames that give their packet back at once or take none: a wrong checksum or length, or an interface that is
   administratively down. The drivers read these without a pause.
 - A thread that waits for network data. It gets less data, or none.
+- A thread that waits for a thread below the receive thread. With SSH, the framework's reboot thread does so in a
+  factory reset: it waits for the SSH threads (14). If the flood lasts longer than its watchdog channel allows, the
+  device resets, nothing is removed, and the reset counts towards safe mode. Repeat the factory reset after the flood.
+- A thread that opens, connects or closes a socket. It can wait up to about 100 ms: Zephyr holds a lock while it waits
+  for a free packet to copy a frame for a packet, raw or multicast socket (`NET_CONN_PACKET_CLONE_TIMEOUT`).
+- TCP connections with unacknowledged data. They close after some seconds. Only the network comes back by itself; the
+  application must reconnect.
 - The time in interrupts.
 - A connection or request flood within the received frames
   ([C18](framework/design/framework-platform-gaps.md#c18-request-rate-limit)).
