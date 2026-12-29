@@ -199,13 +199,13 @@ first one; CI starts each matrix leg on a fresh runner. These commands run from 
 (`~/crux-ws/crux`; the `Host tests` job checks the repository out without a separate path). They need
 CMake 3.20 or newer, Ninja and a C compiler; the virtual environment above provides the first two.
 
-The host tests are the programs `tests/framework/host/test_*.c`: `time_sync_policy`, `startup`, `management_policy`,
+The host tests are the programs `tests/framework/host/test_*.c`: `time_sync_policy`, `time_sync`, `startup`, `management_policy`,
 `root_clear`, `boot_record`, `recovery`, `recovery_early`, `fatal_handler` (two tests), `retained_zephyr`, `supervision`, `device_state`, `reboot_policy`, `app_contract`, `app_requests`,
 `app_restart`, `app_commands`, `cli_modules`, `cli_start` (three tests), `file_area_start` (50 tests), `network_settings_start`, `storage_mount` (four tests), `storage_logs`, `log_file_start`, `log_file_commands`,
 `update_start`, `update_interlock`, `update_trial`, `supervision_commands` (four tests),
-`configuration_close` (twelve tests), `factory_reset`, `image_trial`, `service_progress`, `crash_record`, `crash_dump`, `crash_store` (two tests) and `crash_commands`, and the three corpus runs of the fuzz targets, `crux_framework_fuzz_boot_record_corpus`,
-`crux_framework_fuzz_crash_record_corpus` and `crux_framework_fuzz_management_text_corpus` (`tests/framework/host/CMakeLists.txt`). CTest lists these 109 and ends with
-`100% tests passed, 0 tests failed out of 109`.
+`configuration_close` (twelve tests), `factory_reset`, `image_trial`, `service_alarm`, `service_progress`, `crash_record`, `crash_dump`, `crash_store` (two tests) and `crash_commands`, and the three corpus runs of the fuzz targets, `crux_framework_fuzz_boot_record_corpus`,
+`crux_framework_fuzz_crash_record_corpus` and `crux_framework_fuzz_management_text_corpus` (`tests/framework/host/CMakeLists.txt`). CTest lists these 111 and ends with
+`100% tests passed, 0 tests failed out of 111`.
 
 ## Run the tooling tests and the boundary check
 
