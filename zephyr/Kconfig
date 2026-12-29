@@ -179,6 +179,32 @@ config CRUX_NETIF
 	bool "Primary interface status"
 	depends on CRUX_MODULE && NETWORKING && NET_IPV4
 
+config CRUX_NETIF_FLOOD_LOG
+	bool "Log line at the start and at the end of a flood of received frames [EXPERIMENTAL]"
+	depends on CRUX_NETIF && CRUX_LOGGING
+	depends on NET_STATISTICS_ETHERNET && NET_STATISTICS_USER_API
+	help
+	  Experimental tier (ADR-0001 Decision 4). Once a second, Zephyr's system work queue reads the
+	  receive counters of the Ethernet interfaces with IPv4, up to NET_IF_MAX_IPV4_COUNT, and the log
+	  gets one line when a flood starts and one when it ends, with the time, the frames and the number
+	  of floods. It only observes: it limits no frame and protects nothing.
+
+	  The counters come from the interface's driver through Zephyr's Ethernet statistics. Zephyr's
+	  driver for the RT1060 (ETH_NXP_ENET, v4.5.0) and the ports of a switch (NET_DSA) have none, and
+	  then one line says that the interface is not watched. Frames dropped because the controller's
+	  ring is full are not included, so a flood that the device cannot keep up with can stay below the
+	  limit. docs/networking-contract.md has the rules and the limits.
+
+config CRUX_NETIF_FLOOD_FRAMES_PER_S
+	int "Received frames per second at which a flood starts"
+	default 0
+	range 0 2000000
+	depends on CRUX_NETIF_FLOOD_LOG
+	help
+	  For each interface. The product sets it well above its highest normal traffic, which no
+	  default can know, so the build stops at 0. A flood ends when the rate has stayed below half of
+	  this value for 10 seconds. 100 Mbit/s carry at most 148810 frames per second.
+
 config CRUX_SERIAL
 	bool "Bounded UART Serial"
 	depends on CRUX_MODULE && MULTITHREADING && SERIAL
@@ -1262,6 +1288,23 @@ config CRUX_NETWORK_SETTINGS_APPLY_ZEPHYR
 	  CONFIG_CRUX_NETWORK_SETTINGS_NO_APPLY and an application's own port: two definitions of one
 	  symbol do not link. See docs/network-settings-service.md.
 
+config CRUX_NETWORK_SETTINGS_DHCP
+	bool "DHCP as a choice beside a static address [EXPERIMENTAL]"
+	depends on CRUX_NETWORK_SETTINGS && NET_DHCPV4 && !CRUX_NETWORK_SETTINGS_NO_APPLY
+	help
+	  Experimental. Lets a user with network.write save DHCP in place of a static address, for the
+	  next restart: network set dhcp, or crux_network_settings_request_dhcp(). The default stays
+	  static, and network recover returns to it. A device without a lease has no address and keeps
+	  asking for one.
+
+	  The service then also needs the three functions of <crux/network_settings_dhcp_port.h>
+	  (Experimental). CONFIG_CRUX_NETWORK_SETTINGS_APPLY_ZEPHYR builds them over Zephyr's DHCPv4
+	  client; an application with its own apply port implements them.
+
+	  DHCP is not authenticated, so a lease sets the address, the netmask and the gateway only. The
+	  build refuses the options that take a time server, a name server or a log server from it, and
+	  an interface with one place for IPv4 addresses.
+
 config CRUX_NETWORK_SETTINGS_CLI
 	bool "The network commands on the command line [EXPERIMENTAL]"
 	default y
@@ -1519,3 +1562,15 @@ rsource "drivers/flash/Kconfig"
 # The optional framework (ADR-0032). Its symbol CRUX_FRAMEWORK is off by default, so a Core-only image
 # builds what it built before the framework joined this module.
 rsource "../framework/Kconfig"
+
+# A DHCP server is not authenticated, so it must not choose the time server or the name server.
+# components/network_settings/ports/zephyr/dhcp_check.cmake refuses an image that sets them again.
+configdefault NET_DHCPV4_OPTION_NTP_SERVER
+	default n if CRUX_NETWORK_SETTINGS_DHCP
+
+configdefault NET_DHCPV4_OPTION_DNS_ADDRESS
+	default n if CRUX_NETWORK_SETTINGS_DHCP
+
+# A connection keeps the place of an address that a new lease has replaced.
+configdefault NET_IF_UNICAST_IPV4_ADDR_COUNT
+	default 2 if CRUX_NETWORK_SETTINGS_DHCP

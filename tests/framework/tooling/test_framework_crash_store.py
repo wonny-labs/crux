@@ -12,6 +12,9 @@ import sys
 import tempfile
 import unittest
 
+import yaml
+
+import ci_map
 from test_framework_ssh import ROOT, c_code, cmake_code, function_body, guarded, read
 
 sys.path.insert(0, str(ROOT / "tests" / "build"))
@@ -173,6 +176,49 @@ class Wiring(unittest.TestCase):
         self.assertLess(loop.index("crux_framework_supv_port_feed_channel(channel);"), tick)
         self.assertGreater(loop.rindex("crux_framework_supv_port_feed_channel(channel);"), tick)
         self.assertRegex(loop, r"k_msleep\(more \? STORAGE_WORKER_PAUSE_MS : \(int32_t\)worker_period_ms\);")
+
+
+class ArmBuild(unittest.TestCase):
+    """The CI build of the core dump backend, crash_zephyr.c, for the board. No native_sim image and no
+    host test compiles that file against Zephyr's own headers."""
+
+    SCENARIO = "tests/zephyr/framework_crash_dump_link"
+
+    def test_the_scenario_is_built_for_the_board_only_and_never_run(self):
+        tests = yaml.safe_load(read(f"{self.SCENARIO}/testcase.yaml"))["tests"]
+        self.assertEqual(["crux.framework.crash_dump_link_rt1060"], list(tests))
+        scenario = tests["crux.framework.crash_dump_link_rt1060"]
+        self.assertIs(True, scenario["build_only"])
+        self.assertEqual(["mimxrt1060_evk@B/mimxrt1062/qspi"], scenario["platform_allow"])
+
+    def test_the_image_has_the_backend_or_the_build_stops(self):
+        self.assertIn(f"CONFIG_{DUMP}=y", read(f"{self.SCENARIO}/prj.conf").splitlines())
+        self.assertRegex(cmake_code(read(f"{self.SCENARIO}/CMakeLists.txt")),
+                         rf"if\(NOT CONFIG_{DUMP}\)\s+message\(FATAL_ERROR")
+
+    def test_no_deprecated_crux_symbol_is_on_in_the_image(self):
+        # Twister builds with warnings as errors, and Zephyr then stops at an enabled symbol that selects
+        # DEPRECATED. The files are merged as CMakeLists.txt orders them: a later one wins.
+        deprecated = {name for name, body in re.findall(r"^config (\w+)\n((?:[ \t].*\n|\n)*)", read("zephyr/Kconfig"),
+                                                        flags=re.MULTILINE) if "select DEPRECATED" in body}
+        self.assertIn("CRUX_FILE_FATFS_RT1060_RAM_DISK", deprecated)
+        fragments = re.search(r"set\(EXTRA_CONF_FILE([^)]*)\)", cmake_code(read(f"{self.SCENARIO}/CMakeLists.txt")))
+        folders = {"${crux_base_image}": "tests/framework/fixture/image", "${CMAKE_CURRENT_LIST_DIR}": self.SCENARIO}
+        files = [f"{self.SCENARIO}/prj.conf"]
+        for path in re.findall(r'"([^"]+)"', fragments[1]):
+            variable, _, rest = path.partition("/")
+            files.append(f"{folders[variable]}/{rest}")
+        values = dict(re.findall(r"^CONFIG_(\w+)=(.*)$", "\n".join(map(read, files)), flags=re.MULTILINE))
+        self.assertEqual([], sorted(name for name in deprecated if values.get(name) == "y"))
+        self.assertEqual("y", values["CRUX_FILE_FATFS_RAM_DISK"])
+
+    @ci_map.needs_tomllib
+    def test_the_check_builds_the_scenario_and_fails_when_twister_filters_it_out(self):
+        run = ci_map.run("crash-dump-board-build")
+        self.assertIn(f"-T crux/{self.SCENARIO}", run)
+        self.assertIn("--build-only", run)
+        # Twister succeeds when it filters every scenario out, so the check reads its report.
+        self.assertIn('("crux.framework.crash_dump_link_rt1060", "not run")', run)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,33 @@
+/* The network flood scenario: Crux Logging on an emulated UART, whose text the test reads, and the
+ * retained region over the test-only retained memory of ../common. The network interface is the test's
+ * own Ethernet driver (src/flood_ethernet.c), which has no devicetree node. */
+/ {
+    chosen { zephyr,log-uart = &logging_uarts; };
+    logging_uarts: logging-uarts {
+        compatible = "zephyr,log-uart";
+        uarts = <&logging_test>;
+    };
+    logging_test: logging-test {
+        compatible = "zephyr,uart-emul";
+        current-speed = <115200>;
+        rx-fifo-size = <16>;
+        tx-fifo-size = <16384>;
+        status = "okay";
+    };
+
+    retained_env: retained-env {
+        compatible = "vnd,retained-env";
+        size = <256>;
+        status = "okay";
+        #address-cells = <1>;
+        #size-cells = <1>;
+
+        crux_framework_retained: retention@0 {
+            compatible = "zephyr,retention";
+            status = "okay";
+            reg = <0x0 0x30>;
+            prefix = [43 52 43 31];
+            checksum = <4>;
+        };
+    };
+};

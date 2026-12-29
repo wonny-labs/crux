@@ -5,6 +5,12 @@ target_link_libraries(crux_netif_tests PRIVATE crux::base GTest::gtest_main)
 target_compile_options(crux_netif_tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
 include(GoogleTest)
 gtest_discover_tests(crux_netif_tests)
+add_executable(crux_netif_receive_flood_tests receive_flood_test.cpp
+    ../../components/netif/src/receive_flood.c)
+target_include_directories(crux_netif_receive_flood_tests PRIVATE ../../components/netif/src)
+target_link_libraries(crux_netif_receive_flood_tests PRIVATE GTest::gtest_main)
+target_compile_options(crux_netif_receive_flood_tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+gtest_discover_tests(crux_netif_receive_flood_tests)
 add_executable(crux_netif_host_tests netif_host_test.cpp
     ../../components/netif/src/netif.c ../../components/netif/ports/linux/netif_linux.c)
 target_include_directories(crux_netif_host_tests PRIVATE ../../components/netif/src

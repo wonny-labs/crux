@@ -14,6 +14,13 @@ function(crux_framework_network_settings_check)
                             "address: leave CONFIG_CRUX_SSH_BIND_ADDRESS empty, or set "
                             "CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS=n")
     endif()
+    # Not for time synchronisation as a start prerequisite: its first query comes after the check of the
+    # prerequisites, so it holds the application at the start with a static address too.
+    if(CONFIG_CRUX_NETWORK_SETTINGS_DHCP AND CONFIG_CRUX_FRAMEWORK_PREREQUISITE_NETWORK)
+        message(FATAL_ERROR "With DHCP the application would not start until a server gives an address: "
+                            "set CONFIG_CRUX_FRAMEWORK_PREREQUISITE_NETWORK=n, or "
+                            "CONFIG_CRUX_NETWORK_SETTINGS_DHCP=n")
+    endif()
     # The listener follows the applied address, but the certificate names CONFIG_CRUX_WEB_BIND_ADDRESS.
     if(CONFIG_CRUX_FRAMEWORK_MANAGEMENT AND
        NOT "${CONFIG_CRUX_WEB_BIND_ADDRESS}" STREQUAL "${CONFIG_NET_CONFIG_MY_IPV4_ADDR}")

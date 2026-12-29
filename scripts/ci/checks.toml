@@ -1803,6 +1803,30 @@ grep -qE ' [BbDd] _k_thread_obj_crux_base_measurement$' measurement-symbols.txt 
   || { echo "not linked: the report thread of src/base_measurement.c" >&2; exit 1; }
 '''
 
+# The core dump backend of the framework (CONFIG_CRUX_FRAMEWORK_CRASH_DUMP) for the board: Zephyr has no
+# core dump on native_sim, so the scenarios above do not compile framework/ports/zephyr/crash_zephyr.c.
+# Build only: nothing is programmed or run. Twister also succeeds when it filters the scenario out, so
+# its report must have the built image.
+[[check]]
+id = "crash-dump-board-build"
+job = "framework-base"
+run = '''
+cd ..
+export ZEPHYR_BASE="$PWD/zephyr"
+source crux/scripts/lib/board.sh
+west twister -p "$(crux_board_canonical "$BOARD")" -T crux/tests/zephyr/framework_crash_dump_link \
+  --build-only -x=CRUX_REQUIRE_VERIFIED_ZEPHYR=ON \
+  --inline-logs --clobber-output -O twister-out-crash-dump
+python - <<'PY'
+import json
+
+report = json.load(open("twister-out-crash-dump/twister.json"))
+built = [(suite["name"], suite.get("status")) for suite in report["testsuites"]]
+print(built)
+assert built == [("crux.framework.crash_dump_link_rt1060", "not run")], built
+PY
+'''
+
 # The update commands of a framework image (CONFIG_CRUX_FRAMEWORK_UPDATE): the scenario
 # tests/framework/update on native_sim, and a build that must refuse product code that calls the
 # update agent. The script fetches MCUboot (west group crux-boot) for its own time.

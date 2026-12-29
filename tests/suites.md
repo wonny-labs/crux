@@ -198,7 +198,9 @@ The Host debug and sanitizer CTests include `Configuration.Conformance` (with th
 | `scripts/test-web.sh https` | The native suite over TLS on the management composition, with `tests/native/web_https`, on each profile: Mbed in the PSA workflow, Wolf locally |
 | `scripts/test-web-session.sh native` | Login and sessions on the management composition over plain HTTP on `native_sim`, with the real Access core on its PSA ports; CI runs it in the PSA workflow |
 
-`scripts/test-network-settings-native.sh` runs the Zephyr apply port of the network settings service (`tests/network_settings/zephyr`) on `native_sim`, on the loopback interface, so no address reaches another host. The Zephyr CI job runs it. The scenario `tests/framework/network_settings` runs the commands, a saved address across restarts and the listener on it in a framework image; the framework CI job runs it with the other scenarios.
+`scripts/test-network-settings-native.sh` runs the Zephyr apply port of the network settings service (`tests/network_settings/zephyr`) on `native_sim`, on the loopback interface, so no address reaches another host. The Zephyr CI job runs it. The scenario `tests/framework/network_settings` runs the commands, a saved address across restarts and the listener on it in a framework image, a second configuration runs the start with DHCP and no server, and a third keeps the default address when the storage cannot start and a DHCP server answers. `tests/framework/network_dhcp` runs the DHCP port with Zephyr's client against a small server in the test. The framework CI job runs them with the other scenarios.
+
+The flood log ([contract](../docs/networking-contract.md#flood-log)) has the Host suite `ReceiveFlood.*`, for the rule that starts and ends a flood, and the framework scenario `tests/framework/network_flood`, which receives floods on a test Ethernet driver. The scenario shows nothing about a board.
 
 See the [web contract](../docs/web-contract.md), the [HTTPS composition](../docs/https-composition.md) and [web login and sessions](../docs/web-session.md). Session entropy in these tests is test-only.
 
@@ -420,6 +422,7 @@ A scenario that only a test compiles lives with that test, not under `samples/`:
 | `tests/messaging_consumer/scenario/` | A bounded periodic timing scenario, built and run by `scripts/test-messaging.sh` through `tests/messaging_consumer` |
 | `tests/logging_consumer/scenario/`, `tests/serial_consumer/scenario/` | Compiled by `tests/logging_consumer` and `tests/serial_consumer`, which `scripts/test-logging.sh` and `scripts/test-serial.sh` run; `scripts/check-native-interfaces.py` checks their includes |
 | `tests/web/project_sample/project/` | A project's own page and API route beside the management routes. The Host test `tests/web/project_sample` (CTest `Web.project_sample`, run by `scripts/check-host.sh`) compiles it, and `tests/build/test_project_sample.py` checks it |
+| `tests/zephyr/framework_crash_dump_link/` | The framework as Zephyr's core dump backend ([crash record](../docs/framework/crash-dump.md)), linked for the RT1060-EVKB by the CI check `crash-dump-board-build`, because Zephyr has no core dump on `native_sim`. Never flashed or run |
 
 Probe, power-cut and Flash safety images test a board or a procedure.
 They teach no single thing, so they live under `tests/board_images/`, not under `samples/`:

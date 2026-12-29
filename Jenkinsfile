@@ -10,6 +10,9 @@
 // Node.js and Google Chrome. The framework-devcontainer stage builds the Dev Container image itself,
 // so it runs on an agent labelled docker with Docker and Python 3.11 or later (docs/ci.md#jenkins).
 // Code Analysis and Quality Gate send the first-party C code to SonarCloud (docs/ci.md#sonarcloud).
+// Publish, provisional, sends the build's JUnit reports and SBOMs, and development images when their
+// package is named, to an internal Azure Artifacts development feed from main builds only, once its
+// settings are set, on an agent labelled azure-cli (docs/ci.md#azure-artifacts).
 // Organisation values come from the Jenkins environment; this file holds none.
 
 // Stage switches: the one place that sets each stage (docs/ci.md#stage-switches).
@@ -27,12 +30,12 @@ def stageModes() {
         'Security Scan'   : 'off',
         'Package'         : 'off',
         'Sign'            : 'off',
-        'Publish'         : 'off',
+        'Publish'         : 'warning',
     ]
 }
 
 def stagesWithoutContent() {
-    return ['Security Scan', 'Package', 'Sign', 'Publish']
+    return ['Security Scan', 'Package', 'Sign']
 }
 
 // The nine stages in their order. stageModes() must set each of them and nothing else.
@@ -294,6 +297,85 @@ def runQualityGate(String name) {
     }
 }
 
+// Why Publish has nothing to do in this build, or '' when it publishes: only a build of the default
+// branch publishes, never a change request (forks included), and only with every setting set.
+def publishSkipReason() {
+    if (env.BRANCH_NAME != 'main' || env.CHANGE_ID) {
+        return "Publish runs only in builds of the main branch, and this is ${env.CHANGE_ID ? 'a change request' : 'another branch'}"
+    }
+    Map settings = [
+        'CRUX_AZURE_ARTIFACTS_ORGANIZATION': env.CRUX_AZURE_ARTIFACTS_ORGANIZATION,
+        'CRUX_AZURE_ARTIFACTS_FEED': env.CRUX_AZURE_ARTIFACTS_FEED,
+        'CRUX_AZURE_ARTIFACTS_PACKAGE': env.CRUX_AZURE_ARTIFACTS_PACKAGE,
+        'CRUX_AZURE_ARTIFACTS_CREDENTIALS': env.CRUX_AZURE_ARTIFACTS_CREDENTIALS,
+    ]
+    String missing = ''
+    for (String key in settings.keySet()) {
+        if (!(settings[key] ?: '').trim()) {
+            missing += " ${key}"
+        }
+    }
+    return missing ? "Azure Artifacts is not set up (unset:${missing})" : ''
+}
+
+// Builds the development images in the CI image and keeps them for the publish step in a stash, which
+// ends with the build. They are never archived: only the internal feed may hold them
+// (docs/ci.md#azure-artifacts).
+def buildDevImage() {
+    node('') {
+        ws("crux-ci/${env.BUILD_TAG}/publish-image/crux") {
+            try {
+                checkout scm
+                inImage { sh 'scripts/ci/jenkins/build-dev-image.sh build/publish/images' }
+                stash name: 'dev-image', includes: 'build/publish/images/**'
+            } finally {
+                dir('..') {
+                    deleteDir()
+                }
+            }
+        }
+    }
+}
+
+// Publish (provisional): builds the development images when their package is named, copies this
+// build's archive to the agent and lets scripts/ci/jenkins/publish-azure-artifacts.sh send its JUnit
+// reports and SBOMs, and the images, to Azure Artifacts as Universal Packages. A build with nothing
+// to publish marks the stage NOT_BUILT before it takes an agent. In a node block checkout returns
+// the SCM variables without setting them, so the commit is passed on. The token is bound only around
+// the script, on the agent: never in a job container.
+def runPublish(String name) {
+    gated(name) {
+        String skip = publishSkipReason()
+        if (skip) {
+            catchError(buildResult: 'SUCCESS', stageResult: 'NOT_BUILT') {
+                error("${skip}, so nothing was published. See docs/ci.md#azure-artifacts.")
+            }
+            return
+        }
+        boolean images = (env.CRUX_AZURE_ARTIFACTS_IMAGE_PACKAGE ?: '').trim() as boolean
+        if (images) {
+            buildDevImage()
+        }
+        node('azure-cli') {
+            try {
+                deleteDir()  // an aborted build can leave files on the agent
+                def scmVars = checkout scm
+                unarchive mapping: ['**': 'build/publish/archive/']
+                if (images) {
+                    unstash 'dev-image'
+                }
+                withEnv(["GIT_COMMIT=${scmVars.GIT_COMMIT ?: ''}"]) {
+                    withCredentials([string(credentialsId: env.CRUX_AZURE_ARTIFACTS_CREDENTIALS.trim(), variable: 'AZURE_DEVOPS_EXT_PAT')]) {
+                        sh 'scripts/ci/jenkins/publish-azure-artifacts.sh build/publish/archive build/publish/images'
+                    }
+                }
+            } finally {
+                deleteDir()
+            }
+        }
+    }
+}
+
 pipeline {
     agent none
     parameters {
@@ -527,7 +609,7 @@ pipeline {
         }
         stage('Publish') {
             when { beforeAgent true; expression { stageOn('Publish') } }
-            steps { script { noContent('Publish') } }
+            steps { script { runPublish('Publish') } }
         }
     }
     post {

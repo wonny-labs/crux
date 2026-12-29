@@ -64,7 +64,8 @@ that does not say what it covered is hard to use later.
   (CONTRIBUTING.md, "Content rules"). `tests/framework/tooling/test_public_text.py` fails on the usual forms of the planning references
   and does not catch the rest. Read for those yourself.
 - [ ] **Hashes only.** No firmware image, `.elf` or `.map` file goes into the repository, a release bundle or a CI
-  artefact (CONTRIBUTING.md, "Content rules", and [release.md](release.md)).
+  artefact (CONTRIBUTING.md, "Content rules", and [release.md](release.md)). One exception: development images in
+  a private internal feed ([Release bundle](../product-release.md#release-bundle), "Policy").
 - [ ] **The tooling tests pass.** Practice: run `python -m unittest discover -s tests/framework/tooling` on the head commit, or read the
   `Tooling tests` job ([framework checks](contributing.md#build-and-test)). Several documents are pinned by these tests.
 
