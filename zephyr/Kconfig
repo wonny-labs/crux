@@ -1262,6 +1262,23 @@ config CRUX_NETWORK_SETTINGS_APPLY_ZEPHYR
 	  CONFIG_CRUX_NETWORK_SETTINGS_NO_APPLY and an application's own port: two definitions of one
 	  symbol do not link. See docs/network-settings-service.md.
 
+config CRUX_NETWORK_SETTINGS_DHCP
+	bool "DHCP as a choice beside a static address [EXPERIMENTAL]"
+	depends on CRUX_NETWORK_SETTINGS && NET_DHCPV4 && !CRUX_NETWORK_SETTINGS_NO_APPLY
+	help
+	  Experimental. Lets a user with network.write save DHCP in place of a static address, for the
+	  next restart: network set dhcp, or crux_network_settings_request_dhcp(). The default stays
+	  static, and network recover returns to it. A device without a lease has no address and keeps
+	  asking for one.
+
+	  The service then also needs the three functions of <crux/network_settings_dhcp_port.h>
+	  (Experimental). CONFIG_CRUX_NETWORK_SETTINGS_APPLY_ZEPHYR builds them over Zephyr's DHCPv4
+	  client; an application with its own apply port implements them.
+
+	  DHCP is not authenticated, so a lease sets the address, the netmask and the gateway only. The
+	  build refuses the options that take a time server, a name server or a log server from it, and
+	  an interface with one place for IPv4 addresses.
+
 config CRUX_NETWORK_SETTINGS_CLI
 	bool "The network commands on the command line [EXPERIMENTAL]"
 	default y
@@ -1519,3 +1536,15 @@ rsource "drivers/flash/Kconfig"
 # The optional framework (ADR-0032). Its symbol CRUX_FRAMEWORK is off by default, so a Core-only image
 # builds what it built before the framework joined this module.
 rsource "../framework/Kconfig"
+
+# A DHCP server is not authenticated, so it must not choose the time server or the name server.
+# components/network_settings/ports/zephyr/dhcp_check.cmake refuses an image that sets them again.
+configdefault NET_DHCPV4_OPTION_NTP_SERVER
+	default n if CRUX_NETWORK_SETTINGS_DHCP
+
+configdefault NET_DHCPV4_OPTION_DNS_ADDRESS
+	default n if CRUX_NETWORK_SETTINGS_DHCP
+
+# A connection keeps the place of an address that a new lease has replaced.
+configdefault NET_IF_UNICAST_IPV4_ADDR_COUNT
+	default 2 if CRUX_NETWORK_SETTINGS_DHCP

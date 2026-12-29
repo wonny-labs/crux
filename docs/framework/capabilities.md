@@ -169,7 +169,8 @@ connects [Crux's network settings service](../network-settings-service.md). It i
   in the [device management band](design/framework-spec.md#74-priority-bands-reference-configuration);
 - health supervision and Crux Access;
 - a Settings File selection of Crux Configuration, because without one nothing can be saved;
-- a static address through `CONFIG_NET_CONFIG_SETTINGS`, with no DHCP and no IPv4 autoconfiguration.
+- a static address through `CONFIG_NET_CONFIG_SETTINGS`, with no IPv4 autoconfiguration, and with no DHCP client unless
+  [DHCP is a choice](#dhcp).
 
 The base image and the template's reference board files have no Settings File selection, so they do not have the feature.
 
@@ -177,22 +178,27 @@ The base image and the template's reference board files have no Settings File se
 |---|---|---|---|
 | `network show` | Shows the running and the saved address, and whether a restart is needed | `network.read` | serial, SSH |
 | `network set <address>/<prefix length> [<gateway>]` | Saves an address for the next restart | `network.write` | serial, SSH |
-| `network recover` | Ignores the saved address from the next restart | `network.write` | serial |
+| `network set dhcp` | Saves DHCP for the next restart, in an image that offers it | `network.write` | serial, SSH |
+| `network recover` | Ignores the saved choice from the next restart | `network.write` | serial |
 
 A role with `status.read`, such as the read-only role, gets `network.read`. A role with `access.manage`, such as the
 administrator, gets both. No role gets `network.private`, which would open the stored values to the configuration routes.
 
 **The default address** is `CONFIG_NET_CONFIG_MY_IPV4_ADDR`, `_NETMASK` and `_GW`. At each start, also in safe mode, the
 framework applies the saved address or the default one, before the application's `init` and before any listener opens.
-From the start of the kernel until then the device has the default address.
+From the start of the kernel until then the device has the default address. In an image with [DHCP](#dhcp), DHCP messages may
+leave the port in that time, also when a static address is chosen, and a lease may replace the default address until the
+framework stops the client.
 
 | At the start | Applied address | Health of the network service |
 |---|---|---|
 | A saved set that is whole and valid | The saved one | Not changed |
+| DHCP is saved | None until a server gives one | Degraded while there is no lease |
 | Nothing saved, or `network recover` ran | The default one | Not changed |
 | The saved set is damaged, incomplete, not readable, or refused by the interface | The default one; the log says why | Degraded |
 | No default interface, or it refuses the default address too | None; the log says `no address applied` | Failed |
-| The defaults are not a usable address | None: the service stays off and the address of Zephyr stays | Failed |
+| The storage or Access did not start, in an image with DHCP | The default one, whatever is saved; the log says `no saved settings could be read` | Degraded |
+| The defaults are not a usable address | None: the service stays off, the address of Zephyr stays, and no DHCP client runs | Failed |
 | The service or its worker does not start | As above; no change can be saved | At least degraded |
 
 The device starts in every case. A product that selects the network as a start prerequisite holds its application while the
@@ -202,13 +208,31 @@ network is not healthy, as with a link that is down ([section 4.7](design/framew
 address when the saved one is valid and wrong for the network; it does not repair a damaged value. A
 [factory reset](#factory-reset) removes the saved address with every other setting.
 
-**The listeners.** HTTPS management listens on the applied address only. The build refuses a `CONFIG_CRUX_WEB_BIND_ADDRESS`
+### DHCP
+
+A product offers DHCP beside a static address with `CONFIG_NET_DHCPV4=y` and `CONFIG_CRUX_NETWORK_SETTINGS_DHCP=y`. The default
+stays static, and the operator chooses with `network set dhcp`. After that restart:
+
+- the application starts at once, without an address. The client keeps asking, and the device takes no other address by itself;
+- the log names each address that a server gives, and says once when it is gone. `network show` has the state of the lease;
+- HTTPS management listens on every address (`0.0.0.0`), because the address comes later and can change. In an image with more
+  than one interface it then also answers on the others;
+- `network recover` on the serial console returns to the default address.
+
+The build refuses DHCP together with the network as a start prerequisite (`CONFIG_CRUX_FRAMEWORK_PREREQUISITE_NETWORK`): without a
+server the application would never start. It does not refuse time synchronisation as a start prerequisite, because DHCP changes
+nothing there: that service never reports healthy, so it holds the application with a static address too. Decisions, limits and what a server may set are in
+[the service's document](../network-settings-service.md#dhcp).
+
+### Listeners and limits
+
+**The listeners.** With a static address, HTTPS management listens on the applied address only. The build refuses a `CONFIG_CRUX_WEB_BIND_ADDRESS`
 that is not the default address, and a `CONFIG_CRUX_SSH_BIND_ADDRESS` that is not empty: SSH listens on every address, so it
 follows a change.
 
 Limits:
 
-- The certificate of HTTPS management names the default address. After a change, a client that connects by address reports a
+- The certificate of HTTPS management names the default address. After a change, or with DHCP, a client that connects by address reports a
   name that does not match.
 - There is no web route for the network settings, and one interface only, Zephyr's default one.
 - The five stored values take five of the 32 places of the parameter table, so the application has 27, or 25 with the

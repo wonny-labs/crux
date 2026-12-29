@@ -116,7 +116,8 @@ class PublicHeaders(unittest.TestCase):
         for name in CASES:
             text = header_path(name).read_text()
             with self.subTest(component=name):
-                self.assertRegex(text.split("*/", 1)[0], r"Status:\s+Experimental")
+                description = text.removeprefix("/* SPDX-License-Identifier: Apache-2.0 */\n")
+                self.assertRegex(description.split("*/", 1)[0], r"Status:\s+Experimental")
                 self.assertIn('extern "C" {', text)
                 for number, line in enumerate(text.splitlines(), 1):
                     self.assertLessEqual(len(line), 100, f"{header_path(name).name}:{number}")

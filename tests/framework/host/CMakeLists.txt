@@ -374,6 +374,8 @@ target_include_directories(crux_framework_network_settings_start_test PRIVATE ..
     ../../../components/network_settings/include ../../../components/access/include
     ../../../components/config_service/include ../../../components/configuration/include
     ../../../components/logging/include ../../../components/base/include)
+target_compile_definitions(crux_framework_network_settings_start_test PRIVATE
+    CONFIG_CRUX_NETWORK_SETTINGS_DHCP=1)
 target_compile_options(crux_framework_network_settings_start_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
 add_test(NAME network_settings_start COMMAND crux_framework_network_settings_start_test)
 

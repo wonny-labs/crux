@@ -568,7 +568,8 @@ static void withdraw_released_parameters(void)
 
 /* The network's health from Crux NetIf (section 4.7): healthy with the link up and an address,
  * failed when the interface is not up or cannot be read, degraded otherwise. With network settings
- * it is the worse of that and of what the boot made of the settings (network_settings_start.h). */
+ * it is the worse of that, of what the boot made of the settings and, with DHCP, of the lease
+ * (network_settings_start.h). */
 static void update_network_health(void)
 {
 #if defined(CONFIG_CRUX_NETIF) || defined(CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS)
@@ -583,6 +584,7 @@ static void update_network_health(void)
     }
 #endif
 #ifdef CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS
+    crux_framework_network_follow_lease();
     health = crux_framework_network_health(health);
 #endif
     set_health(SERVICE_NETWORK, health);
@@ -1366,6 +1368,8 @@ static int phase_storage_and_access(void)
      * part nothing can be read, and the default address stays. */
     if (core_started) {
         crux_framework_network_boot(&network_defaults);
+    } else {
+        crux_framework_network_boot_default(&network_defaults);
     }
 #endif
 #ifdef CONFIG_CRUX_FRAMEWORK_LOG_FILE
