@@ -217,7 +217,8 @@ syslog server over TLS. It is a further output next to the UART or console and t
 of its own. It is Zephyr only. The reasons for its design are in
 [Remote syslog amendment](design/logging-design.md#remote-syslog-amendment).
 
-Its TLS connection has run on `native_sim` only, never on a board. The build refuses an image without a TLS library.
+Its TLS connection has run on `native_sim` only, over the sockets of the host computer. It has never run over Zephyr's
+own TCP stack or on a board. The build refuses an image without a TLS library.
 
 It is not an audit log: messages can be lost, and syslog has no receipt.
 
@@ -234,6 +235,13 @@ server. There is no connection without that check, and never one in clear text.
 Authorities need a set clock ([Crux Time](time-contract.md)). Until then the state is `WAITING` with the error
 `NO_CLOCK`. Fingerprints work without a clock. The two kinds cannot be combined.
 
+With authorities, the server name must be a full DNS name, such as `syslog.example.com`. With an IP address or a name
+without a dot, `crux_syslog_start()` returns `CRUX_OK`, but each attempt fails with the error `TLS`. A certificate for
+`*.example.com` is right for `syslog.example.com`, but not for `example.com` or `a.syslog.example.com`.
+
+The server's key must be an ECDSA key on a curve that the image's wolfSSL has. That is P-256, unless the image adds
+others, and only P-256 is tested.
+
 The connection is TLS 1.3 or 1.2 with AES-GCM. Each connection checks the server again: no session is kept or resumed.
 
 The output departs from [RFC 5425](https://www.rfc-editor.org/rfc/rfc5425) and
@@ -241,7 +249,7 @@ The output departs from [RFC 5425](https://www.rfc-editor.org/rfc/rfc5425) and
 
 | They require | This output |
 | --- | --- |
-| Servers with an RSA certificate | Needs an ECDSA P-256 certificate, and refuses an RSA one, whatever fingerprint or authority it has. Whether to accept RSA is an [open question](design/logging-design.md#remote-syslog-amendment) |
+| Servers with an RSA certificate | Needs a certificate with an ECDSA key, and refuses an RSA one, whatever fingerprint or authority it has. Whether to accept RSA is an [open question](design/logging-design.md#remote-syslog-amendment) |
 | The cipher suite `TLS_RSA_WITH_AES_128_CBC_SHA`, for old servers | Does not offer it, because it has no forward secrecy ([RFC 9325](https://www.rfc-editor.org/rfc/rfc9325) section 4.1) |
 | A client certificate, which the device can make itself | Sends none. A server that demands one ends the connection. With TLS 1.3 that comes after the connection was made, so messages can be lost at each attempt |
 | Fingerprints with SHA-1 | SHA-256 only, because SHA-1 is broken |
@@ -287,8 +295,9 @@ the lines of security events, with their account names and network addresses, aw
 | --- | --- |
 | Server not reachable, or refused | The state is `FAILED`. The next attempt follows after 5 seconds, then after twice as long each time, up to 5 minutes, each with 20 % of random variation. Messages wait in the queue |
 | Server does not read, or sends TLS data without end | After 5 seconds the connection is closed and made again. Until then `progress_age_ms` grows |
+| No free network transmit buffer when the output sends | The connection is closed and made again, with the error `CLOSED` |
 | Full queue | New messages are dropped and counted |
-| Connection or server lost | What was sent and did not arrive is lost, without a count |
+| Connection or server lost | What was sent and did not arrive is lost, without a count. The output notices only when it sends: with no messages, the state stays `CONNECTED` |
 | Fatal error, `log_panic()` or restart | What was queued is lost, and nothing more is sent. The [file log](#file-log) keeps messages over a restart |
 
 Logging never waits for the network.
@@ -301,6 +310,11 @@ Logging never waits for the network.
 - One socket, heap for one TLS session, and a stack that fits the handshake (`CONFIG_CRUX_SYSLOG_STACK_BYTES`). The
   [review](dependency-review-wolfssl-5.9.6.md#7-the-client-role) has heap figures from `native_sim`; measure both on
   the target.
+- Network transmit buffers for the largest message in TLS, about 800 bytes, beside those that the rest of the image uses
+  (`CONFIG_NET_BUF_TX_COUNT`). Sent data keeps its buffers until the server acknowledges it.
+- No log line for each send. At a level that this output takes, a line that the network or TLS code logs while it sends
+  is a new message to send, and so on without end. An example is debug logging of Zephyr's TCP stack
+  (`CONFIG_NET_TCP_LOG_LEVEL_DBG`) after `crux_syslog_set_level(CRUX_LOG_DEBUG)`.
 - A thread for `crux_syslog_start()` and `crux_syslog_stop()` other than the log thread.
 - Its state messages follow `CONFIG_CRUX_SYSLOG_LOG_LEVEL`, which starts at `CONFIG_LOG_DEFAULT_LEVEL`. With that at 0
   they are off, and only the status shows a failure.

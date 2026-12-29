@@ -211,12 +211,15 @@ wolfSSL's defaults are not enough for this client, so it sets these itself:
 | TLS 1.3 accepts a server with an RSA certificate | The client reads the key of the certificate with `wc_ParseCert()` and refuses any but ECDSA. `wolfSSL_CTX_set1_sigalgs_list()` would do it, but needs `OPENSSL_EXTRA` | The approved [design](design/logging-design.md#remote-syslog-amendment) allows ECDSA only | Project-specific |
 | The time since the start as the time for certificate dates | Crux Time, with `wc_SetTimeCb()`, for all users of wolfSSL in the image | Zephyr's clock is not the one that Crux sets | Documented but optional: wolfSSL `asn_public.h` |
 
-On `native_sim` (64-bit) a connection used at most 9.6 kB of wolfSSL heap with one server certificate, and 12.0 kB with
-a chain of two. None of it stayed after the connection ended.
+In the test on `native_sim` (64-bit) a connection used 9.6 kB of wolfSSL heap at its peak with one server certificate,
+and 12.0 kB with a chain of two. These are measurements, not an upper bound: larger or more certificates need more. None
+of it stayed after the connection ended.
 
 **What would change this:** `OPENSSL_EXTRA`, a wolfSSL settings file (the option refuses one), resumption, a client
 certificate, or an authority that is fetched and not built in or set by an administrator.
 
-**Not established.** Nothing has run on a board. The stack of the thread is not measured, nor heap and time on a 32-bit
-target. By wolfSSL's default, an authority in the chain can have an RSA key from 1024 bits. Revocation is not checked.
+**Not established.** Nothing has run on a board. The runs used the sockets of the host computer
+(`CONFIG_NET_NATIVE_OFFLOADED_SOCKETS`), so Zephyr's own TCP stack has never run under this client. The stack of the
+thread is not measured, nor heap and time on a 32-bit target. By wolfSSL's default, an authority in the chain can have an
+RSA key from 1024 bits. Revocation is not checked.
 CI does not build this client, because it does not fetch wolfSSL.

@@ -11,9 +11,9 @@
  * own sends them in the format of RFC 5424 over one TLS connection, framed as RFC 5425 says.
  * Logging never waits for the network. Nothing is sent before crux_syslog_start().
  *
- * It does not conform to RFC 5425 and RFC 9662: it needs a server with an ECDSA P-256 certificate,
- * sends no client certificate and knows no SHA-1 fingerprints. Messages can be lost, because syslog
- * has no receipt. See docs/logging-contract.md.
+ * It does not conform to RFC 5425 and RFC 9662: it needs a server whose certificate has an ECDSA
+ * key, sends no client certificate and knows no SHA-1 fingerprints. Messages can be lost, because
+ * syslog has no receipt. See docs/logging-contract.md.
  *
  * Every function is for thread context, and may be called from any thread but the log thread.
  */
@@ -58,11 +58,17 @@ typedef struct {
     uint16_t port;      /**< Such as CRUX_SYSLOG_DEFAULT_PORT. */
 
     /** The name in the server's certificate. Required with authorities, and checked then. It is
-     * also sent to the server (Server Name Indication). NULL for none. */
+     * also sent to the server (Server Name Indication). NULL for none.
+     *
+     * With authorities it must be a full DNS name, such as syslog.example.com. An IP address or a
+     * name without a dot is not refused by crux_syslog_start(), but each attempt to connect fails
+     * with CRUX_SYSLOG_ERROR_TLS. In the certificate, a wildcard can stand for the first label:
+     * *.example.com. */
     const char *server_name;
 
     /** A server with one of these certificates is accepted, whatever name, dates or issuer the
-     * certificate has. Its key must be an ECDSA key. */
+     * certificate has. Its key must be an ECDSA key, as with authorities, on a curve that the
+     * image's TLS library has: P-256, unless the image adds others. */
     const crux_syslog_fingerprint_t *fingerprints;
     size_t fingerprint_count; /**< At most CRUX_SYSLOG_TRUST_MAX. */
 
@@ -76,7 +82,9 @@ typedef enum {
     CRUX_SYSLOG_OFF = 0,     /**< Not started, or stopped: messages wait in the queue. Also after a
                                   fatal error, for good. */
     CRUX_SYSLOG_WAITING = 1, /**< Started, and no attempt to connect has ended yet. */
-    CRUX_SYSLOG_CONNECTED = 2, /**< The last connection was made and has shown no error. */
+    CRUX_SYSLOG_CONNECTED = 2, /**< The last connection was made and has shown no error. Only
+                                    sending shows one: with no messages, a lost server is not
+                                    noticed. */
     CRUX_SYSLOG_FAILED = 3 /**< No connection. The next attempt follows after 5 seconds, and later
                                 after up to 6 minutes. */
 } crux_syslog_state_t;
@@ -87,12 +95,14 @@ typedef enum {
     CRUX_SYSLOG_ERROR_NO_CLOCK = 1,    /**< Authorities need a set clock. */
     CRUX_SYSLOG_ERROR_NETWORK = 2,     /**< The server's address and port did not answer. */
     CRUX_SYSLOG_ERROR_TLS = 3,         /**< The two sides found no common TLS version or cipher, the
-                                            server asked for a client certificate, or TLS failed.
+                                            server asked for a client certificate, the server name
+                                            is not a full DNS name, or TLS failed.
                                             Some servers only end the connection then: CLOSED. */
     CRUX_SYSLOG_ERROR_CERTIFICATE = 4, /**< The server is not the one that the configuration names,
                                             or its key is not an ECDSA key. */
     CRUX_SYSLOG_ERROR_TIMEOUT = 5,     /**< The server did not answer or read in time. */
-    CRUX_SYSLOG_ERROR_CLOSED = 6,      /**< The server or the network ended the connection. */
+    CRUX_SYSLOG_ERROR_CLOSED = 6,      /**< The server or the network ended the connection, or
+                                            the device had no free network transmit buffer. */
     CRUX_SYSLOG_ERROR_RESOURCES = 7    /**< Out of memory or sockets. */
 } crux_syslog_error_t;
 
