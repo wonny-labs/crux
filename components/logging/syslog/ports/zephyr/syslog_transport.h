@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-/* Private to the remote syslog output on Zephyr: the one TLS connection. Nothing in
- * Crux implements it yet; tests/logging/zephyr/syslog has a fake.
+/* Private to the remote syslog output on Zephyr: the one TLS connection. syslog_tls_wolfssl.c
+ * implements it; tests/logging/zephyr/syslog has a fake.
  *
  * Only the sending thread calls these. Each returns within a time limit of its own, whatever the
  * server does. The connection accepts no TLS version below 1.2, never sends in clear text, and

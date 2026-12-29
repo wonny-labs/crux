@@ -65,7 +65,8 @@ The notes also name one flaw without a CVE, in dual-algorithm certificates. That
 
 **What would turn a "no" into "applies".** Client certificates on a listener, a TLS client component, a wolfSSL
 settings file, `CONFIG_WOLFPSA_AES_FAST`, or a product image that uses wolfSSL without wolfPSA and without
-`CONFIG_WOLFSSL_AES_CONSTANT_TIME`. Each needs a new review.
+`CONFIG_WOLFSSL_AES_CONSTANT_TIME`. Each needs a new review. The first TLS client component is
+reviewed in [section 7](#7-the-client-role).
 
 **Not established.** The resolved `.config` of a wolf image built with the new pin was not read. The configuration is
 read from the files. For the AES core it agrees with the resolved 5.9.4 `.config` files of the RT1060 management
@@ -184,3 +185,29 @@ script's "archive ok" line compares that tree, and the archive's download SHA-25
 | Author and date | Claude Code agent (`claude-opus-5-5`), 21 December 2026 |
 | Reviewer | Independent `reviewer` agent, recorded in the pull request |
 | Release notes line | wolfSSL 5.9.4 to 5.9.6, for the 19 CVEs of section 2. None reaches a management image that Crux composes. See this review |
+
+## 7. The client role
+
+Added 28 December 2026 for `CONFIG_CRUX_SYSLOG`, the first Crux component that is a TLS client
+([contract](logging-contract.md#remote-syslog)). It is off by default. The rows of section 2 that a client can change:
+
+| CVE | What the client does | Applies |
+| --- | --- | --- |
+| CVE-2026-118098 | As section 2: an image without wolfPSA sets `CONFIG_WOLFSSL_AES_CONSTANT_TIME=y` | no, with that setting |
+| CVE-2026-150192 | It verifies a peer certificate, which is the condition of the advisory. It never calls `wolfSSL_clear()`: each connection has a new context and a new session object, freed at its end (`syslog_tls_wolfssl.c`) | no |
+| CVE-2026-154343, -154342 | Both concern a server that requires client certificates | no |
+| CVE-2026-150191, -154341, -154296 | It calls none of these functions. `OPENSSL_EXTRA` and alternative chains stay off | no |
+| CVE-2026-154295 | It accepts TLS 1.2. `HAVE_SECURE_RENEGOTIATION` stays off | no |
+| CVE-2026-151872 | It is a client. `HAVE_ANON` stays off, and it offers four named cipher suites, each with a certificate | no |
+| The other rows | The client uses none of these parts | no |
+
+The client keeps no session for the next connection. wolfSSL's session cache and session tickets are on by default in
+the module, but the client neither reads nor sets a session, and each connection has a context of its own. So every
+connection checks the server's certificate again.
+
+**What would change this:** `OPENSSL_EXTRA`, a wolfSSL settings file (the option refuses one), resumption, a client
+certificate, or an authority that is fetched and not built in or set by an administrator.
+
+**Not established.** Whether TLS 1.3 accepts an RSA certificate: `CONFIG_WOLFSSL_RSA` is on by default, and the cipher
+list limits the certificate only in TLS 1.2. The client has not been built or run, and its heap and stack are not
+measured. Revocation is not checked.

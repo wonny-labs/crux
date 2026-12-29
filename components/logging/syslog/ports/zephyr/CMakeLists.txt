@@ -11,9 +11,9 @@ if(CONFIG_LOG_TIMESTAMP_USE_REALTIME)
                         "since the start of the system, and adds the wall time itself")
 endif()
 # No image sends its log in clear text, or nowhere, by mistake. A test brings a transport of its own.
-if(NOT CONFIG_ZTEST)
-    message(FATAL_ERROR "CONFIG_CRUX_SYSLOG has no TLS connection yet (syslog_transport.h), so only a test image "
-                        "can use it")
+if(NOT CONFIG_CRUX_SYSLOG_TRANSPORT_WOLFSSL AND NOT CONFIG_ZTEST)
+    message(FATAL_ERROR "CONFIG_CRUX_SYSLOG needs a TLS transport: CONFIG_CRUX_SYSLOG_TRANSPORT_WOLFSSL, which "
+                        "needs CONFIG_WOLFSSL from the crux-secure-management west group and CONFIG_CRUX_TIME")
 endif()
 
 add_library(crux_syslog INTERFACE)
@@ -22,6 +22,10 @@ add_library(crux::syslog ALIAS crux_syslog)
 target_link_libraries(crux_syslog INTERFACE crux::base crux::logging)
 
 add_library(crux_syslog_zephyr STATIC ../../src/syslog_core.c ../../src/syslog_format.c syslog_zephyr.c)
+if(CONFIG_CRUX_SYSLOG_TRANSPORT_WOLFSSL)
+    target_sources(crux_syslog_zephyr PRIVATE syslog_tls_wolfssl.c)
+    target_link_libraries(crux_syslog_zephyr PRIVATE wolfSSL)
+endif()
 # The core uses the types of Crux Time also in an image without CONFIG_CRUX_TIME, which has no crux::time.
 target_include_directories(crux_syslog_zephyr PRIVATE ../../src ../../../src ../../../ports/zephyr
     ../../../../time/include)
