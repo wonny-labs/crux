@@ -37,6 +37,10 @@ bool flood_ethernet_receive(const uint8_t *frame, size_t length);
  * the driver shows them. */
 uint32_t flood_ethernet_overruns(void);
 
+/* Frames on which the driver spent its time since the start, also those that found no packet
+ * buffer. */
+uint32_t flood_ethernet_frames_read(void);
+
 /* Two more Ethernet interfaces, which carry no frame: one without IPv4, as Zephyr leaves the
  * conduit of a switch (subsys/net/l2/ethernet/dsa/dsa_core.c), and one more than the image has IPv4
  * for. */

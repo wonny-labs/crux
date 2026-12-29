@@ -9,3 +9,8 @@ tests:
   # 15 s of floods at the full rate of 100 Mbit/s are 2.2 million frames, so the run needs real time.
   crux.framework.native_sim.network_flood:
     timeout: 600
+  # The same floods, and longer ones that need more than all the processor time, with the receive limit.
+  crux.framework.native_sim.network_flood.receive_limit:
+    timeout: 600
+    extra_configs:
+      - CONFIG_CRUX_NETIF_RECEIVE_LIMIT=y
