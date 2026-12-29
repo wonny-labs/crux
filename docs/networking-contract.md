@@ -141,7 +141,8 @@ up/down, address setter, DHCP control, gateway/mask query or subscriptions exist
 
 For a product that needs to see in its log that its network was flooded. `CONFIG_CRUX_NETIF_FLOOD_LOG`
 (Zephyr only, off by default, experimental) writes one line when a flood of received frames starts and one
-when it ends. **It only observes. It limits no frame, and it does not protect the device.**
+when it ends. **It only observes. It limits no frame, and it does not protect the device**: that is the
+[receive limit](#receive-limit).
 
 Once a second the system work queue reads the receive counters of the Ethernet interfaces through Zephyr's
 [Ethernet statistics](https://docs.zephyrproject.org/latest/connectivity/networking/api/net_stats.html).
@@ -168,8 +169,57 @@ Otherwise application threads can delay the readings, and a short flood disappea
 148,810 frames per second, the most that 100 Mbit/s carries, on `native_sim`. The processor time of a frame is an
 input of that test, not a measurement. It checks that with 2 µs per frame in the driver the control thread keeps its
 period and the network answers within a second after the flood, and that the control thread stops when the frames
-need more time than the rate leaves. Which of the two a board shows, and which protection fits, needs a measurement
-on that board.
+need more time than the rate leaves. Which of the two a board shows needs a measurement on that board.
+
+## Receive limit
+
+For a product whose control must go on when its network is flooded. `CONFIG_CRUX_NETIF_RECEIVE_LIMIT` (Zephyr only,
+off by default, experimental) keeps the threads above Zephyr's network receive thread running. The network may slow
+down or stop during the flood, and comes back by itself. **No board has run it.**
+
+By default Zephyr handles received frames on cooperative threads, which run before every application thread. Enough
+frames then take all the processor time, and a watchdog resets the device. With the option:
+
+1. The network receive thread is preemptible, at priority 13 by default (`CONFIG_NET_TC_RX_THREAD_BASE_PRIO`). It
+   waits while a thread with a smaller number has work, and gives no packet back to the driver meanwhile.
+2. The Ethernet driver soon finds no free packet. It then pauses, and the controller drops the frames.
+
+| Question | Answer |
+| --- | --- |
+| Which threads go on? | Those with a priority number below the receive thread's: the application, the supervisor and the services of the framework, up to its reboot thread at 12. The HTTP server, Zephyr's network event thread, SSH and the log output (14) wait, and the file log (13) shares the time that is left. A flood of more than about a minute can therefore raise the framework's [alarm](framework/capabilities.md#alarm-without-a-reset) about SSH, which does not reset the device |
+| How much time can a flood still take from them? | The driver reads at most `CONFIG_NET_PKT_RX_COUNT` frames at once, plus one frame for each port and pause. With `c` for the driver's time per frame, a thread on a device with one port starts at most (`CONFIG_NET_PKT_RX_COUNT` + 1) × `c` late, and then loses at most about `c` in each pause. `c` is not measured on any board. Only as an example, with 64 packets and an assumed `c` of 10 µs, the start is at most 0.65 ms late |
+| How long is a pause? | One system tick in `eth_nxp_enet.c` (RT1060), and up to 20 ms in `eth_nxp_imx_netc.c` (RT1180), both at v4.5.0. A shorter tick gives the RT1060 more to do in a flood |
+| Which drivers does it need? | One that stops reading when no packet is free. The two above do. **Others were not checked, and the build does not refuse them** |
+| What does it change without a flood? | A busy thread above the receive thread now delays the network, and one that never waits stops it. With the option, Zephyr's HTTP server and event thread run at 14, and its TCP work queue at 2, preemptible: above the application band (3 to 6), but below a thread at 0 or 1. Two or more transmit threads (`CONFIG_NET_TC_TX_COUNT`) need a higher `CONFIG_NET_TC_TX_THREAD_BASE_PRIO`; the build says which |
+| Can the product choose the priority? | Yes, with `CONFIG_NET_TC_RX_THREAD_BASE_PRIO`. It must stay below every thread that has to go on. The build refuses a value that would stop a Crux service worker or the framework's reboot thread, and other settings with which the limit does not hold. It does not know the threads of the application |
+
+**What it does not cover:**
+
+- Frames that give their packet back at once or take none: a wrong checksum or length, or an interface that is
+  administratively down. The drivers read these without a pause.
+- A thread that waits for network data. It gets less data, or none.
+- The time in interrupts.
+- A connection or request flood within the received frames
+  ([C18](framework/design/framework-platform-gaps.md#c18-request-rate-limit)).
+
+The option excludes `CONFIG_NET_PKT_FILTER`. Zephyr's packet filter drops a frame on the driver's thread, which gives
+the packet back at once, so the driver would not pause.
+
+| Choice | Label | Source |
+| --- | --- | --- |
+| Stop the input while the queue behind it is full, and try again after a time | Standard practice | Mogul and Ramakrishnan, [Eliminating Receive Livelock in an Interrupt-Driven Kernel](https://www.usenix.org/legacy/publications/library/proceedings/sd96/mogul.html), section 6.6.1 |
+| A preemptible receive thread with its own priority | Documented but optional | Zephyr v4.5.0, `subsys/net/ip/Kconfig`: `NET_TC_THREAD_PREEMPTIVE`, `NET_TC_THREAD_PRIO_CUSTOM` |
+| Priority 13, and the refusals of the build | Project-specific | [Priority bands](framework/design/framework-spec.md#74-priority-bands-reference-configuration) of the framework |
+
+The main alternative is a budget of frames for each round of the driver, as in
+[Linux NAPI](https://docs.kernel.org/networking/napi.html). It needs a change of Zephyr's driver, and is not enough
+alone: the RT1180's driver has a budget, but then yields only to threads of its own priority or above.
+
+The scenario `network_flood.receive_limit` runs the floods above, and two that need more than all the processor time
+for 5 seconds. It checks that the control thread keeps its period with 3 ms of work in every 10 ms, that the watchdog
+does not reset the device, and that the network answers within a second after the flood. `native_sim` runs code in no
+simulated time, so the times of a frame are inputs of the test here too. It shows neither the real driver nor the
+cost of a frame, an interrupt or a thread switch.
 
 ## Configurations, assumptions and unsupported scope
 
