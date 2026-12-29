@@ -15,3 +15,13 @@ zephyr_library_include_directories(
 zephyr_library_link_libraries(crux::base)
 add_dependencies(crux_netif_provider zephyr_generated_headers)
 target_compile_options(crux_netif_provider PRIVATE -Wall -Wextra -Werror)
+if(CONFIG_CRUX_NETIF_FLOOD_LOG)
+    if(CONFIG_CRUX_NETIF_FLOOD_FRAMES_PER_S EQUAL 0)
+        message(FATAL_ERROR "CONFIG_CRUX_NETIF_FLOOD_LOG needs CONFIG_CRUX_NETIF_FLOOD_FRAMES_PER_S, a rate "
+                            "well above the highest normal traffic of the product")
+    endif()
+    target_sources(crux_netif_provider PRIVATE
+        "${CMAKE_CURRENT_LIST_DIR}/../../src/receive_flood.c"
+        "${CMAKE_CURRENT_LIST_DIR}/receive_flood_zephyr.c")
+    target_link_libraries(crux_netif_provider PRIVATE crux::logging)
+endif()
