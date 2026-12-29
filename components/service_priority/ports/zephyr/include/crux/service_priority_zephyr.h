@@ -20,9 +20,9 @@
  * reports at each of its steps. A thread that is not started never reports, with one exception:
  * crux_reboot_work_once() reports each step of its settle wait as
  * CRUX_SERVICE_THREAD_REBOOT_WORKER on whatever thread calls it, also when the reboot worker was
- * not started. The HTTP server thread and the SSH threads are not Crux service threads, so they do
- * not report here. A report shows that the thread passed through its loop; it does not show that
- * the service did what it should.
+ * not started. The HTTP server thread is not a Crux service thread, so it does not report here. A
+ * report shows that the thread passed through its loop; it does not show that the service did what
+ * it should.
  *
  * CRUX_SERVICE_THREAD_UPDATE is not a thread. A call of the update agent reports it from its
  * caller's thread. It reports once when the call begins its work, between two sector operations,
@@ -31,7 +31,15 @@
  * With CONFIG_CRUX_UPDATE_AGENT_MANAGEMENT, a call that a serial command made also reports
  * CRUX_SERVICE_THREAD_CLI_CONSOLE, because the console thread is inside that call.
  *
- * The intended use is one task watchdog channel per started thread, fed from the function. See
+ * CRUX_SERVICE_THREAD_SSH stands for all threads of the SSH server, SFTP included. The listener
+ * reports it, and only when every live connection has also passed through its loop since the last
+ * report, so one connection that hangs ends the reports. One step of a connection, such as a
+ * command or a file operation, can take longer than a second. While such a step is an update, the
+ * update reports CRUX_SERVICE_THREAD_UPDATE. An image without CONFIG_CRUX_THREAD does not report
+ * it.
+ *
+ * The intended use is one task watchdog channel per started thread, fed from the function, or an
+ * age that the supervisor checks where a hang must not reset the device. See
  * docs/composition-interfaces.md and the supervision recipe it links.
  */
 
@@ -41,8 +49,8 @@
 extern "C" {
 #endif
 
-/** The Crux service threads, and one activity that runs on its caller's thread. The values are
- * stable within a release and start at zero. */
+/** The Crux service threads, one activity that runs on its caller's thread, and the SSH server. The
+ * values are stable within a release and start at zero. */
 typedef enum {
     CRUX_SERVICE_THREAD_SECURITY_EVENT_DRAIN,    /**< crux_security_event_start() */
     CRUX_SERVICE_THREAD_REBOOT_WORKER,           /**< crux_reboot_start_worker() */
@@ -51,7 +59,8 @@ typedef enum {
     CRUX_SERVICE_THREAD_WEB_MANAGEMENT_WORKER,   /**< crux_web_management_start_worker() */
     CRUX_SERVICE_THREAD_CLI_CONSOLE,             /**< crux_cli_serial_start() */
     CRUX_SERVICE_THREAD_UPDATE,                  /**< A call of the update agent, not a thread. */
-    CRUX_SERVICE_THREAD_COUNT                    /**< The number of identifiers, not a thread. */
+    CRUX_SERVICE_THREAD_SSH,  /**< crux_ssh_start(): all threads of the server. */
+    CRUX_SERVICE_THREAD_COUNT /**< The number of identifiers, not a thread. */
 } crux_service_thread_t;
 
 /**

@@ -54,8 +54,8 @@ function(crux_framework_network_settings_check)
                             "address: leave CONFIG_CRUX_SSH_BIND_ADDRESS empty, or set "
                             "CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS=n")
     endif()
-    # Not for time synchronisation as a start prerequisite: it never reports healthy, so it holds the
-    # application with a static address too, and DHCP changes nothing.
+    # Not for time synchronisation as a start prerequisite: its first query comes after the check of the
+    # prerequisites, so it holds the application at the start with a static address too.
     if(CONFIG_CRUX_NETWORK_SETTINGS_DHCP AND CONFIG_CRUX_FRAMEWORK_PREREQUISITE_NETWORK)
         message(FATAL_ERROR "With DHCP the application would not start until a server gives an address: "
                             "set CONFIG_CRUX_FRAMEWORK_PREREQUISITE_NETWORK=n, or "

@@ -19,7 +19,8 @@
 
 #define NAME_SIZE 32u
 
-static crux_framework_fault_t armed;
+/* Atomic, so that a thread that runs while a scenario arms a fault also sees its name. */
+static atomic_int armed;
 static char armed_name[NAME_SIZE];
 static atomic_bool fatal_taken;
 /* One bit per service_id_t that reads as failed. */
@@ -81,30 +82,31 @@ int crux_framework_inject(crux_framework_fault_t fault, const char *name)
         break;
     case CRUX_FRAMEWORK_FAULT_FATAL:
     case CRUX_FRAMEWORK_FAULT_NONE:
-        armed_name[0] = '\0';
+        /* The name stays, because another thread may be comparing it. */
         break;
     default:
         return -1;
     }
-    armed = fault;
+    atomic_store(&armed, (int)fault);
     return 0;
 }
 
 bool crux_framework_inject_step_stalls(const char *step)
 {
-    return armed == CRUX_FRAMEWORK_FAULT_STEP_STALL && step != NULL &&
+    return atomic_load(&armed) == (int)CRUX_FRAMEWORK_FAULT_STEP_STALL && step != NULL &&
            strcmp(step, armed_name) == 0;
 }
 
 bool crux_framework_inject_thread_stalls(const char *thread)
 {
-    return armed == CRUX_FRAMEWORK_FAULT_THREAD_STALL && thread != NULL &&
+    return atomic_load(&armed) == (int)CRUX_FRAMEWORK_FAULT_THREAD_STALL && thread != NULL &&
            strcmp(thread, armed_name) == 0;
 }
 
 bool crux_framework_inject_fatal_due(void)
 {
-    return armed == CRUX_FRAMEWORK_FAULT_FATAL && !atomic_exchange(&fatal_taken, true);
+    return atomic_load(&armed) == (int)CRUX_FRAMEWORK_FAULT_FATAL &&
+           !atomic_exchange(&fatal_taken, true);
 }
 
 bool crux_framework_inject_service_down(int service)

@@ -43,7 +43,7 @@
 #include "../../src/time_sync_port.h"
 #ifdef CONFIG_CRUX_FRAMEWORK_SUPERVISION
 #include "../../src/fault_injection.h"
-#include "../../src/supervisor_port.h"
+#include "../../src/service_alarm.h"
 #endif
 
 #include <errno.h>
@@ -72,23 +72,21 @@ static void (*thread_entry)(void);
 static bool started;
 
 #ifdef CONFIG_CRUX_FRAMEWORK_SUPERVISION
-/* The thread's task watchdog channel (specification section 4.3): it feeds before and after each
- * query and once per slice of a sleep. A query can run past its timeout by up to one round of the
- * library (1600 ms, see above), so the reload period covers the timeout, that round and one slice,
- * with a margin. */
+/* The thread has no task watchdog channel: a hang of it raises an alarm and does not reset the
+ * device (service_alarm.h, specification section 4.3). It reports its progress before and after
+ * each query and once per slice of a sleep. A query can run past its timeout by up to one round of
+ * the library (1600 ms, see above), so the limit covers the timeout, that round and one slice, with
+ * a margin. */
 #define TIME_SYNC_SLICE_MS 1000u
-#define TIME_SYNC_RELOAD_MS                                                                        \
+#define TIME_SYNC_ALARM_MS                                                                         \
     ((uint32_t)CONFIG_CRUX_FRAMEWORK_TIME_TIMEOUT_MS + 1600u + 2u * TIME_SYNC_SLICE_MS + 2000u)
-static int channel = -1;
 
-static void feed(void)
+static void report_progress(void)
 {
-    if (crux_framework_inject_thread_stalls("time")) {
-        crux_framework_supv_port_stall();
+    if (!crux_framework_inject_thread_stalls("time")) {
+        crux_framework_alarm_progress(SERVICE_ALARM_TIME);
     }
-    crux_framework_supv_port_feed_channel(channel);
 }
-
 #endif
 
 time_sync_sample_result_t crux_framework_time_sync_port_query(const char *server,
@@ -101,11 +99,11 @@ time_sync_sample_result_t crux_framework_time_sync_port_query(const char *server
         return TIME_SYNC_SAMPLE_ERROR;
     }
 #ifdef CONFIG_CRUX_FRAMEWORK_SUPERVISION
-    feed();
+    report_progress();
 #endif
     const int result = sntp_simple(server, timeout_ms, &answer);
 #ifdef CONFIG_CRUX_FRAMEWORK_SUPERVISION
-    feed();
+    report_progress();
 #endif
 
     if (result == 0) {
@@ -130,11 +128,11 @@ void crux_framework_time_sync_port_msleep(uint32_t ms)
     while (left > 0u) {
         const uint32_t slice = left < TIME_SYNC_SLICE_MS ? left : TIME_SYNC_SLICE_MS;
 
-        feed();
+        report_progress();
         (void)k_sleep(K_MSEC(slice));
         left -= slice;
     }
-    feed();
+    report_progress();
 }
 #else
 void crux_framework_time_sync_port_msleep(uint32_t ms)
@@ -149,7 +147,7 @@ static void time_sync_thread_run(void *unused0, void *unused1, void *unused2)
     (void)unused1;
     (void)unused2;
 #ifdef CONFIG_CRUX_FRAMEWORK_SUPERVISION
-    channel = crux_framework_supv_port_add_channel("time", TIME_SYNC_RELOAD_MS);
+    crux_framework_alarm_start(SERVICE_ALARM_TIME, TIME_SYNC_ALARM_MS);
 #endif
     thread_entry();
 }

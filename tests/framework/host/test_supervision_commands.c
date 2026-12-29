@@ -23,11 +23,14 @@
 #ifdef CONFIG_CRUX_FRAMEWORK_FAULT_COMMAND
 #include "supervisor_port.h"
 #endif
-#ifdef CONFIG_CRUX_FRAMEWORK_UPDATE
+#ifdef CONFIG_CRUX_FRAMEWORK_ACCESS
+#include "service_alarm.h"
 #include "service_progress.h"
-#include "update_start.h"
 
 #include <crux/service_priority_zephyr.h>
+#endif
+#ifdef CONFIG_CRUX_FRAMEWORK_UPDATE
+#include "update_start.h"
 #endif
 
 #include <crux/logging.h>
@@ -60,7 +63,7 @@ static struct {
     int events;
     crux_security_event_t event;
     const char *refusal; /* of the framework's policy, or NULL */
-#ifdef CONFIG_CRUX_FRAMEWORK_UPDATE
+#ifdef CONFIG_CRUX_FRAMEWORK_ACCESS
     crux_service_progress_t progress;
     int update_reports;
     int reboot_reports;
@@ -141,7 +144,7 @@ const reboot_policy_port_t *crux_framework_reboot_policy_port(void)
     return NULL;
 }
 
-#ifdef CONFIG_CRUX_FRAMEWORK_UPDATE
+#ifdef CONFIG_CRUX_FRAMEWORK_ACCESS
 crux_status_t crux_service_progress_register(crux_service_progress_t progress, void *context)
 {
     CHECK(context == NULL);
@@ -155,6 +158,9 @@ void crux_framework_progress_report(service_thread_t thread)
     fake.thread_reports++;
 }
 
+#endif
+
+#ifdef CONFIG_CRUX_FRAMEWORK_UPDATE
 void crux_framework_update_progress(void)
 {
     fake.update_reports++;
@@ -325,6 +331,86 @@ static void test_the_reports_of_the_update_agent_reach_the_interlock(void)
 }
 #endif
 
+#ifdef CONFIG_CRUX_FRAMEWORK_ACCESS
+#ifdef CONFIG_CRUX_FRAMEWORK_SSH
+#define SSH_LIMIT_MS 60000u
+
+/* A supervisor check at that time: 1 when it raises the alarm of SSH, -1 when it ends it, else 0.
+ */
+static int ssh_alarm_at(uint64_t now_ms)
+{
+    service_alarm_report_t report = {0};
+
+    if (!crux_framework_alarm_check(SERVICE_ALARM_SSH, now_ms, &report)) {
+        return 0;
+    }
+    return report.late ? 1 : -1;
+}
+#endif
+
+/* A hang of SSH raises an alarm and has no watchdog channel. A command over SSH that applies an
+ * update holds its connection for longer than the alarm allows, so an update prevents the alarm. It
+ * says nothing about a connection that already hangs, so only SSH itself ends the alarm. */
+static void test_an_update_prevents_the_alarm_of_ssh_and_does_not_end_it(void)
+{
+    reset(CRUX_REBOOT_OK, CRUX_CLI_OK);
+    CHECK(crux_framework_compose_progress_start() == 0 && fake.progress != NULL);
+    if (fake.progress == NULL) {
+        return;
+    }
+#ifdef CONFIG_CRUX_FRAMEWORK_SSH
+    crux_framework_alarm_start(SERVICE_ALARM_SSH, SSH_LIMIT_MS);
+    CHECK(ssh_alarm_at(0u) == 0);
+    fake.progress(CRUX_SERVICE_THREAD_SSH, NULL);
+    CHECK(ssh_alarm_at(50000u) == 0);
+    fake.progress(CRUX_SERVICE_THREAD_UPDATE, NULL);
+    CHECK(ssh_alarm_at(100000u) == 0);
+    CHECK(ssh_alarm_at(100000u + SSH_LIMIT_MS) == 0);
+
+    /* The console is no progress of SSH. */
+    CHECK(fake.thread_reports == 0);
+    fake.progress(CRUX_SERVICE_THREAD_CLI_CONSOLE, NULL);
+    CHECK(fake.thread_reports == 1);
+    CHECK(ssh_alarm_at(100001u + SSH_LIMIT_MS) == 1);
+
+    fake.progress(CRUX_SERVICE_THREAD_UPDATE, NULL);
+    CHECK(ssh_alarm_at(200000u) == 0 && crux_framework_alarm_late(SERVICE_ALARM_SSH));
+    fake.progress(CRUX_SERVICE_THREAD_SSH, NULL);
+    CHECK(ssh_alarm_at(201000u) == -1 && !crux_framework_alarm_late(SERVICE_ALARM_SSH));
+    /* What the update reported during the alarm does not count after it. */
+    CHECK(ssh_alarm_at(201001u + SSH_LIMIT_MS) == 1);
+    crux_framework_alarm_stop(SERVICE_ALARM_SSH);
+#else
+    fake.progress(CRUX_SERVICE_THREAD_SSH, NULL);
+    CHECK(fake.thread_reports == 0);
+#endif
+}
+#endif
+
+/* SSH is no service that an application can require, so it has an item of its own. */
+static void test_the_status_shows_ssh_only_in_an_image_with_it(void)
+{
+    size_t count = 0u;
+    const crux_mgmt_status_item_t *items = crux_framework_compose_status_items(NULL, 0u, &count);
+    const crux_mgmt_status_item_t *ssh = NULL;
+
+    CHECK(items != NULL);
+    for (size_t index = 0u; items != NULL && index < count; index++) {
+        if (strcmp(items[index].name, "device.health.ssh") == 0) {
+            ssh = &items[index];
+        }
+    }
+#ifdef CONFIG_CRUX_FRAMEWORK_SSH
+    crux_mgmt_status_value_t value = {.type = CRUX_MGMT_STATUS_BOOL};
+
+    CHECK(ssh != NULL && strcmp(ssh->permission, CRUX_MGMT_STATUS_PERMISSION_READ) == 0);
+    CHECK(ssh != NULL && ssh->read(ssh->context, &value) == CRUX_OK);
+    CHECK(value.type == CRUX_MGMT_STATUS_TEXT && strcmp(value.data.text, "ssh health") == 0);
+#else
+    CHECK(ssh == NULL);
+#endif
+}
+
 #ifdef CONFIG_CRUX_FRAMEWORK_FAULT_COMMAND
 static void test_the_fault_command_has_the_permission_of_reboot_and_the_serial_channel_only(void)
 {
@@ -375,6 +461,10 @@ int main(void)
 #ifdef CONFIG_CRUX_FRAMEWORK_UPDATE
     test_the_reports_of_the_update_agent_reach_the_interlock();
 #endif
+#ifdef CONFIG_CRUX_FRAMEWORK_ACCESS
+    test_an_update_prevents_the_alarm_of_ssh_and_does_not_end_it();
+#endif
+    test_the_status_shows_ssh_only_in_an_image_with_it();
     test_the_policy_gives_crux_reboot_its_reason();
     test_the_help_of_a_factory_reset_fits_the_image();
     test_an_accepted_factory_reset_says_so();

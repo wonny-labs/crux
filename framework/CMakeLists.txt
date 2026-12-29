@@ -124,6 +124,7 @@ if(CONFIG_CRUX_FRAMEWORK)
             "${crux_framework_root}/framework/src/boot_record.c"
             "${crux_framework_root}/framework/src/device_state.c"
             "${crux_framework_root}/framework/src/recovery.c"
+            "${crux_framework_root}/framework/src/service_alarm.c"
             "${crux_framework_root}/framework/src/supervision.c"
             "${crux_framework_root}/framework/ports/zephyr/app_zephyr.c"
             "${crux_framework_root}/framework/ports/zephyr/fatal_zephyr.c"

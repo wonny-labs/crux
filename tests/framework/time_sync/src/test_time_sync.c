@@ -11,9 +11,9 @@
  *
  * One image runs the cases in order (ztest runs them in alphanumerical order), because the start
  * function runs once per program and Crux Time keeps its state. Everything from the first answer on
- * is one case (test_05) of six steps: with CONFIG_ZTEST, Zephyr's lib/os/clock.c registers a ztest
- * rule that resets the realtime clock offset to 0 after every case, so a case boundary after the
- * clock is set would put the native clock back at 1970, and Crux Time would then read a value
+ * is one case (test_05) of seven steps: with CONFIG_ZTEST, Zephyr's lib/os/clock.c registers a
+ * ztest rule that resets the realtime clock offset to 0 after every case, so a case boundary after
+ * the clock is set would put the native clock back at 1970, and Crux Time would then read a value
  * outside its range and drop the time. Before the first answer nothing is set, and the cases stay
  * apart. The responder answers one poll of
  * the framework at a time, in the order of `script` below: a kiss-o'-death, a late answer and two
@@ -30,6 +30,7 @@
 #include <string.h>
 
 #include <crux/app.h>
+#include <crux/framework_test.h>
 #include <crux/status.h>
 #include <crux/time.h>
 #include <zephyr/device.h>
@@ -38,6 +39,9 @@
 #include <zephyr/logging/log_ctrl.h>
 #include <zephyr/net/socket.h>
 #include <zephyr/ztest.h>
+
+#include "../../../../framework/src/device_state.h"
+#include "../../../../framework/src/framework_status.h"
 
 #define LOG_UART DEVICE_DT_GET(DT_NODELABEL(logging_test))
 
@@ -267,6 +271,15 @@ static const char *wait_for(const char *line, unsigned int count, int32_t limit_
     return log;
 }
 
+/* What the status service shows as device.health.time. */
+static void expect_health(const char *expected)
+{
+    char health[32];
+
+    crux_framework_status_health(SERVICE_TIME, health, sizeof health);
+    zassert_str_equal(expected, health);
+}
+
 static int64_t total_ns(crux_realtime_t time)
 {
     return time.seconds * NS_PER_SECOND + (int64_t)time.nanoseconds;
@@ -305,6 +318,7 @@ ZTEST(time_sync, test_01_the_framework_starts_time_synchronisation)
     zassert_not_null(strstr(log, "time sync started server=127.0.0.1 interval=16 s timeout=600 ms "
                                  "stale=60 s threshold=100 ms max_step=1000 ms"),
                      "%s", log);
+    expect_health("degraded");
 }
 
 /* A kiss-o'-death sets nothing: the clock stays unset and the reason is reported. */
@@ -380,6 +394,7 @@ static void step_05_the_first_answer_sets_the_clock_synchronised_from_an_externa
                  (long long)off);
     zassert_equal(1u, occurrences(log, "action=apply-set"), "%s", log);
     zassert_equal(1, atomic_get(&requests[ENTRY_FIRST]), "the library sent more than one request");
+    expect_health("healthy");
 }
 
 /* An answer about 50 ms from a synchronised clock is left alone, and the clock stays synchronised.
@@ -428,6 +443,7 @@ static void step_08_a_large_step_is_refused_and_synchronisation_is_lost(void)
     zassert_true(now.timestamp.seconds < last_answer_seconds - 3000,
                  "the clock moved to %lld, the answer was %lld", (long long)now.timestamp.seconds,
                  (long long)last_answer_seconds);
+    expect_health("degraded");
 }
 
 /* The next in-range answer after the refused step sets the clock again, whatever it says. */
@@ -444,11 +460,34 @@ static void step_09_the_next_answer_synchronises_again(void)
                  (long long)last_answer_seconds);
     zassert_equal(1u, occurrences(log, "sync action=refuse-step reason=step-too-large"), "%s", log);
     zassert_equal(3u, occurrences(log, "action=apply-set"), "%s", log);
+    expect_health("healthy");
+}
+
+/* A thread that makes no progress gives one warning, and the device goes on: its health is degraded
+ * until the progress returns, and nothing resets (specification section 4.3). The limit of this
+ * image is 6200 ms, and the wait covers more than one pass after it. */
+static void step_10_a_hang_of_the_thread_gives_an_alarm_and_no_reset(void)
+{
+    static const char alarm[] = "no progress service=time age=";
+    static const char recovered[] = "progress again service=time after=";
+
+    zassert_equal(0u, occurrences(drain_log(), alarm));
+    zassert_ok(crux_framework_inject(CRUX_FRAMEWORK_FAULT_THREAD_STALL, "time"));
+    wait_for(alarm, 1, 10 * 1000);
+    expect_health("degraded");
+    k_msleep(10 * 1000);
+    zassert_equal(1u, occurrences(drain_log(), alarm), "%s", log_text);
+    zassert_equal(0u, occurrences(log_text, recovered), "%s", log_text);
+    zassert_equal(0u, occurrences(log_text, "fault latched"), "%s", log_text);
+
+    zassert_ok(crux_framework_inject(CRUX_FRAMEWORK_FAULT_NONE, NULL));
+    wait_for(recovered, 1, 5 * 1000);
+    expect_health("healthy");
 }
 
 /* A clock that no answer confirms for longer than the stale age is marked not synchronised, once,
  * and stays valid; the timeout after that clears nothing more. */
-static void step_10_a_synchronised_clock_goes_stale_once_when_no_answer_confirms_it(void)
+static void step_11_a_synchronised_clock_goes_stale_once_when_no_answer_confirms_it(void)
 {
     const char *log = wait_for("sync action=mark-stale reason=timeout", 1, WAIT_STALE_MS);
     const unsigned int timeouts = occurrences(log, "sync action=no-action reason=timeout");
@@ -465,6 +504,7 @@ static void step_10_a_synchronised_clock_goes_stale_once_when_no_answer_confirms
     zassert_equal(1u, occurrences(log, "sync action=mark-stale"), "%s", log);
     zassert_true(atomic_get(&polls_seen) > (atomic_val_t)ARRAY_SIZE(script),
                  "the stale polls were not past the script");
+    expect_health("degraded");
 }
 
 /* From the first answer to the stale clock in one case, so that Zephyr's ztest rule does not reset
@@ -477,5 +517,6 @@ ZTEST(time_sync, test_05_from_the_first_answer_to_a_stale_clock)
     step_07_a_medium_difference_is_corrected();
     step_08_a_large_step_is_refused_and_synchronisation_is_lost();
     step_09_the_next_answer_synchronises_again();
-    step_10_a_synchronised_clock_goes_stale_once_when_no_answer_confirms_it();
+    step_10_a_hang_of_the_thread_gives_an_alarm_and_no_reset();
+    step_11_a_synchronised_clock_goes_stale_once_when_no_answer_confirms_it();
 }

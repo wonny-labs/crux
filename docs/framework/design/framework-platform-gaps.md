@@ -157,7 +157,7 @@ These Crux facts back [specification section 6.2](framework-spec.md#62-security-
 
 - Evidence: a Crux service thread that blocks without a timeout cannot be supervised by progress.
 - At the pin: `crux_service_progress_register()` (`components/service_priority/ports/zephyr/include/crux/service_priority_zephyr.h`, target `crux::service_priority_zephyr`) registers one function that each started Crux service thread calls once per pass of its loop, at least about once a second when idle: the security event drain, the reboot worker, the network settings worker, the web session and web management workers and the console.
-- Evidence (at the pin): the HTTP server thread and the SSH threads are not Crux service threads and do not report, so they stay indirectly supervised with Zephyr's network and logging threads.
+- Evidence (at the pin): the HTTP server thread is not a Crux service thread and does not report, so it stays indirectly supervised with Zephyr's network and logging threads. The SSH server reports as one activity, whose hang raises an alarm only ([specification section 4.3](framework-spec.md#43-runtime-supervision)).
 - Crux change: a supervision hook in Crux service threads. State: Resolved. Priority 1.
 - Acceptance: criterion 33, at a pin that contains the change.
 

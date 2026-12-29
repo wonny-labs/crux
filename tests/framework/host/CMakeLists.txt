@@ -36,6 +36,20 @@ target_include_directories(crux_framework_time_sync_policy_test PRIVATE ../../..
 target_compile_options(crux_framework_time_sync_policy_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
 add_test(NAME time_sync_policy COMMAND crux_framework_time_sync_policy_test)
 
+# The rounds of time synchronisation over that policy, against fakes of the port and of Crux Time: the
+# health that they leave. The settings are test values.
+add_executable(crux_framework_time_sync_test test_time_sync.c ../../../framework/src/time_sync.c
+    ../../../framework/src/time_sync_policy.c ../../../components/time/src/time_types.c)
+target_include_directories(crux_framework_time_sync_test PRIVATE ../../../framework/src
+    ../../../components/base/include ../../../components/logging/include
+    ../../../components/time/include)
+target_compile_definitions(crux_framework_time_sync_test PRIVATE
+    CONFIG_CRUX_FRAMEWORK_TIME_SERVER="192.0.2.1" CONFIG_CRUX_FRAMEWORK_TIME_INTERVAL_S=16
+    CONFIG_CRUX_FRAMEWORK_TIME_TIMEOUT_MS=600 CONFIG_CRUX_FRAMEWORK_TIME_STALE_AGE_S=60
+    CONFIG_CRUX_FRAMEWORK_TIME_THRESHOLD_MS=100 CONFIG_CRUX_FRAMEWORK_TIME_MAX_STEP_MS=5000)
+target_compile_options(crux_framework_time_sync_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_test(NAME time_sync COMMAND crux_framework_time_sync_test)
+
 # The startup step table and the role policy of web management: ISO C only, so they build here
 # without Crux or Zephyr headers.
 add_executable(crux_framework_startup_test test_startup.c ../../../framework/src/startup.c)
@@ -475,7 +489,8 @@ add_test(NAME update_trial COMMAND crux_framework_update_trial_test)
 add_executable(crux_framework_supervision_commands_test test_supervision_commands.c supervision_fakes.c
     ../../../framework/compose/supervision_start.c)
 add_executable(crux_framework_supervision_commands_sftp_test test_supervision_commands.c
-    supervision_fakes.c ../../../framework/compose/supervision_start.c)
+    supervision_fakes.c ../../../framework/compose/supervision_start.c
+    ../../../framework/src/service_alarm.c)
 add_executable(crux_framework_supervision_commands_update_test test_supervision_commands.c
     supervision_fakes.c ../../../framework/compose/supervision_start.c)
 add_executable(crux_framework_supervision_commands_fault_test test_supervision_commands.c
@@ -505,8 +520,10 @@ target_include_directories(crux_framework_factory_reset_test PRIVATE ../../../co
     ../../../components/sync/include ../../../components/thread/include
     ../../../components/time/include)
 target_link_libraries(crux_framework_factory_reset_test PRIVATE Threads::Threads)
+target_include_directories(crux_framework_supervision_commands_sftp_test PRIVATE
+    ../../../components/service_priority/ports/zephyr/include)
 target_compile_definitions(crux_framework_supervision_commands_sftp_test PRIVATE
-    CONFIG_CRUX_FRAMEWORK_SSH=1 CONFIG_CRUX_SSH_SFTP=1)
+    CONFIG_CRUX_FRAMEWORK_ACCESS=1 CONFIG_CRUX_THREAD=1 CONFIG_CRUX_FRAMEWORK_SSH=1 CONFIG_CRUX_SSH_SFTP=1)
 target_include_directories(crux_framework_supervision_commands_update_test PRIVATE
     ../../../components/image_state/include ../../../components/update_agent/include
     ../../../components/service_priority/ports/zephyr/include)
@@ -546,6 +563,12 @@ add_executable(crux_framework_image_trial_test test_image_trial.c ../../../frame
 target_include_directories(crux_framework_image_trial_test PRIVATE ../../../framework/src)
 target_compile_options(crux_framework_image_trial_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
 add_test(NAME image_trial COMMAND crux_framework_image_trial_test)
+
+# The alarm for a service whose hang does not reset the device (specification section 4.3): ISO C only.
+add_executable(crux_framework_service_alarm_test test_service_alarm.c ../../../framework/src/service_alarm.c)
+target_include_directories(crux_framework_service_alarm_test PRIVATE ../../../framework/src)
+target_compile_options(crux_framework_service_alarm_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_test(NAME service_alarm COMMAND crux_framework_service_alarm_test)
 
 # Supervision of the Crux service threads by their progress reports (specification sections 4.3 and
 # 4.4, gap C8; criterion 33, host part), against a fake channel port, with concurrent reporters.

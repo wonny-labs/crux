@@ -30,6 +30,12 @@ void crux_framework_status_stack(char *text, size_t size);
  * absent, healthy, degraded or failed. */
 void crux_framework_status_health(int service, char *text, size_t size);
 
+/* The health of SSH, SFTP included, in the same words, in an image with SSH: absent before its
+ * start and after its stop, degraded while its threads make no progress (service_alarm.h). SSH is
+ * not one of the services above, so no application can require it and no device state follows it.
+ */
+void crux_framework_status_ssh(char *text, size_t size);
+
 /* False once the application's registrations have been released, and with no application. */
 bool crux_framework_status_app_items(void);
 
