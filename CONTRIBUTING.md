@@ -237,7 +237,9 @@ Everything in this repository is public. Do not add:
 - code or text that you are not allowed to publish under Apache-2.0.
 
 Hashes only, for the framework: no firmware image, `.elf` or `.map` file of a framework build goes into the
-repository, a release bundle or a CI artefact. The framework workflows (`framework-*.yml`) upload no artefact and
+repository, a release bundle or a CI artefact. One exception: the Jenkins Publish stage may send development images of
+the starter image, built from `main` only and signed with a public development key, to a private internal Azure
+Artifacts feed ([Azure Artifacts](docs/ci.md#azure-artifacts)). The framework workflows (`framework-*.yml`) upload no artefact and
 the framework Jenkins file archives only the check reports and the software bill of materials (SBOM) files; tests fail if either changes. Other workflows upload
 check reports and logs.
 

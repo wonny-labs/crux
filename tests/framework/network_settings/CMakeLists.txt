@@ -4,6 +4,10 @@
 # the serial command line, the listener of web management on it, the ways back to the default address,
 # and a factory reset that no save survives. The scenario's main() is the application, as in the
 # storage scenario. This file names no source or include directory of the framework.
+#
+# CRUX_NETWORK_SCENARIO, set by testcase.yaml, picks the test source: empty for the boots of
+# src/test_network_settings.c, no_storage for a credential store that cannot start while a DHCP server
+# answers (src/test_no_storage.c).
 
 cmake_minimum_required(VERSION 3.20.0)
 list(APPEND DTS_ROOT "${CMAKE_CURRENT_LIST_DIR}/../common")
@@ -19,6 +23,20 @@ if(NOT CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS OR NOT CONFIG_CRUX_NETWORK_SETTING
     message(FATAL_ERROR "The network settings scenario needs the framework's network settings with "
                         "their commands, Crux Reboot, web management, and the Settings File provider "
                         "of Crux Configuration on LittleFS")
+endif()
+
+if(CRUX_NETWORK_SCENARIO STREQUAL "no_storage")
+    target_sources(app PRIVATE src/test_no_storage.c ../common/scenario.c
+        ../common/retained_env.c ../common/dhcp_server.c)
+    target_include_directories(app PRIVATE ../common)
+    target_link_libraries(app PRIVATE crux::framework crux::credential_store)
+    # Test-only: Crux's credential store start resolves to __wrap_crux_credential_start in
+    # src/test_no_storage.c, which answers that the store is unusable, as in the identity scenario.
+    target_link_options(app PUBLIC -Wl,--wrap=crux_credential_start)
+    crux_framework_image()
+    return()
+elseif(CRUX_NETWORK_SCENARIO)
+    message(FATAL_ERROR "Unknown CRUX_NETWORK_SCENARIO: ${CRUX_NETWORK_SCENARIO}")
 endif()
 
 target_sources(app PRIVATE src/test_network_settings.c ../common/scenario.c ../common/retained_env.c

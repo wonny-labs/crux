@@ -143,4 +143,6 @@ Nothing has been filed in Crux, and filing a request there needs the owner's app
 - A board run of `minimal`, the board check of `base` (specification section 5.6), and any run after a cold power cycle.
 - Run-time measurement: the budget job measures static size only.
 - A firmware image, `.elf` or `.map` in the repository, a bundle or a CI artifact: this is a rule, not a
-  gap.
+  gap. One exception: the Jenkins Publish stage may send development images of the starter image, built from `main` only
+  and signed with a public development key, to a private internal Azure Artifacts feed
+  ([Azure Artifacts](../ci.md#azure-artifacts)).

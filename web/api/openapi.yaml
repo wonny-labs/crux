@@ -1977,9 +1977,9 @@ components:
         reboot_required:
           type: boolean
           description: |
-            True when the next boot would apply values that differ from the running ones. It is false while
-            `running` is absent, because there is nothing to compare and a reboot is not promised to restore an
-            address.
+            True when the next boot would apply values that differ from the running ones, or would change between a
+            static address and DHCP. Otherwise it is false while `running` is absent, because there is nothing to
+            compare and a reboot is not promised to restore an address.
         save:
           $ref: '#/components/schemas/SaveState'
     SaveState:

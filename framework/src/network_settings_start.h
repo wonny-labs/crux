@@ -9,7 +9,8 @@
  * its worker. ISO C and the public Crux headers only, so host tests run it against a fake service.
  *
  * Order, on the start function's thread (<crux/network_settings.h>, "Boot order"):
- * crux_framework_network_boot() after a successful core part and before the application's init,
+ * crux_framework_network_boot() after a successful core part, or
+ * crux_framework_network_boot_default() after a failed one, before the application's init,
  * crux_framework_network_table() before the configuration service starts, then
  * crux_framework_network_start() once it has and the security event thread runs.
  *
@@ -48,15 +49,27 @@ bool crux_framework_network_defaults(const network_defaults_t *texts,
 /* Decide between the saved and the default address, apply it to the interface and log it. Once. */
 void crux_framework_network_boot(const network_defaults_t *texts);
 
+/* The same after a failed core part, when no saved settings can be read. Zephyr's network
+ * configuration has set the default address before main() and, in an image with DHCP, has started
+ * the client, whose lease would replace that address. So such an image applies the default address,
+ * which ends the client. An image without DHCP has nothing to do, and nothing happens. */
+void crux_framework_network_boot_default(const network_defaults_t *texts);
+
+/* With DHCP, look at the lease: log a lease that came, changed or went, once each, and keep the
+ * result for the health. Does nothing when the boot applied a static address. The supervisor's
+ * thread only. */
+void crux_framework_network_follow_lease(void);
+
 /* The network's health (specification section 4.7): the worse of the interface's own,
  * SERVICE_ABSENT in an image without Crux NetIf, and the settings' part. That part is healthy when
- * the interface got the address that was asked for, degraded when saved settings were not usable or
- * the service does not run, and failed when no address was applied; before the boot call it says
- * nothing. Any thread. */
+ * the interface got the address that was asked for, or has a lease, degraded when saved settings
+ * were not usable or could not be read, DHCP has no lease or the service does not run, and failed
+ * when no address was applied; before the boot call it says nothing. Any thread. */
 service_health_t crux_framework_network_health(service_health_t interface);
 
 /* The address that the boot applied, as text, for a listener that takes one address; NULL when none
- * was applied. Valid for the program's life, on the start function's thread. */
+ * was applied, and 0.0.0.0, every address, with DHCP, whose address comes later and can change.
+ * Valid for the program's life, on the start function's thread. */
 const char *crux_framework_network_listen_address(void);
 
 /* The application's entries followed by the five of the service, for crux_config_service_start().
