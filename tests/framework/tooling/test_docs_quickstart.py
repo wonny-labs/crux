@@ -133,10 +133,50 @@ def files_with_carriage_return(root):
     return found
 
 
-def ztest_count(directory):
+def ztest_cases(source, options):
+    """The ZTEST cases that a source file has in an image with these CONFIG_ options on."""
     total = 0
-    for path in pathlib.Path(directory).rglob("*.c"):
-        total += len(re.findall(r"^ZTEST\(", read(path), re.MULTILINE))
+    active = []
+    for line in source.splitlines():
+        directive = re.match(r"#\s*(ifdef|ifndef|if|elif|else|endif)\b\s*(\w*)", line)
+        if directive is None:
+            if line.startswith("ZTEST("):
+                if None in active:
+                    raise AssertionError(f"cannot tell which configuration has {line}")
+                total += all(active)
+        elif directive[1] in ("ifdef", "ifndef"):
+            known = directive[2].startswith("CONFIG_")
+            active.append((directive[2] in options) == (directive[1] == "ifdef") if known else None)
+        elif directive[1] == "if":
+            active.append(None)
+        elif directive[1] == "elif":
+            active[-1] = None
+        elif directive[1] == "else":
+            active[-1] = None if active[-1] is None else not active[-1]
+        else:
+            active.pop()
+    return total
+
+
+def ztest_count(directory):
+    """The ZTEST cases that Twister runs in a folder, added up over the folder's configurations.
+
+    Where an argument CRUX_*_SCENARIO of testcase.yaml picks the source, each case is in one configuration.
+    Elsewhere every configuration builds every source, with the options of prj.conf and its own.
+    """
+    directory = pathlib.Path(directory)
+    if not (directory / "testcase.yaml").exists():
+        return 0
+    sources = [read(path) for path in sorted(directory.rglob("*.c"))]
+    if re.search(r"\bCRUX_\w+_SCENARIO\b", read(directory / "testcase.yaml")):
+        return sum(len(re.findall(r"^ZTEST\(", source, re.MULTILINE)) for source in sources)
+    total = 0
+    for test in yaml.safe_load(read(directory / "testcase.yaml"))["tests"].values():
+        settings = read(directory / "prj.conf").splitlines()
+        settings += (test or {}).get("extra_configs", []) + (test or {}).get("extra_args", [])
+        values = dict(line.split("=", 1) for line in settings if line.startswith("CONFIG_"))
+        options = {name for name, value in values.items() if value.strip() != "n"}
+        total += sum(ztest_cases(source, options) for source in sources)
     return total
 
 
@@ -348,16 +388,25 @@ class Counts(NativePage):
         self.assertEqual(["crux.framework.product.start"], testcase_ids(self.TEMPLATE))
         return testcase_ids(self.FRAMEWORK)
 
-    def test_the_framework_directory_has_35_configurations_and_94_test_cases(self):
+    def test_a_folder_counts_the_cases_of_each_of_its_configurations(self):
+        # Two images of one source, 6 and 7 cases: the option of the second replaces one case by two others.
+        self.assertEqual(13, ztest_count(self.FRAMEWORK / "network_flood"))
+        # The option is on in prj.conf, and one configuration turns it off: 2 cases each.
+        self.assertEqual(4, ztest_count(self.FRAMEWORK / "storage_port"))
+        # Each configuration builds its own test file, or its own part of one.
+        self.assertEqual(7, ztest_count(self.FRAMEWORK / "identity_required"))
+        self.assertEqual(10, ztest_count(self.FRAMEWORK / "persistent_volume"))
+
+    def test_the_framework_directory_has_36_configurations_and_101_test_cases(self):
         # Twister counts each ZTEST case and one case for each console or pytest configuration.
-        self.assertEqual(35, len(self.twister_ids()))
+        self.assertEqual(36, len(self.twister_ids()))
         folders = self.scenario_folders()
-        self.assertEqual(35, sum(len(testcase_ids(d)) for d in folders))
-        self.assertEqual(94, sum(ztest_count(d) + len(harness_configurations(d)) for d in folders))
-        self.assertIn("35 of 35 executed test configurations passed", self.text)
-        self.assertIn("94 of 94 executed test cases passed", self.text)
+        self.assertEqual(36, sum(len(testcase_ids(d)) for d in folders))
+        self.assertEqual(101, sum(ztest_count(d) + len(harness_configurations(d)) for d in folders))
+        self.assertIn("36 of 36 executed test configurations passed", self.text)
+        self.assertIn("101 of 101 executed test cases passed", self.text)
         for page in ("tutorial.md", "native-setup.md"):
-            self.assertIn("All 35 Twister ids", read(ROOT / "docs" / "framework" / page), page)
+            self.assertIn("All 36 Twister ids", read(ROOT / "docs" / "framework" / page), page)
 
     def test_the_page_lists_every_twister_id_of_the_framework_directory(self):
         for identifier in self.twister_ids():
