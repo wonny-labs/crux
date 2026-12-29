@@ -75,7 +75,9 @@ metadata of another form than this release uses: version `X.Y.Z+N`, tag `vX.Y.Z`
 runner image name and a security counter of 0 or more. It has no default target.
 
 **The firmware image, `.elf` and `.map` files are never published**: not in the bundle, not as a
-CI artefact, not on a release page. `scripts/check-release-bundle.py` refuses a bundle that holds an image, an
+CI artefact, not on a release page. One exception: the Jenkins Publish stage may send development images
+of the starter image, which contains the framework, to a private internal feed
+([Release bundle](../product-release.md#release-bundle), "Policy"). `scripts/check-release-bundle.py` refuses a bundle that holds an image, an
 `.elf` or `.map` file, a file that starts like an ELF, an Intel HEX or S-record dump, or an archive,
 and an item with an absolute path of a build machine. The framework workflows (`framework-*.yml`)
 upload no artefact, and a test (`tests/framework/tooling/test_base_build.py`) fails if one of them starts to; other
