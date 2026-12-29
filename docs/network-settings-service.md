@@ -331,7 +331,7 @@ commands, its five parameters and their meaning in both, so settings that are al
 | --- | --- | --- |
 | Gateway | Only the first interface has one. A router that a DHCP server names on the second is not used. | One way out to a host outside both networks: [the default router](#second-interface-router) |
 | Forwarding | No IP unicast forwarding between the two. The option excludes `CONFIG_NET_IPV4_FORWARDING` and `CONFIG_NET_IPV6_FORWARDING`. | The two networks stay apart |
-| Networks | The two must not overlap | A sender chooses its interface by the network ([RFC 1122](https://www.rfc-editor.org/rfc/rfc1122) section 3.3.1.1), so an overlap would send answers to the wrong one |
+| Networks | The two must not overlap | A sender chooses its interface by the network ([RFC 1122](https://www.rfc-editor.org/rfc/rfc1122) section 3.3.1.1), so with an overlap a new connection can leave on the [wrong one](#second-interface-addresses) |
 | Default | A static address that the composition gives, in a network of its own | A known address without a server |
 | Save, recovery and events | One of its own, with the same permissions and worker. An event of it has the subject `port2`. | |
 | Web routes | None. `PUT /api/v1/network` for the first interface answers `rule_not_met` for `address` when the network is the second one's. | |
@@ -375,12 +375,28 @@ the build requires. Limits:
   network, so it does not arrive.
 - An application with its own apply port registers the router itself.
 
-**Services on the second interface.** A listener on every address answers on both interfaces, and Zephyr also accepts a packet for the
-address of the other one. `CONFIG_CRUX_NETWORK_SETTINGS_SECOND_FILTER` adds `crux_network_second_refuse_tcp()`
+<a id="second-interface-addresses"></a>
+**Which address and interface Zephyr uses.** [RFC 1122](https://www.rfc-editor.org/rfc/rfc1122) section 3.3.4 describes a host with
+several addresses. It lets the host choose whether it accepts a packet for the address of another interface (the weak end-system
+model) or drops it (the strong one). Zephyr v4.5.0 accepts it, and Crux does not change that. The last column says what the
+scenario `tests/framework/network_second` runs, on dummy interfaces, and what is known only by reading Zephyr's source.
+
+| Case | What happens | Known by |
+| --- | --- | --- |
+| New connection or datagram to a host in one of the two networks | It leaves on that network's interface, with that interface's address as source | Scenario, UDP |
+| The same to a host outside both | It leaves on the first interface, with its address, through its gateway. [Limits](#second-interface-router) | Scenario, UDP |
+| The application binds a TCP socket to one address and connects | It leaves on the interface of that address, whatever the destination. From the second address only hosts in its own network can be reached | Reading: `net_context.c`, `arp.c` |
+| The application binds a UDP socket to one address and sends to a host | It keeps that address as source, and the interface follows the destination | Reading: `net_context.c` |
+| A packet for the address of one interface comes in on the other | Accepted, for every protocol. A host gets it there only with a route through the address of that port, because Zephyr answers ARP only for the port's own address | Accepted: scenario, TCP. The rest: reading, `ipv4.c`, `arp.c` |
+| The answer to it | TCP and ping answer on the interface where the packet came in, from the address that was asked. A UDP socket on every address answers from the address of the interface that leads to the sender, so a service that needs the asked address binds one socket to each | Reading: `tcp.c`, `icmpv4.c`, `net_context.c` |
+| Both ports on one subnet | Not supported. The settings refuse it, see the table above. While a lease causes it, new connections to that subnet leave on one interface only: with equal prefix lengths the last one in Zephyr's list that is up. Hosts that only the other port reaches get none. It gives neither redundancy nor more throughput | Refusal: Host suites. The rest: reading, `net_if.c` |
+
+**Services on the second interface.** A listener on every address answers on both interfaces. `CONFIG_CRUX_NETWORK_SETTINGS_SECOND_FILTER` adds `crux_network_second_refuse_tcp()`
 (`<crux/network_settings_second_filter.h>`), which drops the TCP packets for the ports that the composition names when they come in on the
 second interface. It is a rule of Zephyr's packet filter, a documented Zephyr option, and covers IPv4. It matches the network interface of the chosen
 node only: a VLAN on the same port is an interface of its own, and its packets are not covered. When the node has no network
-interface, the call logs an error and the rule matches nothing.
+interface, the call logs an error and the rule matches nothing. The [receive limit](networking-contract.md#receive-limit) excludes
+Zephyr's packet filter, so an image cannot have it together with this filter.
 
 ## Commands
 
