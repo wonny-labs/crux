@@ -59,6 +59,13 @@
 
 /* The device management band of the reference configuration (specification section 7.4). */
 #define REBOOT_PRIORITY 12
+#ifdef CONFIG_CRUX_NETIF_RECEIVE_LIMIT
+/* The lowest thread of the framework that a flood of received frames must not stop. The others of
+ * the framework are above it. */
+BUILD_ASSERT(CONFIG_NET_TC_RX_THREAD_BASE_PRIO > REBOOT_PRIORITY,
+             "CONFIG_CRUX_NETIF_RECEIVE_LIMIT: a flood would stop the reboot thread. Set "
+             "CONFIG_NET_TC_RX_THREAD_BASE_PRIO to 13 or more");
+#endif
 /* A factory reset saves the configuration on this thread, so it has the stack of the Crux threads
  * that save. Not measured on a target. */
 #define REBOOT_STACK_BYTES CONFIG_CRUX_THREAD_STACK_BYTES
