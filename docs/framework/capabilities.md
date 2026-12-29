@@ -221,7 +221,9 @@ stays static, and the operator chooses with `network set dhcp`. After that resta
 
 The build refuses DHCP together with the network as a start prerequisite (`CONFIG_CRUX_FRAMEWORK_PREREQUISITE_NETWORK`): without a
 server the application would never start. It does not refuse time synchronisation as a start prerequisite, because DHCP changes
-nothing there: that service never reports healthy, so it holds the application with a static address too. Decisions, limits and what a server may set are in
+nothing at the start: the first query comes 5 s after that service starts, later than the check of the prerequisites, so the
+application is held with a static address too. An operator can start it with `application start` once `device.health.time`
+is `healthy`. Decisions, limits and what a server may set are in
 [the service's document](../network-settings-service.md#dhcp).
 
 ### Listeners and limits
