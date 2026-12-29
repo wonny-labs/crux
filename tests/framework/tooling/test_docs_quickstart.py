@@ -348,18 +348,18 @@ class Counts(NativePage):
         self.assertEqual(["crux.framework.product.start"], testcase_ids(self.TEMPLATE))
         return testcase_ids(self.FRAMEWORK)
 
-    def test_the_framework_directory_has_36_configurations_and_97_test_cases(self):
+    def test_the_framework_directory_has_37_configurations_and_103_test_cases(self):
         # Twister counts each ZTEST case and one case for each console or pytest configuration.
-        self.assertEqual(36, len(self.twister_ids()))
+        self.assertEqual(37, len(self.twister_ids()))
         folders = self.scenario_folders()
-        self.assertEqual(36, sum(len(testcase_ids(d)) for d in folders))
-        self.assertEqual(97, sum(ztest_count(d) + len(harness_configurations(d)) for d in folders))
-        self.assertIn("36 of 36 executed test configurations passed", self.text)
-        self.assertIn("97 of 97 executed test cases passed", self.text)
+        self.assertEqual(37, sum(len(testcase_ids(d)) for d in folders))
+        self.assertEqual(103, sum(ztest_count(d) + len(harness_configurations(d)) for d in folders))
+        self.assertIn("37 of 37 executed test configurations passed", self.text)
+        self.assertIn("103 of 103 executed test cases passed", self.text)
         for page in ("native-setup.md", "tutorial.md"):
             text = (ROOT / "docs" / "framework" / page).read_text()
-            self.assertIn("All 36 Twister ids of the ", text, page)
-            self.assertIn("97 of 97 executed test cases passed", text, page)
+            self.assertIn("All 37 Twister ids of the ", text, page)
+            self.assertIn("103 of 103 executed test cases passed", text, page)
 
     def test_the_page_lists_every_twister_id_of_the_framework_directory(self):
         for identifier in self.twister_ids():

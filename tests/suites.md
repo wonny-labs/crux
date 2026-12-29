@@ -200,6 +200,8 @@ The Host debug and sanitizer CTests include `Configuration.Conformance` (with th
 
 `scripts/test-network-settings-native.sh` runs the Zephyr apply port of the network settings service (`tests/network_settings/zephyr`) on `native_sim`, on the loopback interface, so no address reaches another host. The Zephyr CI job runs it. The scenario `tests/framework/network_settings` runs the commands, a saved address across restarts and the listener on it in a framework image, a second configuration runs the start with DHCP and no server, a third keeps the default address when the storage cannot start and a DHCP server answers, and a fourth sets, restarts and recovers a second interface. `tests/framework/network_dhcp` runs the DHCP port with Zephyr's client against a small server in the test, and `tests/framework/network_second` the ports of two interfaces and the filter that keeps management off the second. The framework CI job runs them with the other scenarios.
 
+The flood log ([contract](../docs/networking-contract.md#flood-log)) has the Host suite `ReceiveFlood.*`, for the rule that starts and ends a flood, and the framework scenario `tests/framework/network_flood`, which receives floods on a test Ethernet driver. The scenario shows nothing about a board.
+
 See the [web contract](../docs/web-contract.md), the [HTTPS composition](../docs/https-composition.md) and [web login and sessions](../docs/web-session.md). Session entropy in these tests is test-only.
 
 Each route group has Host suites on the real Access core and services, with fake ports. An `*_openapi` suite holds the real answers to the schemas of `web/api/openapi.yaml`.
@@ -420,6 +422,7 @@ A scenario that only a test compiles lives with that test, not under `samples/`:
 | `tests/messaging_consumer/scenario/` | A bounded periodic timing scenario, built and run by `scripts/test-messaging.sh` through `tests/messaging_consumer` |
 | `tests/logging_consumer/scenario/`, `tests/serial_consumer/scenario/` | Compiled by `tests/logging_consumer` and `tests/serial_consumer`, which `scripts/test-logging.sh` and `scripts/test-serial.sh` run; `scripts/check-native-interfaces.py` checks their includes |
 | `tests/web/project_sample/project/` | A project's own page and API route beside the management routes. The Host test `tests/web/project_sample` (CTest `Web.project_sample`, run by `scripts/check-host.sh`) compiles it, and `tests/build/test_project_sample.py` checks it |
+| `tests/zephyr/framework_crash_dump_link/` | The framework as Zephyr's core dump backend ([crash record](../docs/framework/crash-dump.md)), linked for the RT1060-EVKB by the CI check `crash-dump-board-build`, because Zephyr has no core dump on `native_sim`. Never flashed or run |
 
 Probe, power-cut and Flash safety images test a board or a procedure.
 They teach no single thing, so they live under `tests/board_images/`, not under `samples/`:

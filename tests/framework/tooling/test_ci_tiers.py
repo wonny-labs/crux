@@ -71,7 +71,7 @@ EXPECTED_FULL = {
              "base-native-sim-report", "base-native-sim-interactive-report", "static-analysis-zephyr",
              "base-prerequisite-refused", "base-settings-file-sources", "base-build", "base-outputs",
              "base-config", "base-tls-policy", "base-symbols", "base-sbom", "base-measurement-build",
-             "update-image-native-sim", "update-image-board-build", "native-sim-coverage"],
+             "crash-dump-board-build", "update-image-native-sim", "update-image-board-build", "native-sim-coverage"],
     # The format check of every C file is the check format of the Crux job host (approved removal of
     # the duplicate framework-format).
     "framework-static": ["framework-static-analysis"],
@@ -432,7 +432,8 @@ class FastTierTest(unittest.TestCase):
         ids = self.ids(["tests/framework/base/src/test_base.c"])
         base = [i for i in EXPECTED_FULL["framework-base"] if i not in ("base-build", "base-outputs", "base-config",
                                                                "base-tls-policy", "base-symbols", "base-sbom",
-                                                               "base-measurement-build", "update-image-native-sim",
+                                                               "base-measurement-build", "crash-dump-board-build",
+                                                               "update-image-native-sim",
                                                                "update-image-board-build", "native-sim-coverage")]
         self.assertEqual(DOCS_READERS | C_CHECKS | set(base), ids)
 

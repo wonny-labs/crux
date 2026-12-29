@@ -1,0 +1,19 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* The RAM of the crash record, 32 KiB below the retained region of the base image (retained.overlay), as
+ * docs/framework/crash-dump.md describes. OCRAM2 shrinks, so that the link never places anything there. */
+&ocram2 {
+    reg = <0x20200000 0x77f00>;
+};
+
+/ {
+    crash_ram: retained-ram@20277f00 {
+        compatible = "mmio-sram";
+        reg = <0x20277f00 0x8000>;
+        status = "okay";
+
+        crux_framework_crash: crash-record {
+            compatible = "zephyr,retained-ram";
+            status = "okay";
+        };
+    };
+};
