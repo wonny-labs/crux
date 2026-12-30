@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 #ifndef CRUX_SYSTEM_PORT_H
 #define CRUX_SYSTEM_PORT_H
 #include <crux/system.h>

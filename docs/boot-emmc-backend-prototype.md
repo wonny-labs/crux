@@ -227,10 +227,13 @@ second record that can be lost or wrong.
 #### Watchdog from MCUboot on
 
 `CONFIG_CRUX_BOOT_WATCHDOG=y` in the bootloader starts the hardware watchdog of the devicetree alias `watchdog0`
-(`zephyr/boot/hooks/boot_watchdog.c`). It is off by default. **Do not use it with an application that uses Crux System
-yet:** `crux_watchdog_start()` returns `CRUX_ERR_IO` when a watchdog runs already, because
-[System health](design/system-health-design.md) does not take over a watchdog that it did not start. Nobody would feed
-it, and the unit would restart for ever. Nothing can stop the watchdog before the next reset.
+(`zephyr/boot/hooks/boot_watchdog.c`). It is off by default. Nothing can stop the watchdog before the next reset.
+
+**An application with Crux System needs** `CONFIG_CRUX_SYSTEM_WATCHDOG_HAND_OVER=y`
+([System health](design/system-health-design.md#watchdog-lifecycle-and-ownership)), the devicetree aliases `watchdog0`
+and `crux-watchdog0` on the same node, and its `crux_watchdog_start()` before the bootloader's time ends. Every image
+that MCUboot can start, including the one it reverts to, must do that. Without it, the call returns `CRUX_ERR_IO`, the
+unit restarts for ever and a good new image goes back to the old one.
 
 - **Why MCUboot's own setup is not enough:** Zephyr's driver for `nxp,imx-wdog` refuses more than 64.5 s
   (`mcux_wdog_install_timeout()` in `drivers/watchdog/wdt_mcux_imx_wdog.c` compares the time in half seconds with 128).
@@ -242,7 +245,7 @@ it, and the unit would restart for ever. Nothing can stop the watchdog before th
 - **Errors** go to MCUboot's log, and the start goes on: when Zephyr's device is not ready, the watchdog stays off,
   because MCUboot could not feed it; and when the control register does not hold the settings.
 - **Before an image may set it,** every image that MCUboot can start must feed the watchdog from its start and through
-  each of its waits, and Crux System must be able to take over a running watchdog.
+  each of its waits, and an image with Crux System must take it over as described above.
 - **One failing read can outlast the lower limit.** Zephyr's SD stack sets the time to wait for the data,
   `CONFIG_SD_DATA_TIMEOUT` (default 10000 ms), and the retry count, `CONFIG_SD_DATA_RETRIES` (default 3). The USDHC
   driver repeats the read (`imx_usdhc_request()`), so with the defaults one read can take 40 s or more. MCUboot does
@@ -251,7 +254,8 @@ it, and the unit would restart for ever. Nothing can stop the watchdog before th
 - **A core lockup looks like a restart by software.** The RT1062 has one status bit for both, and Zephyr reports both
   causes for it (`drivers/hwinfo/hwinfo_nxp_src.c`). After a lockup, a failure to find an image therefore opens serial
   recovery at once, [one start earlier](#without-an-image-that-starts). A reset by the watchdog has its own cause.
-- **Not verified:** the watchdog on real hardware, and the longest time between two feeds in MCUboot.
+- **Not verified:** the watchdog and its hand-over to Crux System on real hardware, and the longest time between two
+  feeds in MCUboot.
 
 **Label:** replacing the weak function is *documented but optional* (`boot/zephyr/Kconfig` of the pinned MCUboot). The
 direct use of the vendor's driver is a *project-specific workaround* for the limit of Zephyr's driver. Rejected

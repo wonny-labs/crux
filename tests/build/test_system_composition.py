@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Focused native configuration/ownership checks; software builds only."""
 import os
 from pathlib import Path

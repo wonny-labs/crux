@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 #include "system_port.h"
 #include "system_zephyr.h"
 #include <errno.h>

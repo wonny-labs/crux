@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 add_executable(crux_system_common common.c ../../components/system/src/system.c)
 target_include_directories(crux_system_common PRIVATE ../../components/system/src)
 target_link_libraries(crux_system_common PRIVATE crux_system_api)

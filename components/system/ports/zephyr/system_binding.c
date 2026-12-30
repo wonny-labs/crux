@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 #include "system_zephyr.h"
 #include <zephyr/devicetree.h>
 #include <zephyr/sys/util.h>

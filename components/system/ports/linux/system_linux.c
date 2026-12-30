@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 #include "interrupt.h"
 #include "system_port.h"
 #include <limits.h>
