@@ -4,10 +4,11 @@
  * wolfSSL header.
  *
  * Trust. wolfSSL checks the server's certificate and its chain, and calls check_certificate(). With
- * authorities, wolfSSL's result stands. With fingerprints, the hash of the server's own certificate
- * decides, and the errors that wolfSSL finds in the chain are accepted. The handshake itself proves
- * that the server has the certificate's key. A certificate whose error was accepted must not become
- * an authority for a later connection, so each connection has a context of its own.
+ * authorities, wolfSSL's result stands, except that a SHA-1 signature is refused. With
+ * fingerprints, the hash of the server's own certificate decides, and the errors that wolfSSL finds
+ * in the chain are accepted. The handshake itself proves that the server has the certificate's key.
+ * A certificate whose error was accepted must not become an authority for a later connection, so
+ * each connection has a context of its own.
  * That also keeps clear of CVE-2026-150192, which needs a session object that is used again. */
 #include "syslog_transport.h"
 
@@ -216,19 +217,83 @@ static bool is_long_enough(const DecodedCert *decoded)
 
 /* The names of the TLS 1.3 cipher suites do not say the kind of key. wolfSSL compares the size of
  * an RSA key in whole bytes, and a fingerprint makes up for the errors that wolfSSL finds. */
-static bool has_good_key(const WOLFSSL_BUFFER_INFO *certificate)
+static bool has_good_key(const DecodedCert *decoded)
+{
+#if !defined(NO_RSA)
+    if (decoded->keyOID == (word32)RSAk) {
+        return is_long_enough(decoded);
+    }
+#endif
+    return decoded->keyOID == (word32)ECDSAk;
+}
+
+#if defined(WC_RSA_PSS) && !defined(NO_RSA)
+/* The hash of an RSA-PSS signature is in its parameters, and SHA-1 when they name none (RFC 4055
+ * section 3.1). They start with SEQUENCE, [0], SEQUENCE and the OID of the hash, which has a NULL
+ * behind it or nothing. Whatever is not SHA-256, SHA-384 or SHA-512 in this form is refused. */
+static bool has_good_pss_hash(const DecodedCert *decoded)
+{
+    static const byte bare[] = {0xa0, 13, 0x30, 11};
+    static const byte with_null[] = {0xa0, 15, 0x30, 13};
+    static const byte sha2[] = {0x06, 9, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02};
+    const byte *hash = &decoded->source[decoded->sigParamsIndex + 2u]; /* Behind the SEQUENCE. */
+    if (decoded->sigParamsLength < 2u + sizeof(bare) + sizeof(sha2) + 1u || hash[-1] >= 0x80u ||
+        (memcmp(hash, bare, sizeof(bare)) != 0 &&
+         memcmp(hash, with_null, sizeof(with_null)) != 0) ||
+        memcmp(&hash[sizeof(bare)], sha2, sizeof(sha2)) != 0) {
+        return false;
+    }
+    byte size = hash[sizeof(bare) + sizeof(sha2)]; /* 1, 2 and 3: SHA-256, SHA-384, SHA-512. */
+    return size >= 1u && size <= 3u;
+}
+#endif
+
+/* RFC 9325 section 4.5: no SHA-1. wolfSSL has no setting for it, except NO_SHA for the whole image.
+ * The Zephyr module of wolfSSL has no MD5. */
+static bool has_good_signature(const DecodedCert *decoded)
+{
+#if defined(WC_RSA_PSS) && !defined(NO_RSA)
+    if (decoded->signatureOID == (word32)CTC_RSASSAPSS) {
+        return has_good_pss_hash(decoded);
+    }
+#endif
+    return decoded->signatureOID != (word32)CTC_SHAwRSA &&
+           decoded->signatureOID != (word32)CTC_SHAwECDSA &&
+           decoded->signatureOID != (word32)CTC_SHAwDSA;
+}
+
+static bool passes(const WOLFSSL_BUFFER_INFO *certificate, bool (*is_good)(const DecodedCert *))
 {
     DecodedCert decoded;
-    bool good = false;
     wc_InitDecodedCert(&decoded, certificate->buffer, certificate->length, NULL);
-    if (wc_ParseCert(&decoded, CERT_TYPE, NO_VERIFY, NULL) == 0) {
-        good = decoded.keyOID == (word32)ECDSAk;
-#if !defined(NO_RSA)
-        good = good || (decoded.keyOID == (word32)RSAk && is_long_enough(&decoded));
-#endif
-    }
+    bool good = wc_ParseCert(&decoded, CERT_TYPE, NO_VERIFY, NULL) == 0 && is_good(&decoded);
     wc_FreeDecodedCert(&decoded);
     return good;
+}
+
+static bool is_configured(const WOLFSSL_BUFFER_INFO *certificate)
+{
+    for (size_t index = 0; index < connection.target->authority_count; ++index) {
+        const crux_syslog_certificate_t *authority = &connection.target->authorities[index];
+        if (certificate->length == authority->length &&
+            memcmp(certificate->buffer, authority->der, authority->length) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* Every certificate that the server sent, because wolfSSL does not tell which of them lead to the
+ * authority. Nobody relies on the signature of a configured one (RFC 8446 section 4.4.2.4). */
+static bool has_good_signatures(const WOLFSSL_X509_STORE_CTX *store)
+{
+    for (int index = 0; index < store->totalCerts; ++index) {
+        const WOLFSSL_BUFFER_INFO *certificate = &store->certs[index];
+        if (!is_configured(certificate) && !passes(certificate, has_good_signature)) {
+            return false;
+        }
+    }
+    return true;
 }
 
 /* wolfSSL calls it for an authority of the chain only when that has an error, and always for the
@@ -243,7 +308,8 @@ static int check_certificate(int valid, WOLFSSL_X509_STORE_CTX *store)
         good = !is_server || (has_certificate && has_fingerprint(&store->certs[0]));
     }
     if (is_server && good) {
-        good = has_certificate && has_good_key(&store->certs[0]);
+        good = has_certificate && passes(&store->certs[0], has_good_key) &&
+               (connection.target->fingerprint_count > 0u || has_good_signatures(store));
     }
     if (!good) {
         connection.refused = true;

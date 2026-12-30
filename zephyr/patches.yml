@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# Patches for Zephyr's `west patch`, which changes the checkouts of the workspace. An image needs the MCUboot
+# patch only if it has RAM load and serial recovery together: zephyr/patches/README.md.
+patches:
+  - path: mcuboot/ram-load-serial-recovery.patch
+    sha256sum: a6e1a9e47d2ea835b805b57a59275a5ebbb188306f22c6b8ddbb096bd4393424
+    module: bootloader/mcuboot
+    author: wonny-labs
+    email: 127380194+wonny-labs@users.noreply.github.com
+    date: 2026-12-28
+    upstreamable: true
+    comments: MCUboot 2.5.2 (d7a6b3d9) and its main branch on 2026-12-28 have the defect. Reported as mcu-tools/mcuboot#3071; no pull request sent.

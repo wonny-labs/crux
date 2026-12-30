@@ -26,12 +26,16 @@
  *    place: MCUboot skips a slot that it cannot start, and only the update agent erases a slot.
  *    The device still reports explicit erase, because bootutil overwrites a slot by writes on a
  *    device that does not.
+ *  - CONFIG_CRUX_FLASH_DISK_ERASE_IN_RECOVERY adds one exception to that: after
+ *    crux_flash_disk_allow_erase() the device erases until the next restart. MCUboot's status hook
+ *    calls it when a serial recovery session starts (zephyr/boot/hooks/boot_status.c).
  *
  * Nothing here is evidence about an eMMC device: the tests run it on native_sim against a model.
  */
 #define DT_DRV_COMPAT crux_flash_disk
 
 #include "flash_disk_layout.h"
+#include "flash_disk_recovery.h"
 
 #include <errno.h>
 #include <stdint.h>
@@ -75,6 +79,9 @@ struct flash_disk_config {
 struct flash_disk_data {
     struct k_mutex lock;
     uint32_t sector_count;
+#if defined(CONFIG_CRUX_FLASH_DISK_ERASE_IN_RECOVERY)
+    bool erase_allowed; /* false at every start; only crux_flash_disk_allow_erase() sets it */
+#endif
 #if defined(CONFIG_FLASH_PAGE_LAYOUT)
     struct flash_pages_layout layout;
 #endif
@@ -230,6 +237,27 @@ static int flash_disk_write(const struct device *dev, off_t offset, const void *
     return rc;
 }
 
+#if defined(CONFIG_CRUX_FLASH_DISK_ERASE_IN_RECOVERY)
+void crux_flash_disk_allow_erase(const struct device *dev)
+{
+    const struct flash_disk_config *config = dev->config;
+    struct flash_disk_data *data = dev->data;
+
+    data->erase_allowed = true;
+    LOG_INF("erase allowed until restart disk=%s", config->disk_name);
+}
+#endif
+
+static bool erase_refused(const struct flash_disk_data *data)
+{
+#if defined(CONFIG_CRUX_FLASH_DISK_ERASE_IN_RECOVERY)
+    return !data->erase_allowed;
+#else
+    ARG_UNUSED(data);
+    return IS_ENABLED(CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE);
+#endif
+}
+
 static int flash_disk_erase(const struct device *dev, off_t offset, size_t size)
 {
     const struct flash_disk_config *config = dev->config;
@@ -239,7 +267,7 @@ static int flash_disk_erase(const struct device *dev, off_t offset, size_t size)
     if (IS_ENABLED(CONFIG_CRUX_FLASH_DISK_READ_ONLY)) {
         return -ENOTSUP;
     }
-    if (IS_ENABLED(CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE)) {
+    if (erase_refused(data)) {
         LOG_WRN("erase refused disk=%s offset_bytes=%lld", config->disk_name, (long long)offset);
         return -ENOTSUP;
     }

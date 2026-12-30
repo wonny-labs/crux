@@ -183,7 +183,8 @@ class Dependencies(unittest.TestCase):
         self.assertIn("`crux-boot`", page)
         self.assertIn("`crux-rtt`", page)
         self.assertIn("`crux-framework-test`", page)
-        self.assertIn("defines five optional groups", page)
+        self.assertIn("`crux-serial-recovery`", page)
+        self.assertIn("defines six optional groups", page)
 
     def test_the_page_documents_how_the_crux_import_is_narrowed(self):
         page = text("docs/framework/dependencies.md")

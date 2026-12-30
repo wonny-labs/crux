@@ -115,3 +115,37 @@ const char *crux_framework_reboot_policy_trial_reset(const reboot_policy_port_t 
     port->reset_release();
     return refused;
 }
+
+const char *crux_framework_reboot_alarm_reset(const reboot_policy_port_t *port,
+                                              const reboot_alarm_reset_t *alarm)
+{
+    if (!port_complete(port)) {
+        return INCOMPLETE;
+    }
+    const char *refused = alarm->hold();
+
+    if (refused == NULL) {
+        refused = refusal(port, false);
+    }
+    if (refused != NULL) {
+        return refused;
+    }
+    alarm->settle();
+    refused = refusal(port, true);
+    if (refused == NULL) {
+        refused = alarm->hold();
+    }
+    if (refused == NULL) {
+        alarm->begin();
+        port->planned_reset();
+        port->marker_write(true);
+        alarm->reset();
+        /* It returned: the marker must not mark a later reset. */
+        port->marker_write(false);
+        refused = "The reset did not happen";
+    }
+    if (port->reset_release != NULL) {
+        port->reset_release();
+    }
+    return refused;
+}

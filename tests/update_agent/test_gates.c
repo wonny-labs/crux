@@ -216,6 +216,27 @@ static void version_gates(void)
     }
 }
 
+/* Grows the value of the unprotected entry @p type by one zero byte after its digest-sized start;
+   the entries after it move up. */
+static size_t grow_entry_by_one(size_t size, uint16_t type)
+{
+    size_t value = medium_image_tlv_value_offset(image, size, type);
+    CHECK(value != 0);
+    size_t info = (size_t)(image[8] | (image[9] << 8)) +
+                  ((size_t)image[12] | ((size_t)image[13] << 8) | ((size_t)image[14] << 16) |
+                   ((size_t)image[15] << 24)) +
+                  (size_t)(image[10] | (image[11] << 8));
+    const size_t digest_size = 32u; /* SHA-256 */
+    size_t after = value + digest_size;
+    memmove(&image[after + 1u], &image[after], size - after);
+    image[after] = 0;
+    image[value - 2u] = (uint8_t)(digest_size + 1u);
+    uint16_t total = (uint16_t)((image[info + 2u] | (image[info + 3u] << 8)) + 1u);
+    image[info + 2u] = (uint8_t)total;
+    image[info + 3u] = (uint8_t)(total >> 8);
+    return size + 1u;
+}
+
 static void integrity_gates(void)
 {
     medium_image_spec_t spec;
@@ -248,24 +269,7 @@ static void integrity_gates(void)
     CASE("G6: a SHA-256 entry longer than the digest is refused, even when it starts with it");
     fresh();
     size = build_image(image, 1, 1, 0);
-    {
-        /* Grow the SHA-256 entry by one byte after the digest; the signature entry moves up. */
-        size_t value = medium_image_tlv_value_offset(image, size, 0x10u);
-        CHECK(value != 0);
-        size_t info = (size_t)(image[8] | (image[9] << 8)) +
-                      ((size_t)image[12] | ((size_t)image[13] << 8) | ((size_t)image[14] << 16) |
-                       ((size_t)image[15] << 24)) +
-                      (size_t)(image[10] | (image[11] << 8));
-        const size_t digest_size = 32u; /* SHA-256 */
-        size_t after = value + digest_size;
-        memmove(&image[after + 1u], &image[after], size - after);
-        image[after] = 0;
-        image[value - 2u] = (uint8_t)(digest_size + 1u);
-        uint16_t total = (uint16_t)((image[info + 2u] | (image[info + 3u] << 8)) + 1u);
-        image[info + 2u] = (uint8_t)total;
-        image[info + 3u] = (uint8_t)(total >> 8);
-        size += 1u;
-    }
+    size = grow_entry_by_one(size, 0x10u);
     expect_refusal(size, CRUX_UPDATE_ERR_HASH);
 
     CASE("G7: a signature that does not verify is refused");
@@ -279,6 +283,29 @@ static void integrity_gates(void)
     spec = medium_image_default(1, 1, 0);
     spec.signature = false;
     expect_refusal(build(&spec), CRUX_UPDATE_ERR_SIGNATURE);
+
+    CASE("G7: no key-hash entry, two, a short one and one after the signature are refused");
+    const medium_key_hash_entry_t entries[] = {
+        MEDIUM_KEY_HASH_ENTRY_NONE, MEDIUM_KEY_HASH_ENTRY_DUPLICATE, MEDIUM_KEY_HASH_ENTRY_SHORT,
+        MEDIUM_KEY_HASH_ENTRY_LAST};
+    for (size_t i = 0; i < sizeof(entries) / sizeof(entries[0]); i++) {
+        fresh();
+        spec = medium_image_default(1, 1, 0);
+        spec.key_hash_entry = entries[i];
+        expect_refusal(build(&spec), CRUX_UPDATE_ERR_SIGNATURE);
+    }
+
+    CASE("G7: a key-hash entry longer than the digest is refused, even when it starts with it");
+    fresh();
+    size = build_image(image, 1, 1, 0);
+    size = grow_entry_by_one(size, 0x01u);
+    expect_refusal(size, CRUX_UPDATE_ERR_SIGNATURE);
+
+    CASE("G7: a key-hash entry that does not name the key of the signature is refused");
+    fresh();
+    size = build_image(image, 1, 1, 0);
+    image[medium_image_tlv_value_offset(image, size, 0x01u)] ^= 0x01u;
+    expect_refusal(size, CRUX_UPDATE_ERR_SIGNATURE);
 
     CASE("G6: an image without a protected area is accepted");
     fresh();

@@ -5,7 +5,8 @@
 /*
  * The alarm for a service whose hang is reported and does not reset the device (specification
  * section 4.3): time synchronisation, and SSH with file transfer. Every other supervised thread has
- * a task watchdog channel, whose expiry resets.
+ * a task watchdog channel, whose expiry resets. A product may ask for a reset when an alarm lasts
+ * (alarm_reset.h).
  *
  * A service reports its progress with one atomic store, on any thread. It reads no clock, takes no
  * lock and never waits. The supervisor thread checks each service once per period and stamps the

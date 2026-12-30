@@ -477,6 +477,40 @@ config CRUX_FRAMEWORK_APP_RESTART_LIMIT
 	  successful boot does (CRUX_FRAMEWORK_STABLE_PERIOD_S), and no other fault reset
 	  came. With 0 every such restart counts. There is no value for unlimited.
 
+config CRUX_FRAMEWORK_ALARM_RESET
+	bool "Reset the device when the alarm of a service lasts"
+	depends on CRUX_FRAMEWORK_REBOOT
+	depends on CRUX_FRAMEWORK_TIME_SYNC || CRUX_FRAMEWORK_SSH
+	help
+	  A hang of time synchronisation or of SSH raises an alarm and does not reset the
+	  device. Turn this on for a product that must get the service back without a
+	  person: when an alarm has lasted for CRUX_FRAMEWORK_ALARM_RESET_DELAY_S, the
+	  application is stopped as for an operator's restart and the device resets. The
+	  next start reports the restart "alarm time" or "alarm ssh". It does not count
+	  towards safe mode, and a start that follows a reset of the device's own waits
+	  until it has run for a day, so a hang that comes back causes about one reset a
+	  day. The reset waits while the startup of the application has not ended. It
+	  waits while an operator has stopped the application, or while a stop runs or
+	  waits. The application also stays stopped after a planned reset that did not
+	  happen. It waits while a fault is latched or the network settings are being
+	  saved. It waits while an update runs (unless it hangs), while a new image is on
+	  trial and while an installed image waits for its restart. It also waits while
+	  the state of the image or of the update is not known or cannot be read. The
+	  device never resets after an alarm while that lasts. The application cannot
+	  refuse the reset. Leave this off when a restart at any time is not safe for the
+	  process that the device controls.
+
+config CRUX_FRAMEWORK_ALARM_RESET_DELAY_S
+	int "Seconds that an alarm lasts before the device resets"
+	default 3600
+	range 600 86400
+	depends on CRUX_FRAMEWORK_ALARM_RESET
+	help
+	  The time counts from the alarm, not from the start of the hang. The least value
+	  is ten times the time after which SSH raises its alarm, so that a slow
+	  connection that goes on in the end does not restart a device that works. A
+	  starting value, not measured.
+
 config CRUX_FRAMEWORK_FATAL_RESET
 	bool "Reset at once after a fatal error"
 	default y

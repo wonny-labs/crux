@@ -92,7 +92,8 @@ typedef enum {
     CRUX_UPDATE_ERR_TOO_LARGE = -10,    /**< The image would reach the slot trailer (G4). */
     CRUX_UPDATE_ERR_NOT_NEWER = -11,    /**< Not strictly newer than the running image (G5). */
     CRUX_UPDATE_ERR_HASH = -12,         /**< The SHA-256 does not match its metadata (G6). */
-    CRUX_UPDATE_ERR_SIGNATURE = -13,    /**< The signature is missing or does not verify (G7). */
+    CRUX_UPDATE_ERR_SIGNATURE = -13,    /**< The signature is missing or does not verify, or the
+                                             key-hash entry is missing or wrong (G7). */
     CRUX_UPDATE_ERR_RECORD = -14,       /**< The attempt record could not be stored or cleared. */
     CRUX_UPDATE_ERR_ERASE = -15,        /**< The staging slot could not be erased. */
     CRUX_UPDATE_ERR_WRITE = -16,        /**< The staging slot could not be written. */
@@ -240,9 +241,9 @@ CRUX_UPDATE_NODISCARD crux_update_result_t crux_update_acknowledge(void);
  * Checks the content of the previous image while the running image is on trial, for a caller that
  * is about to reset the device so that the bootloader returns to that image. It reads the whole
  * image in the inactive slot and checks the SHA-256 and the signature with the agent's trusted
- * keys, as crux_update_begin() checks a candidate. It also requires the key-hash entry by which
- * MCUboot finds the key: one, before the signature entry, with the SHA-256 of the key that made the
- * signature. It reads no security counter and changes nothing.
+ * keys, as crux_update_begin() checks a candidate. Both require the key-hash entry by which MCUboot
+ * finds the key: one, before the signature entry, with the SHA-256 of the key that made the
+ * signature. This call reads no security counter and changes nothing.
  *
  * It does not look at the state of the slot (crux_image_slot_get()), and it cannot know what the
  * bootloader of the device checks beyond this: its own keys and, where it has one, its security

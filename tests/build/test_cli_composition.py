@@ -28,7 +28,8 @@ CONFIG_NET_SOCKETS=y
 # the case fails as "unexpectedly accepted". SHELL_BACKEND_WEBSOCKET and MCUMGR_GRP_SHELL are not here:
 # they need the mbedtls and zcbor modules, and the default workspace, which CI uses, has neither, so
 # Kconfig cannot set them. mbedtls is pinned in the optional crux-secure-management group, and zcbor
-# is not pinned at all. tests/build/test_management_shell.py covers those two at each level of the rule.
+# in the optional crux-serial-recovery group. tests/build/test_management_shell.py covers those two at
+# each level of the rule.
 REFUSED = {
     "management_with_shell": ("CONFIG_SHELL=y\nCONFIG_SHELL_BACKEND_SERIAL=y\n",
                               "must not enable CONFIG_SHELL unless"),

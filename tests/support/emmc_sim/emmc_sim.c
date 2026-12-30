@@ -73,6 +73,8 @@ static bool switch_error;
 static struct fault op_faults[3];
 static struct fault command_fault;
 static uint8_t command_fault_opcode;
+static struct emmc_sim_range_fault range_fault; /* a count of 0 is no fault */
+static uint32_t range_failures;
 static uint32_t commands_to_cut; /* write and flush commands up to the cut, 0 for no cut */
 static bool power_lost;
 static bool reject_next_switch;
@@ -349,6 +351,25 @@ static bool fault_applies(struct fault *fault)
     return true;
 }
 
+/* Whether the range fault applies to this request. Called once for each request. */
+static bool range_fault_applies(const struct fault *op_fault, const struct sdhc_command *cmd,
+                                const struct sdhc_data *data)
+{
+    if (range_fault.count == 0U || op_fault != &op_faults[range_fault.op] ||
+        !transfer_is_valid(cmd->arg, data) ||
+        cmd->arg >= range_fault.sector + range_fault.sectors ||
+        range_fault.sector >= cmd->arg + data->blocks) {
+        return false;
+    }
+    if (range_fault.skip > 0U) {
+        range_fault.skip--;
+        return false;
+    }
+    (void)consume(&range_fault.count);
+    range_failures++;
+    return true;
+}
+
 /* Whether the power is off for this request, a write or flush of which may be the one that is cut.
  */
 static bool power_cut_applies(const struct fault *op_fault)
@@ -375,6 +396,13 @@ static int emmc_sim_request(const struct device *dev, struct sdhc_command *cmd,
 
     bool op_fails = fault_applies(op_fault);
     bool command_fails = cmd->opcode == command_fault_opcode && fault_applies(&command_fault);
+
+    if (range_fault_applies(op_fault, cmd, data)) {
+        if (range_fault.stored) {
+            (void)execute(cmd, data);
+        }
+        return -EIO;
+    }
 
     for (unsigned int attempt = 0; attempt <= cmd->retries; attempt++) {
         bool failed = (op_fails && consume(&op_fault->attempts)) ||
@@ -467,6 +495,23 @@ void emmc_sim_fail_command(uint8_t opcode, uint32_t nth, uint32_t attempts)
     command_fault = (struct fault){.skip = nth - 1U, .attempts = attempts};
 }
 
+int emmc_sim_fail_range(const struct emmc_sim_range_fault *fault)
+{
+    const bool valid = (fault->op == EMMC_SIM_OP_READ || fault->op == EMMC_SIM_OP_WRITE) &&
+                       (!fault->stored || fault->op == EMMC_SIM_OP_WRITE) &&
+                       fault->sector < SECTORS && fault->sectors > 0U &&
+                       fault->sectors <= SECTORS - fault->sector && fault->count > 0U;
+
+    range_fault = valid ? *fault : (struct emmc_sim_range_fault){0};
+    range_failures = 0;
+    return valid ? 0 : -EINVAL;
+}
+
+uint32_t emmc_sim_range_failures(void)
+{
+    return range_failures;
+}
+
 void emmc_sim_reject_next_switch(void)
 {
     reject_next_switch = true;
@@ -496,6 +541,8 @@ void emmc_sim_clear_faults(void)
 {
     memset(op_faults, 0, sizeof(op_faults));
     command_fault = (struct fault){0};
+    range_fault = (struct emmc_sim_range_fault){0};
+    range_failures = 0;
     reject_next_switch = false;
     busy_held = false;
     busy_polls = 0;

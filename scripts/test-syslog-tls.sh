@@ -39,14 +39,14 @@ grep -q '^ready$' "$build/server.log"
 timeout 300 "$build/build/zephyr/zephyr.exe" | tee "$build/client.log"
 grep -q 'PROJECT EXECUTION SUCCESSFUL' "$build/client.log"
 
-# What the servers got: a message on each of the 20 accepted connections.
+# What the servers got: a message on each of the 26 accepted connections.
 expect() {
     if ! grep -Eq "$1" "$build/server.log"; then
         printf 'test-syslog-tls: the servers did not see: %s\n' "$1" >&2
         exit 1
     fi
 }
-for number in $(seq 20); do
+for number in $(seq 26); do
     expect "message <134>1 [0-9T:.-]+Z 127\.0\.0\.1 syslog_tls_test - - \[timeQuality .*\[meta .*\] accepted $number\$"
 done
 expect '^7101 message .* accepted 1$'

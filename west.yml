@@ -6,12 +6,14 @@ manifest:
   # workspace does not fetch the GPLv2 Reliance Edge source.
   # The crux-boot group holds MCUboot (Apache-2.0). It is off by default only to
   # keep an ordinary workspace's fetch small.
+  # The crux-serial-recovery group holds zcbor (Apache-2.0), which only an MCUboot with serial
+  # recovery needs. It is not in crux-boot, because the builds with that group fetch mcuboot alone.
   # The crux-rtt group holds the SEGGER RTT sources, which only development images
   # use (docs/rtt-development-console.md). It is off so that an ordinary workspace
   # cannot build RTT at all.
   # The crux-framework-test group holds picolibc, which only the native_sim scenarios of the
   # optional framework (tests/framework) use. It is off so that a Core-only workspace fetches nothing new.
-  group-filter: [-crux-secure-management, -crux-reliance, -crux-boot, -crux-rtt, -crux-framework-test]
+  group-filter: [-crux-secure-management, -crux-reliance, -crux-boot, -crux-rtt, -crux-framework-test, -crux-serial-recovery]
   remotes:
     - name: zephyrproject-rtos
       url-base: https://github.com/zephyrproject-rtos
@@ -33,8 +35,9 @@ manifest:
           - fatfs
     # MCUboot follows the revision in Zephyr's own west.yml at the tag above, with one
     # exception: it is at the 2.5.2 release commit (no tag exists for it), the revision in
-    # Zephyr's west.yml on v4.5-branch, ahead of v4.5.0's 2.5.0, for the fixes of
-    # GHSA-cr9j-p626-pwcc and GHSA-jchr-4hhc-j9gj. Return to the revision at the Zephyr tag
+    # Zephyr's west.yml on v4.5-branch, ahead of v4.5.0's 2.5.0, for the fix of
+    # GHSA-cr9j-p626-pwcc. Its fix of GHSA-jchr-4hhc-j9gj is in MCUboot's own copy of zcbor, which
+    # a Zephyr build does not use: see zcbor below. Return to the revision at the Zephyr tag
     # when the baseline moves to a tag that holds 2.5.2 or later.
     # Zephyr puts mcuboot in its own bootloader group, which its group-filter keeps
     # active, so a name-allowlist entry would fetch it unless Crux also filtered that
@@ -45,6 +48,16 @@ manifest:
       path: bootloader/mcuboot
       groups:
         - crux-boot
+    # MCUboot's serial recovery needs zcbor (Apache-2.0); no other Crux image does. The revision is the
+    # one in Zephyr's own west.yml at the tag above. This revision has no nesting limit, so MCUboot with
+    # serial recovery stays exposed to GHSA-jchr-4hhc-j9gj although MCUboot is at 2.5.2. Development
+    # builds only, until this pin moves.
+    - name: zcbor
+      remote: zephyrproject-rtos
+      revision: 9164bd18dcd88ff9d9ef98279501fc1093571017
+      path: modules/lib/zcbor
+      groups:
+        - crux-serial-recovery
     # SEGGER RTT follows the revision in Zephyr's own west.yml at the tag above. Zephyr
     # puts segger in its debug group, which Zephyr's group-filter keeps active, so it is
     # a plain project in Crux's own optional group, as MCUboot is. Licence: the headers of

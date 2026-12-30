@@ -181,3 +181,33 @@ tests:
         - "phase app init failed result=-1"
         - "commands scenario: init failed: show and start unavailable, status runs"
         - "commands scenario done"
+  # The reset after an alarm that lasts (specification section 4.3), at the least time that Kconfig
+  # allows. The scenario waits for it twice, so it does not run in real time.
+  crux.framework.native_sim.alarm_reset:
+    timeout: 300
+    extra_args:
+      - CRUX_APPLICATION_SCENARIO=alarm_reset
+      - CONFIG_CRUX_FRAMEWORK_ALARM_RESET=y
+      - CONFIG_CRUX_FRAMEWORK_ALARM_RESET_DELAY_S=600
+      - CONFIG_NATIVE_SIM_SLOWDOWN_TO_REAL_TIME=n
+    harness: console
+    harness_config:
+      type: multi_line
+      ordered: true
+      regex:
+        - "alarm reset scenario boot 1"
+        - "boot class=power counter=0 threshold=10 safe mode=no retained region"
+        - "application started state=running"
+        # An operator stops the application before the time is over.
+        - "stop reason=operator"
+        - "alarm time: the reset waits: the application has been stopped"
+        - "alarm reset scenario: started by the operator, then stopped with the reason planned reset"
+        - "alarm reset scenario boot 2"
+        - "boot class=restart counter=0 threshold=10 safe mode=no retained region"
+        - "last restart alarm time [0-9]+ in a row=1 limit=10"
+        - "application started state=running"
+        - "no progress service=time age=[0-9]+ ms: reset if it lasts"
+        - "alarm time: the reset waits: the device has restarted by itself less than a day ago"
+        - "alarm reset scenario: the reset waits, the application runs"
+        - "progress again service=time after=[0-9]+ ms"
+        - "alarm reset scenario done"

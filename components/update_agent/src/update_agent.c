@@ -580,7 +580,7 @@ check_metadata(uint16_t total, const uint8_t digest[CRUX_UPDATE_DIGEST_SIZE], bo
 
 static crux_update_result_t check_integrity(const attempt_t *a)
 {
-    return check_metadata(a->tlv_total, a->image_digest, false);
+    return check_metadata(a->tlv_total, a->image_digest, true);
 }
 
 /* Reads of a whole image, from its first byte: the running or the inactive slot, or a release
@@ -596,7 +596,8 @@ typedef struct {
 /*
  * Verifies an image as G6 and G7 verify a candidate, over @p read: the layout, the SHA-256 and the
  * signature. The pass uses the image hash context, the chunk and the metadata copies, so it runs
- * under the lock and finishes before a candidate pass begins. @p bootable: see check_metadata().
+ * under the lock and finishes before a candidate pass begins. @p bootable: also the key-hash entry,
+ * as for a candidate (see check_metadata()).
  */
 static bool image_verifies(image_read_t read, const void *context, bool bootable,
                            verified_image_t *image)

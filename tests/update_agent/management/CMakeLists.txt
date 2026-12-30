@@ -44,6 +44,18 @@ add_test(NAME UpdateAgent.management.commands.counter_on
 set_tests_properties(UpdateAgent.management.commands UpdateAgent.management.commands.counter_on
     PROPERTIES TIMEOUT 120)
 
+# The command that asks the bootloader for serial recovery, which an image has only with its own option.
+add_executable(update_agent_management_recovery test_recovery.c
+    ${UPDATE_MANAGEMENT_DIR}/src/update_agent_recovery_cli.c)
+target_include_directories(update_agent_management_recovery PRIVATE
+    ${UPDATE_MANAGEMENT_DIR}/include ${UPDATE_MANAGEMENT_DIR}/src)
+target_link_libraries(update_agent_management_recovery PRIVATE cli_test_scripted
+    crux_update_agent_api)
+target_compile_options(update_agent_management_recovery PRIVATE -Wall -Wextra -Wpedantic -Werror
+    -UNDEBUG)
+add_test(NAME UpdateAgent.management.recovery COMMAND update_agent_management_recovery)
+set_tests_properties(UpdateAgent.management.recovery PROPERTIES TIMEOUT 20)
+
 # The progress port of an image with the commands, over the real registration of the progress reports.
 set(UPDATE_SERVICE_PRIORITY_DIR ${UPDATE_AGENT_DIR}/../service_priority)
 add_executable(update_agent_management_progress ../test_progress.c ../harness.c
