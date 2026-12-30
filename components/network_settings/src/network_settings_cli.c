@@ -181,7 +181,9 @@ static crux_cli_result_t say_mode(crux_cli_call_t *call, const char *prefix,
     case CRUX_NETWORK_LEASE_LINK_DOWN:
         return say_line(call, prefix, "lease: none, link down");
     case CRUX_NETWORK_LEASE_REFUSED:
-        return say_line(call, prefix, "lease: none, refused: in the network of the other port");
+        return say_line(
+            call, prefix,
+            "lease: none, refused: in the network of the other port, or no usable netmask");
     case CRUX_NETWORK_LEASE_NONE:
     case CRUX_NETWORK_LEASE_SEARCHING:
     default:

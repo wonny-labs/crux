@@ -300,11 +300,13 @@ static void test_a_refused_lease_is_logged_once_for_its_port(void)
     fake.lease.state = CRUX_NETWORK_LEASE_REFUSED;
     CHECK(follow(1u) == 1);
     CHECK(fake.level == CRUX_LOG_WARN && logged("port 2: DHCP lease refused"));
+    CHECK(logged("the network of the other port") && logged("netmask") && logged("5 minutes"));
     CHECK(follow(2u) == 0);
 
     fake.refused = CRUX_NETWORK_REFUSED_FIRST;
     CHECK(follow(3u) == 1);
     CHECK(fake.level == CRUX_LOG_WARN && logged("DHCP lease refused"));
+    CHECK(logged("the network of port 2") && logged("netmask") && logged("5 minutes"));
     CHECK(strncmp(fake.line, "port 2", 6u) != 0);
 
     /* One that was logged as held is only refused, not refused and ended. */

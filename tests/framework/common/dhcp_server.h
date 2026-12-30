@@ -29,6 +29,7 @@ struct dhcp_server {
     bool on;
     uint32_t address;
     uint32_t second_address; /* on the second interface; 0 gives it no answer */
+    uint32_t netmask;        /* on both, 255.255.255.0 at the start */
     uint32_t lease_s;
     uint32_t t1_s;
     uint32_t t2_s;

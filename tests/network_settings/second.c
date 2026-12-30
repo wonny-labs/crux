@@ -670,6 +670,59 @@ static void of_two_leases_the_second_yields(void)
     CHECK(first_state().lease.state == CRUX_NETWORK_LEASE_HELD);
 }
 
+/* What the port reports for an address whose netmask has no prefix length. It has no values for
+ * such an interface, so nothing can be compared. */
+static const crux_network_settings_t no_prefix = {0xC6120514u, 0u, false, 0u};
+
+static void a_second_lease_without_a_prefix_length_is_refused(void)
+{
+    config_fault_reset();
+    start_on("dhcp");
+    net_second_port.running = no_prefix;
+    net_second_port.no_prefix = true;
+    /* Until the check it is no lease that can be used. */
+    CHECK(second_state().lease.state == CRUX_NETWORK_LEASE_SEARCHING);
+    CHECK(second_state().lease.values.address == 0u && !second_state().has_running);
+    CHECK(crux_network_second_check_leases(1000u) == CRUX_NETWORK_REFUSED_SECOND);
+    CHECK(net_second_port.client_stops == 1u && first_stops == 0u);
+    CHECK(second_state().lease.state == CRUX_NETWORK_LEASE_REFUSED);
+    CHECK(crux_network_second_check_leases(1001u) == CRUX_NETWORK_REFUSED_NONE);
+    CHECK(crux_network_second_check_leases(1000u + CRUX_NETWORK_SECOND_RETRY_MS) ==
+          CRUX_NETWORK_REFUSED_NONE);
+    CHECK(net_second_port.client_starts == 2u);
+}
+
+static void a_first_lease_without_a_prefix_length_is_refused(void)
+{
+    config_fault_reset();
+    store_first_dhcp();
+    start_on(SECOND_SET_TEXT);
+    first_lease = (crux_network_lease_t){CRUX_NETWORK_LEASE_HELD, 60u, no_prefix};
+    CHECK(first_state().lease.state == CRUX_NETWORK_LEASE_SEARCHING);
+    CHECK(first_state().lease.values.address == 0u && first_state().lease.remaining_s == 0u);
+    CHECK(crux_network_second_check_leases(5u) == CRUX_NETWORK_REFUSED_FIRST);
+    CHECK(first_stops == 1u && net_second_port.client_stops == 0u);
+    CHECK(first_state().lease.state == CRUX_NETWORK_LEASE_REFUSED && second_state().has_running);
+    CHECK(crux_network_second_check_leases(5u + CRUX_NETWORK_SECOND_RETRY_MS) ==
+          CRUX_NETWORK_REFUSED_NONE);
+    CHECK(first_starts == 2u && first_state().lease.state == CRUX_NETWORK_LEASE_SEARCHING);
+}
+
+/* A call names one interface, so the other one follows in the next. */
+static void two_leases_without_a_prefix_length_are_refused_in_turn(void)
+{
+    config_fault_reset();
+    store_first_dhcp();
+    start_on("dhcp");
+    first_lease = (crux_network_lease_t){CRUX_NETWORK_LEASE_HELD, 60u, no_prefix};
+    net_second_port.running = no_prefix;
+    net_second_port.no_prefix = true;
+    CHECK(crux_network_second_check_leases(5u) == CRUX_NETWORK_REFUSED_FIRST);
+    CHECK(crux_network_second_check_leases(6u) == CRUX_NETWORK_REFUSED_SECOND);
+    CHECK(crux_network_second_check_leases(7u) == CRUX_NETWORK_REFUSED_NONE);
+    CHECK(first_stops == 1u && net_second_port.client_stops == 1u);
+}
+
 /* A client that does not start again is tried again, and the lease stays refused. */
 static void a_retry_that_fails_is_repeated(void)
 {
@@ -728,6 +781,9 @@ int main(void)
     RUN(a_lease_in_the_first_network_is_refused);
     RUN(the_first_lease_yields_to_a_static_second);
     RUN(of_two_leases_the_second_yields);
+    RUN(a_second_lease_without_a_prefix_length_is_refused);
+    RUN(a_first_lease_without_a_prefix_length_is_refused);
+    RUN(two_leases_without_a_prefix_length_are_refused_in_turn);
     RUN(a_retry_that_fails_is_repeated);
 #endif
     return net_finish("network_settings_second");

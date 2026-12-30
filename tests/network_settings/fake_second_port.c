@@ -47,15 +47,17 @@ void crux_network_second_port_dhcp_stop(void)
     ++net_second_port.client_stops;
     net_second_port.client_runs = false;
     net_second_port.has_running = false;
+    net_second_port.no_prefix = false;
 }
 
 void crux_network_second_port_dhcp_lease(crux_network_lease_t *lease)
 {
     *lease = (crux_network_lease_t){.state = CRUX_NETWORK_LEASE_NONE};
     if (net_second_port.client_runs) {
-        lease->state =
-            net_second_port.has_running ? CRUX_NETWORK_LEASE_HELD : CRUX_NETWORK_LEASE_SEARCHING;
-        lease->remaining_s = net_second_port.has_running ? 60u : 0u;
+        const bool held = net_second_port.has_running || net_second_port.no_prefix;
+
+        lease->state = held ? CRUX_NETWORK_LEASE_HELD : CRUX_NETWORK_LEASE_SEARCHING;
+        lease->remaining_s = held ? 60u : 0u;
         lease->values = net_second_port.running;
     }
 }

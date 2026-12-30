@@ -113,13 +113,14 @@ class Module(unittest.TestCase):
 class Refusal(unittest.TestCase):
     """second_check.cmake, run by CMake itself."""
 
-    def run_check(self, count, route="y"):
+    def run_check(self, count, route="y", up=""):
         if shutil.which("cmake") is None:
             self.skipTest("cmake is not installed")
         with tempfile.TemporaryDirectory() as folder:
             script = pathlib.Path(folder) / "check.cmake"
             script.write_text(f'set(CONFIG_NET_IF_MAX_IPV4_COUNT "{count}")\n'
                               f'set(CONFIG_NET_IPV4_ROUTE "{route}")\n'
+                              f'set(CONFIG_NET_DEFAULT_IF_UP "{up}")\n'
                               f'include("{(PORT / "second_check.cmake").as_posix()}")\n'
                               "crux_network_settings_second_check()\n")
             done = subprocess.run(["cmake", "-P", str(script)], capture_output=True, text=True, check=False)
@@ -135,6 +136,11 @@ class Refusal(unittest.TestCase):
         code, text = self.run_check(2, route="")
         self.assertNotEqual(0, code)
         self.assertIn("CONFIG_NET_IPV4_ROUTE", text)
+
+    def test_a_default_interface_that_follows_the_link_is_refused(self):
+        code, text = self.run_check(2, up="y")
+        self.assertNotEqual(0, code)
+        self.assertIn("CONFIG_NET_DEFAULT_IF_UP", text)
 
 
 if __name__ == "__main__":

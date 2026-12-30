@@ -224,7 +224,8 @@ static void show_says_what_the_lease_is(void)
     CHECK(run("network show") == 0);
     CHECK(strstr(cli_test_output(), "port2 running: none\n") != NULL);
     CHECK(strstr(cli_test_output(),
-                 "port2 lease: none, refused: in the network of the other port\n") != NULL);
+                 "port2 lease: none, refused: in the network of the other port, or no usable "
+                 "netmask\n") != NULL);
 }
 
 static void an_overlap_is_refused_by_name(void)

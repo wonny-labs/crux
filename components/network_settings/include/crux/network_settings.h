@@ -189,8 +189,8 @@ typedef enum {
     CRUX_NETWORK_LEASE_SEARCHING = 1, /**< No address: the client is asking for one. */
     CRUX_NETWORK_LEASE_HELD = 2,      /**< The interface has the address of a lease. */
     CRUX_NETWORK_LEASE_LINK_DOWN = 3, /**< No address: the interface has no link. */
-    /** No address: the lease was in the network of the device's other interface
-     * (crux_network_second_check_leases()). The client starts again later. */
+    /** No address: the lease was in the network of the device's other interface, or its netmask had
+     * no prefix length (crux_network_second_check_leases()). The client starts again later. */
     CRUX_NETWORK_LEASE_REFUSED = 4
 } crux_network_lease_state_t;
 

@@ -96,6 +96,9 @@ bool network_second_overlaps(const crux_network_settings_t *first);
 bool network_second_save_once(bool on_worker);
 /* The first interface's lease was refused, and its client is stopped. */
 bool network_first_refused(void);
+/* Turns a lease whose netmask has no prefix length into one that is still being looked for, because
+ * it has no values that a reader could use. The check refuses it. */
+void network_hide_no_network(crux_network_lease_t *lease);
 
 /* Whether the networks of two usable addresses have an address in common. */
 bool network_overlap(const crux_network_settings_t *a, const crux_network_settings_t *b);

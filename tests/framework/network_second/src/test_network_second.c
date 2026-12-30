@@ -81,6 +81,7 @@ static void before(void *fixture)
     dhcp_server.on = true;
     dhcp_server.address = LEASE_ONE;
     dhcp_server.second_address = LEASE_TWO;
+    dhcp_server.netmask = ADDRESS(255, 255, 255, 0);
     k_sleep(K_SECONDS(1));
     atomic_set(&dhcp_server_others[0], 0);
     atomic_set(&dhcp_server_others[1], 0);
@@ -133,6 +134,40 @@ ZTEST(network_second, test_both_get_a_lease_and_only_the_first_a_gateway)
     k_sleep(K_SECONDS(FIRST_LEASE_S));
     crux_network_second_port_dhcp_lease(&lease);
     zassert_equal(lease.state, CRUX_NETWORK_LEASE_HELD);
+}
+
+/* Such a lease has no network that could be compared. The port reports it as held with the prefix
+ * length 0, so that crux_network_second_check_leases() can refuse it, and it has no values. */
+static void check_no_prefix(bool (*running)(crux_network_settings_t *),
+                            void (*read)(crux_network_lease_t *), void (*stop)(void),
+                            struct net_if *iface, uint32_t address)
+{
+    const struct net_in_addr leased = {.s_addr = net_htonl(address)};
+    crux_network_settings_t values;
+    crux_network_lease_t lease = {0};
+
+    zassert_not_null(net_if_ipv4_addr_lookup_by_iface(iface, &leased), "Zephyr took the lease");
+    zassert_false(running(&values));
+    read(&lease);
+    zassert_equal(lease.state, CRUX_NETWORK_LEASE_HELD);
+    zassert_equal(lease.values.address, address);
+    zassert_equal(lease.values.prefix_length, 0u);
+    stop();
+    read(&lease);
+    zassert_equal(lease.state, CRUX_NETWORK_LEASE_NONE);
+    zassert_is_null(net_if_ipv4_addr_lookup_by_iface(iface, &leased));
+}
+
+ZTEST(network_second, test_a_lease_without_a_prefix_length_is_told_and_stopped)
+{
+    dhcp_server.netmask = ADDRESS(255, 0, 255, 0);
+    zassert_true(crux_network_settings_port_dhcp_start());
+    zassert_true(crux_network_second_port_dhcp_start());
+    k_sleep(K_SECONDS(FIRST_LEASE_S));
+    check_no_prefix(crux_network_settings_port_running, crux_network_settings_port_dhcp_lease,
+                    crux_network_settings_port_dhcp_stop, default_iface, LEASE_ONE);
+    check_no_prefix(crux_network_second_port_running, crux_network_second_port_dhcp_lease,
+                    crux_network_second_port_dhcp_stop, second_iface(), LEASE_TWO);
 }
 
 ZTEST(network_second, test_one_interface_for_both_is_refused)

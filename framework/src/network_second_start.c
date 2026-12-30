@@ -155,13 +155,14 @@ void crux_framework_port2_follow(uint64_t now_ms)
     }
     switch (crux_network_second_check_leases(now_ms)) {
     case CRUX_NETWORK_REFUSED_FIRST:
-        say(CRUX_LOG_WARN, "DHCP lease refused: it is in the network of port 2; the next attempt "
-                           "is in 5 minutes");
+        say(CRUX_LOG_WARN,
+            "DHCP lease refused: it is in the network of port 2, or its netmask is not "
+            "usable; the next attempt is in 5 minutes");
         break;
     case CRUX_NETWORK_REFUSED_SECOND:
         leased_address = 0u;
-        say(CRUX_LOG_WARN, "port 2: DHCP lease refused: it is in the network of the other port; "
-                           "the next attempt is in 5 minutes");
+        say(CRUX_LOG_WARN, "port 2: DHCP lease refused: it is in the network of the other port, "
+                           "or its netmask is not usable; the next attempt is in 5 minutes");
         break;
     case CRUX_NETWORK_REFUSED_NONE:
     default:

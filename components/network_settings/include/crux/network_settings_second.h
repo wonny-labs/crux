@@ -17,9 +17,9 @@
  * - It has no gateway. Only the first interface has one, and a DHCP server's router is not used.
  * - The two networks must differ, because a sender chooses its interface by the network. A request
  *   for either interface is refused with CRUX_NETWORK_PROBLEM_SUBNET_IN_USE while the static
- * network that the other one gets at the next boot overlaps it. If a boot still finds an overlap,
- * the first interface keeps its address (CRUX_NETWORK_BOOT_OVERLAP). A lease is checked while the
- *   device runs, by crux_network_second_check_leases().
+ *   network that the other one gets at the next boot overlaps it. If a boot still finds an
+ *   overlap, the first interface keeps its address (CRUX_NETWORK_BOOT_OVERLAP). A lease is checked
+ *   while the device runs, by crux_network_second_check_leases().
  *
  * Boot order: crux_network_settings_boot(), crux_network_second_boot(),
  * crux_config_service_start() with the entries of both in the table, then
@@ -109,13 +109,16 @@ void crux_network_second_lease(crux_network_lease_t *lease);
  * Compare the networks that the two interfaces have now, which a DHCP server may have made
  * overlap. The interface with DHCP then gives up its lease, the second one when both have DHCP: its
  * client is stopped, its address is gone and its lease reads CRUX_NETWORK_LEASE_REFUSED. The client
- * starts again after CRUX_NETWORK_SECOND_RETRY_MS.
+ * starts again after CRUX_NETWORK_SECOND_RETRY_MS. A lease whose netmask has no prefix length has
+ * no network to compare, and the interface that holds it gives it up in the same way. Until then
+ * its state reads CRUX_NETWORK_LEASE_SEARCHING.
  *
  * The composition calls it periodically, on one thread, once both boot calls have returned. An
  * overlap can last until the next call. It takes no lock and never waits on storage.
  *
  * @param now_ms Time since boot in milliseconds.
- * @return The interface whose lease this call refused.
+ * @return The interface whose lease this call refused. When both leases have such a netmask, the
+ * next call refuses the second one.
  */
 crux_network_refused_t crux_network_second_check_leases(uint64_t now_ms);
 

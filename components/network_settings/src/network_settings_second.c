@@ -327,6 +327,21 @@ bool network_first_refused(void)
     return atomic_load(&first_refusal.refused);
 }
 
+#ifdef CRUX_NETWORK_SETTINGS_DHCP
+/* What a port reports for an address whose netmask has no prefix length. */
+static bool has_no_network(const crux_network_lease_t *lease)
+{
+    return lease->state == CRUX_NETWORK_LEASE_HELD && lease->values.prefix_length == 0u;
+}
+
+void network_hide_no_network(crux_network_lease_t *lease)
+{
+    if (has_no_network(lease)) {
+        *lease = (crux_network_lease_t){.state = CRUX_NETWORK_LEASE_SEARCHING};
+    }
+}
+#endif
+
 void crux_network_second_lease(crux_network_lease_t *lease)
 {
     if (lease == NULL) {
@@ -338,6 +353,7 @@ void crux_network_second_lease(crux_network_lease_t *lease)
         lease->state = CRUX_NETWORK_LEASE_REFUSED;
     } else if (second.dhcp) {
         crux_network_second_port_dhcp_lease(lease);
+        network_hide_no_network(lease);
     }
 #endif
 }
@@ -363,6 +379,20 @@ static void refuse(refusal_t *refusal, void (*stop)(void), uint64_t now_ms)
     stop();
 }
 
+/* Without a network the lease cannot be compared, so it goes whatever the other interface has. */
+static bool refuse_no_network(refusal_t *refusal, void (*read)(crux_network_lease_t *),
+                              void (*stop)(void), uint64_t now_ms)
+{
+    crux_network_lease_t lease = {0};
+
+    read(&lease);
+    if (!has_no_network(&lease)) {
+        return false;
+    }
+    refuse(refusal, stop, now_ms);
+    return true;
+}
+
 crux_network_refused_t crux_network_second_check_leases(uint64_t now_ms)
 {
     crux_network_settings_t first = {0};
@@ -373,6 +403,15 @@ crux_network_refused_t crux_network_second_check_leases(uint64_t now_ms)
     }
     retry(&first_refusal, crux_network_settings_port_dhcp_start, now_ms);
     retry(&second_refusal, crux_network_second_port_dhcp_start, now_ms);
+    if (network_first_dhcp() &&
+        refuse_no_network(&first_refusal, crux_network_settings_port_dhcp_lease,
+                          crux_network_settings_port_dhcp_stop, now_ms)) {
+        return CRUX_NETWORK_REFUSED_FIRST;
+    }
+    if (second.dhcp && refuse_no_network(&second_refusal, crux_network_second_port_dhcp_lease,
+                                         crux_network_second_port_dhcp_stop, now_ms)) {
+        return CRUX_NETWORK_REFUSED_SECOND;
+    }
     if (!crux_network_settings_port_running(&first) || !crux_network_second_port_running(&own) ||
         !network_overlap(&first, &own)) {
         return CRUX_NETWORK_REFUSED_NONE;

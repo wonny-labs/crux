@@ -412,6 +412,26 @@ static uint32_t remaining_of(const struct client_view *client)
     return left_ms > (int64_t)client->lease_s ? client->lease_s : (uint32_t)left_ms;
 }
 
+/* True when the interface has an address whose netmask has no prefix length. Only an image with a
+ * second interface compares networks and refuses such a lease. */
+static bool without_prefix(struct net_if *iface, crux_network_settings_t *values)
+{
+#if defined(CRUX_NETWORK_SETTINGS_SECOND)
+    struct running_view view = {0};
+    uint32_t prefix_length;
+
+    net_if_ipv4_addr_foreach(iface, find_running, &view);
+    if (view.found && !prefix_of(from_zephyr(&view.netmask), &prefix_length)) {
+        *values = (crux_network_settings_t){.address = from_zephyr(&view.address)};
+        return true;
+    }
+#else
+    ARG_UNUSED(iface);
+    ARG_UNUSED(values);
+#endif
+    return false;
+}
+
 static void lease_on(struct net_if *iface, crux_network_lease_t *lease)
 {
     const crux_network_lease_t none = {0};
@@ -434,7 +454,7 @@ static void lease_on(struct net_if *iface, crux_network_lease_t *lease)
     again = client_of(iface);
     for (int reads = 0; reads < LEASE_READS; ++reads) {
         client = again;
-        has_values = running_on(iface, &lease->values);
+        has_values = running_on(iface, &lease->values) || without_prefix(iface, &lease->values);
         again = client_of(iface);
         if (same_client(&client, &again)) {
             if (client_holds(&client) && has_values) {

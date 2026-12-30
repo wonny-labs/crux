@@ -106,6 +106,7 @@ typedef struct {
     size_t client_starts;
     size_t client_stops;
     bool client_runs;
+    bool no_prefix; /* The lease that the client holds has a netmask without a prefix length. */
 } net_second_port_t;
 extern net_second_port_t net_second_port;
 extern const crux_network_settings_t *net_second_leased;

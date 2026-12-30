@@ -341,6 +341,8 @@ commands, its five parameters and their meaning in both, so settings that are al
 check key nor the flag of the [five parameters](#the-five-parameters). The boot accepts only the exact text that a save writes; any
 other gives `VALUES_INVALID` and the defaults. When a write fails, the service writes the earlier text back, because
 the failed write may have landed. When that fails too, `network show` reads `saved: none` until the next save that succeeds.
+Any later save of the configuration, also one of another parameter, then stores the text that stayed in memory: the earlier one, or
+the choice that failed when the service could not put the earlier one back.
 Firmware without the option ignores the record.
 
 **When the networks overlap:**
@@ -350,6 +352,13 @@ Firmware without the option ignores the record.
 | A request for either interface | Refused with `subnet_in_use`. It is compared with the static network that the other interface gets at the next boot: the one being saved, else the saved one, else the default. An interface with DHCP saved is not compared. |
 | The boot, with a static first interface | The first keeps its address. The second uses its default (`OVERLAP`), and has no address when that overlaps too. |
 | A lease, while the device runs | `crux_network_second_check_leases()`, which the composition calls periodically, stops the client of the interface with DHCP, of the second when both have it, and starts it again after 5 minutes. The lease reads `refused` in between. An overlap can last until the next call. |
+| A lease whose netmask has no prefix length, such as `255.0.255.0` | It has no network to compare. The same call stops the client that holds it, on either interface, and starts it again after 5 minutes. |
+
+**The default network of the second interface.** With a static second interface, the first one gives up a lease in the second one's network,
+also while the second one's cable is unplugged. It then has no address. If management is limited to the first interface, the
+device can be reached only on the serial console until its server gives another network or `network set port2` and a restart
+move the second interface. Choose a default network for the second interface that no DHCP server at the sites of the product
+gives, and not a common one such as `192.168.0.0/24`, `192.168.1.0/24` or `10.0.0.0/24`.
 
 To give one interface the network of the other, move the other one first, by one request each; both apply at the same restart.
 
@@ -357,7 +366,8 @@ To give one interface the network of the other, move the other one first, by one
 `crux,network-port2`. The first is Zephyr's default interface, which is the first one of the list that the link sorts by name, unless
 `CONFIG_NET_DEFAULT_IF_*` or `net_if_set_default()` says otherwise. When the two are the same interface, the first
 one gets no address and the boot reports it. A board with two Ethernet controllers therefore sets its default interface
-before the boot call. The build refuses `CONFIG_NET_IF_MAX_IPV4_COUNT` below 2.
+before the boot call. The build refuses `CONFIG_NET_IF_MAX_IPV4_COUNT` below 2, and `CONFIG_NET_DEFAULT_IF_UP`, with which
+the default interface is the first one that is up and so changes with the cables.
 
 <a id="second-interface-router"></a>
 **A host outside both networks.** Zephyr does not look at the gateway of an interface when it picks one for a new connection. It
@@ -386,7 +396,8 @@ scenario `tests/framework/network_second` runs, on dummy interfaces, and what is
 | New connection or datagram to a host in one of the two networks | It leaves on that network's interface, with that interface's address as source | Scenario, UDP |
 | The same to a host outside both | It leaves on the first interface, with its address, through its gateway. [Limits](#second-interface-router) | Scenario, UDP |
 | The application binds a TCP socket to one address and connects | It leaves on the interface of that address, whatever the destination. From the second address only hosts in its own network can be reached | Reading: `net_context.c`, `arp.c` |
-| The application binds a UDP socket to one address and sends to a host | It keeps that address as source, and the interface follows the destination | Reading: `net_context.c` |
+| The application binds a UDP socket to one address and calls `sendto()` without `connect()` | It keeps that address as source, and the interface follows the destination | Reading: `net_context.c` |
+| The application binds a UDP socket to one address and calls `connect()` | As for TCP: it leaves on the interface of that address, whatever the destination | Reading: `net_context.c` |
 | A packet for the address of one interface comes in on the other | Accepted, for every protocol. A host gets it there only with a route through the address of that port, because Zephyr answers ARP only for the port's own address | Accepted: scenario, TCP. The rest: reading, `ipv4.c`, `arp.c` |
 | The answer to it | TCP and ping answer on the interface where the packet came in, from the address that was asked. A UDP socket on every address answers from the address of the interface that leads to the sender, so a service that needs the asked address binds one socket to each | Reading: `tcp.c`, `icmpv4.c`, `net_context.c` |
 | Both ports on one subnet | Not supported. The settings refuse it, see the table above. While a lease causes it, new connections to that subnet leave on one interface only: with equal prefix lengths the last one in Zephyr's list that is up. Hosts that only the other port reaches get none. It gives neither redundancy nor more throughput | Refusal: Host suites. The rest: reading, `net_if.c` |
@@ -420,7 +431,8 @@ more line: `lease: held, <seconds> s left`, `lease: held, no end`, `lease: none,
 
 With a [second interface](#second-interface), `network set port2 <address>/<prefix length>`, `network set port2 dhcp` and
 `network recover port2` do for it what the commands without the word do for the first. `network show` then prints its lines
-too, each after `port2 `, and a lease can also read `lease: none, refused: in the network of the other port`.
+too, each after `port2 `, and a lease can also read `lease: none, refused: in the network of the other
+port, or no usable netmask`.
 
 The answers of `network set`, in the order they are decided:
 

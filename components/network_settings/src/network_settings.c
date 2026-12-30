@@ -166,6 +166,9 @@ void crux_network_settings_lease(crux_network_lease_t *lease)
 #endif
     if (svc.dhcp) {
         crux_network_settings_port_dhcp_lease(lease);
+#ifdef CRUX_NETWORK_SETTINGS_SECOND
+        network_hide_no_network(lease);
+#endif
     }
 #endif
 }

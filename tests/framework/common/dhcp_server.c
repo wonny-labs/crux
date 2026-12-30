@@ -30,6 +30,7 @@ enum { DISCOVER = 1, OFFER = 2, REQUEST = 3, ACK = 5, NAK = 6 };
 struct dhcp_server dhcp_server = {
     .on = true,
     .address = DHCP_SERVER_IPV4(203, 0, 113, 50),
+    .netmask = DHCP_SERVER_IPV4(255, 255, 255, 0),
     .lease_s = 300u,
     .t1_s = 150u,
     .t2_s = 260u,
@@ -114,7 +115,7 @@ static int answer(struct net_if *iface, uint8_t type)
     reply[at + 2u] = type;
     at = put_option(at + 3u, 54u, DHCP_SERVER_ADDRESS);
     if (type != NAK) {
-        at = put_option(at, 1u, DHCP_SERVER_IPV4(255, 255, 255, 0));
+        at = put_option(at, 1u, dhcp_server.netmask);
         at = put_option(at, 3u, DHCP_SERVER_ADDRESS); /* the router */
         at = put_option(at, 51u, dhcp_server.lease_s);
         at = put_option(at, 58u, dhcp_server.t1_s);

@@ -55,7 +55,9 @@ void crux_network_settings_port_dhcp_stop(void);
  * thread at the same time, so it must not wait on storage or on the network.
  *
  * @param[out] lease Set in every case. The values and remaining_s are meaningful with
- * CRUX_NETWORK_LEASE_HELD only.
+ * CRUX_NETWORK_LEASE_HELD only. In an image with a second interface the port reports an address
+ * whose netmask has no prefix length, such as 255.0.255.0, as held with the address and the
+ * prefix_length 0, and crux_network_second_check_leases() refuses it.
  */
 void crux_network_settings_port_dhcp_lease(crux_network_lease_t *lease);
 

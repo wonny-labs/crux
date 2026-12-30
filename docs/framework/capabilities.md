@@ -244,6 +244,11 @@ The operator changes it with `network set port2 <address>/<prefix length>`, `net
 the build refuses two defaults in one network. A host outside both networks is reached through the gateway of the first port, with
 [limits](../network-settings-service.md#second-interface-router) while that port waits for a DHCP lease or has no gateway. The rules are in [the service's document](../network-settings-service.md#second-interface).
 
+**Choose a default network for port 2 that no DHCP server at your sites gives to port 1**, so not a common one such as
+`192.168.1.0/24`. With DHCP on port 1 and a static address on port 2, port 1 gives up a lease in port 2's network, also while port
+2 is unplugged. With management on the first port only, the serial console is then the only way in
+([details](../network-settings-service.md#second-interface)).
+
 - **Management stays on the first port.** The device drops every connection to the ports of HTTPS management and SSH that comes in
   on the second one, whatever address it names. `CONFIG_CRUX_FRAMEWORK_NETWORK_SECOND_MANAGEMENT=y` allows both there; HTTPS
   management then listens on every address. The filter covers these two TCP ports only: a listener of the application answers on both
