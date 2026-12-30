@@ -58,6 +58,12 @@ Without it, a failed read on RT1060-EVKB seeds the PSA random generator from a n
 
 `zephyr/CMakeLists.txt` applies the correction to every image that has the Crux module and uses the entropy driver route. There is no option, except `CRUX_MBEDTLS_ENTROPY_CONTROL` for the negative control on `native_sim`. `cmake/CruxMbedtlsEntropy.cmake` replaces the one source in the one library that compiles it; a missing library or a second one in `modules/mbedtls` fails configuration. A compile of the file from another directory would not, and only the RT1060-EVKB conformance image checks the compile commands. It applies only on the entropy driver route (`CONFIG_MBEDTLS_PSA_DRIVER_GET_ENTROPY`). The external-RNG route does not fall back unless `CONFIG_MBEDTLS_PSA_CRYPTO_EXTERNAL_RNG_ALLOW_NON_CSPRNG` is set, but it accepts whatever its entropy driver returns. It does not touch the TLS socket patch.
 
+Three kinds of image on this route need attention:
+
+- An image with no entropy driver (`CONFIG_ENTROPY_HAS_DRIVER` not set) configures with a warning. Every entropy read fails, so `psa_crypto_init()` returns an error, where Zephyr's original used `sys_rand_get()`. Hashing needs no initialisation and still works.
+- An MCUboot build that has the Crux module and uses this route now gets the corrected copy too. MCUboot leaves the random source at Zephyr's default, which can be this route, with `CONFIG_BOOT_FIH_PROFILE_HIGH` or `CONFIG_BOOT_ENCRYPT_IMAGE`; otherwise it defaults to the external RNG.
+- With `CONFIG_TF_PSA_CRYPTO_CUSTOM` or `CONFIG_MBEDTLS_CUSTOM`, Zephyr does not compile the file, so an image that still sets `CONFIG_MBEDTLS_PSA_DRIVER_GET_ENTROPY` stops at configuration with "No library compiles". Turn that option off when the custom library brings its own entropy source.
+
 ## eMMC cache flush on disk sync
 
 `mmc-cache-flush.patch` corrects `subsys/sd/mmc.c` (SHA-256 `7bb737ec…` at v4.5.0, and `3c0de5a2…` after the patch, which applies unchanged; v4.5.0 adds HS400 enhanced strobe and still has no flush). At the pin, `mmc_card_init` turns on the eMMC cache whenever the device reports one, and `DISK_IOCTL_CTRL_SYNC` only waits for the card to be ready. No flush command exists in the stack, so on a device with a cache a successful sync does not mean that the data reached the medium. The simulator in `tests/support/emmc_sim` reproduces this; it has not been observed on a device.

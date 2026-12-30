@@ -243,6 +243,17 @@ class ModuleAppliesTheCorrectionTests(unittest.TestCase):
     def test_an_image_with_no_crux_service_compiles_the_corrected_copy(self):
         self.assert_corrected(*self.configure(self.ROUTE))
 
+    def test_an_image_with_no_entropy_driver_configures_with_a_warning(self):
+        result, sources, original = self.configure(self.ROUTE)
+        self.assert_corrected(result, sources, original)
+        self.assertIn("CMake Warning", result.stderr)
+        self.assertIn("The image has no entropy driver", result.stderr)
+
+    def test_an_image_with_an_entropy_driver_configures_without_a_warning(self):
+        result, sources, original = self.configure(self.ROUTE, "CONFIG_ENTROPY_HAS_DRIVER=y")
+        self.assert_corrected(result, sources, original)
+        self.assertNotIn("The image has no entropy driver", result.stderr)
+
     def test_the_order_of_the_modules_does_not_matter(self):
         # A west workspace whose manifest repository is Crux adds the Crux module before Mbed TLS.
         self.assert_corrected(*self.configure(self.ROUTE, modules=("crux", "mbedtls")))
