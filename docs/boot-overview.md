@@ -32,13 +32,25 @@ Keys are the product's business. This repository holds no signing key. CI builds
 | `shipping` | Shipped units | Refused | Update agent | Not judged yet |
 | `shipping-with-serial-recovery` | Shipped units with recovery, an exception | Required, safe settings only | Update agent and MCUboot | Not judged yet |
 
-Every profile refuses a Zephyr shell, a missing signature check, development keys and MCUboot's published test keys. `qualification` and both shipping profiles also need two different trusted keys. Both shipping profiles refuse a development image and the update agent's service and manufacturing functions.
+Every profile refuses a Zephyr shell, a missing signature check, MCUboot's published test keys and the development keys that you list. `qualification` and both shipping profiles also need two different trusted keys.
+
+`bench`, `qualification` and `shipping` refuse MCUboot's own counter check, so a build with it cannot pass `shipping`.
+
+Both shipping profiles also refuse these in the application:
+
+- a development image, and the update agent's service and manufacturing functions;
+- MCUmgr image management and USB DFU, which write an image without the update agent's checks;
+- a configuration file that is not the resolved `.config`, such as `prj.conf`.
 
 Limits of a shipping profile:
 
 - **A pass is no approval to ship.** The check reads files. It shows no behaviour on a board.
 - **Hardening is open.** Medium becomes required in both shipping profiles once the start time with it is measured. Until then, a build with hardening off passes.
-- **Recovery needs more than the profile.** Also run `scripts/check-secure-boot-settings.py --allow-serial-recovery`, which checks the time limit of a session: a profile cannot hold numbers. MCUboot must be 2.5.2 or later, and a written risk assessment must accept a port without a login. No script checks these two.
+- **Recovery needs more than the profile.** Also run `scripts/check-secure-boot-settings.py --allow-serial-recovery`. It checks the time limit of a session and the two options that let the flash-disk driver erase in a session only. When its rules pass, it still prints "not cleared for shipping" for a build with recovery; that is expected. MCUboot must be 2.5.2 or later, and a written risk assessment must accept a port without a login. No script checks these two.
+- **MCUboot's counter check needs the same store in both images.** The place and size of the partition, the native unit and the erase page must be equal ([contract](update-agent-contract.md#mcuboots-own-check)). No check compares them. If they differ, MCUboot can use a lower minimum or none.
+- **An erased counter store is accepted unless the product provisions it.** The profiles do not require `CONFIG_CRUX_UPDATE_AGENT_COUNTER_PROVISIONED`. With it off, the counter of the running image, if that image verifies, replaces a minimum that is lost ([contract](update-agent-contract.md#security-counter-check-g8)).
+- **Code that a product adds to MCUboot is not judged.** With `CONFIG_BOOT_IMAGE_ACCESS_HOOKS` or `CONFIG_BOOT_GO_HOOKS`, such code can replace MCUboot's check of an image. Review it.
+- **Test-only options are not judged.** Examples are the test entropy and plain HTTP. The product template [lists them](../templates/product/README.md#make-a-product-build).
 - **Keys of the application are not checked.** The scan reads MCUboot's keys, not those that the application gives to the update agent. MCUboot still refuses an image signed with a key that it does not hold.
 
 ## Status of each part
@@ -94,11 +106,12 @@ No board evidence exists. No MCUboot boot, refusal, confirm, revert, update or p
 | RAM load with revert | Documented but optional (one of several MCUboot upgrade modes) | MCUboot design document, "RAM loading", read 9 December 2026 |
 | HAB signing with SPSDK, and the independent check | As labelled per mechanism on the HAB status page | [Offline signing step](boot-hab-status.md#offline-signing-step), [Independent signature check](boot-hab-status.md#independent-signature-check) |
 | No shell in a shipped image | Documented but optional | Zephyr `41d10b59`, `subsys/shell/hardening.yaml`: the `strict` profile of the hardening tool sets `CONFIG_SHELL` to n |
-| No published test key in a shipped bootloader | Standard | MCUboot `d7a6b3d9`, `docs/readme-zephyr.md`: the example keys "should never be used for production" |
-| No development key in a shipped bootloader | Standard | The same file, "Custody model": a production bootloader embeds only the production public key |
-| No serial recovery in a shipped unit | Standard | MCUboot `d7a6b3d9`, `boot/zephyr/Kconfig.serial_recovery`: `MCUBOOT_SERIAL` is off by default. MCUboot names no rule for shipped units |
+| No published test key in a shipped bootloader | Documented but optional | MCUboot `d7a6b3d9`, `docs/readme-zephyr.md`: the example keys "should never be used for production" |
+| No development key in a shipped bootloader | Documented but optional | The same file, "Custody model": a production bootloader embeds only the production public key |
+| No serial recovery in a shipped unit | Documented but optional | MCUboot `d7a6b3d9`, `boot/zephyr/Kconfig.serial_recovery`: `MCUBOOT_SERIAL` is off by default. MCUboot names no rule for shipped units |
 | MCUboot's counter check with serial recovery | Documented but optional for the check, project-specific for its store | [Update agent contract, design choices](update-agent-contract.md#design-choices-and-their-sources) |
 | Medium fault-injection hardening | Documented but optional | MCUboot `d7a6b3d9`, `boot/zephyr/Kconfig`: `BOOT_FIH_PROFILE_MEDIUM`; the default is off |
+| No MCUmgr image management or USB DFU in a shipped application | Project-specific workaround | Both are Zephyr features. They are refused because the update agent's checks do not cover them |
 | Named boot profiles and their check | Project-specific workaround | Zephyr's hardening tool (`doc/security/hardening-tool.rst` at `41d10b59`) has no rule for an MCUboot option and reads no keys |
 | Stored minimum for the security counter | Standard (RFC 9124, section 3.2), as the contract records | [Update agent contract, design choices](update-agent-contract.md#design-choices-and-their-sources) |
 

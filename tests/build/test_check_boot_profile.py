@@ -25,9 +25,11 @@ The qualification profile fails a build for each of these reasons, and also with
 * fewer than two different trusted keys (rule "trusted-keys": the active and the standby key).
 
 The shipping profile has the rules of the qualification profile without the hardening level, which it does not
-judge until the start time is measured. It also fails a build whose application is a development image or holds the
-update agent's service or manufacturing functions. The shipping-with-serial-recovery profile has the rules of
-with-serial-recovery and of shipping, and fails a build whose MCUboot does not check the security counter.
+judge until the start time is measured. It also fails a build whose application is a development image, holds the
+update agent's service or manufacturing functions, or can write an image through MCUmgr or USB DFU, and an
+application configuration that is not a resolved one (CONFIG_CRUX_MODULE not y). The shipping-with-serial-recovery
+profile has the rules of with-serial-recovery and of shipping, and fails a build whose MCUboot does not check the
+security counter in the store that the application uses.
 
 Sources read for the option names, at the pins of west.yml (MCUboot d7a6b3d9, Zephyr 41d10b59):
 * MCUboot boot/zephyr/Kconfig: MCUBOOT_HW_DOWNGRADE_PREVENTION ("HW based downgrade prevention"); no symbol of
@@ -38,8 +40,10 @@ Sources read for the option names, at the pins of west.yml (MCUboot d7a6b3d9, Ze
 * Zephyr subsys/shell/Kconfig: SHELL ("Shell"); it defines no login.
 * MCUboot scripts/imgtool/keys/general.py and ecdsa.py: `getpub` writes get_public_bytes() as a C array, and for
   ECDSA that is the DER SubjectPublicKeyInfo.
-* zephyr/Kconfig in this repository: CRUX_CLI_CONSOLE (the serial console with its login),
-  CRUX_UPDATE_AGENT_COUNTER, and the options whose help keeps them out of a shipped image:
+* Zephyr subsys/mgmt/mcumgr/grp/img_mgmt/Kconfig: MCUMGR_GRP_IMG; subsys/usb/device_next/class/Kconfig.dfu:
+  USBD_DFU; subsys/usb/device/class/dfu/Kconfig: USB_DFU_CLASS.
+* zephyr/Kconfig in this repository: CRUX_MODULE, CRUX_CLI_CONSOLE (the serial console with its login),
+  CRUX_UPDATE_AGENT_COUNTER, CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH, and the options whose help keeps them out of a shipped image:
   CRUX_DEVELOPMENT_IMAGE, CRUX_UPDATE_AGENT_SERVICE and CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING.
 * zephyr/boot/counter/Kconfig in this repository: CRUX_BOOT_COUNTER_FROM_AGENT_STORE.
 
@@ -175,6 +179,7 @@ class ProfileCase(unittest.TestCase):
             "CONFIG_SHELL": NOT_SET,
         }
         self.app_options = {
+            "CONFIG_CRUX_MODULE": "y",
             "CONFIG_CRUX_UPDATE_AGENT": "y",
             "CONFIG_CRUX_UPDATE_AGENT_COUNTER": "y",
             "CONFIG_CRUX_CLI": "y",
@@ -504,8 +509,10 @@ def profile_rules(name):
     return json.loads((PROFILES / f"{name}.json").read_text(encoding="utf-8"))
 
 
+# The last three write an image to a slot without the update agent's checks.
 NOT_IN_A_SHIPPED_APPLICATION = ("CONFIG_CRUX_DEVELOPMENT_IMAGE", "CONFIG_CRUX_UPDATE_AGENT_SERVICE",
-                                "CONFIG_CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING")
+                                "CONFIG_CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING", "CONFIG_MCUMGR_GRP_IMG",
+                                "CONFIG_USBD_DFU", "CONFIG_USB_DFU_CLASS")
 HARDENING = "CONFIG_BOOT_FIH_PROFILE_MEDIUM"
 
 
@@ -532,7 +539,14 @@ class ShippingRules:
         self.assertVerdict(1, self.arguments(mcuboot={"CONFIG_BOOT_SIGNATURE_KEY_FILE": f'"{self.active}"'}),
                            "CONFIG_BOOT_SIGNATURE_KEY_FILE", "standby")
 
-    def test_a_development_or_service_application_fails(self):
+    def test_a_source_configuration_in_place_of_the_resolved_one_fails(self):
+        """A prj.conf names no forbidden default. CONFIG_CRUX_MODULE is on by default, so only a .config has it."""
+        for value in (None, NOT_SET):
+            with self.subTest(value=value):
+                self.assertVerdict(1, self.arguments(app={"CONFIG_CRUX_MODULE": value}), "CONFIG_CRUX_MODULE",
+                                   "app.config")
+
+    def test_an_application_option_that_must_not_ship_fails(self):
         for option in NOT_IN_A_SHIPPED_APPLICATION:
             with self.subTest(option=option):
                 self.assertVerdict(1, self.arguments(app={option: "y"}), option, "app.config")
@@ -554,6 +568,7 @@ class ShippingTest(ShippingCase, ShippingRules):
                          set(shipping["mcuboot"]["required"]))
         self.assertEqual(set(qualification["application"]["forbidden"]) | set(NOT_IN_A_SHIPPED_APPLICATION),
                          set(shipping["application"]["forbidden"]))
+        self.assertEqual({"CONFIG_CRUX_MODULE"}, set(shipping["application"].get("required", {})))
 
 
 class ShippingKeyTest(ShippingCase, KeyTest):
@@ -565,10 +580,12 @@ class ShippingRecoveryCase(ProfileCase):
 
     profile = "shipping-with-serial-recovery"
     COUNTER = ("CONFIG_MCUBOOT_HW_DOWNGRADE_PREVENTION", "CONFIG_CRUX_BOOT_COUNTER_FROM_AGENT_STORE")
+    STORE = "CONFIG_CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH"
 
     def setUp(self):
         super().setUp()
         self.mcuboot_options.update({option: "y" for option in SerialRecoveryProfileTest.REQUIRED + self.COUNTER})
+        self.app_options[self.STORE] = "y"
 
 
 class ShippingRecoveryTest(ShippingRecoveryCase, ShippingRules):
@@ -577,6 +594,12 @@ class ShippingRecoveryTest(ShippingRecoveryCase, ShippingRules):
             for value in (None, NOT_SET, "n"):
                 with self.subTest(option=option, value=value):
                     self.assertVerdict(1, self.arguments(mcuboot={option: value}), option)
+
+    def test_another_counter_store_in_the_application_fails(self):
+        """MCUboot reads the flash-area store only. With another one it finds no minimum and refuses no image."""
+        for value in (None, NOT_SET):
+            with self.subTest(value=value):
+                self.assertVerdict(1, self.arguments(app={self.STORE: value}), self.STORE, "app.config")
 
     def test_the_shipping_profile_refuses_this_build(self):
         self.assertVerdict(1, self.arguments(profile="shipping"), "CONFIG_MCUBOOT_SERIAL")
@@ -613,8 +636,10 @@ class ShippingRecoveryTest(ShippingRecoveryCase, ShippingRules):
         self.assertEqual({"serial-recovery"}, set(shipping["checks"]) - set(both["checks"]))
         self.assertEqual(set(recovery["mcuboot"]["forbidden"]), set(both["mcuboot"]["forbidden"]))
         self.assertEqual(set(recovery["mcuboot"]["required"]) | set(self.COUNTER), set(both["mcuboot"]["required"]))
-        for part in ("application", "keys"):
-            self.assertEqual(shipping[part], both[part])
+        self.assertEqual(shipping["keys"], both["keys"])
+        self.assertEqual(shipping["application"]["forbidden"], both["application"]["forbidden"])
+        self.assertEqual(set(shipping["application"].get("required", {})) | {self.STORE},
+                         set(both["application"].get("required", {})))
 
 
 class ShippingRecoveryKeyTest(ShippingRecoveryCase, KeyTest):
@@ -640,6 +665,14 @@ class ProfileSelectionTest(ProfileCase):
         for name in sorted(names):
             with self.subTest(profile=name):
                 self.assertEqual("defined", profile_rules(name)["status"])
+
+    def test_both_pages_that_list_the_profiles_name_each_one(self):
+        for page, start in (("docs/boot-overview.md", "## Boot profiles"),
+                            ("tests/suites.md", "### Boot profile check")):
+            section = (REPO / page).read_text(encoding="utf-8").split(f"\n{start}\n")[1].split("\n## ")[0]
+            for path in PROFILES.glob("*.json"):
+                with self.subTest(page=page, profile=path.stem):
+                    self.assertIn(f"`{path.stem}`", section)
 
     def custom_profile(self, profile):
         directory = self.tmp / "profiles"

@@ -25,7 +25,7 @@
     "required": {
       "CONFIG_MCUBOOT_SERIAL": "this profile is for a bootloader with serial recovery; use bench without it (MCUboot Kconfig.serial_recovery)",
       "CONFIG_BOOT_SERIAL_UART": "a UART is the only transport of serial recovery (MCUboot Kconfig.serial_recovery)",
-      "CONFIG_BOOT_SERIAL_BOOT_MODE": "the retained boot mode opens a session with a time limit, for a request of the application and when no image starts (MCUboot Kconfig.serial_recovery)",
+      "CONFIG_BOOT_SERIAL_BOOT_MODE": "the retained boot mode opens a session for a request of the application and when no image starts, and in this profile only such a session can have a time limit, which scripts/check-secure-boot-settings.py checks (MCUboot Kconfig.serial_recovery)",
       "CONFIG_BOOT_SERIAL_NO_APPLICATION": "MCUboot opens a session when no image starts and the boot mode cannot be stored (MCUboot Kconfig.serial_recovery)",
       "CONFIG_BOOT_SERIAL_IMG_GRP_IMAGE_STATE": "a client marks the uploaded image with it; with revert, MCUboot erases an image without a mark (MCUboot Kconfig.serial_recovery)",
       "CONFIG_CRUX_BOOT_RESTART_WITHOUT_IMAGE": "a unit without an image restarts and tries again, and every session checks the images in the slots (zephyr/boot/hooks/Kconfig)",
