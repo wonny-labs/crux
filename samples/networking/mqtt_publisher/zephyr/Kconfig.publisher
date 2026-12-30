@@ -26,11 +26,11 @@ config CRUX_SAMPLE_MQTT_TOPIC
 	default "crux/sample"
 
 config CRUX_SAMPLE_MQTT_REPLY_TIMEOUT_MS
-	int "Longest wait for each broker reply in milliseconds"
+	int "Longest time for each MQTT packet in milliseconds"
 	default 5000
 	range 100 60000
 	help
-	  The limit for the connection reply, for sending the message and for its acknowledgement, each.
+	  The limit for sending each whole MQTT packet, and for each reply of the broker.
 	  NET_SOCKETS_CONNECT_TIMEOUT and NET_SOCKETS_TLS_CONNECT_TIMEOUT limit the steps before them.
 
 config CRUX_SAMPLE_MQTT_CA_FILE

@@ -4,12 +4,14 @@
 
 This sample shows a firmware developer how to publish an MQTT message over TLS (Transport Layer Security).
 It uses Zephyr's own [MQTT client](https://docs.zephyrproject.org/latest/connectivity/networking/api/mqtt.html) and TLS sockets with Mbed TLS; Crux adds no MQTT interface.
+The board image is only built: it has never run on a board.
 
 The application sets a static address, connects to one broker, publishes one message with QoS 1, waits for its acknowledgement and disconnects.
+It reports success once the broker acknowledged the message, also if the disconnect fails.
 
 - It verifies the broker certificate against one CA certificate, and the name in it. It connects to no broker that fails either check.
 - It accepts TLS 1.2 and TLS 1.3. The image holds no plaintext fallback: a failed handshake ends the attempt.
-- Every wait has a limit ([Configuration](#configuration)).
+- Every wait has a limit ([Configuration](#configuration)). Zephyr's ready-made TLS transport for MQTT has no limit on sending, so the publisher supplies its own (`CONFIG_MQTT_LIB_CUSTOM_TRANSPORT`).
 
 | Part | Folder | Runs on |
 | --- | --- | --- |
@@ -49,9 +51,10 @@ The broker's address, port and name, the client identifier, the topic and the CA
 
 | Step | Limit | Option |
 | --- | --- | --- |
+| Ethernet link | 10 s | Fixed in [`zephyr/src/main.c`](zephyr/src/main.c); the attempt then goes on without a link and fails |
 | TCP connection | 3 s | `CONFIG_NET_SOCKETS_CONNECT_TIMEOUT` |
 | TLS handshake | 10 s | `CONFIG_NET_SOCKETS_TLS_CONNECT_TIMEOUT` |
-| Connection reply, sending the message, and its acknowledgement, each | 5 s | `CONFIG_CRUX_SAMPLE_MQTT_REPLY_TIMEOUT_MS` |
+| Sending each MQTT packet (connect, message, disconnect), and each reply (connection, acknowledgement) | 5 s | `CONFIG_CRUX_SAMPLE_MQTT_REPLY_TIMEOUT_MS` |
 
 ## Sample output
 

@@ -1,5 +1,9 @@
-/* One MQTT 3.1.1 message over TLS with Zephyr's MQTT client. The transport type is always TLS, so a
- * failed handshake never continues in plaintext. */
+/* One MQTT 3.1.1 message over TLS with Zephyr's MQTT client and TLS sockets.
+ *
+ * The client's own TLS transport sends CONNECT before the application can reach the socket to set a
+ * send limit, and applies such a limit to each part of a packet. This file therefore gives the
+ * client a custom transport, which limits each whole packet. The socket is always a TLS socket, so
+ * a failed handshake never continues in plaintext. */
 #include "publisher.h"
 #include <errno.h>
 #include <stdbool.h>
@@ -9,6 +13,8 @@
 #include <zephyr/net/socket.h>
 #include <zephyr/net/tls_credentials.h>
 
+/* The application's own number for the CA certificate in Zephyr's TLS credential store. Another
+ * credential in the same application needs another number. */
 #define CA_TAG 1
 /* Any identifier but 0 will do: one message is in flight, in a session that starts clean. */
 #define MESSAGE_ID 1
@@ -51,16 +57,111 @@ static void on_event(struct mqtt_client *client, const struct mqtt_evt *event)
     }
 }
 
+/* The one connection. */
+static int sock = -1;
+
+static int64_t reply_deadline(void)
+{
+    return k_uptime_get() + CONFIG_CRUX_SAMPLE_MQTT_REPLY_TIMEOUT_MS;
+}
+
+static int send_all(const uint8_t *data, size_t size, int64_t deadline)
+{
+    while (size > 0) {
+        const int64_t left = deadline - k_uptime_get();
+        if (left <= 0) {
+            return -ETIMEDOUT;
+        }
+        const struct zsock_timeval limit = {.tv_sec = left / 1000, .tv_usec = (left % 1000) * 1000};
+        if (zsock_setsockopt(sock, ZSOCK_SOL_SOCKET, ZSOCK_SO_SNDTIMEO, &limit, sizeof(limit)) !=
+            0) {
+            return -errno;
+        }
+        const ssize_t sent = zsock_send(sock, data, size, 0);
+        if (sent < 0) {
+            return errno == EAGAIN ? -ETIMEDOUT : -errno;
+        }
+        data += sent;
+        size -= sent;
+    }
+    return 0;
+}
+
+/* The five functions that CONFIG_MQTT_LIB_CUSTOM_TRANSPORT asks the application for. The client
+ * closes the connection through the last one after any failure but one of the first. */
+int mqtt_client_custom_transport_connect(struct mqtt_client *client)
+{
+    static const sec_tag_t tags[] = {CA_TAG};
+    static const char name[] = CONFIG_CRUX_SAMPLE_MQTT_BROKER_NAME;
+    const int verify = ZSOCK_TLS_PEER_VERIFY_REQUIRED;
+
+    /* The protocol number is the lowest TLS version that the socket accepts. */
+    sock = zsock_socket(NET_AF_INET, NET_SOCK_STREAM, NET_IPPROTO_TLS_1_2);
+    if (sock < 0) {
+        return -errno;
+    }
+    if (zsock_setsockopt(sock, ZSOCK_SOL_TLS, ZSOCK_TLS_PEER_VERIFY, &verify, sizeof(verify)) !=
+            0 ||
+        zsock_setsockopt(sock, ZSOCK_SOL_TLS, ZSOCK_TLS_SEC_TAG_LIST, tags, sizeof(tags)) != 0 ||
+        zsock_setsockopt(sock, ZSOCK_SOL_TLS, ZSOCK_TLS_HOSTNAME, name, sizeof(name)) != 0 ||
+        zsock_connect(sock, client->broker, sizeof(struct net_sockaddr_in)) != 0) {
+        const int error = errno;
+        (void)zsock_close(sock);
+        sock = -1;
+        return error > 0 ? -error : -EIO;
+    }
+    return 0;
+}
+
+int mqtt_client_custom_transport_write(struct mqtt_client *client, const uint8_t *data,
+                                       uint32_t size)
+{
+    ARG_UNUSED(client);
+    return send_all(data, size, reply_deadline());
+}
+
+int mqtt_client_custom_transport_write_msg(struct mqtt_client *client,
+                                           const struct net_msghdr *message)
+{
+    ARG_UNUSED(client);
+    const int64_t deadline = reply_deadline();
+    int result = 0;
+    for (size_t i = 0; result == 0 && i < message->msg_iovlen; i++) {
+        result = send_all(message->msg_iov[i].iov_base, message->msg_iov[i].iov_len, deadline);
+    }
+    return result;
+}
+
+int mqtt_client_custom_transport_read(struct mqtt_client *client, uint8_t *data, uint32_t size,
+                                      bool shall_block)
+{
+    ARG_UNUSED(client);
+    /* The client blocks only to read a received message, and this sample subscribes to none. */
+    if (shall_block) {
+        return -ENOTSUP;
+    }
+    const ssize_t received = zsock_recv(sock, data, size, ZSOCK_MSG_DONTWAIT);
+    return received < 0 ? -errno : (int)received;
+}
+
+int mqtt_client_custom_transport_disconnect(struct mqtt_client *client)
+{
+    ARG_UNUSED(client);
+    const int result = zsock_close(sock) == 0 ? 0 : -errno;
+    sock = -1;
+    return result;
+}
+
 /* Handles input until *done, an error or the deadline. */
 static int wait_for(struct mqtt_client *client, const bool *done)
 {
-    const int64_t deadline = k_uptime_get() + CONFIG_CRUX_SAMPLE_MQTT_REPLY_TIMEOUT_MS;
+    const int64_t deadline = reply_deadline();
     while (!*done) {
         int64_t left = deadline - k_uptime_get();
         if (left <= 0) {
             return -ETIMEDOUT;
         }
-        struct zsock_pollfd item = {.fd = client->transport.tls.sock, .events = ZSOCK_POLLIN};
+        struct zsock_pollfd item = {.fd = sock, .events = ZSOCK_POLLIN};
         int result = zsock_poll(&item, 1, (int)left);
         if (result < 0) {
             return -errno;
@@ -81,15 +182,6 @@ static int wait_for(struct mqtt_client *client, const bool *done)
 
 static int publish(struct mqtt_client *client, const void *payload, size_t size)
 {
-    /* The client library sends with no limit of its own. */
-    const struct zsock_timeval limit = {
-        .tv_sec = CONFIG_CRUX_SAMPLE_MQTT_REPLY_TIMEOUT_MS / 1000,
-        .tv_usec = (CONFIG_CRUX_SAMPLE_MQTT_REPLY_TIMEOUT_MS % 1000) * 1000,
-    };
-    if (zsock_setsockopt(client->transport.tls.sock, ZSOCK_SOL_SOCKET, ZSOCK_SO_SNDTIMEO, &limit,
-                         sizeof(limit)) != 0) {
-        return -errno;
-    }
     int result = wait_for(client, &session.connected);
     if (result != 0) {
         return result;
@@ -104,7 +196,7 @@ static int publish(struct mqtt_client *client, const void *payload, size_t size)
     };
     result = mqtt_publish(client, &message);
     if (result != 0) {
-        return result == -EAGAIN ? -ETIMEDOUT : result;
+        return result;
     }
     return wait_for(client, &session.acknowledged);
 }
@@ -113,7 +205,6 @@ int mqtt_publisher_publish(const void *payload, size_t size)
 {
     static struct mqtt_client client;
     static uint8_t receive_buffer[128], send_buffer[256];
-    static const sec_tag_t tags[] = {CA_TAG};
     static const char client_id[] = CONFIG_CRUX_SAMPLE_MQTT_CLIENT_ID;
     struct net_sockaddr_in broker = {
         .sin_family = NET_AF_INET,
@@ -142,13 +233,7 @@ int mqtt_publisher_publish(const void *payload, size_t size)
     client.rx_buf_size = sizeof(receive_buffer);
     client.tx_buf = send_buffer;
     client.tx_buf_size = sizeof(send_buffer);
-    client.transport.type = MQTT_TRANSPORT_SECURE;
-    client.transport.tls.config = (struct mqtt_sec_config){
-        .peer_verify = ZSOCK_TLS_PEER_VERIFY_REQUIRED,
-        .sec_tag_list = tags,
-        .sec_tag_count = ARRAY_SIZE(tags),
-        .hostname = CONFIG_CRUX_SAMPLE_MQTT_BROKER_NAME,
-    };
+    client.transport.type = MQTT_TRANSPORT_CUSTOM;
 
     result = mqtt_connect(&client);
     if (result != 0) {
@@ -156,9 +241,10 @@ int mqtt_publisher_publish(const void *payload, size_t size)
     }
     result = publish(&client, payload, size);
     if (result == 0) {
-        result = mqtt_disconnect(&client, NULL);
+        /* The broker already has the message, so a failure to say goodbye does not matter. */
+        (void)mqtt_disconnect(&client, NULL);
     }
-    /* Closes the socket if it is still open, and does nothing after a disconnect. */
+    /* Closes the connection if it is still open, and does nothing after a disconnect. */
     (void)mqtt_abort(&client);
     return result;
 }

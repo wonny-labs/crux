@@ -12,6 +12,7 @@ from pathlib import Path
 import re
 import socket
 import ssl
+import struct
 import subprocess
 import sys
 import threading
@@ -29,7 +30,7 @@ IMAGE = FOLDER = None
 
 
 def receive(stream, size):
-    data = b""
+    data = bytearray()
     while len(data) < size:
         part = stream.recv(size - len(data))
         if not part:
@@ -55,8 +56,24 @@ def text(body):
     return body[2:2 + size], body[2 + size:]
 
 
+class SlowStream:
+    """Reads about 3 MB/s, so that the client can always send a little more, but not all of it in time."""
+
+    def __init__(self, stream):
+        self.stream, self.count = stream, 0
+
+    def recv(self, size):
+        part = self.stream.recv(size)
+        self.count += len(part)
+        if self.count >= 65536:
+            self.count = 0
+            time.sleep(0.02)
+        return part
+
+
 class Broker(threading.Thread):
-    """Accepts one connection. mode: serve, plaintext, silent, no-connack, refuse, no-puback, close."""
+    """Accepts one connection. mode: serve, plaintext, silent, no-connack, refuse, no-puback, close,
+    slow (serves, but reads slowly), or puback-reset (acknowledges the message and resets the connection)."""
 
     def __init__(self, mode="serve", chain="trusted/broker", version=None):
         super().__init__(daemon=True)
@@ -108,19 +125,24 @@ class Broker(threading.Thread):
                 return
             if self.mode != "no-connack":
                 stream.sendall(bytes([CONNACK << 4, 2, 0, 5 if self.mode == "refuse" else 0]))
+            source = SlowStream(stream) if self.mode == "slow" else stream
             while True:
-                kind, flags, body = read_packet(stream)
+                kind, flags, body = read_packet(source)
                 self.packets.append((kind, flags, body))
-                if kind == PUBLISH and self.mode == "serve":
+                if kind == PUBLISH and self.mode in ("serve", "slow", "puback-reset"):
                     _, rest = text(body)
                     stream.sendall(bytes([PUBACK << 4, 2]) + rest[:2])
+                if kind == PUBLISH and self.mode == "puback-reset":
+                    stream.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+                    stream.close()
+                    return
 
 
 class MqttPublisher(unittest.TestCase):
-    def publish(self, broker=None):
+    def publish(self, broker=None, *arguments):
         """Runs the image once. Returns the printed result and the seconds it took."""
         start = time.monotonic()
-        done = subprocess.run([str(IMAGE)], capture_output=True, text=True, timeout=60)
+        done = subprocess.run([str(IMAGE), *arguments], capture_output=True, text=True, timeout=60)
         elapsed = time.monotonic() - start
         if broker:
             broker.finish()
@@ -194,6 +216,17 @@ class MqttPublisher(unittest.TestCase):
 
     def test_deadline_on_the_acknowledgement(self):
         self.check_deadline(Broker("no-puback"), [CONNECT, PUBLISH], 0.8, 5)
+
+    def test_deadline_covers_the_whole_message_to_a_slow_broker(self):
+        broker = Broker("slow")
+        result, _ = self.publish(broker, "--payload-size=33554432")
+        self.assertEqual(result, -errno.ETIMEDOUT)
+        self.assertEqual([packet[0] for packet in broker.packets], [CONNECT])
+
+    def test_succeeds_when_the_broker_leaves_after_the_acknowledgement(self):
+        broker = Broker("puback-reset")
+        self.assertEqual(self.publish(broker)[0], 0)
+        self.assertEqual([packet[0] for packet in broker.packets], [CONNECT, PUBLISH])
 
     def test_reports_a_refused_connection(self):
         broker = Broker("refuse")
