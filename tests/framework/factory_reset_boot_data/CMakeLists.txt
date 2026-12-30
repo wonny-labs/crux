@@ -5,8 +5,7 @@
 # of one eMMC. README.md lists what the reset erases and what it keeps.
 #
 # The devicetree, the volume helpers and the base configuration are those of
-# tests/framework/persistent_volume. The folder is here because its image also links private sources of
-# the update agent.
+# tests/framework/persistent_volume. The image also links private sources of the update agent.
 
 cmake_minimum_required(VERSION 3.20.0)
 get_filename_component(CRUX_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
@@ -45,7 +44,8 @@ target_compile_definitions(app PRIVATE CONFIG_CRUX_UPDATE_AGENT_COUNTER_STORE_FL
 
 # Test-only: the login, which only a channel adapter makes in a product, the call behind the factory reset
 # command, and the format of the credential store.
-target_include_directories(app PRIVATE "${CRUX_ROOT}/components/access/adapter" "${CRUX_ROOT}/framework/src"
+target_include_directories(app PRIVATE "${ZEPHYR_CRUX_MODULE_DIR}/components/access/adapter")
+target_include_directories(app PRIVATE "${CRUX_ROOT}/framework/src"
     "${CRUX_ROOT}/components/credential/adapter" "${CRUX_ROOT}/components/credential/src")
 # The reset itself ends in the test, which then cuts the power of the eMMC model.
 target_link_options(app PUBLIC -Wl,--wrap=crux_system_reset)

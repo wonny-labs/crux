@@ -52,6 +52,8 @@ erased, and the next start.
 
 ## Run
 
+The preconditions are those of the framework's scenarios, among them [the Mbed TLS modules](../../../docs/framework/native-setup.md#fetch-the-mbed-tls-modules).
+
 ```console
-west twister -p native_sim/native/64 -T tests/native/factory_reset_boot_data
+west twister -p native_sim/native/64 -T tests/framework/factory_reset_boot_data
 ```
