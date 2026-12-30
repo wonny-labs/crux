@@ -74,8 +74,8 @@ typedef struct {
     size_t fingerprint_count; /**< At most CRUX_SYSLOG_TRUST_MAX. */
 
     /** A server is accepted when its certificate leads to one of these, is valid now and has the
-     * server name. SHA-1 signatures on the certificates that it sends are refused. Needs a set
-     * clock: until then there is no connection. */
+     * server name. It is refused when a certificate that it sends has a SHA-1 signature, unless
+     * that is one of these. Needs a set clock: until then there is no connection. */
     const crux_syslog_certificate_t *authorities;
     size_t authority_count; /**< At most CRUX_SYSLOG_TRUST_MAX. */
 } crux_syslog_config_t;
@@ -101,9 +101,10 @@ typedef enum {
                                             is not a full DNS name, or TLS failed.
                                             Some servers only end the connection then: CLOSED. */
     CRUX_SYSLOG_ERROR_CERTIFICATE = 4, /**< The server is not the one that the configuration names,
-                                            or its key is not of a kind or size that the output
-                                            accepts. Also when memory ran out while the
-                                            authorities were loaded. */
+                                            its key is not of a kind or size that the output
+                                            accepts, or a certificate that it sent has a SHA-1
+                                            signature that counts. Also when memory ran out while
+                                            the authorities were loaded. */
     CRUX_SYSLOG_ERROR_TIMEOUT = 5,     /**< The server did not answer or read in time. */
     CRUX_SYSLOG_ERROR_CLOSED = 6,      /**< The server or the network ended the connection. */
     CRUX_SYSLOG_ERROR_RESOURCES = 7    /**< Out of memory, sockets or the device's own network
