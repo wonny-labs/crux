@@ -119,7 +119,8 @@ typedef struct {
  * compares its security counter with the minimum of the request. It writes nothing.
  *
  * It does not check that the image is built for this unit. The service must ensure that: the header
- * size, the load address and an image that fits the slot.
+ * size, the load address, an image that fits the slot and a key-hash entry that MCUboot accepts
+ * (imgtool sign writes it by default).
  *
  * After CRUX_UPDATE_COUNTER_RECOVERY_OK the service tool programs exactly this image into the
  * running slot with a confirmed trailer, erases both copies of the store and resets the unit. The
