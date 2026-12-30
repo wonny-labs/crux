@@ -55,6 +55,7 @@ static struct {
     bool read_in_stop;
     bool write_in_stop;
     bool write_in_start;
+    bool stopped_in_stop; /* crux_framework_contract_stopped() while stop ran */
 } app;
 
 static const int status_table[2] = {1, 2};
@@ -113,6 +114,7 @@ static int fake_stop(void *argument, app_stop_reason_t reason)
     note("stop");
     app.read_in_stop = reads(app.contract);
     app.write_in_stop = writes(app.contract);
+    app.stopped_in_stop = crux_framework_contract_stopped(app.contract);
     return app.stop_result;
 }
 
@@ -544,6 +546,29 @@ static void test_a_reported_fault_stops_and_releases(void)
     CHECK(crux_framework_contract_start(&contract, &go, true) == APP_RUN_NOT_NOW);
 }
 
+/* What holds a reset back that would start the application again: from the moment its stop runs,
+ * which can take until the deadline, until it runs again. A fault is the end of a stop too, but an
+ * application in fault is not stopped. */
+static void test_an_application_is_stopped_from_the_stop_call_on(void)
+{
+    app_contract_t contract;
+
+    reset(&contract, 4u);
+    CHECK(!crux_framework_contract_stopped(NULL));
+    CHECK(crux_framework_contract_run_init(&contract) == 0);
+    CHECK(!crux_framework_contract_stopped(&contract));
+    CHECK(crux_framework_contract_start(&contract, &go, false) == APP_RUN_STARTED);
+    CHECK(!crux_framework_contract_stopped(&contract));
+    CHECK(crux_framework_contract_stop(&contract, APP_STOP_OPERATOR) == APP_STOPPED_OK);
+    CHECK(app.stopped_in_stop);
+    CHECK(crux_framework_contract_stopped(&contract));
+    CHECK(crux_framework_contract_start(&contract, &go, true) == APP_RUN_STARTED);
+    CHECK(!crux_framework_contract_stopped(&contract));
+    CHECK(crux_framework_contract_stop(&contract, APP_STOP_FAULT) == APP_STOPPED_OK);
+    CHECK(crux_framework_contract_conditions(&contract, false).stopping);
+    CHECK(!crux_framework_contract_stopped(&contract));
+}
+
 /* A stop that returns an error is a hang: nothing more runs here, and the state stays running. */
 static void test_a_stop_error_is_a_hang(void)
 {
@@ -716,6 +741,7 @@ int main(void)
     test_a_failed_operator_start_from_held_enters_fault();
     test_safe_mode_holds_without_init();
     test_a_reported_fault_stops_and_releases();
+    test_an_application_is_stopped_from_the_stop_call_on();
     test_a_stop_error_is_a_hang();
     test_no_stop_follows_a_stop_error();
     test_the_supervisor_calls_safe_state_only_after_init();

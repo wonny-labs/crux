@@ -20,6 +20,7 @@
 #include <crux/system.h>
 
 #include "app_port.h"
+#include "app_restart.h"
 #include "boot_record.h"
 #include "framework_control.h"
 #include "recovery.h"
@@ -371,6 +372,26 @@ static void test_two_restarts_do_not_run_at_the_same_time(void)
     CHECK(stored().fault.reason == BOOT_FAULT_NONE);
 }
 
+/* The framework's own restart after an alarm that lasts (alarm_reset.h) leaves the same record, and
+ * its line does not name the application. */
+static void test_a_restart_after_an_alarm_leaves_the_record_of_a_restart(void)
+{
+    char text[48];
+
+    step_1(BOOT_CAUSE_POR);
+    if (setjmp(ended) == 0) {
+        crux_framework_restart_after_alarm("alarm ssh");
+        CHECK(false);
+    }
+    CHECK(pthread_mutex_unlock(&restart_mutex) == 0);
+    CHECK(strcmp(calls, "write safe_state log reset ") == 0);
+    CHECK(strcmp(log_text, "framework: restart after an alarm: alarm ssh") == 0);
+    CHECK(stored().fault.reason == BOOT_FAULT_RESTART);
+    step_1(BOOT_CAUSE_SOFTWARE);
+    crux_framework_recovery_last_fault_text(text, sizeof text);
+    CHECK(strcmp(text, "restart alarm ssh 42150") == 0);
+}
+
 int main(void)
 {
     test_a_call_before_step_1_is_refused_and_runs_nothing();
@@ -384,6 +405,7 @@ int main(void)
     test_a_fault_that_comes_up_in_the_reset_replaces_the_restart();
     test_a_refused_reset_ends_the_watch_and_keeps_its_fault();
     test_two_restarts_do_not_run_at_the_same_time();
+    test_a_restart_after_an_alarm_leaves_the_record_of_a_restart();
     printf("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

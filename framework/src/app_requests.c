@@ -57,6 +57,11 @@ app_request_t crux_framework_requests_take(app_requests_t *requests)
     return (app_request_t)request;
 }
 
+bool crux_framework_requests_stop_waits(const app_requests_t *requests)
+{
+    return requests != NULL && atomic_load(&requests->pending) == (int)APP_REQUEST_STOP;
+}
+
 bool crux_framework_requests_reset_allowed(const app_requests_t *requests)
 {
     return requests != NULL && atomic_load(&requests->steps_returned);

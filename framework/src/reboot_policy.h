@@ -96,6 +96,28 @@ typedef struct {
 const char *crux_framework_reboot_policy_trial_reset(const reboot_policy_port_t *port,
                                                      const reboot_trial_reset_t *trial);
 
+/* What the reset after an alarm that lasts needs besides the port. All four are set. */
+typedef struct {
+    /* Why the reset must wait, or NULL. Asked first, and again just before the application stops.
+     */
+    const char *(*hold)(void);
+    /* A bounded wait for the security events and the saves that are under way. */
+    void (*settle)(void);
+    /* The reset is certain now: say so, while the log files still take lines. */
+    void (*begin)(void);
+    /* Leave the record of the cause and reset the device. It returns only when that failed. */
+    void (*reset)(void);
+} reboot_alarm_reset_t;
+
+/*
+ * On the reboot thread, outside a pass: the planned reset after an alarm that lasts
+ * (alarm_reset.h), in an image with or without the members of an update. It has the checks and the
+ * steps of an operator's restart, and its marker too, so the next boot counts no fault reset. It
+ * returns only when no reset happened, with the reason, and the update agent is then free.
+ */
+const char *crux_framework_reboot_alarm_reset(const reboot_policy_port_t *port,
+                                              const reboot_alarm_reset_t *alarm);
+
 /* The port of this image (framework/ports/zephyr/reboot_zephyr.c). */
 const reboot_policy_port_t *crux_framework_reboot_policy_port(void);
 

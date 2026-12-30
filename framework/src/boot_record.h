@@ -49,8 +49,9 @@ typedef enum {
     BOOT_FAULT_CHANNEL = 2,  /* a task watchdog channel expired; the name is the channel */
     BOOT_FAULT_FATAL = 3,    /* the fatal error handler ran; detail is the Zephyr reason */
     BOOT_FAULT_STOP = 4,     /* an application stop returned an error or passed its deadline */
-    BOOT_FAULT_RESTART = 5,  /* not a fault: the application asked for a restart; detail is the
-                                number of such restarts in a row, this one included */
+    BOOT_FAULT_RESTART = 5,  /* not a fault: the application, or an alarm that lasted, restarted the
+                                device; detail is the number of such restarts in a row, this one
+                                included */
 } boot_fault_reason_t;
 
 typedef struct {
@@ -90,7 +91,7 @@ typedef enum {
     BOOT_CLASS_FAULT,       /* a fault reset: the counter counts it */
     BOOT_CLASS_POWER_CYCLE, /* the region did not survive: counter zero, no record */
     BOOT_CLASS_NEW_IMAGE,   /* another image wrote the region: counter zero, its record reported */
-    BOOT_CLASS_RESTART,     /* a restart that the application asked for, which does not count */
+    BOOT_CLASS_RESTART,     /* a restart by the application or after an alarm: it does not count */
 } boot_class_t;
 
 typedef struct {
@@ -129,11 +130,12 @@ typedef struct {
  *   and DEBUG count only through one of these. Without a captured cause only the record counts.
  * - A fault reset adds one to the counter until it reaches the threshold, where it saturates; safe
  *   mode holds while the counter is at or above the threshold.
- * - The record of a restart that the application asked for makes no fault reset while its number is
- *   at most restart_limit; above it the reset is a fault reset, unless the marker is set. A latched
- *   WATCHDOG, or CPU_LOCKUP without SOFTWARE, shows that something else ended the boot: such a
- *   reset follows the rules above. Every fault reset but a restart above the limit starts the
- *   number of restarts again, as everything that clears the counter does.
+ * - The record of a restart by the application or after an alarm makes no fault reset while its
+ *   number is at most restart_limit; above it the reset is a fault reset, unless the marker is set,
+ *   as it is after an alarm. A latched WATCHDOG, or CPU_LOCKUP without SOFTWARE, shows that
+ * something else ended the boot: such a reset follows the rules above. Every fault reset but a
+ * restart above the limit starts the number of restarts again, as everything that clears the
+ * counter does.
  * - The marker is cleared, and a reported record is marked consumed, so a later reset counts and
  *   reports it no more.
  */
@@ -154,9 +156,9 @@ typedef struct {
 void crux_framework_boot_fault_set(boot_region_t *region, const boot_fault_info_t *info);
 
 /*
- * Write the record of a restart that the application asks for: the reason BOOT_FAULT_RESTART, and
- * in detail one more than the restart record before it, or one when the record before it is not a
- * restart. Nothing for a NULL region.
+ * Write the record of a restart by the application or after an alarm: the reason
+ * BOOT_FAULT_RESTART, and in detail one more than the restart record before it, or one when the
+ * record before it is not a restart. Nothing for a NULL region.
  */
 void crux_framework_boot_restart_set(boot_region_t *region, const char *name, uint32_t uptime_ms);
 

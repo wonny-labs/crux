@@ -21,6 +21,7 @@
 #include <crux/system.h>
 
 #include "app_port.h"
+#include "app_restart.h"
 #include "boot_record.h"
 #include "framework_control.h"
 #include "recovery.h"
@@ -47,7 +48,7 @@ static void record_waiting_fault(void)
 }
 
 /* Under the restart lock. Returns only when no reset happened. */
-static void restart(const char *name)
+static void restart(const char *name, bool by_application)
 {
     char text[80];
 
@@ -56,7 +57,9 @@ static void restart(const char *name)
     }
     record_waiting_fault();
     crux_framework_control_safe_state();
-    (void)snprintf(text, sizeof text, "restart requested by the application: %.*s",
+    (void)snprintf(text, sizeof text, "%s: %.*s",
+                   by_application ? "restart requested by the application"
+                                  : "restart after an alarm",
                    (int)(BOOT_NAME_SIZE - 1u), name);
     (void)crux_log_write(CRUX_LOG_WARN, LOG_TAG, text);
     crux_framework_app_port_reset_watch(record_waiting_fault);
@@ -73,8 +76,15 @@ crux_app_result_t crux_app_restart(const char *reason)
 {
     if (!crux_framework_app_port_in_interrupt()) {
         crux_framework_app_port_lock_restart();
-        restart(reason != NULL && reason[0] != '\0' ? reason : "application");
+        restart(reason != NULL && reason[0] != '\0' ? reason : "application", true);
         crux_framework_app_port_unlock_restart();
     }
     return CRUX_APP_ERR_REFUSED;
+}
+
+void crux_framework_restart_after_alarm(const char *name)
+{
+    crux_framework_app_port_lock_restart();
+    restart(name, false);
+    crux_framework_app_port_unlock_restart();
 }
