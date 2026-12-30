@@ -58,7 +58,7 @@ What MCUboot checks when it starts that image can differ (read in `loader.c` and
 | SHA-256 and signature | Yes | Yes |
 | Key-hash entry (`0x01`) | One entry of 32 bytes before the signature entry, with the SHA-256 of the key that made the signature | The entry before the signature entry selects the key. Without a match MCUboot skips the signature and refuses the image |
 | Keys | The keys that the running image trusts | The keys embedded in the bootloader. An image signed with a key that only the bootloader trusts is refused here |
-| Security counter | Not checked | Only with its own rollback protection, which this agent does not use |
+| Security counter | Not checked | Only with [its own check](#mcuboots-own-check), off by default |
 | Load address and trailer | Not checked | Yes. The digest covers the load address, and the slot's state covers the trailer |
 
 *Label: project-specific.* MCUboot verifies an image when it starts it (`loader.c`). This check comes earlier, before the reset.
@@ -202,6 +202,8 @@ Three cases leave the floor lower than the highest confirmed counter. The suite 
 Experimental, `CONFIG_CRUX_BOOT_COUNTER_FROM_AGENT_STORE` in the MCUboot image, off by default. G8 covers the update path only: an older signed image that arrives another way, by serial recovery or a debug probe, starts. With this option MCUboot itself refuses to start an image whose security counter is below the stored minimum.
 
 **When to turn it on.** A product that ships MCUboot serial recovery must turn it on, because serial recovery writes an image without the agent's checks. For any other product it is a choice, with this cost: after an update that raises the stored minimum, MCUboot refuses the previous image, so it is no reserve if the new image is damaged later.
+
+The boot profiles `bench` and `qualification` refuse a build with this option; `with-serial-recovery` allows it on or off.
 
 **What the MCUboot image needs.** The build stops when one of these options is wrong:
 
