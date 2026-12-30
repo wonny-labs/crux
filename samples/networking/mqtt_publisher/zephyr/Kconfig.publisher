@@ -1,0 +1,40 @@
+# The publisher's options, shared by the sample and by tests/native/mqtt_publisher.
+
+config CRUX_SAMPLE_MQTT_BROKER_ADDRESS
+	string "Broker IPv4 address"
+	default "192.168.77.1"
+
+config CRUX_SAMPLE_MQTT_BROKER_PORT
+	int "Broker TLS port"
+	default 8883
+	range 1 65535
+	help
+	  8883 is the port that IANA registers for MQTT over TLS.
+
+config CRUX_SAMPLE_MQTT_BROKER_NAME
+	string "Broker name in its certificate"
+	default "broker.test"
+	help
+	  The broker certificate must hold this name. It is also sent as the TLS server name.
+
+config CRUX_SAMPLE_MQTT_CLIENT_ID
+	string "MQTT client identifier"
+	default "crux-mqtt-publisher"
+
+config CRUX_SAMPLE_MQTT_TOPIC
+	string "MQTT topic"
+	default "crux/sample"
+
+config CRUX_SAMPLE_MQTT_REPLY_TIMEOUT_MS
+	int "Longest wait for each broker reply in milliseconds"
+	default 5000
+	range 100 60000
+	help
+	  The limit for the connection reply, for sending the message and for its acknowledgement, each.
+	  NET_SOCKETS_CONNECT_TIMEOUT and NET_SOCKETS_TLS_CONNECT_TIMEOUT limit the steps before them.
+
+config CRUX_SAMPLE_MQTT_CA_FILE
+	string "CA certificate that the broker certificate must chain to"
+	help
+	  Absolute path of one X.509 certificate, PEM or DER. If it is empty, the build makes a test CA and a
+	  broker certificate in the build folder.
