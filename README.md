@@ -9,7 +9,7 @@ It is for application developers who compose a product on Crux, and for platform
 
 Crux is in development, not production-qualified and has no release; [Component readiness](docs/component-readiness.md) gives the state of each component in each environment.
 
-## What it provides
+## Features
 
 - **A clear rule for where code goes.** OS and hardware facilities, such as threads, queues and buses, use the operating system's own APIs, such as Zephyr's. Platform services use Crux. Product behaviour is plain C in the product's own domain ([Choosing an API](docs/choosing-an-api.md)).
 - **Platform services with written contracts:** typed time and clocks, file storage, configuration, logging, system health and reset, and network status and sockets.
@@ -40,7 +40,7 @@ Both paths start in the same Dev Container: set it up on [the normal path](docs/
 The Zephyr path assumes Zephyr basics; the [Zephyr documentation](https://docs.zephyrproject.org/latest/) teaches them.
 [Component readiness](docs/component-readiness.md) says which components each environment has.
 
-## Where to read next
+## Documentation
 
 | You want to | Read |
 | --- | --- |
