@@ -90,8 +90,8 @@ ECDSA_SHA256 = bytes.fromhex("300a06082a8648ce3d040302")
 ECDSA_SHA1 = bytes.fromhex("300906072a8648ce3d0401")
 RSA_SHA1 = bytes.fromhex("300d06092a864886f70d0101050500")
 PSS_SHA1 = bytes.fromhex("300d06092a864886f70d01010a3000")
-# Only with the length of the salt, 20.
-PSS_SHA1_SALT = bytes.fromhex("301206092a864886f70d01010a3005a203020114")
+# These name a salt of 32 bytes and no hash, so again SHA-1.
+PSS_SHA1_SALT = bytes.fromhex("301206092a864886f70d01010a3005a203020120")
 PSS_KEY = bytes.fromhex("300b06092a864886f70d01010a")
 
 
@@ -141,7 +141,7 @@ def write_certificates(directory):
         sha1 = hashes.SHA1()
         if isinstance(issuer_key, ec.EllipticCurvePrivateKey):
             return sign_again(made[0], ECDSA_SHA1, lambda data: issuer_key.sign(data, ec.ECDSA(sha1))), made[1]
-        scheme = padding.PSS(padding.MGF1(sha1), sha1.digest_size) if pss else padding.PKCS1v15()
+        scheme = padding.PSS(padding.MGF1(sha1), 32 if pss == PSS_SHA1_SALT else 20) if pss else padding.PKCS1v15()
         return sign_again(made[0], pss or RSA_SHA1, lambda data: issuer_key.sign(data, scheme, sha1)), made[1]
 
     def for_pss_only(made, issuer_key):

@@ -393,9 +393,15 @@ ZTEST(syslog_tls, test_e_a_sha1_signature_of_an_authority_is_refused)
         uint16_t port;
         const crux_syslog_certificate_t *authority;
     } servers[] = {
-        {SHA1_13, &root},         {SHA1_12, &root},         {SHA1_CHAIN_13, &root},
-        {SHA1_CHAIN_12, &root},   {SHA1_RSA_13, &rsa_root}, {SHA1_RSA_12, &rsa_root},
-        {SHA1_PSS_13, &rsa_root}, {SHA1_PSS_12, &rsa_root}, {SHA1_PSS_SALT_13, &rsa_root},
+        {SHA1_13, &root},
+        {SHA1_12, &root},
+        {SHA1_CHAIN_13, &root},
+        {SHA1_CHAIN_12, &root},
+        {SHA1_RSA_13, &rsa_root},
+        {SHA1_RSA_12, &rsa_root},
+        {SHA1_PSS_13, &rsa_root},
+        {SHA1_PSS_12, &rsa_root},
+        {SHA1_PSS_SALT_13, &rsa_root},
         {SHA1_PSS_SALT_12, &rsa_root},
     };
     for (size_t index = 0; index < ARRAY_SIZE(servers); ++index) {
