@@ -394,6 +394,8 @@ The runners below need the optional `crux-secure-management` west group, and no 
 
 `tests/zephyr/net_rx_stack` measures how much stack Zephyr's network receive thread uses for an incoming TCP connection, on an emulated Cortex-M3 (`mps2/an385`, the QEMU of the Zephyr SDK) with TF-PSA-Crypto and with wolfPSA. It fails when less than a quarter of the default stack is left, or when TF-PSA-Crypto does not seed its random generator again in that thread, its deepest call path. `native_sim` cannot show this, because its threads run on stacks of the host. `scripts/test-net-rx-stack.sh` runs both cases, which need the optional `crux-secure-management` group. The `psa-crypto` workflow runs it with `tf-psa-crypto` as the argument; wolfPSA runs locally only. See [`CONFIG_NET_RX_STACK_SIZE`](../docs/networking-contract.md#tuning-and-limits-for-products).
 
+`tests/native/mqtt_publisher` runs the publisher of `samples/networking/mqtt_publisher` against a small TLS broker on the host: one message over TLS 1.2 and 1.3, a certificate of another CA or for another name, a plaintext peer, and a broker that stays silent, refuses or closes. `scripts/test-mqtt-publisher.sh [all|native|target]` runs it, and `target` cross-builds the EVKB image. It needs the `mbedtls` and `tf-psa-crypto` projects, and no workflow runs it yet. See the [sample](../samples/networking/mqtt_publisher/README.md).
+
 ## Management composition on `native_sim`
 
 | Directory | What it runs |
