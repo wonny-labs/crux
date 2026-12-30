@@ -2,11 +2,13 @@
 
 For firmware developers and reviewers: what a factory reset of the framework erases, what it keeps, and
 which case shows it. A factory reset changes no boot data. It keeps the private keys of the device, so it is
-not enough for a change of owner.
+not enough for a change of owner. Removed data can also still be read from the medium (see
+[Secrets that remain](#secrets-that-remain)).
 
 ## What it erases and keeps
 
-"Shown" means that `src/test_factory_reset.c` checks it on `native_sim`, on the medium, after the reset.
+"Shown" means that `src/test_factory_reset.c` checks it on `native_sim` after the reset: the boot data byte for
+byte on the medium, the other rows through the file system and the credential store.
 
 | Data | Where | After the reset | Shown |
 |---|---|---|---|
@@ -14,12 +16,12 @@ not enough for a change of owner.
 | Stored minimum of the security counter, both copies | `crux_update_counter_partition` | Same bytes, and the store reads the same value | Yes |
 | Attempt record of the update agent | `crux_update_record_partition` | Same bytes, and the store reads the same record | Yes |
 | Everything else outside the volume's partition | The same disk | Same bytes | Yes |
-| Settings | `CONFIG_SETTINGS_FILE_PATH` and its `.cmp` file | Gone | Yes, the settings file |
-| Accounts, with roles, password hashes and SSH user keys | Credential store, both copies | Gone | Yes |
-| Application data | `app` | Gone | Yes |
-| Files of the file area, such as uploads | `sftp` | Gone | Yes |
-| Log files | `logs` | Gone | Yes |
-| Crash records | `crashes` | Gone | Yes |
+| Settings | `CONFIG_SETTINGS_FILE_PATH` and its `.cmp` file | Removed; old bytes can remain | Yes, the settings file |
+| Accounts, with roles, password hashes and SSH user keys | Credential store, both copies | Removed; old bytes can remain | Yes |
+| Application data | `app` | Removed; old bytes can remain | Yes |
+| Files of the file area, such as uploads | `sftp` | Removed; old bytes can remain | Yes |
+| Log files | `logs` | Removed; old bytes can remain | Yes |
+| Crash records | `crashes` | Removed; old bytes can remain | Yes |
 | Log lines and crash record in retained memory | RAM | Gone | No: this image has no retained memory |
 | **TLS private key and certificate of the device** | Credential store, both copies | **Kept** | Yes, the key |
 | **SSH host private key** | Credential store, both copies | **Kept** | Yes |
