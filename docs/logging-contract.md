@@ -230,7 +230,7 @@ server. There is no connection without that check, and never one in clear text.
 | Trust | The server is accepted when | Not checked |
 | --- | --- | --- |
 | One or two fingerprints: the current certificate and the next one | The SHA-256 of its whole certificate is one of them, and it proves that it has the key | Name, dates and issuer |
-| One or two authorities, with the server name | Its certificate leads to one of them, is valid now and has the name | Whether the certificate was revoked. An authority's SHA-1 signature on a certificate is accepted, which [RFC 9325](https://www.rfc-editor.org/rfc/rfc9325) section 4.5 forbids ([review](dependency-review-wolfssl-5.9.6.md#7-the-client-role)) |
+| One or two authorities, with the server name | Its certificate leads to one of them, is valid now and has the name | Whether the certificate was revoked |
 
 Authorities need a set clock ([Crux Time](time-contract.md)). Until then the state is `WAITING` with the error
 `NO_CLOCK`. Fingerprints work without a clock. The two kinds cannot be combined.
@@ -251,6 +251,10 @@ A certificate whose key is marked for RSA-PSS only is refused.
 With authorities, an authority with a shorter RSA key is refused too. That limit is
 [less exact](dependency-review-wolfssl-5.9.6.md#7-the-client-role) in an image whose wolfSSL has other sizes. With
 fingerprints, the authorities and their keys do not count.
+
+With authorities, a server is refused when its certificate, or an authority that it sends along, has a SHA-1 signature
+([RFC 9325](https://www.rfc-editor.org/rfc/rfc9325) section 4.5). The signature on a configured authority itself does
+not count, because the configuration makes it trusted. With fingerprints, no authority's signature counts.
 
 The connection is TLS 1.3 or 1.2 with AES-GCM. Each connection checks the server again: no session is kept or resumed.
 
