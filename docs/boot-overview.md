@@ -40,11 +40,12 @@ Both shipping profiles also refuse these in the application:
 
 - a development image, and the update agent's service and manufacturing functions;
 - MCUmgr image management and USB DFU, which write an image without the update agent's checks;
-- a configuration file that is not the resolved `.config`, such as `prj.conf`.
+- a configuration file without `CONFIG_CRUX_MODULE=y`, which a resolved `.config` of a Crux application has.
 
 Limits of a shipping profile:
 
 - **A pass is no approval to ship.** The check reads files. It shows no behaviour on a board.
+- **Give the resolved `.config`.** A source file such as `prj.conf` that sets `CONFIG_CRUX_MODULE=y` itself is not recognised, and options from snippets or overlays are then not seen.
 - **Hardening is open.** Medium becomes required in both shipping profiles once the start time with it is measured. Until then, a build with hardening off passes.
 - **Recovery needs more than the profile.** Also run `scripts/check-secure-boot-settings.py --allow-serial-recovery`. It checks the time limit of a session and the two options that let the flash-disk driver erase in a session only. When its rules pass, it still prints "not cleared for shipping" for a build with recovery; that is expected. MCUboot must be 2.5.2 or later, and a written risk assessment must accept a port without a login. No script checks these two.
 - **MCUboot's counter check needs the same store in both images.** The place and size of the partition, the native unit and the erase page must be equal ([contract](update-agent-contract.md#mcuboots-own-check)). No check compares them. If they differ, MCUboot can use a lower minimum or none.

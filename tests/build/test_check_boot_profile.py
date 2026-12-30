@@ -27,7 +27,7 @@ The qualification profile fails a build for each of these reasons, and also with
 The shipping profile has the rules of the qualification profile without the hardening level, which it does not
 judge until the start time is measured. It also fails a build whose application is a development image, holds the
 update agent's service or manufacturing functions, or can write an image through MCUmgr or USB DFU, and an
-application configuration that is not a resolved one (CONFIG_CRUX_MODULE not y). The shipping-with-serial-recovery
+application configuration without CONFIG_CRUX_MODULE=y, as most source files are. The shipping-with-serial-recovery
 profile has the rules of with-serial-recovery and of shipping, and fails a build whose MCUboot does not check the
 security counter in the store that the application uses.
 
@@ -539,8 +539,8 @@ class ShippingRules:
         self.assertVerdict(1, self.arguments(mcuboot={"CONFIG_BOOT_SIGNATURE_KEY_FILE": f'"{self.active}"'}),
                            "CONFIG_BOOT_SIGNATURE_KEY_FILE", "standby")
 
-    def test_a_source_configuration_in_place_of_the_resolved_one_fails(self):
-        """A prj.conf names no forbidden default. CONFIG_CRUX_MODULE is on by default, so only a .config has it."""
+    def test_an_application_configuration_without_the_crux_module_fails(self):
+        """A resolved .config has the option, and most source files do not. A source file that sets it is not found."""
         for value in (None, NOT_SET):
             with self.subTest(value=value):
                 self.assertVerdict(1, self.arguments(app={"CONFIG_CRUX_MODULE": value}), "CONFIG_CRUX_MODULE",
