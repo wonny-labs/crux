@@ -165,8 +165,9 @@ No dependency on Crux Thread and no fragile native thread-ID lifetime binding.
   and reads the time back. It never stops the watchdog. The mode bits that are
   written once after a reset must be those that the port sets itself. If they
   differ, `start` writes nothing, does not feed, and reports FAULTED/IO; the
-  bootloader's time runs on to a reset. The port cannot tell who started the
-  watchdog, so the option is only for an image with no other owner.
+  bootloader's time runs on and resets the device, unless the bootloader set it
+  to pause in a low-power mode. The port cannot tell who started the watchdog, so
+  the option is only for an image with no other owner.
   The hand-over is an option of the existing `start`, because the application has
   one start in either case and a second function would add a second owner path.
 - An install/setup failure can leave native state installed or uncertain. Once

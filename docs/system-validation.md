@@ -199,7 +199,8 @@ physical latch persistence or worst-case latency qualification is claimed.
 - `tests/system/common.c` covers the lifecycle on the Host: the option on, off, and an expired watchdog.
 - `tests/build/test_watchdog_hand_over.py` runs the port, Zephyr's driver and the vendor HAL against a
   model of the i.MX WDOG registers, with bits that take one write and a time that loads at a feed. It
-  needs a workspace (`CRUX_WORKSPACE`) and skips without one.
+  needs a workspace (`CRUX_WORKSPACE`) and skips without one. `scripts/test-system.sh` runs it through
+  `tests/build/test_system_composition.py`, where missing sources are a failure.
 - `crux.system.watchdog_hand_over` runs the port on `native_sim` with a controlled driver.
 
 These do not show the hand-over from a real bootloader, the time that the hardware counts, or a reset.

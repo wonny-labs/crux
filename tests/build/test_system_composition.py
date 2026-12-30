@@ -4,6 +4,10 @@ from pathlib import Path
 import subprocess
 import unittest
 
+# scripts/test-system.sh runs this file alone, with the workspace that the register runs need.
+if os.environ.get('CRUX_SYSTEM_COMPOSITION_TESTS') == '1':
+    from test_watchdog_hand_over import RegisterTest  # noqa: F401
+
 REPO = Path(__file__).resolve().parents[2]
 # A fictional, compile-only board with its own name and the RT1062 SoC: it stands for a
 # custom board with an i.MX RT1062 (tests/zephyr/board_fixture, no hardware).

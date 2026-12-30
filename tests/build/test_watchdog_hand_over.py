@@ -3,8 +3,8 @@
 
 The runs build the real System core, its Zephyr provider and binding, Zephyr's real driver for nxp,imx-wdog and the
 vendor's real fsl_wdog.c on the host (fixtures/watchdog_hand_over), over a small model of the registers. They need the
-west workspace, Zephyr and hal_nxp in CRUX_WORKSPACE, and are skipped without them. The provider on Zephyr's kernel is
-tests/system/zephyr. No run is a board result.
+west workspace, Zephyr and hal_nxp in CRUX_WORKSPACE, and are skipped without them, except in scripts/test-system.sh.
+The provider on Zephyr's kernel is tests/system/zephyr. No run is a board result.
 """
 import os
 from pathlib import Path
@@ -24,6 +24,8 @@ HAL = WORKSPACE / "modules/hal/nxp/mcux/mcux-sdk-ng"
 VENDOR = HAL / "drivers/wdog01/fsl_wdog.c"
 REGISTERS = HAL / "devices/RT/RT1060/periph/PERI_WDOG.h"
 CC = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
+# Set by scripts/test-system.sh, which provides the sources: the runs then fail and do not skip.
+REQUIRED = os.environ.get("CRUX_SYSTEM_COMPOSITION_TESTS") == "1"
 OPTION = "CRUX_SYSTEM_WATCHDOG_HAND_OVER"
 
 HEADERS = ("MIMXRT1062_COMMON.h", "fsl_common.h", "zephyr/device.h", "zephyr/devicetree.h",
@@ -37,12 +39,15 @@ IDLE, ACTIVE, FAULTED = 1, 2, 3
 BOOT_120_S = "ef36"
 
 
-@unittest.skipUnless(CC, "a C compiler is needed")
-@unittest.skipUnless(all(path.is_file() for path in (DRIVER, VENDOR, REGISTERS)),
+@unittest.skipUnless(REQUIRED or CC, "a C compiler is needed")
+@unittest.skipUnless(REQUIRED or all(path.is_file() for path in (DRIVER, VENDOR, REGISTERS)),
                      "the workspace has no Zephyr or hal_nxp")
 class RegisterTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        for path in (DRIVER, VENDOR, REGISTERS):
+            if not path.is_file():
+                raise FileNotFoundError(path)
         folder = tempfile.TemporaryDirectory()
         cls.addClassCleanup(folder.cleanup)
         cls.folder = Path(folder.name)
