@@ -62,6 +62,8 @@ enum {
     STOLEN_12,
     PSS_KEY_13,
     PSS_KEY_12,
+    SHA1_PSS_SALT_13,
+    SHA1_PSS_SALT_12,
     NOBODY,
 };
 
@@ -393,7 +395,8 @@ ZTEST(syslog_tls, test_e_a_sha1_signature_of_an_authority_is_refused)
     } servers[] = {
         {SHA1_13, &root},         {SHA1_12, &root},         {SHA1_CHAIN_13, &root},
         {SHA1_CHAIN_12, &root},   {SHA1_RSA_13, &rsa_root}, {SHA1_RSA_12, &rsa_root},
-        {SHA1_PSS_13, &rsa_root}, {SHA1_PSS_12, &rsa_root},
+        {SHA1_PSS_13, &rsa_root}, {SHA1_PSS_12, &rsa_root}, {SHA1_PSS_SALT_13, &rsa_root},
+        {SHA1_PSS_SALT_12, &rsa_root},
     };
     for (size_t index = 0; index < ARRAY_SIZE(servers); ++index) {
         start(servers[index].port, NULL, 0, servers[index].authority, NAME);

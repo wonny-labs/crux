@@ -58,6 +58,8 @@ SERVERS = {
     7135: ("stolen", TLS12, "read"),
     7136: ("pss_key", TLS13, "read"),
     7137: ("pss_key", TLS12, "read"),
+    7138: ("sha1_pss_salt", TLS13, "read"),
+    7139: ("sha1_pss_salt", TLS12, "read"),
 }
 
 
@@ -88,6 +90,8 @@ ECDSA_SHA256 = bytes.fromhex("300a06082a8648ce3d040302")
 ECDSA_SHA1 = bytes.fromhex("300906072a8648ce3d0401")
 RSA_SHA1 = bytes.fromhex("300d06092a864886f70d0101050500")
 PSS_SHA1 = bytes.fromhex("300d06092a864886f70d01010a3000")
+# Only with the length of the salt, 20.
+PSS_SHA1_SALT = bytes.fromhex("301206092a864886f70d01010a3005a203020114")
 PSS_KEY = bytes.fromhex("300b06092a864886f70d01010a")
 
 
@@ -132,14 +136,13 @@ def write_certificates(directory):
         scheme = padding.PSS(padding.MGF1(hashes.SHA256()), hashes.SHA256.digest_size) if pss else None
         return builder.sign(issuer_key, hashes.SHA256(), rsa_padding=scheme), key
 
-    def with_sha1(made, issuer_key, pss=False):
+    def with_sha1(made, issuer_key, pss=None):
         """The certificate, signed with SHA-1."""
         sha1 = hashes.SHA1()
         if isinstance(issuer_key, ec.EllipticCurvePrivateKey):
             return sign_again(made[0], ECDSA_SHA1, lambda data: issuer_key.sign(data, ec.ECDSA(sha1))), made[1]
         scheme = padding.PSS(padding.MGF1(sha1), sha1.digest_size) if pss else padding.PKCS1v15()
-        return (sign_again(made[0], PSS_SHA1 if pss else RSA_SHA1, lambda data: issuer_key.sign(data, scheme, sha1)),
-                made[1])
+        return sign_again(made[0], pss or RSA_SHA1, lambda data: issuer_key.sign(data, scheme, sha1)), made[1]
 
     def for_pss_only(made, issuer_key):
         """The certificate and its RSA key, both marked for RSA-PSS only."""
@@ -181,7 +184,8 @@ def write_certificates(directory):
         "sha1": [with_sha1(make(NAME, root), root[1])],
         "sha1_chain": [make(NAME, sha1_middle), sha1_middle],
         "sha1_rsa": [with_sha1(make(NAME, rsa_root), rsa_root[1])],
-        "sha1_pss": [with_sha1(make(NAME, rsa_root), rsa_root[1], pss=True)],
+        "sha1_pss": [with_sha1(make(NAME, rsa_root), rsa_root[1], PSS_SHA1)],
+        "sha1_pss_salt": [with_sha1(make(NAME, rsa_root), rsa_root[1], PSS_SHA1_SALT)],
         "sha256_pss": [make(NAME, rsa_root, pss=True)],
         "sha1_root": [make(NAME, sha1_root), sha1_root],
         "stolen": [without_its_key(server)],
