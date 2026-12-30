@@ -49,7 +49,8 @@ Each tag that Crux's own code writes prints as its own native source, `crux.<tag
 with `crux.`: for example `<inf> crux.framework: text`. Crux's tags are `framework`, `time`, `cli`,
 `mgmt`, `network`, `recovery`, `supervisor`, `ssh`, `update` and `crux.security`; each has its
 own source. A line that a product writes with one of these tags, such as `network` or
-`ssh`, prints under that Crux source. Any other tag prints under the source
+`ssh`, prints under that Crux source. A product can
+[declare its own tags](#product-log-sources). Any other tag prints under the source
 `crux_logging` as `tag: text`. An explicit single enabled chosen log UART is
 required. On `native_sim` it is a UART emulator or Zephyr's native PTY UART
 (`zephyr,native-pty-uart`), such as `uart0`, the board's Console. For `uart0` the
@@ -71,6 +72,32 @@ Build checks reject other Console-sharing configurations. A second shape: with
 console's line redraw; see [the command line contract](cli-contract.md#console-and-logging-on-one-uart).
 See validation evidence
 before adopting a board composition. No physical verification is implied.
+
+## Product log sources
+
+A product on Zephyr can give a tag a log source of its own, `app.<tag>`.
+Its lines then print as `<inf> app.valve: opened` instead of `<inf> crux_logging: valve: opened`.
+The code that calls `crux_log_write()` does not change.
+The interface is `crux::logging_zephyr` with `<crux/logging_zephyr.h>`, a [composition interface](composition-interfaces.md#the-log-sources-of-a-product) (Experimental).
+
+Declare each tag once, at file scope, in the product's composition code, and link `crux::logging_zephyr` to it:
+
+```c
+#include <crux/logging_zephyr.h>
+
+CRUX_LOG_SOURCE_DEFINE(valve);
+```
+
+| What | Rule |
+| --- | --- |
+| Tag | Written without quotes: 1 to 24 letters, digits or `_`. A tag with `-` or `.` cannot be declared and keeps printing under `crux_logging` |
+| Refused by the build | A tag that is declared twice, in C or C++; a tag that is too long or is the name of a macro; and a word that follows `crux.` in one of [Crux's own sources](#portable-logging), such as `network` or `security` |
+| Where | A source of the target `app`, or of a library that a Zephyr module declares. In another library the linker can leave the declaration out: then the build passes and the tag prints as if it were not declared |
+| Level | All levels. The filter is `crux_log_set_level()`, as for every tag |
+| Outputs | The source name is the same on the UART, on the console, in the [file log](#file-log) and in [remote syslog](#remote-syslog). The longest one has 28 characters and fits all of them |
+| Without `CONFIG_CRUX_LOGGING` | The target `crux::logging_zephyr` does not exist, and CMake stops |
+
+The Linux provider has no sources and always writes `LEVEL tag: text`.
 
 ## File log
 

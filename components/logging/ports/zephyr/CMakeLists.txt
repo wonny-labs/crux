@@ -46,7 +46,7 @@ target_include_directories(crux_logging_api INTERFACE "${CRUX_LOGGING_COMPONENT_
 target_link_libraries(crux_logging_api INTERFACE crux::base)
 target_compile_options(crux_logging_api INTERFACE ${TOOLCHAIN_C_FLAGS})
 add_library(crux_logging_zephyr STATIC ../../src/logging.c logging_zephyr.c logging_binding.c)
-target_include_directories(crux_logging_zephyr PRIVATE ../../src .)
+target_include_directories(crux_logging_zephyr PRIVATE ../../src . include)
 target_link_libraries(crux_logging_zephyr PRIVATE crux_logging_api zephyr_interface)
 zephyr_append_cmake_library(crux_logging_zephyr)
 if(CONFIG_CRUX_LOGGING_CONSOLE_BACKEND)
@@ -54,9 +54,26 @@ if(CONFIG_CRUX_LOGGING_CONSOLE_BACKEND)
 endif()
 target_compile_options(crux_logging_zephyr PRIVATE -Wall -Wextra -Werror)
 
+# The section of the log sources, Crux's and the product's, in both of Zephyr's linker script pipelines:
+# only the selected one reads its declaration.
+zephyr_linker_sources(SECTIONS log_source.ld)
+zephyr_iterable_section(NAME crux_log_source GROUP RODATA_REGION)
+
 set_property(TARGET crux_logging_zephyr PROPERTY INTERFACE_CRUX_LOGGING_PROVIDER zephyr)
 set_property(TARGET crux_logging_zephyr APPEND PROPERTY COMPATIBLE_INTERFACE_STRING CRUX_LOGGING_PROVIDER)
 add_library(crux_logging INTERFACE)
 add_library(crux::logging ALIAS crux_logging)
 target_link_libraries(crux_logging INTERFACE crux_logging_api)
 cmake_language(DEFER CALL crux_assert_portable_usage crux::logging)
+
+# The composition interface of a product's log sources (Experimental): <crux/logging_zephyr.h> and the portable
+# Logging target. It does not link the STATIC provider library crux_logging_zephyr above (rule 2 of
+# docs/composition-interfaces.md), and a native-free consumer check rejects it (rule 3).
+function(crux_logging_zephyr_composition)
+  add_library(crux_logging_zephyr_composition INTERFACE)
+  add_library(crux::logging_zephyr ALIAS crux_logging_zephyr_composition)
+  target_include_directories(crux_logging_zephyr_composition INTERFACE
+    "${CRUX_LOGGING_COMPONENT_DIR}/ports/zephyr/include")
+  target_link_libraries(crux_logging_zephyr_composition INTERFACE crux_logging)
+endfunction()
+crux_logging_zephyr_composition()

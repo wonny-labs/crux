@@ -1,11 +1,12 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "logging_binding.h"
 #include "logging_port.h"
+#include <crux/logging_zephyr.h>
 #include <string.h>
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
 
-/* Any tag that is not in CRUX_LOG_SOURCES prints under this source as "tag: text". */
+/* A tag without a source of its own prints under this one as "tag: text". */
 LOG_MODULE_REGISTER(crux_logging, LOG_LEVEL_DBG);
 
 /* Crux's own tags, each printed as the instance source crux.<area> (docs/logging-contract.md).
@@ -22,23 +23,17 @@ LOG_MODULE_REGISTER(crux_logging, LOG_LEVEL_DBG);
     SOURCE("update", update)                                                                       \
     SOURCE("crux.security", security)
 
-#define CRUX_LOG_SOURCE_REGISTER(tag, area) LOG_INSTANCE_REGISTER(crux, area, LOG_LEVEL_DBG);
+#define CRUX_LOG_SOURCE_REGISTER(tag, area) CRUX_LOG_SOURCE_RECORD(tag, crux, area);
 CRUX_LOG_SOURCES(CRUX_LOG_SOURCE_REGISTER)
 
-struct crux_log_source {
-    const char *tag;
-    LOG_INSTANCE_PTR_DECLARE(instance);
-};
-
-#define CRUX_LOG_SOURCE_ENTRY(text, area)                                                          \
-    {.tag = text, LOG_INSTANCE_PTR_INIT(instance, crux, area)},
-static const struct crux_log_source sources[] = {CRUX_LOG_SOURCES(CRUX_LOG_SOURCE_ENTRY)};
-
-static const struct crux_log_source *source_of(const char *tag)
+/* Crux's sources and those that a product declares are in one section (log_source.ld), and the
+ * linker lets no two of them have one name. So a tag has at most one source. */
+static const crux_log_source_t *source_of(const char *tag)
 {
-    for (size_t i = 0; i < ARRAY_SIZE(sources); ++i) {
-        if (strcmp(sources[i].tag, tag) == 0) {
-            return &sources[i];
+    TYPE_SECTION_FOREACH(const crux_log_source_t, crux_log_source, source)
+    {
+        if (strcmp(source->tag, tag) == 0) {
+            return source;
         }
     }
     return NULL;
@@ -54,7 +49,7 @@ crux_status_t crux_log_impl_write(crux_log_level_t level, const char *tag, const
     if (!device_is_ready(crux_log_zephyr_device())) {
         return CRUX_ERR_NOT_READY;
     }
-    const struct crux_log_source *source = source_of(tag);
+    const crux_log_source_t *source = source_of(tag);
     /* Native deferred packaging copies these writable strings before return.
      * Its void submission API provides no per-record capacity acknowledgement. */
     switch (level) {

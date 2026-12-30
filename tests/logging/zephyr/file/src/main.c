@@ -4,6 +4,7 @@
  * This is one process and one RAM disk: it is not evidence of a power cut on a device. */
 #include <crux/file_zephyr.h>
 #include <crux/log_file.h>
+#include <crux/logging_zephyr.h>
 #include <crux/time_authority.h>
 
 #include <errno.h>
@@ -19,6 +20,8 @@
 #include <zephyr/ztest.h>
 
 LOG_MODULE_REGISTER(log_file_test, LOG_LEVEL_DBG);
+/* The longest tag, so that the longest source reaches the file whole. */
+CRUX_LOG_SOURCE_DEFINE(abcdefghijklmnopqrstuvwx);
 
 #define ROOT ((crux_file_root_t)1)
 #define DISK "SD"
@@ -275,6 +278,7 @@ ZTEST(log_file, test_b_a_line_has_the_time_level_and_source_of_its_message)
     (void)k_msleep(20);
     zassert_equal(crux_log_write(CRUX_LOG_ERROR, "time", "from Crux"), CRUX_OK);
     zassert_equal(crux_log_write(CRUX_LOG_INFO, "other", "from a product"), CRUX_OK);
+    zassert_equal(crux_log_write(CRUX_LOG_INFO, "abcdefghijklmnopqrstuvwx", "declared"), CRUX_OK);
     LOG_PRINTK("printed %s\n", "text");
     LOG_PRINTK("\n");
     LOG_INF("two\nup=1 err crux.access: lines");
@@ -284,6 +288,7 @@ ZTEST(log_file, test_b_a_line_has_the_time_level_and_source_of_its_message)
     zassert_true(wrote(" wrn log_file_test: answer 42\n"), "%s", content);
     zassert_true(wrote(" err crux.time: from Crux\n"), "%s", content);
     zassert_true(wrote(" inf crux_logging: other: from a product\n"), "%s", content);
+    zassert_true(wrote(" inf app.abcdefghijklmnopqrstuvwx: declared\n"), "%s", content);
     zassert_true(wrote(" inf printk: printed text\n"), "%s", content);
     zassert_false(wrote(" inf printk: \n"), "%s", content);
     zassert_true(wrote(" inf log_file_test: two up=1 err crux.access: lines\n"), "%s", content);

@@ -138,6 +138,35 @@ class LoggingCompositionTest(unittest.TestCase):
                 print(f'{name}: {"rejected at build/configuration" if diagnostic else "build PASS"}',
                       flush=True)
 
+    def test_refused_sources(self):
+        """A wrong CRUX_LOG_SOURCE_DEFINE() ends the build. The cases are in tests/logging/zephyr/src/refused."""
+        root = Path(os.environ.get('CRUX_LOGGING_COMPOSITION_ROOT', str(REPO / 'build/logging-composition')))
+        build = root / 'sources-build'
+        cases = {
+            '': None,
+            'duplicate.c': r'multiple definition of .crux_log_source_valve',
+            'duplicate_cpp.cpp': r'multiple definition of .crux_log_source_valve',
+            'crux_tag.c': r'multiple definition of .crux_log_source_network',
+            'too_long.c': r'a log tag has 1 to 24 characters',
+            'macro.c': r'a log tag must not be the name of a macro',
+        }
+        for name, diagnostic in cases.items():
+            with self.subTest(case=name or 'none'):
+                case = root / f'source-{name or "none"}'
+                case.mkdir(parents=True, exist_ok=True)
+                result = subprocess.run([
+                    'west', 'build', '-b', 'native_sim/native/64', '-d', str(build),
+                    str(REPO / 'tests/logging/zephyr'), '--', f'-DZEPHYR_MODULES={REPO}',
+                    f'-DCRUX_LOGGING_REFUSED_SOURCE={name}'],
+                    text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=480)
+                (case / 'build.log').write_text(result.stdout)
+                if diagnostic:
+                    self.assertNotEqual(result.returncode, 0, result.stdout)
+                    self.assertRegex(result.stdout, diagnostic)
+                else:
+                    self.assertEqual(result.returncode, 0, result.stdout)
+                print(f'source {name or "none"}: {"refused at build" if diagnostic else "build PASS"}', flush=True)
+
 
 if __name__ == '__main__':
     unittest.main()
