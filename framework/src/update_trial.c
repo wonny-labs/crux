@@ -27,7 +27,13 @@ static bool ended;
 static uint64_t confirm_at_ms;
 static uint64_t reset_at_ms;
 /* The content of the previous image, once it was read. */
-static enum { PREVIOUS_NOT_CHECKED, PREVIOUS_VERIFIED, PREVIOUS_REFUSED } previous;
+static enum {
+    PREVIOUS_NOT_CHECKED,
+    PREVIOUS_FAILED_ONCE, /* checked once more from recheck_at_ms on */
+    PREVIOUS_VERIFIED,
+    PREVIOUS_REFUSED,
+} previous;
+static uint64_t recheck_at_ms;
 /* Said and recorded once in a boot. */
 static bool confirm_failure_said;
 static bool deadline_said;
@@ -57,6 +63,7 @@ void crux_framework_update_trial_start(const image_trial_config_t *config,
     confirm_at_ms = 0u;
     reset_at_ms = 0u;
     previous = PREVIOUS_NOT_CHECKED;
+    recheck_at_ms = 0u;
     confirm_failure_said = false;
     deadline_said = false;
     reset_refusal_said = NULL;
@@ -119,8 +126,9 @@ bool crux_framework_image_port_confirm(void)
     return false;
 }
 
-/* Read and verify the previous image. The answer holds for the rest of the boot, because nothing
- * writes that slot while the running image is on trial. */
+/* Read and verify the previous image. One failure can be a read that went wrong, so only a second
+ * one counts. The answer then holds for the rest of the boot, because nothing writes that slot
+ * while the running image is on trial. */
 static void verify_previous(void)
 {
     const crux_update_result_t result = crux_update_previous_verify();
@@ -128,6 +136,10 @@ static void verify_previous(void)
     if (result == CRUX_UPDATE_OK) {
         previous = PREVIOUS_VERIFIED;
         say(CRUX_LOG_INFO, "the previous image was read and verifies");
+    } else if (result == CRUX_UPDATE_ERR_VERIFY && previous == PREVIOUS_NOT_CHECKED) {
+        previous = PREVIOUS_FAILED_ONCE;
+        recheck_at_ms = now_ms + UPDATE_TRIAL_RETRY_MS;
+        say(CRUX_LOG_WARN, "the previous image did not verify: checking once more");
     } else if (result == CRUX_UPDATE_ERR_VERIFY) {
         previous = PREVIOUS_REFUSED;
         record(CRUX_SECURITY_EVENT_ID_UPDATE_FAILED, CRUX_SECURITY_EVENT_FAILED, "previous_image");
@@ -135,6 +147,12 @@ static void verify_previous(void)
                             "running image goes on");
     }
     /* Otherwise an operation has the agent, or a command confirmed the image. */
+}
+
+/* The first check failed, and the second one is not due yet. */
+static bool waits_for_recheck(void)
+{
+    return previous == PREVIOUS_FAILED_ONCE && now_ms < recheck_at_ms;
 }
 
 image_return_t crux_framework_image_port_can_return(void)
@@ -147,13 +165,14 @@ image_return_t crux_framework_image_port_can_return(void)
         slot.state != CRUX_IMAGE_SLOT_STANDBY_CONFIRMED) {
         return IMAGE_RETURN_IMPOSSIBLE;
     }
-    if (previous == PREVIOUS_NOT_CHECKED) {
+    if (previous == PREVIOUS_NOT_CHECKED ||
+        (previous == PREVIOUS_FAILED_ONCE && !waits_for_recheck())) {
         verify_previous();
     }
-    if (previous == PREVIOUS_NOT_CHECKED) {
-        return IMAGE_RETURN_UNKNOWN;
+    if (previous == PREVIOUS_VERIFIED) {
+        return IMAGE_RETURN_POSSIBLE;
     }
-    return previous == PREVIOUS_VERIFIED ? IMAGE_RETURN_POSSIBLE : IMAGE_RETURN_IMPOSSIBLE;
+    return previous == PREVIOUS_REFUSED ? IMAGE_RETURN_IMPOSSIBLE : IMAGE_RETURN_UNKNOWN;
 }
 
 static void say_deadline(void)
@@ -196,6 +215,8 @@ bool crux_framework_image_port_request_reset(void)
 
     if (can_return == IMAGE_RETURN_POSSIBLE) {
         refused = port->reset();
+    } else if (can_return == IMAGE_RETURN_UNKNOWN && waits_for_recheck()) {
+        refused = reset_refusal_said; /* verify_previous() said it */
     } else if (can_return == IMAGE_RETURN_UNKNOWN) {
         refused = "the previous image could not be checked while the update agent is busy";
     } else if (previous == PREVIOUS_REFUSED) {
