@@ -389,6 +389,8 @@ Values are stable. A later change adds values and never reuses one. Projects use
 | 0x0A07 | `update.outcome` | C | At a start, an update is on trial or did not stay. [Below](#from-the-update-agent-port) |
 | 0x0A08 | `update.acknowledged` | C | The outcome of an update was cleared |
 | 0x0A09 | `update.recovery_request` | C | An operator asked for the bootloader's serial recovery at the next restart |
+| 0x0A0A | `update.counter_io_error` | C | Update agent, with its security counter check built in: a copy of the stored minimum could not be read. Result `FAILED`, no subject. [Below](#from-the-update-agent-port) |
+| 0x0A0B | `update.boot_protection` | C | Update agent, with its [boot protection report](update-agent-contract.md#boot-protection-report) built in: at a start, the boot partitions are not all protected against writes, or the state could not be read. Result `FAILED`, subject `off` or `unreadable`. [Below](#from-the-update-agent-port) |
 | 0x0F00 | `event.unknown` | R | This component |
 | 0x0F01 | `event.lost` | R | This component, a line only |
 
@@ -478,14 +480,19 @@ Neither record has a subject, and none carries a header, a token or any text fro
 
 ### From the update agent port
 
-Added as recommended, on the owner's decision of 2026-12-09, with the update agent's experimental security counter check (gate G8). The provider is `components/update_agent/src/update_agent_security_events.c`, a thin translation as for the ports above, over the private port `crux_update_port_counter_corrupt()`. The agent calls the port at most once per boot, when no copy of the stored minimum is valid and one failed its integrity check ([update agent contract](update-agent-contract.md#security-counter-check-g8)).
+Added as recommended, on the owner's decision of 2026-12-09, with the update agent's experimental security counter check (gate G8). The provider is `components/update_agent/src/update_agent_security_events.c`, a thin translation as for the ports above, over the private ports `crux_update_port_counter_corrupt()` and `crux_update_port_counter_unreadable()`. The agent calls each port at most once per boot, during an update or after a confirm: the first when no copy of the stored minimum is valid and one failed its integrity check, the second when a copy cannot be read ([update agent contract](update-agent-contract.md#security-counter-check-g8)).
 
 | Report | Identifier | Result | `user` | `channel`, `source` | `subject` | When |
 | --- | --- | --- | --- | --- | --- | --- |
 | `recovered = true` | `update.counter_corrupt` | `FAILED` | None | None | `recovered` | The comparison value fell back to the verified running image's counter |
 | `recovered = false` | `update.counter_corrupt` | `FAILED` | None | None | `refused` | No verified running counter exists, and the update was refused |
+| Unreadable | `update.counter_io_error` | `FAILED` | None | None | None | A copy could not be read: the update was refused, or the raise after a confirm did not happen. What the store holds is not known |
+| Boot protection, `readable = true` | `update.boot_protection` | `FAILED` | None | None | `off` | The state was read, and at least one boot partition is not protected against writes |
+| Boot protection, `readable = false` | `update.boot_protection` | `FAILED` | None | None | `unreadable` | The state could not be read or is not one that the reader knows. Never reported as protected |
 
-The agent acts for no session, so the record names nobody. The counter value is not recorded. On Zephyr the counter check builds this provider in an image with `CONFIG_CRUX_SECURITY_EVENT`; without the events, a log line takes its place ([Zephyr providers](update-agent-contract.md#zephyr-providers)).
+The two boot protection rows come from a provider of their own, `update_agent_boot_protection_event.c` in the same directory, over the private port `crux_update_port_boot_protection_missing()`. The first `crux_update_start()` of a boot reports, so the security events must be initialised before it. Protected boot partitions leave no record.
+
+The agent acts for no session, so the record names nobody. The counter value is not recorded. On Zephyr the counter check and the boot protection report each build their provider in an image with `CONFIG_CRUX_SECURITY_EVENT`; without the events, a log line takes its place ([Zephyr providers](update-agent-contract.md#zephyr-providers)).
 
 **`update.outcome`** is for the code that starts the agent, which records it after `crux_update_start()` when `crux_update_status_get()` gives one of the outcomes below. In a framework image with `CONFIG_CRUX_FRAMEWORK_UPDATE` the framework records it (`framework/src/update_start.c`); any other composition records it itself.
 
@@ -517,7 +524,7 @@ No record carries a file name, a path, an image byte, a key, a digest or a versi
 
 A missing command permission (`update.install` or `update.read`) is recorded by Access as `access.permission_denied` and adds no `update.*` record. Every `update apply`, `update confirm`, `update acknowledge` and `update cancel` that passes its permission check leaves one `update.*` record. The record of a successful `update acknowledge` matters because the command clears the attempt record, the only stored trace of a revert (*standard*: NIST SP 800-53 CM-5(1), records of enforcement actions on changes; read as a summary in a third-party copy, csf.tools). It is emitted after the attempt record is cleared and can be [lost](#loss) like any other event. The subject is the reason, not the command, so a refusal with `state`, `busy` or `not_ready` may come from any of these commands. A file that cannot be opened gives `update.refused` with `source`: a missing file, an undeclared area, a rejected name, an area the session may not read, or a storage failure. Three of these leave a second record from the File service: an area the session may not read also gives `access.permission_denied` (through Access), a rejected name `file.name_rejected`, and a storage failure `file.storage_failed`.
 
-**`update.counter_corrupt` and `update.refused` together.** With the counter check built in, a damaged counter store can make an update refuse with `counter` or `counter_io`. The agent then records `update.counter_corrupt` once per boot: a fact about the store, with no session. Each refused command records `update.refused`: a fact about that command, with its account. Both are kept, because the first tells an auditor the store needs service, and the second tells who tried to update and when; a second attempt in the same boot gives only `update.refused`.
+**`update.counter_corrupt` or `update.counter_io_error`, and `update.refused` together.** With the counter check built in, a damaged counter store can make an update refuse with `counter` or `counter_io`, and one that cannot be read with `counter_io`. The agent then records `update.counter_corrupt` or `update.counter_io_error` once per boot: a fact about the store, with no session. Each refused command records `update.refused`: a fact about that command, with its account. Both are kept, because the first tells an auditor the store needs service, and the second tells who tried to update and when; a second attempt in the same boot gives only `update.refused`.
 
 ## Decisions for review
 

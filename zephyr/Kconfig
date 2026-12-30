@@ -699,14 +699,15 @@ config CRUX_UPDATE_AGENT_COUNTER
 	  after a confirmed test boot. Needs a counter store provider (CRUX_UPDATE_AGENT_COUNTER_STORE).
 
 config CRUX_UPDATE_AGENT_COUNTER_REPORT
-	bool "Report a damaged security counter store" if ZTEST
+	bool "Report a security counter store that is damaged or cannot be read" if ZTEST
 	default y
 	depends on CRUX_UPDATE_AGENT_COUNTER
 	help
 	  Experimental (docs/update-agent-contract.md, gate G8). Reports a store that has no valid copy
-	  and a copy that fails its integrity check, once per boot: as the security event
-	  update.counter_corrupt in an image with CRUX_SECURITY_EVENT, and otherwise as an error line
-	  in the Zephyr log. Only a test application can turn it off, to supply its own report.
+	  and a copy that fails its integrity check, and a store with a copy that cannot be read, each
+	  once per boot: as the security events update.counter_corrupt and update.counter_io_error in
+	  an image with CRUX_SECURITY_EVENT, and otherwise as error lines in the Zephyr log. Only a
+	  test application can turn it off, to supply its own report.
 
 config CRUX_UPDATE_AGENT_COUNTER_PROVISIONED
 	bool "Refuse every update while the counter store has no valid copy [EXPERIMENTAL]"
@@ -748,6 +749,20 @@ config CRUX_UPDATE_AGENT_SERVICE
 	  manufacturing or service image. Leave it off in an image that ships to the field: the
 	  functions are then not in the image. The functions authenticate no one. The configuration
 	  refuses it without CRUX_UPDATE_AGENT_COUNTER.
+
+config CRUX_UPDATE_AGENT_BOOT_PROTECTION
+	bool "Report eMMC boot partitions without write protection at each start [EXPERIMENTAL]"
+	depends on CRUX_UPDATE_AGENT && CRUX_FLASH_DISK
+	select CRUX_FLASH_DISK_BOOT_PROTECTION
+	help
+	  Experimental (docs/update-agent-contract.md, "Boot protection report"). For a product whose
+	  bootloader protects the boot partitions of the eMMC that also holds the image slots. The
+	  crux,flash-disk driver reads the protection state once at init, with one read command, and
+	  the start of the update agent reports a state other than "both protected", once per boot: as
+	  the security event update.boot_protection in an image with CRUX_SECURITY_EVENT, and otherwise
+	  as an error line in the Zephyr log. A state that cannot be read is reported as such. The start
+	  goes on in every case, and nothing sets the protection. Off by default. Leave it off when no
+	  bootloader sets the protection: every start would then report.
 
 config CRUX_UPDATE_AGENT_MANAGEMENT
 	bool "Crux update commands over an uploaded image file [EXPERIMENTAL]"

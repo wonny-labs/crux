@@ -1,0 +1,18 @@
+common:
+  platform_allow: [native_sim/native/64]
+  integration_platforms: [native_sim/native/64]
+  tags: [crux, update_agent, psa-tf-psa-crypto, storage]
+  timeout: 120
+tests:
+  # Both boot partitions protected until the next power cycle: no report.
+  crux.update_agent.boot_protection.protected:
+    extra_configs:
+      - CONFIG_TEST_BOOT_WP_STATUS=0x05
+  # Only the first one protected.
+  crux.update_agent.boot_protection.unprotected:
+    extra_configs:
+      - CONFIG_TEST_BOOT_WP_STATUS=0x01
+  # A reserved value, which is no known state.
+  crux.update_agent.boot_protection.unreadable:
+    extra_configs:
+      - CONFIG_TEST_BOOT_WP_STATUS=0x07

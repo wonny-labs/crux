@@ -57,6 +57,11 @@ static size_t counter_load_calls;
 static size_t counter_corrupt_calls;
 static bool counter_corrupt_recovered;
 static uint32_t counter_corrupt_value;
+static size_t counter_unreadable_calls;
+static int boot_protection = CRUX_UPDATE_PORT_BOOT_PROTECTION_ON;
+static size_t boot_protection_reads;
+static size_t boot_protection_reports;
+static bool boot_protection_readable;
 static bool running_read_fails;
 static bool slot_read_fails;
 static size_t running_read_calls;
@@ -248,6 +253,11 @@ void medium_init(void)
     counter_corrupt_calls = 0;
     counter_corrupt_recovered = false;
     counter_corrupt_value = 0;
+    counter_unreadable_calls = 0;
+    boot_protection = CRUX_UPDATE_PORT_BOOT_PROTECTION_ON;
+    boot_protection_reads = 0;
+    boot_protection_reports = 0;
+    boot_protection_readable = false;
     running_read_fails = false;
     slot_read_fails = false;
     running_read_calls = 0;
@@ -529,6 +539,31 @@ uint32_t medium_counter_corrupt_value(void)
     return counter_corrupt_value;
 }
 
+size_t medium_counter_unreadable_calls(void)
+{
+    return counter_unreadable_calls;
+}
+
+void medium_boot_protection_set(int state)
+{
+    boot_protection = state;
+}
+
+size_t medium_boot_protection_reads(void)
+{
+    return boot_protection_reads;
+}
+
+size_t medium_boot_protection_reports(void)
+{
+    return boot_protection_reports;
+}
+
+bool medium_boot_protection_readable(void)
+{
+    return boot_protection_readable;
+}
+
 void medium_running_read_fails(bool fails)
 {
     running_read_fails = fails;
@@ -801,6 +836,23 @@ void crux_update_port_counter_corrupt(bool recovered, uint32_t value)
     counter_corrupt_calls++;
     counter_corrupt_recovered = recovered;
     counter_corrupt_value = value;
+}
+
+void crux_update_port_counter_unreadable(void)
+{
+    counter_unreadable_calls++;
+}
+
+crux_update_port_boot_protection_t crux_update_port_boot_protection_read(void)
+{
+    boot_protection_reads++;
+    return (crux_update_port_boot_protection_t)boot_protection;
+}
+
+void crux_update_port_boot_protection_missing(bool readable)
+{
+    boot_protection_reports++;
+    boot_protection_readable = readable;
 }
 
 void crux_update_port_progress(crux_update_state_t phase, uint32_t done, uint32_t total)

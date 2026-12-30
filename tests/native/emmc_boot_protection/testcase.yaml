@@ -1,0 +1,15 @@
+common:
+  platform_allow: [native_sim/native, native_sim/native/64]
+  tags: [storage, crux]
+  timeout: 120
+tests:
+  crux.emmc.boot_protection.read:
+    extra_configs:
+      - CONFIG_CRUX_FLASH_DISK_BOOT_PROTECTION=y
+  # The default: init sends what it sent before the option existed.
+  crux.emmc.boot_protection.off: {}
+  crux.emmc.boot_protection.other_disk:
+    extra_args:
+      - EXTRA_DTC_OVERLAY_FILE=other_disk.overlay
+    extra_configs:
+      - CONFIG_CRUX_FLASH_DISK_BOOT_PROTECTION=y

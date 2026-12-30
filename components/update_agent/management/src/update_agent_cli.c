@@ -79,7 +79,8 @@ static const char *begin_text(crux_update_result_t result, bool failed)
     case CRUX_UPDATE_ERR_HASH:
         return "refused: the image hash does not match\n";
     case CRUX_UPDATE_ERR_SIGNATURE:
-        return "refused: the signature is missing or not from a trusted key\n";
+        return "refused: the signature is missing or not from a trusted key, or the key-hash entry "
+               "is missing or wrong\n";
     case CRUX_UPDATE_ERR_COUNTER:
         return "refused: the image's security counter is missing or too low\n";
     case CRUX_UPDATE_ERR_COUNTER_IO:
