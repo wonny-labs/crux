@@ -208,18 +208,32 @@ wolfSSL's defaults are not enough for this client, so it sets these itself:
 | Default of the module | What the client sets | Why | Label and source |
 | --- | --- | --- | --- |
 | The session cache keeps the last six sessions, with their keys and up to 208 bytes of heap each in the test | `wolfSSL_CTX_set_session_cache_mode()` with `WOLFSSL_SESS_CACHE_OFF` for its own context | Each connection checks the certificate again, and no keys of an ended connection stay in memory | Documented but optional: wolfSSL `ssl_sess.c` |
-| TLS 1.3 accepts a server with an RSA certificate | The client reads the key of the certificate with `wc_ParseCert()` and refuses any but ECDSA. `wolfSSL_CTX_set1_sigalgs_list()` would do it, but needs `OPENSSL_EXTRA` | The approved [design](design/logging-design.md#remote-syslog-amendment) allows ECDSA only | Project-specific |
+| RSA keys from 1024 bits | At least 2048 bits. For authorities `wolfSSL_CTX_SetMinRsaKey_Sz()`; for the server's own key also a check of the key that `wc_ParseCert()` reads | A server that a fingerprint accepts passes wolfSSL's own check, and wolfSSL compares whole bytes | Standard: [RFC 9325](https://www.rfc-editor.org/rfc/rfc9325) section 4.5. The second check is project-specific |
 | The time since the start as the time for certificate dates | Crux Time, with `wc_SetTimeCb()`, for all users of wolfSSL in the image | Zephyr's clock is not the one that Crux sets | Documented but optional: wolfSSL `asn_public.h` |
 
-In the test on `native_sim` (64-bit) a connection used 9.6 kB of wolfSSL heap at its peak with one server certificate,
-and 12.0 kB with a chain of two. These are measurements, not an upper bound: larger or more certificates need more. None
-of it stayed after the connection ended.
+In the test on `native_sim` (64-bit) a connection used 9.6 kB of wolfSSL heap at its peak with one ECDSA server
+certificate, 12.0 kB with a chain of two, and 18.2 kB with one RSA certificate of 2048 bits. These are measurements, not
+an upper bound: larger or more certificates need more. None of it stayed after the connection ended.
 
 **What would change this:** `OPENSSL_EXTRA`, a wolfSSL settings file (the option refuses one), resumption, a client
 certificate, or an authority that is fetched and not built in or set by an administrator.
 
 **Not established.** Nothing has run on a board. The runs used the sockets of the host computer
 (`CONFIG_NET_NATIVE_OFFLOADED_SOCKETS`), so Zephyr's own TCP stack has never run under this client. The stack of the
-thread is not measured, nor heap and time on a 32-bit target. By wolfSSL's default, an authority in the chain can have an
-RSA key from 1024 bits. Revocation is not checked.
+thread is not measured, nor heap and time on a 32-bit target. Revocation is not checked.
 CI does not build this client, because it does not fetch wolfSSL.
+
+**Limits that come from wolfSSL** (**Verified** in the 5.9.6 source; only the first has a test):
+
+- **Authority keys.** wolfSSL compares the length of the encoded RSA key, which is about 14 bytes longer than the
+  modulus (`ssl_certman.c:3280-3295`, `internal.c:19635-19660`). So an authority key from about 1940 bits passes. That
+  matters only in an image with `WOLFSSL_SP_MATH_ALL`: by default wolfSSL cannot use a key of such a size. The test
+  shows that 1024 bits are refused in both.
+- **SHA-1.** The Zephyr module leaves SHA-1 on (`zephyr/user_settings.h`), so an authority's SHA-1 signature on a
+  certificate is accepted, which RFC 9325 section 4.5 forbids. A fingerprint does not depend on it.
+- **A copied certificate without its key.** wolfSSL refuses such a server: in TLS 1.3 a `Finished` without a
+  `CertificateVerify` (`tls13.c:16140-16150`), in TLS 1.2 a key exchange that the certificate's key did not sign
+  (`internal.c:41078`, `ssl_api_hs.c:652-656`).
+- **Heap before the check.** Whoever answers at the server's address can make wolfSSL hold a certificate message of up
+  to about 18.5 kB (`MAX_CERTIFICATE_SZ`, `wolfssl/internal.h:2270`) and a record of up to 16 kB before the client has
+  checked it. If the heap is too small, the attempt fails and the next one follows.

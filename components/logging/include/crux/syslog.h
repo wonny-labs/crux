@@ -11,9 +11,9 @@
  * own sends them in the format of RFC 5424 over one TLS connection, framed as RFC 5425 says.
  * Logging never waits for the network. Nothing is sent before crux_syslog_start().
  *
- * It does not conform to RFC 5425 and RFC 9662: it needs a server whose certificate has an ECDSA
- * key, sends no client certificate and knows no SHA-1 fingerprints. Messages can be lost, because
- * syslog has no receipt. See docs/logging-contract.md.
+ * It does not conform to RFC 5425 and RFC 9662: it sends no client certificate, knows no SHA-1
+ * fingerprints and does not offer the old cipher suite TLS_RSA_WITH_AES_128_CBC_SHA. Messages can
+ * be lost, because syslog has no receipt. See docs/logging-contract.md.
  *
  * Every function is for thread context, and may be called from any thread but the log thread.
  */
@@ -67,8 +67,8 @@ typedef struct {
     const char *server_name;
 
     /** A server with one of these certificates is accepted, whatever name, dates or issuer the
-     * certificate has. Its key must be an ECDSA key, as with authorities, on a curve that the
-     * image's TLS library has: P-256, unless the image adds others. */
+     * certificate has. Its key must be, as with authorities, an RSA key of at least 2048 bits or
+     * an ECDSA key, of a size or on a curve that the image's TLS library has. */
     const crux_syslog_fingerprint_t *fingerprints;
     size_t fingerprint_count; /**< At most CRUX_SYSLOG_TRUST_MAX. */
 
@@ -99,7 +99,9 @@ typedef enum {
                                             is not a full DNS name, or TLS failed.
                                             Some servers only end the connection then: CLOSED. */
     CRUX_SYSLOG_ERROR_CERTIFICATE = 4, /**< The server is not the one that the configuration names,
-                                            or its key is not an ECDSA key. */
+                                            or its key is not of a kind or size that the output
+                                            accepts. Also when memory ran out while the
+                                            authorities were loaded. */
     CRUX_SYSLOG_ERROR_TIMEOUT = 5,     /**< The server did not answer or read in time. */
     CRUX_SYSLOG_ERROR_CLOSED = 6,      /**< The server or the network ended the connection. */
     CRUX_SYSLOG_ERROR_RESOURCES = 7    /**< Out of memory, sockets or the device's own network

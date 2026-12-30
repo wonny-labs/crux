@@ -40,10 +40,15 @@
 /* Between two attempts to get a transmit buffer. Zephyr's own blocking send starts with it too. */
 #define BUFFER_RETRY_MS 10
 
-/* TLS 1.3 first. The names of TLS 1.3 do not say the kind of certificate: has_ecdsa_key() does. */
+/* RFC 9325 section 4.5. wolfSSL's own minimum is 1024. */
+#define RSA_BITS_MIN 2048
+
+/* TLS 1.3 first, then the four suites of RFC 9325 section 4.2 for TLS 1.2. The first of them is the
+ * one that RFC 9662 section 4 asks for. wolfSSL leaves out what the image does not have. */
 #define CIPHERS                                                                                    \
     "TLS13-AES128-GCM-SHA256:TLS13-AES256-GCM-SHA384:"                                             \
-    "ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384"
+    "ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES128-GCM-SHA256:"                                   \
+    "ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-AES256-GCM-SHA384"
 
 BUILD_ASSERT(CRUX_SYSLOG_FINGERPRINT_BYTES == WC_SHA256_DIGEST_SIZE, "a fingerprint is a SHA-256");
 
@@ -192,14 +197,38 @@ static bool has_fingerprint(const WOLFSSL_BUFFER_INFO *certificate)
     return false;
 }
 
-static bool has_ecdsa_key(const WOLFSSL_BUFFER_INFO *certificate)
+#if !defined(NO_RSA)
+static bool is_long_enough(const DecodedCert *decoded)
+{
+    const byte *modulus = NULL; /* Without leading zeros. */
+    const byte *exponent = NULL;
+    word32 modulus_bytes = 0;
+    word32 exponent_bytes = 0;
+    word32 index = 0;
+    if (wc_RsaPublicKeyDecode_ex(decoded->publicKey, &index, decoded->pubKeySize, &modulus,
+                                 &modulus_bytes, &exponent, &exponent_bytes) != 0) {
+        return false;
+    }
+    return modulus_bytes > RSA_BITS_MIN / 8 ||
+           (modulus_bytes == RSA_BITS_MIN / 8 && (modulus[0] & 0x80u) != 0u);
+}
+#endif
+
+/* The names of the TLS 1.3 cipher suites do not say the kind of key. wolfSSL compares the size of
+ * an RSA key in whole bytes, and a fingerprint makes up for the errors that wolfSSL finds. */
+static bool has_good_key(const WOLFSSL_BUFFER_INFO *certificate)
 {
     DecodedCert decoded;
+    bool good = false;
     wc_InitDecodedCert(&decoded, certificate->buffer, certificate->length, NULL);
-    bool found =
-        wc_ParseCert(&decoded, CERT_TYPE, NO_VERIFY, NULL) == 0 && decoded.keyOID == (word32)ECDSAk;
+    if (wc_ParseCert(&decoded, CERT_TYPE, NO_VERIFY, NULL) == 0) {
+        good = decoded.keyOID == (word32)ECDSAk;
+#if !defined(NO_RSA)
+        good = good || (decoded.keyOID == (word32)RSAk && is_long_enough(&decoded));
+#endif
+    }
     wc_FreeDecodedCert(&decoded);
-    return found;
+    return good;
 }
 
 /* wolfSSL calls it for an authority of the chain only when that has an error, and always for the
@@ -214,7 +243,7 @@ static int check_certificate(int valid, WOLFSSL_X509_STORE_CTX *store)
         good = !is_server || (has_certificate && has_fingerprint(&store->certs[0]));
     }
     if (is_server && good) {
-        good = has_certificate && has_ecdsa_key(&store->certs[0]);
+        good = has_certificate && has_good_key(&store->certs[0]);
     }
     if (!good) {
         connection.refused = true;
@@ -261,6 +290,12 @@ static bool set_up_context(const crux_syslog_target_t *target)
         wolfSSL_CTX_set_cipher_list(context, CIPHERS) != WOLFSSL_SUCCESS) {
         return false;
     }
+#if !defined(NO_RSA)
+    /* For the authorities too, those below and those in the server's chain. */
+    if (wolfSSL_CTX_SetMinRsaKey_Sz(context, RSA_BITS_MIN) != WOLFSSL_SUCCESS) {
+        return false;
+    }
+#endif
     /* Else wolfSSL keeps the session with its keys after the connection, for a resumption. */
     (void)wolfSSL_CTX_set_session_cache_mode(context, WOLFSSL_SESS_CACHE_OFF);
     for (size_t index = 0; index < target->authority_count; ++index) {

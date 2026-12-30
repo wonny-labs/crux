@@ -42,12 +42,18 @@ enum {
     ASKS_FOR_CERTIFICATE_13,
     ASKS_FOR_CERTIFICATE_12,
     WILDCARD,
+    WEAK_RSA_13,
+    WEAK_RSA_12,
+    WEAK_CHAIN_13,
+    WEAK_CHAIN_12,
     NOBODY,
 };
 
 static const crux_syslog_fingerprint_t wrong = {{1, 2, 3}};
 static const crux_syslog_certificate_t root = {root_der, sizeof(root_der)};
 static const crux_syslog_certificate_t other = {other_der, sizeof(other_der)};
+static const crux_syslog_certificate_t rsa_root = {rsa_root_der, sizeof(rsa_root_der)};
+static const crux_syslog_certificate_t weak_middle = {weak_middle_der, sizeof(weak_middle_der)};
 
 static crux_syslog_status_t status(void)
 {
@@ -303,16 +309,49 @@ ZTEST(syslog_tls, test_d_other_failures_are_told_apart)
     zassert_within(k_uptime_get() - begin, 10000, 1000);
 }
 
-/* A right fingerprint and a right authority do not make up for the kind of key. In TLS 1.2 the two
- * sides already find no common cipher suite. */
-ZTEST(syslog_tls, test_e_a_server_with_an_rsa_certificate_is_refused)
+/* RFC 9662 section 4 and RFC 8446 section 9.1. The TLS 1.2 server has only the cipher suite
+ * TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256. */
+ZTEST(syslog_tls, test_e_a_server_can_have_an_rsa_certificate)
 {
-    start(RSA_13, &rsa_fingerprint, 1, NULL, NULL);
-    check(CRUX_SYSLOG_ERROR_CERTIFICATE);
-    start(RSA_13, NULL, 0, &root, NAME);
-    check(CRUX_SYSLOG_ERROR_CERTIFICATE);
-    start(RSA_12, &rsa_fingerprint, 1, NULL, NULL);
-    check(CRUX_SYSLOG_ERROR_TLS);
+    static const uint16_t servers[] = {RSA_13, RSA_12};
+    for (size_t index = 0; index < ARRAY_SIZE(servers); ++index) {
+        start(servers[index], &rsa_fingerprint, 1, NULL, NULL);
+        check(CRUX_SYSLOG_ERROR_NONE);
+        start(servers[index], NULL, 0, &rsa_root, NAME);
+        check(CRUX_SYSLOG_ERROR_NONE);
+        start(servers[index], &wrong, 1, NULL, NULL);
+        check(CRUX_SYSLOG_ERROR_CERTIFICATE);
+        start(servers[index], NULL, 0, &root, NAME);
+        check(CRUX_SYSLOG_ERROR_CERTIFICATE);
+    }
+}
+
+/* RFC 9325 section 4.5. A right fingerprint and a right authority do not make up for a server key
+ * of 2047 bits. */
+ZTEST(syslog_tls, test_e_an_rsa_key_of_the_server_needs_2048_bits)
+{
+    static const uint16_t servers[] = {WEAK_RSA_13, WEAK_RSA_12};
+    for (size_t index = 0; index < ARRAY_SIZE(servers); ++index) {
+        start(servers[index], &weak_rsa_fingerprint, 1, NULL, NULL);
+        check(CRUX_SYSLOG_ERROR_CERTIFICATE);
+        start(servers[index], NULL, 0, &root, NAME);
+        check(CRUX_SYSLOG_ERROR_CERTIFICATE);
+    }
+}
+
+/* An authority with 1024 bits does not count, in the server's chain or in the configuration. A
+ * fingerprint does not look at authorities. */
+ZTEST(syslog_tls, test_e_an_rsa_key_of_an_authority_needs_2048_bits)
+{
+    static const uint16_t servers[] = {WEAK_CHAIN_13, WEAK_CHAIN_12};
+    for (size_t index = 0; index < ARRAY_SIZE(servers); ++index) {
+        start(servers[index], NULL, 0, &root, NAME);
+        check(CRUX_SYSLOG_ERROR_CERTIFICATE);
+        start(servers[index], NULL, 0, &weak_middle, NAME);
+        check(CRUX_SYSLOG_ERROR_CERTIFICATE);
+        start(servers[index], &weak_chain_fingerprint, 1, NULL, NULL);
+        check(CRUX_SYSLOG_ERROR_NONE);
+    }
 }
 
 /* The server ends the connection between two messages. */
@@ -339,20 +378,24 @@ ZTEST(syslog_tls, test_f_no_message_goes_into_a_closed_connection)
 /* wolfSSL would otherwise keep the session with its keys for a resumption. */
 ZTEST(syslog_tls, test_g_a_connection_leaves_nothing_in_memory)
 {
-    static const uint16_t servers[] = {SERVER_13, SERVER_12, CHAIN_13, CHAIN_12};
+    const struct {
+        uint16_t port;
+        crux_syslog_fingerprint_t fingerprint;
+    } servers[] = {{SERVER_13, server_fingerprint}, {SERVER_12, server_fingerprint},
+                   {CHAIN_13, chain_fingerprint},   {CHAIN_12, chain_fingerprint},
+                   {RSA_13, rsa_fingerprint},       {RSA_12, rsa_fingerprint}};
     zassert_equal(used_bytes, base_bytes, "%zu bytes stay from the tests before",
                   used_bytes - base_bytes);
     for (size_t index = 0; index < 2u * ARRAY_SIZE(servers); ++index) {
-        const crux_syslog_fingerprint_t either[] = {server_fingerprint, chain_fingerprint};
+        uint16_t port = servers[index % ARRAY_SIZE(servers)].port;
         most_bytes = 0;
-        start(servers[index % ARRAY_SIZE(servers)], either, 2, NULL, NULL);
+        start(port, &servers[index % ARRAY_SIZE(servers)].fingerprint, 1, NULL, NULL);
         crux_syslog_status_t now = result();
         zassert_equal(now.state, CRUX_SYSLOG_CONNECTED);
         LOG_INF("memory");
         wait_until_sent(now.messages_sent);
         zassert_equal(crux_syslog_stop(), CRUX_OK);
-        printk("port %u: at most %zu bytes of heap\n", servers[index % ARRAY_SIZE(servers)],
-               most_bytes);
+        printk("port %u: at most %zu bytes of heap\n", port, most_bytes);
         zassert_equal(used_bytes, base_bytes, "%zu bytes stay", used_bytes - base_bytes);
     }
 }

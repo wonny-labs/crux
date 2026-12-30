@@ -239,8 +239,16 @@ With authorities, the server name must be a full DNS name, such as `syslog.examp
 without a dot, `crux_syslog_start()` returns `CRUX_OK`, but each attempt fails with the error `TLS`. A certificate for
 `*.example.com` is right for `syslog.example.com`, but not for `example.com` or `a.syslog.example.com`.
 
-The server's key must be an ECDSA key on a curve that the image's wolfSSL has. That is P-256, unless the image adds
-others, and only P-256 is tested.
+The server's key must be one of these, whatever fingerprint or authority its certificate has:
+
+- An RSA key of at least 2048 bits, as [RFC 9325](https://www.rfc-editor.org/rfc/rfc9325) section 4.5 requires. By
+  default wolfSSL has the sizes 2048, 3072 and 4096 only. An image without `CONFIG_WOLFSSL_RSA` accepts no RSA key.
+- An ECDSA key on a curve that the image's wolfSSL has. That is P-256, unless the image adds others, and only P-256 is
+  tested.
+
+With authorities, an authority with a shorter RSA key is refused too. That limit is
+[less exact](dependency-review-wolfssl-5.9.6.md#7-the-client-role) in an image whose wolfSSL has other sizes. With
+fingerprints, the authorities and their keys do not count.
 
 The connection is TLS 1.3 or 1.2 with AES-GCM. Each connection checks the server again: no session is kept or resumed.
 
@@ -249,7 +257,6 @@ The output departs from [RFC 5425](https://www.rfc-editor.org/rfc/rfc5425) and
 
 | They require | This output |
 | --- | --- |
-| Servers with an RSA certificate | Needs a certificate with an ECDSA key, and refuses an RSA one, whatever fingerprint or authority it has. Whether to accept RSA is an [open question](design/logging-design.md#remote-syslog-amendment) |
 | The cipher suite `TLS_RSA_WITH_AES_128_CBC_SHA`, for old servers | Does not offer it, because it has no forward secrecy ([RFC 9325](https://www.rfc-editor.org/rfc/rfc9325) section 4.1) |
 | A client certificate, which the device can make itself | Sends none. A server that demands one ends the connection. With TLS 1.3 that comes after the connection was made, so messages can be lost at each attempt |
 | Fingerprints with SHA-1 | SHA-256 only, because SHA-1 is broken |
