@@ -2,14 +2,14 @@
 
 > **Status:** Prototype, merged (#435) and off by default. D1 to D9 adopted as recommended on 2026-12-04, and a third choice for D3 later (see [Decisions](#decisions)); D6 and D9 wait for a board measurement. The adoption is no eMMC support claim.
 > **Verified:** By `native_sim` run against the eMMC simulator (a model): the driver cases in five profiles, the build guard tests, and the power-cut replay over the driver's real write trace (P1 to P6); commands and results are in this page.
-> **Not verified:** Any eMMC device or board; MCUboot running on top of the driver, with or without `CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE`; the stack peak and boot time of an RT1060 bootloader with the driver (its static size is measured by build only, see D5); the device's timeouts; the five prepared mutants (not run).
+> **Not verified:** Any eMMC device or board; MCUboot running on top of the driver, with or without `CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE`; an upload in MCUboot's serial recovery to this driver; serial recovery with the zcbor module that `west.yml` pins, which has no nesting limit (GHSA-jchr-4hhc-j9gj); the stack peak and boot time of an RT1060 bootloader with the driver (its static size is measured by build only, see D5); the device's timeouts; the five prepared mutants (not run).
 > **Read this first / then:** [boot overview](boot-overview.md), then the [eMMC boot and update feasibility](boot-emmc-investigation.md) record and the [trailer replay record](evidence/boot-emmc/trailer-replay/README.md), then "What it is", "What was not done" and "Decisions".
 
 | Field | Value |
 | --- | --- |
 | Claim | **No eMMC support claim.** The driver was built and tested on `native_sim` against the eMMC simulator, which is a model. No hardware, flash, reset or fuse operation was run. |
 | Issue context | [#298](https://github.com/wonny-labs/crux/issues/298) section 2, "What a backend would be", and [#310](https://github.com/wonny-labs/crux/issues/310). The model results that shape the driver are in the [trailer replay record](evidence/boot-emmc/trailer-replay/README.md). |
-| Code | `zephyr/drivers/flash/` (driver, Kconfig, CMake), `zephyr/dts/bindings/flash/crux,flash-disk.yaml`, `tests/native/emmc_flash_disk/`, `tests/native/emmc_flash_replay/` |
+| Code | `zephyr/drivers/flash/` (driver, Kconfig, CMake), `zephyr/boot/hooks/` (MCUboot's status and start hooks), `zephyr/dts/bindings/flash/crux,flash-disk.yaml`, `tests/native/emmc_flash_disk/`, `tests/native/emmc_flash_replay/` |
 | Default | Off. `CONFIG_CRUX_FLASH_DISK` is `n` unless an image selects it. |
 
 ## What it is
@@ -32,6 +32,7 @@ What it does, each point a result of the trailer replay's models and tested agai
 | Partitions must start and end on a page, checked at build time, and must end inside the disk, checked when the device starts (a failed init leaves the device refusing all access). A write from a NULL source or of length 0 is refused, and the cursor of a call is 64 bits wide whatever `off_t` is | So that no erase of one slot reaches the next, and no caller bug turns a write into an erase | `test_build_guards.py`, `tests/native/emmc_flash_disk_init`, `test_a_write_of_nothing_or_from_no_buffer_is_refused` |
 | `CONFIG_CRUX_FLASH_DISK_READ_ONLY` refuses write and erase with `-ENOTSUP` | A bootloader that only reads slots needs no flush. **Plain RAM load is not read only at the pinned MCUboot:** it scrambles a slot that holds an invalid image or one that cannot be loaded (`boot_validate_slot`, `boot_remove_image_from_flash`), through erases whose results it ignores, so a read-only device keeps such a slot and validates it again on every boot (see D3) | `test_read_only_driver_refuses_write_and_erase` |
 | `CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE`, for a bootloader image only, refuses erase with `-ENOTSUP` and one warning, and changes no byte. Read and write work as before, and the device still reports explicit erase | It keeps the images in place: MCUboot skips a slot that it cannot start, and only the update agent erases a slot. D3 gives the costs and the two conditions | `test_a_refused_erase_leaves_every_byte_of_the_slot`, `test_a_block_that_holds_data_is_overwritten_without_an_erase`, `test_build_guards.py` |
+| `CONFIG_CRUX_FLASH_DISK_ERASE_IN_RECOVERY` adds one exception to the refusal: erase works from the start of a serial recovery session of MCUboot until the next restart | An upload erases before it writes, so it fails while erase is refused. See [erase in a serial recovery session](#erase-in-a-serial-recovery-session) | `tests/build/test_flash_disk_recovery.py`, `tests/native/emmc_flash_disk_recovery` |
 | The driver requires the MMC disk driver, and the build refuses a writing driver without `CONFIG_CRUX_MMC_CACHE_FLUSH=y` | Without that build-local correction a disk sync does not flush the eMMC cache, and no other disk driver is known to flush on a sync. Nothing checks that `disk-name` names the MMC disk | `test_build_guards.py` |
 
 ## Results
@@ -44,6 +45,10 @@ v4.5.0, the revision that `west.yml` pins. The replay and the mutants ran in a n
   refuse erase, and a control without the flush): 24 cases; 21 run in the cached profile and 3 skip (the other
   profiles skip the cases they do not apply to). `tests/native/emmc_flash_disk_init` holds the case of a partition
   beyond the disk, and `test_build_guards.py` checks that the build stops for each unsafe configuration.
+- `tests/native/emmc_flash_disk_fault`: the driver when the simulator fails a chosen read or write of an image trailer
+  (`emmc_sim_fail_range` in `tests/support/emmc_sim/emmc_sim.h`), before or after the data of the write is stored.
+  **No `native_sim` run of it is recorded yet.** A fault meets every user of the sectors, not only the driver: this is
+  a limit of the simulator.
 - `tests/native/emmc_flash_replay`: the update steps of RAM load with revert (a test request or a `--pad` image,
   then confirm or revert) run through the flash map and the driver, with the simulator's trace read back.
   The driver's disk writes and flushes equal, event for event, the write path that the trailer record models, and
@@ -130,8 +135,8 @@ flags. The read-only build cannot do this, because it also refuses the write of 
 The build also stops when the option is set outside a bootloader (`IS_BOOTLOADER`), together with the update agent, or
 together with the read-only build. These are errors in the driver's CMake file and not Kconfig dependencies, because
 Zephyr only warns about an unmet dependency (`check_assigned_sym_values()` in `scripts/kconfig/kconfig.py`, v4.5.0) and
-would go on with a driver that erases. The build does not check the mode of MCUboot: do not set the option for swap,
-overwrite or serial recovery, which have to erase.
+would go on with a driver that erases. The build does not check the mode of MCUboot: do not set the option for swap or
+overwrite, which have to erase. An upload in serial recovery also erases, and fails with this option alone.
 
 **Label:** *project-specific workaround*. MCUboot documents the erase as its normal behaviour (`docs/design.md`,
 "Revert mechanism in direct-xip and ram-load mode"), and its `boot/zephyr/Kconfig` has no option to skip it; the
@@ -139,6 +144,119 @@ nearest one, `MCUBOOT_STORAGE_MINIMAL_SCRAMBLE`, still removes the header and th
 the Kconfig and `loader.c`, at the pinned `d7a6b3d9`. Rejected alternatives: a patch to MCUboot, which Crux would have
 to carry at each update, and an erase that reports success without erasing, which would break the flash API and hide
 the refusal.
+
+#### Erase in a serial recovery session
+
+`CONFIG_CRUX_FLASH_DISK_ERASE_IN_RECOVERY=y` lets MCUboot erase a slot in a serial recovery session only. The refusal
+protects the images from a read error in a start that runs an image. In a session only a received command erases.
+The switch opens the whole device; MCUboot's upload reaches only image slots.
+
+- **How:** MCUboot reports `MCUBOOT_STATUS_SERIAL_DFU_ENTERED` when a session starts, and Crux's status hook
+  (`zephyr/boot/hooks/boot_status.c`) then calls `crux_flash_disk_allow_erase()` for each `crux,flash-disk` device. No
+  other status does. Nothing closes the erase again: a session ends in a restart, and never in the start of an image
+  (`boot_serial_enter()`, `boot/zephyr/main.c` at the pinned MCUboot).
+- **Needs** `CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE`, `CONFIG_MCUBOOT_SERIAL`, `CONFIG_MCUBOOT_ACTION_HOOKS` and a
+  `CONFIG_BOOT_SERIAL_UNALIGNED_BUFFER_SIZE` that is a multiple of 512 and not 0; the build stops otherwise. MCUboot's
+  upload writes pieces of that size and refuses a write block larger than it (`bs_upload()`, pinned MCUboot
+  `d7a6b3d9`). The image cannot have a `mcuboot_status_change()` of its own.
+- **Not for `CONFIG_BOOT_SERIAL_WAIT_FOR_DFU`:** MCUboot can start an image after that window and does not report the
+  status for it, so an upload in the window still fails.
+- **With RAM load, MCUboot needs a patch:** the pinned revision does not compile with RAM load and serial recovery
+  together. [The patch](../zephyr/patches/README.md) is applied with `west patch`, for development builds only. No
+  bootloader with this option was built for a target.
+- **Development builds only, also without RAM load, until the zcbor pin moves:** any MCUboot with serial recovery
+  stays exposed to GHSA-jchr-4hhc-j9gj, although MCUboot is at 2.5.2. A deeply nested command, sent without a login,
+  can overflow the bootloader's stack. MCUboot 2.5.2 limits the nesting in its own copy of zcbor (`any_skip()`,
+  `boot/zcbor/src/zcbor_decode.c`). A Zephyr build uses the module that `west.yml` pins instead, and
+  `zcbor_any_skip()` of that revision (`9164bd18`) has no limit.
+
+**Label:** *project-specific workaround*, on a hook that is *documented but optional* (`MCUBOOT_ACTION_HOOKS` in
+`boot/zephyr/Kconfig`). The erase during an upload is MCUboot's normal behaviour (`bs_upload()`,
+`boot/boot_serial/src/boot_serial.c`). Rejected alternatives: no refusal in a bootloader with serial recovery, which
+would erase slots after a read error again; and a device that reports no explicit erase, because bootutil would then
+overwrite a refused slot by writes.
+
+#### Without an image that starts
+
+By itself, MCUboot stops when it finds no image that it can start, or waits in serial recovery without a limit. With
+`CONFIG_CRUX_BOOT_RESTART_WITHOUT_IMAGE=y` in the bootloader the unit keeps trying (`zephyr/boot/hooks/boot_go.c`):
+
+| MCUboot | First failure | The next failure |
+| --- | --- | --- |
+| Without serial recovery | Waits 10 s and restarts | The same, for as long as no image starts |
+| With serial recovery | Waits 1 s and restarts | Opens serial recovery. The session ends `CONFIG_BOOT_SERIAL_INACTIVITY_TIMEOUT` after the last command, and the unit restarts and tries the images again |
+
+- **How:** `boot_go_hook()` calls `boot_go()` itself. "The next failure" means that the reset cause shows a restart by
+  software, so nothing is stored. An application that restarted the unit just before hides the first try, and so does a
+  driver that keeps old reset causes: recovery then opens one start earlier. To open it with the time limit, the hook
+  sets Zephyr's retained boot mode, which MCUboot reads next.
+- **A request for recovery** by the boot mode skips `boot_go()`, so it does not use up the trial of a new image. The
+  application makes it with [`update recovery`](update-agent-contract.md#request-for-serial-recovery).
+- **Each session checks the slots.** After `boot_go()` MCUboot would check the copy in the RAM in every session that
+  `boot_serial_start()` does not open: the boot mode with a time limit, and `CONFIG_BOOT_SERIAL_WAIT_FOR_DFU`. The hook
+  calls `boot_set_image_data_in_nvm()` before each of them. A session that the request opens has no
+  `boot_go()` before it and needs the call too, because the patched initial value is "in RAM".
+- **Needs** `CONFIG_BOOT_RAM_LOAD` and `CONFIG_BOOT_GO_HOOKS`; with serial recovery also
+  `CONFIG_BOOT_SERIAL_BOOT_MODE`, `CONFIG_BOOT_SERIAL_NO_APPLICATION`, an inactivity timeout above 0, and a retained
+  boot mode in the devicetree. The build checks the options. The image cannot have a `boot_go_hook()` of its own.
+- **The chosen node `zephyr,boot-mode` needs a `prefix` and a `checksum`**, the same in both images; the build stops
+  otherwise. Both properties are optional in Zephyr's binding `zephyr,retention`. Without them Zephyr takes any byte
+  in the retained RAM for the boot mode (`bootmode_check()`), and the value 1, left there by a power-on, opens
+  recovery.
+- **Settings:** recovery stays off by default. A build with it needs the profile `with-serial-recovery` and
+  `scripts/check-secure-boot-settings.py --allow-serial-recovery` ([test suites](../tests/suites.md)). Both are for
+  builds that do not ship.
+- **Not covered:** a fault inside `boot_go()`, and a recovery port that does not start (`boot_console_init()` fails).
+  MCUboot panics in both cases, and only a running watchdog ends that; without the port the unit cannot be repaired
+  over it. Also a boot mode that cannot be stored, after which the session has no time limit.
+- **Risk, to check on the board:** the hook trusts the reset cause. If a restart by software is missing from it, also
+  after many restarts in a row, each failure looks like the first one. The unit then restarts for ever and never opens
+  recovery.
+- **Not verified:** a build for a target, the reset cause and the retained boot mode on a board, and the watchdog there.
+  The host tests run MCUboot's own `main.c`, loader and upload code over slots in memory. They cut an upload in each
+  write and erase, with and without `CONFIG_BOOT_ERASE_PROGRESSIVELY`, and send damaged images and images with a wrong
+  ECDSA P-256 signature. A cut leaves half of a write or an erase; how a flash device or an eMMC fails is not in them.
+  They build MCUboot's own copy of zcbor and not the pinned module, so a pass says nothing about
+  [the missing nesting limit](#erase-in-a-serial-recovery-session).
+
+**Label:** the hook, the boot mode and the timeout are *documented but optional* (`boot/zephyr/Kconfig` and
+`boot/zephyr/Kconfig.serial_recovery` of the pinned MCUboot); the rule when to restart is *project-specific*. Rejected
+alternatives: a patch of `main.c`, which Crux would have to carry at each update; and a stored count of failures, a
+second record that can be lost or wrong.
+
+#### Watchdog from MCUboot on
+
+`CONFIG_CRUX_BOOT_WATCHDOG=y` in the bootloader starts the hardware watchdog of the devicetree alias `watchdog0`
+(`zephyr/boot/hooks/boot_watchdog.c`). It is off by default. **Do not use it with an application that uses Crux System
+yet:** `crux_watchdog_start()` returns `CRUX_ERR_IO` when a watchdog runs already, because
+[System health](design/system-health-design.md) does not take over a watchdog that it did not start. Nobody would feed
+it, and the unit would restart for ever. Nothing can stop the watchdog before the next reset.
+
+- **Why MCUboot's own setup is not enough:** Zephyr's driver for `nxp,imx-wdog` refuses more than 64.5 s
+  (`mcux_wdog_install_timeout()` in `drivers/watchdog/wdt_mcux_imx_wdog.c` compares the time in half seconds with 128).
+  MCUboot logs the error and starts the image with the watchdog off. The hardware counts 128 s.
+- **How:** the hook replaces MCUboot's weak `mcuboot_watchdog_setup()` and sets the registers with the vendor's driver.
+  MCUboot still feeds the watchdog through Zephyr's driver. The watchdog pauses while a debugger stops the processor.
+- **Time:** `CONFIG_BOOT_WATCHDOG_TIMEOUT_MS`, 10000 to 128000 in steps of 500. The build stops otherwise, also with
+  MCUboot's default of 300000. The lower limit is ten times the second that `boot_go.c` sleeps between two feeds.
+- **Errors** go to MCUboot's log, and the start goes on: when Zephyr's device is not ready, the watchdog stays off,
+  because MCUboot could not feed it; and when the control register does not hold the settings.
+- **Before an image may set it,** every image that MCUboot can start must feed the watchdog from its start and through
+  each of its waits, and Crux System must be able to take over a running watchdog.
+- **One failing read can outlast the lower limit.** Zephyr's SD stack sets the time to wait for the data,
+  `CONFIG_SD_DATA_TIMEOUT` (default 10000 ms), and the retry count, `CONFIG_SD_DATA_RETRIES` (default 3). The USDHC
+  driver repeats the read (`imx_usdhc_request()`), so with the defaults one read can take 40 s or more. MCUboot does
+  not feed the watchdog during a read, and RAM load reads a whole image in one call. So `CONFIG_SD_DATA_TIMEOUT` x (`CONFIG_SD_DATA_RETRIES` + 1) is only a lower bound for the watchdog's
+  time; the build does not check it.
+- **A core lockup looks like a restart by software.** The RT1062 has one status bit for both, and Zephyr reports both
+  causes for it (`drivers/hwinfo/hwinfo_nxp_src.c`). After a lockup, a failure to find an image therefore opens serial
+  recovery at once, [one start earlier](#without-an-image-that-starts). A reset by the watchdog has its own cause.
+- **Not verified:** the watchdog on real hardware, and the longest time between two feeds in MCUboot.
+
+**Label:** replacing the weak function is *documented but optional* (`boot/zephyr/Kconfig` of the pinned MCUboot). The
+direct use of the vendor's driver is a *project-specific workaround* for the limit of Zephyr's driver. Rejected
+alternatives: a time of at most 64.5 s through Zephyr's driver, which leaves less time for a slow start; and a patch of
+that driver, which Crux would have to carry and which would change every image.
 
 ## How to run the tests
 
@@ -152,7 +270,12 @@ west build -b native_sim/native/64 tests/native/emmc_flash_disk
 Repeat with `-- -DCONFIG_CRUX_EMMC_SIM_CACHE_KB=0`, `-- -DCONFIG_CRUX_FLASH_DISK_READ_ONLY=y`,
 `-- -DCONFIG_IS_BOOTLOADER=y -DCONFIG_CRUX_FLASH_DISK_REFUSE_ERASE=y` and
 `-- -DCONFIG_CRUX_FLASH_DISK_FLUSH_CONTROL=y`. `tests/native/emmc_flash_disk/testcase.yaml` names the five profiles
-for Twister. For the replay, build `tests/native/emmc_flash_replay` twice, the second time with
+for Twister. `tests/native/emmc_flash_disk_fault` and `tests/native/emmc_flash_disk_recovery` are built the same way,
+without options; no run of the recovery suite is recorded yet.
+`python3 -m unittest discover -s tests/build -p test_flash_disk_recovery.py` checks the same exception on the host,
+and `test_boot_go_hook.py` checks the restart without an image.
+
+For the replay, build `tests/native/emmc_flash_replay` twice, the second time with
 `-DCONFIG_CRUX_FLASH_DISK_FLUSH_CONTROL=y`, and run:
 
 ```sh
@@ -160,7 +283,7 @@ python3 tests/native/emmc_flash_replay/run_driver_replay.py \
     --exe build-replay/zephyr/zephyr.exe --exe-nofix build-replay-control/zephyr/zephyr.exe
 ```
 
-`scripts/test-emmc-flash-disk.sh` runs all of these, and the build guards, on Linux. It fails when a configuration's
-number of passed or skipped cases, or the number of build guard or replay harness tests, differs from the
-expected one. CI runs it as the check
-`emmc-flash-disk-native-sim` of the `zephyr-storage` job.
+`scripts/test-emmc-flash-disk.sh` runs all of these except the fault suite and the two recovery suites, and the build
+guards, on Linux. It fails when a configuration's number of passed or skipped cases, or the number of build guard or
+replay harness tests, differs from the expected one. CI runs it as the check `emmc-flash-disk-native-sim` of the
+`zephyr-storage` job.

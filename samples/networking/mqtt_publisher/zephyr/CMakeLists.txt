@@ -1,0 +1,18 @@
+cmake_minimum_required(VERSION 3.20.0)
+list(APPEND EXTRA_CONF_FILE "${CMAKE_CURRENT_LIST_DIR}/mqtt_tls.conf")
+find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
+project(crux_mqtt_publisher LANGUAGES C)
+# The echo client's opt-in correction of the native NXP ENET MDIO driver, under the same conditions.
+if(CONFIG_MDIO_NXP_ENET AND NOT CONFIG_SMP AND NOT CONFIG_ZERO_LATENCY_IRQS)
+    include(../../../../tests/board_images/integration_probe/mdio_completion.cmake)
+endif()
+if(CONFIG_TEST_RANDOM_GENERATOR)
+    message(FATAL_ERROR "TLS needs a hardware random source, not CONFIG_TEST_RANDOM_GENERATOR")
+endif()
+# A failed random read must fail TLS. Zephyr's glue would continue with a generator that is not cryptographic.
+include(../../../../cmake/CruxMbedtlsEntropy.cmake)
+crux_mbedtls_fail_closed_entropy()
+include(ca_certificate.cmake)
+target_sources(app PRIVATE src/main.c src/publisher.c)
+target_link_libraries(app PRIVATE crux::netif)
+target_compile_options(app PRIVATE -Wall -Wextra -Werror)

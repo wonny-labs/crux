@@ -14,6 +14,32 @@ enum emmc_sim_op { EMMC_SIM_OP_READ, EMMC_SIM_OP_WRITE, EMMC_SIM_OP_FLUSH };
 /* Fail the nth operation (1-based) for `attempts` consecutive tries; UINT32_MAX is a hard fault. */
 void emmc_sim_fail(enum emmc_sim_op op, uint32_t nth, uint32_t attempts);
 void emmc_sim_fail_command(uint8_t opcode, uint32_t nth, uint32_t attempts);
+
+/* Fails the reads or writes that touch a range of sectors, such as one field of an image trailer.
+ * Unlike the two calls above, a test need not know how many commands come before the access. */
+struct emmc_sim_range_fault {
+    enum emmc_sim_op op; /* EMMC_SIM_OP_READ or EMMC_SIM_OP_WRITE */
+    uint32_t sector;     /* first sector of the range */
+    uint32_t sectors;    /* a command that shares one sector with the range matches */
+    uint32_t skip;       /* matching commands that still succeed first */
+    uint32_t count;      /* matching commands that then fail, UINT32_MAX for a lasting fault */
+    /* For a write: the data is stored and the command is then reported as failed. With a cache the
+     * data is held there, so a read sees it and a power cut before the next flush loses it. */
+    bool stored;
+};
+
+/* Arms one range fault, in place of any other. A command that it fails fails whatever its retries.
+ * It ends with its count or with emmc_sim_clear_faults(). Returns -EINVAL, and leaves none armed,
+ * for a fault that could never fail a command: an empty range or one that leaves the device, a
+ * count of 0, a flush, or `stored` for a read.
+ *
+ * Two limits. The simulator does not know who sent a command, so the fault meets every user of the
+ * sectors, for example a test that reads the disk itself. And emmc_sim_stats counts a failed
+ * command as every other, as emmc_sim_fail() does. */
+int emmc_sim_fail_range(const struct emmc_sim_range_fault *fault);
+/* Commands that the range fault failed since it was armed, 0 after emmc_sim_clear_faults(). */
+uint32_t emmc_sim_range_failures(void);
+
 void emmc_sim_reject_next_switch(void);         /* next CMD6 sets status bit 7 */
 void emmc_sim_status_not_ready(uint32_t count); /* next `count` CMD13 report not ready */
 void emmc_sim_hold_busy(bool busy);             /* sdhc_card_busy reports busy now */

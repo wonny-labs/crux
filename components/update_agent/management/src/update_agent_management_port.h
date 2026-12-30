@@ -35,7 +35,10 @@ typedef enum {
     /** The running image was confirmed. */
     CRUX_UPDATE_MANAGEMENT_EVENT_CONFIRMED = 5,
     /** An outcome or a failure was acknowledged, which cleared the attempt record. */
-    CRUX_UPDATE_MANAGEMENT_EVENT_ACKNOWLEDGED = 6
+    CRUX_UPDATE_MANAGEMENT_EVENT_ACKNOWLEDGED = 6,
+    /** Serial recovery was asked for at the next restart; with a reason other than CRUX_UPDATE_OK,
+     *  the request could not be stored. */
+    CRUX_UPDATE_MANAGEMENT_EVENT_RECOVERY_REQUESTED = 7
 } crux_update_management_event_t;
 
 /**
@@ -55,7 +58,8 @@ typedef struct {
  * @param actor Who ran the command. NULL names nobody, as for a caller other than the commands.
  * @param reason The agent's result: CRUX_UPDATE_OK for REQUESTED, CANCELLED, CONFIRMED and
  *        ACKNOWLEDGED, the refusal or failure otherwise. CRUX_UPDATE_ERR_SOURCE also stands for a
- *        file that the File service would not open.
+ *        file that the File service would not open. For RECOVERY_REQUESTED, which does not call the
+ *        agent, CRUX_UPDATE_OK or CRUX_UPDATE_ERR_IO.
  * @param area The image's source, for REQUESTED: for `update apply`, the File service area; NULL
  *        otherwise. Never client text that a rule refused, never a file name.
  */

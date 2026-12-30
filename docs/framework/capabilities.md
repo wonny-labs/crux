@@ -116,7 +116,8 @@ and cleared.
 ### Alarm without a reset
 
 A hang of time synchronisation, or of the SSH server or one of its connections (SFTP included), does not reset the
-device. It raises an alarm, which ends when the service makes progress again or the device restarts:
+device, unless the product [asks for it](#reset-after-a-lasting-alarm). It raises an alarm, which ends when the service
+makes progress again or the device restarts:
 
 | Where | What it shows |
 |---|---|
@@ -134,6 +135,45 @@ does not end an alarm that is already raised.
 The alarm for SSH needs Crux's progress reports. When the framework cannot register for them, the log has the error
 `crux service progress not registered: those threads are supervised indirectly only` once at the start. There is then no
 alarm for SSH, and `device.health.ssh` stays `healthy` during a hang. The alarm for time synchronisation is not affected.
+
+### Reset after a lasting alarm
+
+A product that must get time synchronisation or SSH back without a person sets `CONFIG_CRUX_FRAMEWORK_ALARM_RESET=y`.
+It is off by default. When an alarm has lasted for `CONFIG_CRUX_FRAMEWORK_ALARM_RESET_DELAY_S` (600 to 86400 s, 3600 by
+default, not measured), the framework stops the application as for an operator's restart and resets the device.
+
+**The application cannot refuse this reset.** Leave the option off when the process that the device controls does not
+allow a restart at any time.
+
+| Where | What it shows |
+|---|---|
+| Log, warning, at the alarm | `no progress service=<time or ssh> age=<ms> ms: reset if it lasts` |
+| Log, warning, once per reason, while the reset must wait | `alarm <time or ssh>: the reset waits: <reason>` |
+| Log, warning, before the application stops | `alarm <time or ssh>: it lasts, so the device resets` |
+| Log of the next start | `last restart alarm <time or ssh> <uptime in ms> in a row=<n> limit=<n>` |
+| Status item `device.last_fault` after the restart | `restart alarm <time or ssh> <uptime in ms>` |
+
+The reset waits while one of these holds:
+
+- An operator has stopped the application, or a stop runs or waits. An application also stays stopped when a planned
+  reset did not happen; start it again, or restart the device.
+- An update runs (unless it hangs), a new image is on trial, or an installed update waits for its restart.
+- The state of the update cannot be read, or the update agent did not start, so nobody knows whether the image is on
+  trial. While that lasts, the device never resets after an alarm, and an operator has to restart it.
+- Network settings are being saved.
+- The startup of the application has not ended, or the supervisor has latched a fault and resets the device itself.
+
+A save of the web configuration, an SFTP transfer and a change of an account do not hold it back. An application in fault
+does not either, and the restart starts it again.
+
+Lines still queued for a remote syslog server that the application set up ([logging contract](../logging-contract.md))
+are lost at this reset.
+
+The reset does not count towards safe mode. When no successful boot came before it, it uses up one of the
+[restarts in a row](#health-supervision) of `crux_app_restart()` that do not count. After a restart that no operator
+asked for, after a fault, and when the start cannot tell, the device waits until it has run for 24 hours. A hang that
+comes back therefore causes about one reset a day. The reasons are in
+[specification section 4.3](design/framework-spec.md#43-runtime-supervision).
 
 ## Web management
 
@@ -467,8 +507,8 @@ GPL-3.0-or-later or commercial. A product builds it as [the template says](../..
   earlier step did, and then the server on `CONFIG_CRUX_SSH_PORT` (default 22); the other settings are the `CONFIG_CRUX_SSH_*` symbols
   (`framework/compose/ssh_start.c`). It also starts in safe mode. A refused start logs
   `ssh start refused at ...` and leaves the device running without SSH. The SSH threads have no task watchdog
-  channel: a server or a connection that makes no progress for 60 s raises an [alarm](#alarm-without-a-reset) and does not
-  reset the device.
+  channel: a server or a connection that makes no progress for 60 s raises an [alarm](#alarm-without-a-reset). It resets the
+  device only with the [reset after a lasting alarm](#reset-after-a-lasting-alarm).
 - **Host key.** The device's, from the credential store, made at the first start; the log shows its public
   fingerprint. A factory reset keeps it.
 - **Device identity.** A boot that enters safe mode because a required identity is missing or not established also
@@ -565,10 +605,10 @@ and `crux_app_report_fault()`.
 | The image is healthy | The framework confirms it: `update.confirmed`, with no user |
 | An operator uses `update confirm` first | The image is confirmed, and the check ends |
 | The image is not healthy `CONFIG_CRUX_FRAMEWORK_UPDATE_TRIAL_DEADLINE_S` after the start of the boot | The log names the first unmet condition, `update.failed` has the subject `not_healthy`, the application stops, and the device resets. The bootloader returns to the previous image |
-| The same, before the application stops | The framework reads the whole previous image and checks its SHA-256 and its signature, once in a boot |
+| The same, before the application stops | The framework reads the whole previous image and checks its SHA-256 and its signature. A check that fails is repeated once, about 10 s after the first check started, so there are at most two in a boot |
 | The same, and the image becomes healthy before the reset | It is too late: the image is not confirmed, and the reset follows |
 | The image is not healthy in time, but there is no confirmed previous image | The log and the event only: a reset could leave nothing to boot. The check goes on, and a later healthy image is still confirmed |
-| The image is not healthy in time, but the previous image cannot be read or does not verify | The same, with one more `update.failed`, subject `previous_image` |
+| The image is not healthy in time, but the previous image cannot be read or does not verify, twice | The same, with one more `update.failed`, subject `previous_image` |
 | The image is not healthy in time, but another operation holds the update agent | No reset and no confirmation. The framework tries again every 10 s |
 | The device resets before the confirmation, for any reason | The bootloader returns to the previous image, when that one is confirmed. Without one it can be left with nothing to boot |
 
@@ -583,6 +623,9 @@ An image without an application has no stable period and is confirmed as soon as
   application in time or uses `update confirm`.
 - Only the reset at the trial deadline checks the previous image. A restart by an operator, a watchdog reset or a power
   cut does not.
+- A check of the previous image that fails once and then passes is followed by the reset. On marginal flash that image
+  may fail again when the bootloader checks it, which can leave nothing to start. The failed check leaves only a log
+  warning.
 - The check of the previous image uses the keys that the running image trusts, and the bootloader uses its own. A release
   that does not trust the key of the previous image does not go back to it at the deadline
   ([trusted keys](../update-agent-contract.md#trusted-keys)).
@@ -592,8 +635,8 @@ An image without an application has no stable period and is confirmed as soon as
   is not, an image whose network does not work is confirmed.
 - When web management is in the image and its TLS certificate is refused, no new image is healthy. `update confirm` then
   keeps a good one.
-- An `update confirm` that hangs before the previous image was checked keeps the device running: there is no reset at the
-  deadline. When it hangs after that check, the reset follows after `CONFIG_CRUX_FRAMEWORK_UPDATE_STALL_S`. If it still ends before the reset, the device restarts all the same, and the bootloader keeps the confirmed image.
+- An `update confirm` that hangs before the previous image was checked, or between a failed first check and the repeat,
+  keeps the device running: there is no reset at the deadline. When it hangs after the check has passed, the reset follows after `CONFIG_CRUX_FRAMEWORK_UPDATE_STALL_S`. If it still ends before the reset, the device restarts all the same, and the bootloader keeps the confirmed image.
   This restart is the first fault reset of the image, so it does not reach the default safe mode threshold of 3
   (`CONFIG_CRUX_FRAMEWORK_SAFE_MODE_THRESHOLD`).
 - A hang before the framework starts its watchdog is not caught, unless the bootloader starts one.

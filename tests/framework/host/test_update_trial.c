@@ -640,13 +640,78 @@ static void damage_the_previous_image(void)
     CHECK(medium_slot_state(0) == CRUX_IMAGE_SLOT_STANDBY_CONFIRMED);
 }
 
+/* The damage is gone: the slot holds the intact image again. */
+static void repair_the_previous_image(void)
+{
+    static uint8_t intact[MEDIUM_IMAGE_MAX];
+
+    medium_slot_load(0, intact, build_image(intact, 1, 0, 0), true);
+    CHECK(medium_slot_state(0) == CRUX_IMAGE_SLOT_STANDBY_CONFIRMED);
+}
+
+static void one_failed_check_of_the_previous_image_is_repeated(void)
+{
+    CASE("a previous image that fails one check and passes the next one is returned to");
+    boot_on_trial();
+    damage_the_previous_image();
+    device.health.device = CRUX_FRAMEWORK_DEVICE_DEGRADED;
+    run_to(DEADLINE_MS);
+    CHECK_INT(0, device.resets);
+    CHECK_INT(1, device.failed_events); /* not_healthy, and none for previous_image */
+    CHECK(strcmp(device.subject, "not_healthy") == 0);
+    CHECK_INT(1, logged_times("the previous image did not verify: checking once more\n"));
+    CHECK(!logged("no return to the previous image yet"));
+    repair_the_previous_image();
+    run_to(RETRY_MS);
+    CHECK_INT(1, device.resets);
+    CHECK_INT(0, slot_after_a_reset());
+
+    CASE("the repeat waits also when the image is healthy too late, and then takes it back");
+    boot_on_trial();
+    damage_the_previous_image();
+    device.health.device = CRUX_FRAMEWORK_DEVICE_DEGRADED;
+    run_to(DEADLINE_MS - 500u);
+    device.health.application = APP_ABSENT;
+    device.health.device = CRUX_FRAMEWORK_DEVICE_OPERATIONAL;
+    pass_at(DEADLINE_MS + 2000u);
+    CHECK_INT(0, device.resets);
+    repair_the_previous_image();
+    run_to(DEADLINE_MS + 2000u + UPDATE_TRIAL_RETRY_MS);
+    CHECK_INT(0, device.confirmed_events);
+    CHECK_INT(1, device.failed_events);
+    CHECK_INT(1, device.resets);
+    CHECK_INT(0, slot_after_a_reset());
+
+    CASE("a repeat that finds the agent busy is no second failure, and is made later");
+    boot_on_trial();
+    damage_the_previous_image();
+    device.health.device = CRUX_FRAMEWORK_DEVICE_DEGRADED;
+    run_to(DEADLINE_MS - 500u);
+    device.health.application = APP_ABSENT;
+    device.health.device = CRUX_FRAMEWORK_DEVICE_OPERATIONAL;
+    pass_at(DEADLINE_MS + 2000u);
+    CHECK_INT(CRUX_UPDATE_OK, crux_update_reset_prepare());
+    run_to(DEADLINE_MS + 2000u + UPDATE_TRIAL_RETRY_MS);
+    CHECK_INT(1, device.failed_events); /* not_healthy, and none for previous_image */
+    CHECK(strcmp(device.subject, "not_healthy") == 0);
+    CHECK_INT(0, device.confirmed_events);
+    CHECK_INT(0, device.resets);
+    crux_update_reset_abandon();
+    repair_the_previous_image();
+    run_to(DEADLINE_MS + 2000u + 2u * UPDATE_TRIAL_RETRY_MS);
+    CHECK_INT(1, device.failed_events);
+    CHECK_INT(0, device.confirmed_events);
+    CHECK_INT(1, device.resets);
+    CHECK_INT(0, slot_after_a_reset());
+}
+
 static void a_damaged_previous_image_keeps_the_device_running(void)
 {
     CASE("a previous image that does not verify is not returned to: no reset, no stop, one record");
     boot_on_trial();
     damage_the_previous_image();
     device.health.device = CRUX_FRAMEWORK_DEVICE_DEGRADED;
-    run_to(DEADLINE_MS);
+    run_to(RETRY_MS);
     const size_t reports = medium_progress_count();
 
     run_to(DEADLINE_MS + 3u * UPDATE_TRIAL_RETRY_MS);
@@ -656,7 +721,7 @@ static void a_damaged_previous_image_keeps_the_device_running(void)
     CHECK(strcmp(device.subject, "previous_image") == 0);
     CHECK(!device.event_named_somebody);
     CHECK_INT(1, logged_times("the previous image cannot be read or does not verify"));
-    CHECK_INT(reports, medium_progress_count()); /* it is read once */
+    CHECK_INT(reports, medium_progress_count()); /* it is read twice */
     CHECK_INT(CRUX_UPDATE_STATE_TESTING, state_now());
 
     CASE("a later healthy verdict still confirms the running image");
@@ -682,8 +747,13 @@ static void a_damaged_previous_image_keeps_the_device_running(void)
     run_to(DEADLINE_MS - 500u);
     device.health.device = CRUX_FRAMEWORK_DEVICE_OPERATIONAL;
     pass_at(DEADLINE_MS + 2000u);
+    CHECK_INT(0, device.confirmed_events);
+    CHECK_INT(0, device.resets);
+    run_to(DEADLINE_MS + 2000u + UPDATE_TRIAL_RETRY_MS - 1u);
+    CHECK_INT(0, device.confirmed_events);
+    run_to(DEADLINE_MS + 2000u + UPDATE_TRIAL_RETRY_MS);
     CHECK_INT(1, device.confirmed_events);
-    CHECK_INT(1, device.failed_events);
+    CHECK_INT(2, device.failed_events); /* not_healthy, then previous_image */
     CHECK_INT(0, device.resets);
 }
 
@@ -757,6 +827,7 @@ int main(void)
     a_confirmation_that_goes_on_during_the_stop_keeps_the_image();
     without_the_check_there_is_no_reset();
     without_a_previous_image_nothing_is_reset();
+    one_failed_check_of_the_previous_image_is_repeated();
     a_damaged_previous_image_keeps_the_device_running();
     the_previous_image_is_checked_before_the_stop();
     a_refused_reset_is_tried_again();

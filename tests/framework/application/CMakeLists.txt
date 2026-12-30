@@ -7,6 +7,7 @@
 #
 # CRUX_APPLICATION_SCENARIO=commands builds the commands scenario in its place, with the same
 # prj.conf: a product module that adds commands to the command line (testcase.yaml).
+# CRUX_APPLICATION_SCENARIO=alarm_reset builds that of the reset after an alarm that lasts.
 
 cmake_minimum_required(VERSION 3.20.0)
 list(APPEND DTS_ROOT "${CMAKE_CURRENT_LIST_DIR}/../common")
@@ -35,6 +36,11 @@ if(CRUX_APPLICATION_SCENARIO STREQUAL "commands")
     # not link whole a library that an application makes, so a record there would be lost.
     target_sources(app PRIVATE src/test_commands.c src/pump.c src/pump_record.c)
     target_link_libraries(app PRIVATE crux::cli crux::cli_zephyr)
+elseif(CRUX_APPLICATION_SCENARIO STREQUAL "alarm_reset")
+    if(NOT CONFIG_CRUX_FRAMEWORK_ALARM_RESET)
+        message(FATAL_ERROR "The alarm reset scenario needs CONFIG_CRUX_FRAMEWORK_ALARM_RESET")
+    endif()
+    target_sources(app PRIVATE src/test_alarm_reset.c)
 elseif(NOT CRUX_APPLICATION_SCENARIO)
     target_sources(app PRIVATE src/test_application.c ../common/https.c)
     target_link_libraries(app PRIVATE crux::tls_certificate)

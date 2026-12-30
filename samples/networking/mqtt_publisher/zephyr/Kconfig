@@ -1,0 +1,5 @@
+mainmenu "Crux MQTT publisher sample"
+
+rsource "Kconfig.publisher"
+
+source "Kconfig.zephyr"

@@ -1,0 +1,15 @@
+# The MQTT publisher sample on native_sim, against the broker in test_mqtt_publisher.py.
+cmake_minimum_required(VERSION 3.20.0)
+set(sample "${CMAKE_CURRENT_LIST_DIR}/../../../samples/networking/mqtt_publisher/zephyr")
+list(APPEND EXTRA_CONF_FILE "${sample}/mqtt_tls.conf" "${CMAKE_CURRENT_LIST_DIR}/timeouts.conf")
+find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
+project(crux_mqtt_publisher_test LANGUAGES C)
+if(NOT CONFIG_BOARD_NATIVE_SIM)
+    message(FATAL_ERROR "This test runs on native_sim only: its random source is fake")
+endif()
+include("${sample}/ca_certificate.cmake")
+target_sources(app PRIVATE src/main.c "${sample}/src/publisher.c")
+target_include_directories(app PRIVATE "${sample}/src")
+target_compile_options(app PRIVATE -Wall -Wextra -Werror)
+# The socket offload reports a peer's FIN as POLLHUP, as Zephyr's own TCP does.
+include("${CMAKE_CURRENT_LIST_DIR}/../web_https/nsos_rdhup.cmake")
