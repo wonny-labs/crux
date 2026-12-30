@@ -442,13 +442,16 @@ places for the parameters that an application registers (`<crux/app_management.h
 
 - Only a role with `access.manage` can do it. For any other user the command is unknown, and the configuration commands
   do not show the setting.
-- The files end with the line `file log off requested user=<name>`. Before it stops the file log, the framework waits
-  up to 500 ms for the line to be written. When the volume takes longer, a write that already runs can still bring it;
-  otherwise it waits in RAM like the lines below. With the level `error` for the files it is not written at all.
+- The files end with the line `file log off requested user=<name>` when it can be written. Before it stops the file
+  log, the framework waits up to 500 ms for that. When the volume takes longer, a write that already runs can still
+  bring it. Otherwise the line waits in RAM like the lines below. That is also so when a reader holds the newest file
+  open, or when the write fails. With the level `error` for the files it is not written at all.
 - Messages logged while the file log is off wait in RAM, as far as the queue holds them
   (`CONFIG_CRUX_LOG_FILE_QUEUE_BYTES`); when it is full, new ones are dropped and counted. The next `log file on` writes
   them, also after `log file clear`. A restart loses them, except
-  [lines that a reset keeps](../logging-contract.md#lines-that-a-reset-keeps). `log status` shows how full the queue is.
+  [lines that a reset keeps](../logging-contract.md#lines-that-a-reset-keeps). `log status` shows how full the queue is. After `log file
+  clear` with the file log off, no line is kept over a reset until the next `log file on` or restart. A restart then
+  loses them all, and only the outputs outside the files, below, can still show who turned the file log off.
 - Every start with the setting off logs `file log off: turned off`. When the file log could not run anyway, the start
   logs that reason instead: `storage not available` or `volume too small`.
 - It covers the files only. Security events still go to the RAM ring, to the console log, and to a
