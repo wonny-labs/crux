@@ -48,6 +48,7 @@ SSH_DEFAULT = "-1"
 # A native thread that K_THREAD_DEFINE starts at its own setting: source, Kconfig symbol, default.
 NATIVE_THREADS = (
     ("components/logging/file/ports/zephyr/log_file_zephyr.c", "CRUX_LOG_FILE_PRIORITY", "13"),
+    ("components/logging/syslog/ports/zephyr/syslog_zephyr.c", "CRUX_SYSLOG_PRIORITY", "14"),
 )
 # Where Crux creates threads on purpose: the Thread port itself, and the SSH provider.
 THREAD_CREATORS = ("components/thread/", SSH_PROVIDER)

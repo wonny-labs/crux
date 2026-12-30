@@ -67,11 +67,6 @@ void crux_log_file_inbox_begin(crux_log_file_inbox_t *inbox, uint64_t now_ms);
 bool crux_log_file_inbox_take(crux_log_file_inbox_t *inbox, crux_log_record_t *record, char *text,
                               size_t capacity, size_t *length);
 
-/* When a message was logged, from the 32-bit counter that stamped it. It holds when the message is
- * younger than one turn of the counter. */
-uint64_t crux_log_file_up_ms(uint64_t now_ms, uint32_t now_ticks, uint32_t message_ticks,
-                             uint32_t ticks_per_second);
-
 typedef struct {
     uint64_t (*up_ms)(void);
     /* Milliseconds since 1970 in UTC. False while the clock is not set. */

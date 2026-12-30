@@ -286,11 +286,15 @@ if(CONFIG_CRUX_SECURITY_EVENT_STORE OR CONFIG_CRUX_LOG_FILE)
     zephyr_library_link_libraries(crux::file)
 endif()
 
-# The queue of log text, a private part of Logging with two users, which can be in one image: a
-# library of its own, so that the image holds it once.
-if(CONFIG_CRUX_LOGGING_CONSOLE_BACKEND OR CONFIG_CRUX_LOG_FILE)
+# The queue of log text, a private part of Logging whose users can be in one image: a library of its
+# own, so that the image holds it once.
+if(CONFIG_CRUX_LOGGING_CONSOLE_BACKEND OR CONFIG_CRUX_LOG_FILE OR CONFIG_CRUX_SYSLOG)
     zephyr_library_named(crux_log_queue)
     zephyr_library_sources(../components/logging/src/logging_console_queue.c)
+    if(CONFIG_CRUX_LOG_FILE OR CONFIG_CRUX_SYSLOG)
+        zephyr_library_sources(../components/logging/ports/zephyr/log_message.c)
+        zephyr_library_include_directories(../components/logging/src)
+    endif()
     zephyr_library_link_libraries(crux::logging)
     zephyr_library_compile_options(-Wall -Wextra -Werror)
 endif()
@@ -300,6 +304,13 @@ if(CONFIG_CRUX_LOG_FILE)
     add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/../components/logging/file/ports/zephyr"
         "${CMAKE_CURRENT_BINARY_DIR}/log_file")
     cmake_language(DEFER CALL crux_assert_portable_usage crux::log_file)
+endif()
+
+# The remote syslog output (Experimental), after Logging and Time.
+if(CONFIG_CRUX_SYSLOG)
+    add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/../components/logging/syslog/ports/zephyr"
+        "${CMAKE_CURRENT_BINARY_DIR}/syslog")
+    cmake_language(DEFER CALL crux_assert_portable_usage crux::syslog)
 endif()
 
 # The security event store (experimental): the drain's sink over Crux File, under its own symbol,

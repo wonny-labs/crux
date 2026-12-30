@@ -3,7 +3,8 @@
 Status: **approved for implementation** by the user on 24 October 2026, at
 proposal commit `ed6f3bd`. Approval includes the completed-text contract and
 TDD outline; hardware, merge and issue closure remain excluded. The
-[file log amendment](#file-log-amendment) is approved too.
+[file log amendment](#file-log-amendment) is approved too, and so is the
+[remote syslog amendment](#remote-syslog-amendment) (owner, 29 December 2026).
 
 ## Intent, baseline and scope
 
@@ -27,6 +28,8 @@ instances, dynamic backend switching, file/network persistence, panic/fatal
 logging, hexdump, public flush/drain, per-module filter registry or timestamps.
 The [file log amendment](#file-log-amendment) lifts this for one output: persistence
 in files, with its own queue, thread, times and sync.
+The [remote syslog amendment](#remote-syslog-amendment) lifts it for a second
+output, to a server over the network.
 The native logging worker and buffer remain owned by Zephyr. No dependency on
 `crux::serial`, `crux::thread`, `crux::sync` or `crux::queue` is needed.
 
@@ -169,7 +172,9 @@ new registry or runtime API. Initial Zephyr profile:
 - Native maximum level DEBUG and an explicit DEBUG-capable Crux source; native
   runtime filtering disabled so it cannot silently override the Crux threshold.
 - All other pinned native logging backends, including native_posix/RTT/file/network,
-  disabled. The backend of the [file log](#file-log-amendment) is Crux's own and allowed. Reject additional/unsupported selections at build/configuration time.
+  disabled. The backends of the [file log](#file-log-amendment) and of the
+  [remote syslog output](#remote-syslog-amendment) are Crux's own and allowed. Reject
+  additional/unsupported selections at build/configuration time.
 - Explicit `zephyr,log-uart` chosen list containing exactly one enabled UART;
   no implicit Console fallback in the initial Crux profile. Reject missing,
   disabled or unsupported bindings.
@@ -272,3 +277,28 @@ gives the reasons. The rest of this design still holds for `<crux/logging.h>`, w
 
 The target lives in `components/logging/file/`. The decisions are portable code in `src/`, tested on the Host with a
 clock that the test sets. The backend, the locks and the thread are in `ports/zephyr/`.
+
+## Remote syslog amendment
+
+A site with many devices reads their logs in one place. The remote syslog output (`crux::syslog`) sends them there. The
+[contract](../logging-contract.md#remote-syslog) says what it does; this section gives the reasons. The backend, the
+queue, the native thread and the drop rule are those of the [file log](#file-log-amendment), for the same reasons.
+
+| Choice | Reason | Main alternative rejected | Label and source |
+| --- | --- | --- | --- |
+| RFC 5424 messages over TLS, each behind its length | Any syslog server reads it, and nobody on the network can read or change it | Zephyr's `log_backend_net`: UDP or TCP in clear text, no TLS, and network calls on the log thread (`subsys/logging/backends/log_backend_net.c`, Zephyr v4.5.0) | Standard: [RFC 5424](https://www.rfc-editor.org/rfc/rfc5424), [RFC 5425](https://www.rfc-editor.org/rfc/rfc5425) section 4.3 |
+| No UDP | A log with account names must not cross a network in clear text by a wrong setting | A UDP option that is off | Project-specific |
+| The server is checked by a fingerprint, or by an authority with its name | A fingerprint needs no authority and no clock, and an authority lets a site change certificates | Accept any certificate at first and keep it: the first connection can be the attacker's | Standard: RFC 5425 sections 4.2.2 and 5.2. Two fingerprints at a time are project-specific, for a change of certificate |
+| Server certificates with an RSA key of at least 2048 bits or an ECDSA key. The output checks the key itself | The standards ask for RSA, and many sites have such certificates. wolfSSL alone accepts RSA from 1024 bits | ECDSA only, as Crux's HTTPS server: a site whose authority issues RSA certificates could not use the output | Standard: [RFC 9662](https://www.rfc-editor.org/rfc/rfc9662) section 4, [RFC 8446](https://www.rfc-editor.org/rfc/rfc8446) section 9.1, and for the size [RFC 9325](https://www.rfc-editor.org/rfc/rfc9325) section 4.5 |
+| In TLS 1.2 only cipher suites with forward secrecy: ECDHE with AES-GCM, `TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256` first | Without it, a stolen server key opens every recorded connection | `TLS_RSA_WITH_AES_128_CBC_SHA` as a last choice, which RFC 9662 makes mandatory to implement and optional to offer | Standard: RFC 9325 sections 4.1, 4.2 and 4.2.1. It departs from RFC 5425 section 4.2 and RFC 9662 section 4, for old servers |
+| No client certificate, and fingerprints with SHA-256 only | A client certificate needs a key and its renewal on every device. SHA-1 is broken | Client certificates and SHA-1 fingerprints, which the standards ask for | Project-specific. It departs from RFC 5425 sections 4.2.1 and 4.2.2 |
+| wolfSSL directly on a TCP socket | Zephyr v4.5.0 has no TLS sockets over wolfSSL, and the product images with SSH already hold wolfSSL | Zephyr TLS sockets with wolfSSL's patch: it applies to Zephyr v4.4.2 | Project-specific workaround. wolfSSL's I/O callbacks are documented |
+| A new wolfSSL context and session for each connection, and no session cache | A certificate that a fingerprint accepted cannot become an authority for the next connection. No keys of an ended connection stay in memory | One context with resumption: faster, but a resumed session brings no certificate to check | Documented but optional: `wolfSSL_CTX_set_session_cache_mode()`. The reasons are in the [review of wolfSSL](../dependency-review-wolfssl-5.9.6.md#7-the-client-role) |
+| The TLS connection is behind three private functions: open, send and close | The rest is tested without a TLS library. The build refuses an image without a connection, so that no log leaves in clear text | Calls of one TLS library in the thread itself | Project-specific |
+| The numbers count messages when they enter the queue | A server sees that the device dropped messages; for drops in Zephyr's buffer the gap is an upper bound | Counting at the transport, as RFC 5424 section 7.3.1 describes: a full queue would leave no gap | `sequenceId` is documented but optional. The counting point is project-specific |
+| The message whose sending failed is sent again | A copy can be recognised by its number, and a loss cannot be undone | Drop it | Project-specific |
+| From 5 seconds up to 5 minutes between attempts, with a random part | A server that restarts is not hit by all its devices at once | A fixed time | Standard practice. The values are project-specific |
+| Nothing is sent after a panic | The network needs threads and locks that a fatal error may have stopped | A last message from the panic hook | As for the file log |
+
+The target lives in `components/logging/syslog/`. The format and the decisions are portable code in `src/`, tested on
+the Host. The backend and the thread are in `ports/zephyr/`. The TLS connection is there too.

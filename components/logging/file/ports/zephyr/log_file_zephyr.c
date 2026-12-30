@@ -2,9 +2,9 @@
 /* The file log on Zephyr: a log backend, a queue and a thread. log_file_core.c holds the
  * decisions.
  *
- * Contexts. Zephyr's log thread calls process() and dropped() for each message, formats it into the
- * stage and copies it into the inbox. The file log's thread takes messages out and makes every File
- * call. Callers of the public functions use neither the stage nor the inbox's content.
+ * Contexts. Zephyr's log thread calls process() and dropped() for each message, formats it
+ * (log_message.h) and copies it into the inbox. The file log's thread takes messages out and makes
+ * every File call. Callers of the public functions do not use the inbox's content.
  *
  * Locks, and their order. core_lock, a mutex, guards the core: the thread holds it for a whole
  * pass, so a start or a stop waits for the pass that is running. inbox_lock, a spinlock, is
@@ -29,6 +29,7 @@
  * names. A line gets there when the log thread takes it over, not when it is logged. After a panic
  * nothing is put there either: the ring reads correctly wherever it was stopped. */
 #include "log_file_core.h"
+#include "log_message.h"
 
 #include <crux/log_file.h>
 #if defined(CONFIG_CRUX_TIME)
@@ -47,7 +48,6 @@
 #include <zephyr/logging/log.h>
 #include <zephyr/logging/log_backend.h>
 #include <zephyr/logging/log_ctrl.h>
-#include <zephyr/logging/log_output.h>
 #include <zephyr/spinlock.h>
 #include <zephyr/sys/atomic.h>
 #include <zephyr/sys/slist.h>
@@ -255,71 +255,18 @@ static bool erase_kept(void)
 
 /* The backend, on the log thread. */
 
-static crux_log_stage_t stage;
-
-static int write_stage(uint8_t *data, size_t length, void *context)
-{
-    ARG_UNUSED(context);
-    crux_log_stage_append(&stage, data, length);
-    return (int)length;
-}
-
-static uint8_t output_buffer[64];
-LOG_OUTPUT_DEFINE(output, write_stage, output_buffer, sizeof(output_buffer));
-
-/* When the message was logged. Zephyr stamps a message with a clock that depends on the system
- * (log_core_init() in subsys/logging/log_core.c), and this reads the same one. A product that calls
- * log_set_timestamp_func() gives messages a clock that this cannot know. */
-static uint64_t message_up_ms(struct log_msg *message)
-{
-    uint32_t stamped = (uint32_t)log_msg_get_timestamp(message);
-    uint32_t rate;
-    uint32_t ticks;
-    unsigned int key = irq_lock(); /* So that both clocks are read at the same moment. */
-    int64_t now_ms = k_uptime_get();
-    if (sys_clock_hw_cycles_per_sec() > 1000000) {
-        rate = MSEC_PER_SEC;
-        ticks = (uint32_t)now_ms;
-    } else if (IS_ENABLED(CONFIG_LOG_TIMESTAMP_64BIT)) {
-        rate = CONFIG_SYS_CLOCK_TICKS_PER_SEC;
-        ticks = (uint32_t)sys_clock_tick_get();
-    } else {
-        rate = (uint32_t)sys_clock_hw_cycles_per_sec();
-        ticks = k_cycle_get_32();
-    }
-    irq_unlock(key);
-    return crux_log_file_up_ms((uint64_t)now_ms, ticks, stamped, rate);
-}
-
 static void queue_message(struct log_msg *message)
 {
-    /* printk text and LOG_RAW text have no level and no source of their own. */
-    bool raw = log_msg_get_level(message) == LOG_LEVEL_INTERNAL_RAW_STRING;
-    crux_log_record_t record = {
-        .source = "printk",
-        .level = raw ? (uint8_t)CRUX_LOG_INFO : log_msg_get_level(message),
-    };
-    if (record.level > (uint8_t)atomic_get(&maximum_level)) {
+    crux_log_record_t record;
+    const char *text;
+    size_t length;
+    if (!crux_log_message_read(message, (uint8_t)atomic_get(&maximum_level), &record, &text,
+                               &length)) {
         return;
     }
-    if (!raw) {
-        int16_t source = log_msg_get_source_id(message);
-        const char *name =
-            source >= 0 ? log_source_name_get(log_msg_get_domain(message), (uint32_t)source) : NULL;
-        record.source = name != NULL ? name : "unknown";
-    }
-    crux_log_stage_begin(&stage);
-    log_output_msg_process(&output, message,
-                           LOG_OUTPUT_FLAG_SKIP_SOURCE | LOG_OUTPUT_FLAG_CRLF_NONE);
-    size_t length = crux_log_stage_finish_line(&stage);
-    if (raw && length == 0u) {
-        return; /* A line end on its own. */
-    }
-    record.up_ms = message_up_ms(message);
-    keep_line(&record, stage.bytes, length);
-
+    keep_line(&record, text, length);
     k_spinlock_key_t key = k_spin_lock(&inbox_lock);
-    bool changed = crux_log_file_inbox_put(&inbox, &record, stage.bytes, length);
+    bool changed = crux_log_file_inbox_put(&inbox, &record, text, length);
     k_spin_unlock(&inbox_lock, key);
     if (changed) {
         k_sem_give(&wake);

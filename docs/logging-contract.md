@@ -44,9 +44,9 @@ the qualified composition.
 The initial Zephyr provider maps to native LOG_ERR/WRN/INF/DBG with an explicit
 DEBUG source ceiling, visible severity, a native line boundary and the common Crux filter. It requires deferred native
 processing, UART TEXT output, autostart, drop-new, no capacity wait and no runtime
-native filter. The [file log](#file-log) is the only extra backend. Each tag that Crux's own code writes prints as its
-own native source, `crux.<tag>`, or the tag itself when it starts with `crux.`:
-for example `<inf> crux.framework: text`. Crux's tags are `framework`, `time`, `cli`,
+native filter. The [file log](#file-log) and the [remote syslog output](#remote-syslog) are the only extra backends.
+Each tag that Crux's own code writes prints as its own native source, `crux.<tag>`, or the tag itself when it starts
+with `crux.`: for example `<inf> crux.framework: text`. Crux's tags are `framework`, `time`, `cli`,
 `mgmt`, `network`, `recovery`, `supervisor`, `ssh`, `update` and `crux.security`; each has its
 own source. A line that a product writes with one of these tags, such as `network` or
 `ssh`, prints under that Crux source. Any other tag prints under the source
@@ -209,3 +209,122 @@ The files outlive a restart, and whoever may read the root reads all of the log.
 [what never goes into a line](terms-names-and-messages.md#what-never-goes-into-a-line) count more here. Crux's own lines hold no
 password, key or token. They do hold account names, network addresses and the public fingerprints of the host key and
 the certificate. A product must check its own lines and those of the libraries it adds, above all at `DEBUG` level.
+
+## Remote syslog
+
+`crux::syslog` (`<crux/syslog.h>`, `CONFIG_CRUX_SYSLOG`, Experimental, off by default) sends the image's log to one
+syslog server over TLS. It is a further output next to the UART or console and the file log, with a queue and a thread
+of its own. It is Zephyr only. The reasons for its design are in
+[Remote syslog amendment](design/logging-design.md#remote-syslog-amendment).
+
+Its TLS connection has run on `native_sim` only, over the sockets of the host computer. It has never run over Zephyr's
+own TCP stack or on a board. The build refuses an image without a TLS library.
+
+It is not an audit log: messages can be lost, and syslog has no receipt.
+
+### Start, trust and stop
+
+`crux_syslog_start()` takes the server's IPv4 address and port (6514 is the standard one) and how the device knows the
+server. There is no connection without that check, and never one in clear text.
+
+| Trust | The server is accepted when | Not checked |
+| --- | --- | --- |
+| One or two fingerprints: the current certificate and the next one | The SHA-256 of its whole certificate is one of them, and it proves that it has the key | Name, dates and issuer |
+| One or two authorities, with the server name | Its certificate leads to one of them, is valid now and has the name | Whether the certificate was revoked. An authority's SHA-1 signature on a certificate is accepted, which [RFC 9325](https://www.rfc-editor.org/rfc/rfc9325) section 4.5 forbids ([review](dependency-review-wolfssl-5.9.6.md#7-the-client-role)) |
+
+Authorities need a set clock ([Crux Time](time-contract.md)). Until then the state is `WAITING` with the error
+`NO_CLOCK`. Fingerprints work without a clock. The two kinds cannot be combined.
+
+With authorities, the server name must be a full DNS name, such as `syslog.example.com`. With an IP address or a name
+without a dot, `crux_syslog_start()` returns `CRUX_OK`, but each attempt fails with the error `TLS`. A certificate for
+`*.example.com` is right for `syslog.example.com`, but not for `example.com` or `a.syslog.example.com`.
+
+The server's key must be one of these, whatever fingerprint or authority its certificate has:
+
+- An RSA key of at least 2048 bits, as [RFC 9325](https://www.rfc-editor.org/rfc/rfc9325) section 4.5 requires. By
+  default wolfSSL has the sizes 2048, 3072 and 4096 only. An image without `CONFIG_WOLFSSL_RSA` accepts no RSA key.
+- An ECDSA key on a curve that the image's wolfSSL has. That is P-256, unless the image adds others, and only P-256 is
+  tested.
+
+A certificate whose key is marked for RSA-PSS only is refused.
+
+With authorities, an authority with a shorter RSA key is refused too. That limit is
+[less exact](dependency-review-wolfssl-5.9.6.md#7-the-client-role) in an image whose wolfSSL has other sizes. With
+fingerprints, the authorities and their keys do not count.
+
+The connection is TLS 1.3 or 1.2 with AES-GCM. Each connection checks the server again: no session is kept or resumed.
+
+The output departs from [RFC 5425](https://www.rfc-editor.org/rfc/rfc5425) and
+[RFC 9662](https://www.rfc-editor.org/rfc/rfc9662), so it does not conform to them:
+
+| They require | This output |
+| --- | --- |
+| The cipher suite `TLS_RSA_WITH_AES_128_CBC_SHA`, for old servers | Does not offer it, because it has no forward secrecy ([RFC 9325](https://www.rfc-editor.org/rfc/rfc9325) section 4.1) |
+| A client certificate, which the device can make itself | Sends none. A server that demands one ends the connection. With TLS 1.3 that comes after the connection was made, so messages can be lost at each attempt |
+| Fingerprints with SHA-1 | SHA-256 only, because SHA-1 is broken |
+
+`crux_syslog_stop()` ends the connection. It can wait for about 10 seconds, the longest network step. Messages that were
+not sent stay in the queue for a later start.
+
+`crux_syslog_get_status()` gives the state, the error of the last attempt and the counts. `progress_age_ms` above about a
+minute means that a network call hangs.
+
+### What the server gets
+
+Each message is one [RFC 5424](https://www.rfc-editor.org/rfc/rfc5424) message behind its length in bytes:
+
+```text
+144 <134>1 2025-12-23T23:21:21.234Z 192.0.2.17 crux.network - - [timeQuality tzKnown="1" isSynced="1"][meta sequenceId="7" sysUpTime="8123"] link up
+```
+
+| Part | Meaning |
+| --- | --- |
+| `<134>` | Eight times the facility, plus the severity. Facility 10 for the source `crux.security`, else 16 (local0). Severity 3 for `ERROR`, 4 for `WARN`, 6 for `INFO`, 7 for `DEBUG` |
+| Time | The UTC time of the message, or `-` while the clock is not set |
+| Host | The device's IPv4 address on this connection |
+| Source | The Zephyr log source, at most 48 characters, or `printk` |
+| `isSynced` | `1` when the clock follows a time source |
+| `sequenceId` | 1 for the first message after the start of the system, then one more each time, and 1 again after 2147483647 |
+| `sysUpTime` | Hundredths of a second from the start of the system to the message |
+| Text | As in the [file log](#what-the-files-hold): at most 512 bytes, on one line |
+
+Dropped messages keep their numbers, so the server sees a gap. A warning `--- N log messages dropped ---` without a
+`sequenceId` stands in it. For messages dropped from the output's own full queue, the gap is exact. When Zephyr's own
+log buffer overflows, the gap is an upper bound: Zephyr also counts messages that this output would not have sent.
+Zephyr reports that number only with a later message, in a flood minutes later, and the gap is there. A number that
+comes twice is a copy of one message: after a failure the output sends the last message again.
+
+The level is `CRUX_LOG_INFO` until `crux_syslog_set_level()` changes it. `crux_syslog_set_security_events(false)` keeps
+the lines of security events, with their account names and network addresses, away from the server.
+[What must not be logged](#what-must-not-be-logged) counts here too, because the messages leave the device.
+
+### What can be lost
+
+| Event | Effect |
+| --- | --- |
+| Server not reachable, or refused | The state is `FAILED`. The next attempt follows after 5 seconds, then after twice as long each time, up to 5 minutes, each with 20 % of random variation. Messages wait in the queue |
+| Server does not read, or sends TLS data without end | After 5 seconds the connection is closed and made again. Until then `progress_age_ms` grows |
+| No free network transmit buffer | The output tries again for up to 5 seconds, or 10 seconds while it connects. Then the connection is closed and made again, and the error is `RESOURCES` |
+| Full queue | New messages are dropped and counted |
+| Flood of received frames, with [`CONFIG_CRUX_NETIF_RECEIVE_LIMIT`](networking-contract.md#receive-limit) on | Messages wait in the queue, which can overflow |
+| Connection or server lost | What was sent and did not arrive is lost, without a count. The output notices only when it sends: with no messages, the state stays `CONNECTED` |
+| Fatal error, `log_panic()` or restart | What was queued is lost, and nothing more is sent. The [file log](#file-log) keeps messages over a restart |
+
+Logging never waits for the network.
+
+### What the image must provide
+
+- Deferred logging, a cryptographically secure random number generator and [Crux Time](time-contract.md).
+- wolfSSL, from the `crux-secure-management` west group: its
+  [licence and review](dependency-review-wolfssl-5.9.6.md#7-the-client-role) count for the image.
+- One socket, heap for one TLS session, and a stack that fits the handshake (`CONFIG_CRUX_SYSLOG_STACK_BYTES`). The
+  [review](dependency-review-wolfssl-5.9.6.md#7-the-client-role) has heap figures from `native_sim`; measure both on
+  the target.
+- Network transmit buffers for the largest message in TLS, about 800 bytes, beside those that the rest of the image uses
+  (`CONFIG_NET_BUF_TX_COUNT`). Sent data keeps its buffers until the server acknowledges it.
+- No log line for each send. At a level that this output takes, a line that the network or TLS code logs while it sends
+  is a new message to send, and so on without end. An example is debug logging of Zephyr's TCP stack
+  (`CONFIG_NET_TCP_LOG_LEVEL_DBG`) after `crux_syslog_set_level(CRUX_LOG_DEBUG)`.
+- A thread for `crux_syslog_start()` and `crux_syslog_stop()` other than the log thread.
+- Its state messages follow `CONFIG_CRUX_SYSLOG_LOG_LEVEL`, which starts at `CONFIG_LOG_DEFAULT_LEVEL`. With that at 0
+  they are off, and only the status shows a failure.

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Actual qualified native builds; opt in with the pinned Zephyr environment."""
 import os
 from pathlib import Path
@@ -56,6 +57,8 @@ class LoggingCompositionTest(unittest.TestCase):
             'ceiling': ('', 'CONFIG_LOG_MAX_LEVEL=3\n', 'requires DEBUG native ceiling'),
             'worker': ('', 'CONFIG_LOG_PROCESS_THREAD=n\n', 'requires CONFIG_LOG_PROCESS_THREAD=y'),
             'custom_macros': ('', 'CONFIG_LOG_CUSTOM_HEADER=y\n', 'unsupported CONFIG_LOG_CUSTOM_HEADER'),
+            # A product image: no TLS connection, so no log that leaves the device in clear text or to nowhere.
+            'syslog_without_tls': ('', 'CONFIG_ZTEST=n\nCONFIG_CRUX_SYSLOG=y\n', 'needs a TLS transport'),
             'no_severity': ('', 'CONFIG_LOG_BACKEND_SHOW_LEVEL=n\n', 'requires CONFIG_LOG_BACKEND_SHOW_LEVEL=y'),
             'no_boundary': ('', 'CONFIG_LOG_BACKEND_CRLF_NONE=y\n', 'unsupported CONFIG_LOG_BACKEND_CRLF_NONE'),
             # No board revision check: Rev C of the EVK builds, by its devicetree like any board.
