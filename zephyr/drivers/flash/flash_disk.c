@@ -299,7 +299,9 @@ static const struct device *mmc_host_of(const char *disk_name)
 
 /* Reads the register into the buffer. The request is the one of mmc_read_ext_csd() in Zephyr's
  * subsys/sd/mmc.c, which is static. It goes to the host controller past the lock of the card, so
- * only init may call this, before anything else can use the disk. */
+ * only init may call this, where neither main() nor a static thread has started. A thread that
+ * another driver starts during init must not use the disk. After a failed read, the driver of the
+ * host controller may recover the bus, which writes nothing to the card. */
 static int read_ext_csd(const struct device *sdhc, uint8_t *buffer)
 {
     struct sdhc_command cmd = {
