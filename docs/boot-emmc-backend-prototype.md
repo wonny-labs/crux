@@ -47,8 +47,7 @@ v4.5.0, the revision that `west.yml` pins. The replay and the mutants ran in a n
   beyond the disk, and `test_build_guards.py` checks that the build stops for each unsafe configuration.
 - `tests/native/emmc_flash_disk_fault`: the driver when the simulator fails a chosen read or write of an image trailer
   (`emmc_sim_fail_range` in `tests/support/emmc_sim/emmc_sim.h`), before or after the data of the write is stored.
-  **No `native_sim` run of it is recorded yet.** A fault meets every user of the sectors, not only the driver: this is
-  a limit of the simulator.
+  A fault meets every user of the sectors, not only the driver: this is a limit of the simulator.
 - `tests/native/emmc_flash_replay`: the update steps of RAM load with revert (a test request or a `--pad` image,
   then confirm or revert) run through the flash map and the driver, with the simulator's trace read back.
   The driver's disk writes and flushes equal, event for event, the write path that the trailer record models, and
@@ -256,7 +255,7 @@ Repeat with `-- -DCONFIG_CRUX_EMMC_SIM_CACHE_KB=0`, `-- -DCONFIG_CRUX_FLASH_DISK
 `-- -DCONFIG_IS_BOOTLOADER=y -DCONFIG_CRUX_FLASH_DISK_REFUSE_ERASE=y` and
 `-- -DCONFIG_CRUX_FLASH_DISK_FLUSH_CONTROL=y`. `tests/native/emmc_flash_disk/testcase.yaml` names the five profiles
 for Twister. `tests/native/emmc_flash_disk_fault` and `tests/native/emmc_flash_disk_recovery` are built the same way,
-without options; no run of the recovery suite is recorded yet.
+without options.
 `python3 -m unittest discover -s tests/build -p test_flash_disk_recovery.py` checks the same exception on the host,
 and `test_boot_go_hook.py` checks the restart without an image.
 
@@ -268,7 +267,6 @@ python3 tests/native/emmc_flash_replay/run_driver_replay.py \
     --exe build-replay/zephyr/zephyr.exe --exe-nofix build-replay-control/zephyr/zephyr.exe
 ```
 
-`scripts/test-emmc-flash-disk.sh` runs all of these except the fault suite and the two recovery suites, and the build
-guards, on Linux. It fails when a configuration's number of passed or skipped cases, or the number of build guard or
-replay harness tests, differs from the expected one. CI runs it as the check `emmc-flash-disk-native-sim` of the
-`zephyr-storage` job.
+`scripts/test-emmc-flash-disk.sh` runs all of these except the two host tests, and the build guards, on Linux. It fails
+when a configuration's number of passed or skipped cases, or the number of build guard or replay harness tests, differs
+from the expected one. CI runs it as the check `emmc-flash-disk-native-sim` of the `zephyr-storage` job.

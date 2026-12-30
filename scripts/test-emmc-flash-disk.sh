@@ -2,8 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 # The prototype flash-API driver over the MMC disk (zephyr/drivers/flash/flash_disk.c) on
 # native_sim/native/64 against the eMMC simulator: the five driver profiles and the init case
-# (tests/native/emmc_flash_disk, tests/native/emmc_flash_disk_init), the build guards, and the
-# trailer replay of the update steps through the driver (tests/native/emmc_flash_replay).
+# (tests/native/emmc_flash_disk, tests/native/emmc_flash_disk_init), the failed reads and writes
+# (tests/native/emmc_flash_disk_fault), the erase in a serial recovery session
+# (tests/native/emmc_flash_disk_recovery), the build guards, and the trailer replay of the update
+# steps through the driver (tests/native/emmc_flash_replay).
 # Software evidence only: results are about the simulator and the models of
 # docs/evidence/boot-emmc/trailer-replay, not about an eMMC device. No board, no bootloader.
 set -euo pipefail
@@ -24,9 +26,10 @@ export ZEPHYR_TOOLCHAIN_VARIANT=host
 out="$repo/build/zephyr/emmc-flash-disk"
 mkdir -p "$out"
 
-# The driver profiles and the init case.
+# The driver profiles, the init case, the faults and the erase in recovery.
 (cd "$workspace" && west twister -j 2 -p native_sim/native/64 \
     -T "$repo/tests/native/emmc_flash_disk" -T "$repo/tests/native/emmc_flash_disk_init" \
+    -T "$repo/tests/native/emmc_flash_disk_fault" -T "$repo/tests/native/emmc_flash_disk_recovery" \
     -O "$out/twister" --inline-logs)
 
 # A filtered or build-only run must not pass: every configuration must run and pass with exactly
@@ -43,6 +46,8 @@ expected = {  # configuration: (passed, skipped)
     'crux.emmc.flash_disk.refuse_erase': (18, 6),
     'crux.emmc.flash_disk.flush_control': (19, 5),
     'crux.emmc.flash_disk.init_partition_beyond_disk': (1, 0),
+    'crux.emmc.flash_disk.fault': (13, 0),
+    'crux.emmc.flash_disk.recovery': (1, 0),
 }
 suites = json.load(open(sys.argv[1]))['testsuites']
 found = {s['name'].rsplit('/', 1)[-1]: s for s in suites}
