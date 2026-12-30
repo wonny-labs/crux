@@ -42,7 +42,8 @@ enum {
  * maximum is N (project-specific reading of the specification; no other source). */
 #define BOOT_COUNTER_MAX 255u
 
-/* Why the supervisor, the fatal error handler or a restart of the application wrote the record. */
+/* Why the supervisor, the fatal error handler or a restart (application or alarm) wrote the record.
+ */
 typedef enum {
     BOOT_FAULT_NONE = 0,     /* no record */
     BOOT_FAULT_DEADLINE = 1, /* a startup step passed its deadline; the name is the step */
@@ -101,7 +102,7 @@ typedef struct {
     boot_region_t region;
     uint32_t image_id;     /* the running image */
     uint8_t threshold;     /* N: safe mode from this many consecutive fault resets, at least 1 */
-    uint8_t restart_limit; /* L: the restarts of the application in a row that do not count */
+    uint8_t restart_limit; /* L: restarts in a row (application or alarm) that do not count */
 } boot_input_t;
 
 typedef struct {
@@ -121,8 +122,8 @@ typedef struct {
  * - An invalid region without POR (a write that a reset interrupted, or a region that did not
  *   survive a reset that reads as PIN) counts as an empty region: no record and no marker, and the
  *   captured cause alone decides whether the reset was a fault reset, so the counter is zero or
- * one. Without the marker, SOFTWARE and CPU_LOCKUP count. Section 5.1 states both this rule and the
- *   power-cycle rule; this reading keeps a watchdog reset counted when its region was torn.
+ *   one. Without the marker, SOFTWARE and CPU_LOCKUP count. Section 5.1 states both this rule and
+ *   the power-cycle rule; this reading keeps a watchdog reset counted when its region was torn.
  * - A region of another image clears the counter and reports that image's last record.
  * - Otherwise the reset is a fault reset when WATCHDOG is latched, when an unconsumed record names
  *   a deadline, a channel, a fatal error or a stop, or, without the operator reset marker, when
@@ -133,9 +134,9 @@ typedef struct {
  * - The record of a restart by the application or after an alarm makes no fault reset while its
  *   number is at most restart_limit; above it the reset is a fault reset, unless the marker is set,
  *   as it is after an alarm. A latched WATCHDOG, or CPU_LOCKUP without SOFTWARE, shows that
- * something else ended the boot: such a reset follows the rules above. Every fault reset but a
- * restart above the limit starts the number of restarts again, as everything that clears the
- * counter does.
+ *   something else ended the boot: such a reset follows the rules above. Every fault reset but a
+ *   restart above the limit starts the number of restarts again, as everything that clears the
+ *   counter does.
  * - The marker is cleared, and a reported record is marked consumed, so a later reset counts and
  *   reports it no more.
  */

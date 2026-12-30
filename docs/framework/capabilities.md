@@ -157,13 +157,17 @@ The reset waits while one of these holds:
 
 - An operator has stopped the application, or a stop runs or waits. An application also stays stopped when a planned
   reset did not happen; start it again, or restart the device.
-- An update runs, a new image is on trial, or an installed update waits for its restart.
+- An update runs (unless it hangs), a new image is on trial, or an installed update waits for its restart.
 - The state of the update cannot be read, or the update agent did not start, so nobody knows whether the image is on
   trial. While that lasts, the device never resets after an alarm, and an operator has to restart it.
 - Network settings are being saved.
+- The startup of the application has not ended, or the supervisor has latched a fault and resets the device itself.
 
 A save of the web configuration, an SFTP transfer and a change of an account do not hold it back. An application in fault
 does not either, and the restart starts it again.
+
+Lines still queued for a remote syslog server that the application set up ([logging contract](../logging-contract.md))
+are lost at this reset.
 
 The reset does not count towards safe mode. When no successful boot came before it, it uses up one of the
 [restarts in a row](#health-supervision) of `crux_app_restart()` that do not count. After a restart that no operator
