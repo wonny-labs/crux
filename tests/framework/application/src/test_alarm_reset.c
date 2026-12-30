@@ -68,6 +68,9 @@ static bool login_and_run(const char *command)
     return answer(steps, ARRAY_SIZE(steps));
 }
 
+/* The log lines of the stop come too late before the reset, so this thread, of the application
+ * thread's priority and above the reboot thread's, checks the fixture and prints at once, as the
+ * planned reset of test_application.c does. */
 static void lasting_alarm(void)
 {
     static const char *const setup[][2] = {{"login: ", "!setup"},
@@ -79,10 +82,17 @@ static void lasting_alarm(void)
         return;
     }
     k_sleep(K_SECONDS(PAST_THE_RESET_S));
-    if (login_and_run("application start")) {
-        k_sleep(K_SECONDS(60));
-        say(" FAILED: no reset");
+    fixture_expect_stop();
+    if (!login_and_run("application start")) {
+        return;
     }
+    if (!fixture_wait_for_stop(60000) || fixture_starts() != 2u ||
+        fixture_last_stop_reason() != (int)CRUX_APP_STOP_PLANNED_RESET) {
+        say(" FAILED: the stop before the reset");
+        return;
+    }
+    printk("\nalarm reset scenario: started by the operator, then stopped with the reason planned "
+           "reset\n");
 }
 
 static void lasting_alarm_after_the_reset(void)
