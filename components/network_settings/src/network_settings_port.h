@@ -15,6 +15,13 @@ typedef enum {
     CRUX_NETWORK_SETTINGS_EVENT_CHANGED,      /* 0x0800, OK. The whole set is saved. */
     CRUX_NETWORK_SETTINGS_EVENT_SAVE_FAILED,  /* 0x0801, FAILED. */
     CRUX_NETWORK_SETTINGS_EVENT_SAVED_IGNORED /* 0x0802, OK. The flag is saved as false. */
+#ifdef CRUX_NETWORK_SETTINGS_SECOND
+    ,
+    /* The same three events for the second interface, whose records name it. */
+    CRUX_NETWORK_SETTINGS_EVENT_SECOND_CHANGED,
+    CRUX_NETWORK_SETTINGS_EVENT_SECOND_SAVE_FAILED,
+    CRUX_NETWORK_SETTINGS_EVENT_SECOND_SAVED_IGNORED
+#endif
 } crux_network_settings_event_t;
 
 /*

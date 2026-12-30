@@ -154,6 +154,7 @@
 #include "framework_control.h"
 #include "framework_status.h"
 #ifdef CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS
+#include "network_second_start.h"
 #include "network_settings_start.h"
 #endif
 #include "recovery.h"
@@ -658,6 +659,9 @@ static void supervisor_tick(uint64_t now_ms)
     };
 
     report_alarms(now_ms);
+#if defined(CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS) && defined(CONFIG_CRUX_NETWORK_SETTINGS_SECOND)
+    crux_framework_port2_follow(now_ms);
+#endif
     update_network_health();
     for (int service = 0; service < SERVICE_COUNT; service++) {
         inputs.health[service] = health_of(service);
@@ -1161,6 +1165,10 @@ static const network_defaults_t network_defaults = {
     CONFIG_NET_CONFIG_MY_IPV4_NETMASK,
     CONFIG_NET_CONFIG_MY_IPV4_GW,
 };
+#ifdef CONFIG_CRUX_NETWORK_SETTINGS_SECOND
+static const network_defaults_t network_second_defaults = {
+    CONFIG_CRUX_FRAMEWORK_NETWORK_SECOND_ADDRESS, CONFIG_CRUX_FRAMEWORK_NETWORK_SECOND_NETMASK, ""};
+#endif
 #endif
 
 #ifdef CONFIG_CRUX_FRAMEWORK_UPDATE
@@ -1371,6 +1379,13 @@ static int phase_storage_and_access(void)
     } else {
         crux_framework_network_boot_default(&network_defaults);
     }
+#ifdef CONFIG_CRUX_NETWORK_SETTINGS_SECOND
+    if (core_started) {
+        crux_framework_port2_boot(&network_second_defaults);
+    } else {
+        crux_framework_port2_boot_default(&network_second_defaults);
+    }
+#endif
 #endif
 #ifdef CONFIG_CRUX_FRAMEWORK_LOG_FILE
     start_log_file();

@@ -1,5 +1,6 @@
 /* The event port of the network settings service, as a thin translation onto the public emit. It
- * holds no state and takes no lock of its own. An event names no value and no address. */
+ * holds no state and takes no lock of its own. An event names no value and no address, and one of
+ * the second interface has the subject `port2`. */
 #include "network_settings_port.h"
 
 #include <crux/security_event.h>
@@ -24,6 +25,23 @@ void crux_network_settings_port_event(crux_network_settings_event_t event,
         record.id = CRUX_SECURITY_EVENT_ID_NETWORK_SAVED_IGNORED;
         record.result = CRUX_SECURITY_EVENT_OK;
         break;
+#ifdef CRUX_NETWORK_SETTINGS_SECOND
+    case CRUX_NETWORK_SETTINGS_EVENT_SECOND_CHANGED:
+        record.id = CRUX_SECURITY_EVENT_ID_NETWORK_CHANGED;
+        record.result = CRUX_SECURITY_EVENT_OK;
+        record.subject = "port2";
+        break;
+    case CRUX_NETWORK_SETTINGS_EVENT_SECOND_SAVE_FAILED:
+        record.id = CRUX_SECURITY_EVENT_ID_NETWORK_SAVE_FAILED;
+        record.result = CRUX_SECURITY_EVENT_FAILED;
+        record.subject = "port2";
+        break;
+    case CRUX_NETWORK_SETTINGS_EVENT_SECOND_SAVED_IGNORED:
+        record.id = CRUX_SECURITY_EVENT_ID_NETWORK_SAVED_IGNORED;
+        record.result = CRUX_SECURITY_EVENT_OK;
+        record.subject = "port2";
+        break;
+#endif
     }
     /* A session that has ended leaves the record with no origin. The change still happened. */
     if (crux_access_session_origin(session, &record.channel, record.source,

@@ -19,7 +19,7 @@ crux_web_routes(crux_web_network_test_core SOURCES ${CRUX_WEB_SESSION_ROUTES}
     ${CRUX_WEB_MANAGEMENT_NETWORK_ROUTES} ../session/test_routes.c FAKE_MANIFEST
     REVIEWED reviewed-routes.txt)
 
-foreach(suite IN ITEMS routes fuzz short_reads openapi_fixture)
+foreach(suite IN ITEMS routes fuzz short_reads in_use openapi_fixture)
     add_executable(web_network_${suite} ${suite}.c $<TARGET_OBJECTS:network_settings_test_fixture>)
     target_link_libraries(web_network_${suite} PRIVATE crux_web_network_test_core
         crux_configuration_fake_provider)
@@ -32,6 +32,9 @@ foreach(suite IN ITEMS routes fuzz short_reads openapi_fixture)
 endforeach()
 
 target_link_options(web_network_short_reads PRIVATE -Wl,--wrap=crux_web_read_body)
+target_link_options(web_network_in_use PRIVATE -Wl,--wrap=crux_network_settings_request)
+# scripts/test-network-settings.sh builds named targets, and this builds the suite with one of them.
+add_dependencies(web_network_short_reads web_network_in_use)
 
 # Over the no-provider port: the 501.
 foreach(suite IN ITEMS no_provider openapi_fixture)

@@ -63,6 +63,22 @@ if(CONFIG_CRUX_NETWORK_SETTINGS_DHCP)
   target_compile_definitions(crux_network_settings_zephyr PRIVATE
     CRUX_NETWORK_SETTINGS_DHCP=1)
 endif()
+# A second interface. Crux's port above then also implements <crux/network_settings_second_port.h>, and an
+# application with its own apply port implements it too.
+if(CONFIG_CRUX_NETWORK_SETTINGS_SECOND)
+  if(CONFIG_CRUX_NETWORK_SETTINGS_APPLY_ZEPHYR)
+    include("${CMAKE_CURRENT_LIST_DIR}/second_check.cmake")
+    crux_network_settings_second_check()
+  endif()
+  target_sources(crux_network_settings_zephyr PRIVATE
+    ../../src/network_settings_second.c
+  )
+  target_compile_definitions(crux_network_settings_zephyr PRIVATE
+    CRUX_NETWORK_SETTINGS_SECOND=1)
+endif()
+if(CONFIG_CRUX_NETWORK_SETTINGS_SECOND_FILTER)
+  target_sources(crux_network_settings_zephyr PRIVATE network_second_filter_zephyr.c)
+endif()
 if(CONFIG_CRUX_NETWORK_SETTINGS_CLI)
   target_sources(crux_network_settings_zephyr PRIVATE
     ../../src/network_settings_cli.c

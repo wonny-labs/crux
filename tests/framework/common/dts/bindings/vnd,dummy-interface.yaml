@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+
+description: |
+  Test-only network interface for the native_sim scenarios of the framework that need one with a
+  devicetree node. The scenario defines its device, on Zephyr's dummy link layer, so no Zephyr driver
+  may bind to it, as one does to "vnd,ethernet". Not a model of any board.
+
+compatible: "vnd,dummy-interface"
+
+include: base.yaml

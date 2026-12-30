@@ -1,0 +1,10 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* The second interface, whose test driver is in tests/framework/common/dhcp_server.c. The first one
+ * has no node, and comes first in Zephyr's list, so it is the default interface. */
+/ {
+    chosen { crux,network-port2 = &port2; };
+    port2: port2 {
+        compatible = "vnd,dummy-interface";
+        status = "okay";
+    };
+};

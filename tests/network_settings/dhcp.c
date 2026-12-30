@@ -33,6 +33,14 @@ void crux_network_settings_port_dhcp_lease(crux_network_lease_t *lease)
     *lease = client_lease;
 }
 
+#ifdef CRUX_NETWORK_SETTINGS_SECOND
+/* Only a lease that overlaps the second interface's network stops the client, and none does. */
+void crux_network_settings_port_dhcp_stop(void)
+{
+    CHECK(false);
+}
+#endif
+
 static void client_searches(void)
 {
     client_lease = (crux_network_lease_t){CRUX_NETWORK_LEASE_SEARCHING, 0u, no_values};

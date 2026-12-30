@@ -157,6 +157,8 @@ static const char *problem_name(crux_network_problem_t problem)
         return "not_unicast";
     case CRUX_NETWORK_PROBLEM_PREFIX_NOT_USABLE:
         return "prefix_not_usable";
+    case CRUX_NETWORK_PROBLEM_SUBNET_IN_USE:
+        return "rule_not_met"; /* a client cannot see the other interface */
     case CRUX_NETWORK_PROBLEM_GATEWAY_OUTSIDE_SUBNET:
     default:
         return "gateway_outside_subnet";

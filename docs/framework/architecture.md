@@ -111,7 +111,8 @@ name and result of each:
    configuration saving, the credential store and Access, then, with web management, the TLS certificate (the
    core part of `framework/src/management_port.h`). With `CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS`, the step then
    applies the saved or the default IPv4 address, or starts the DHCP client when DHCP is saved. After a failed core
-   part, an image with DHCP applies the default address, which stops the client that Zephyr started. With
+   part, an image with DHCP applies the default address, which stops the client that Zephyr started, and so does an
+   image with a second interface, which makes its gateway the default router. With
    `CONFIG_CRUX_FRAMEWORK_LOG_FILE`, the file log starts last, in safe mode too.
 4. app init: the application's `init`, which registers its channel requirements, status items and parameter table;
    left out with no application, and the application is held in safe mode.
@@ -223,7 +224,7 @@ framework applies them.
   | Access, credential store, security events | `crux::access`, `crux::credential_store`, `crux::security_event`, `<crux/access.h>`, `<crux/credential_store.h>`, `<crux/security_event.h>`; `crux::credential_store_zephyr` in the composition zone only | `framework/compose/access_start.c` |
   | Configuration service, status service | `crux::config_service`, `crux::mgmt_status` | `framework/compose/access_start.c`, `framework/compose/supervision_start.c` |
   | Configuration saving | `crux::configuration_zephyr` and `<crux/configuration_zephyr.h>` in the composition zone only, with a Settings File selection | `framework/compose/access_start.c` |
-  | Network settings | `crux::network_settings`, `<crux/network_settings.h>`, with `CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS` (not in the base image) | `framework/src/network_settings_start.c`, `framework/compose/supervision_start.c` |
+  | Network settings | `crux::network_settings`, `<crux/network_settings.h>`, with `CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS` (not in the base image) | `framework/src/network_settings_start.c`, `framework/compose/supervision_start.c`; a second interface: `framework/src/network_second_start.c` |
   | TLS certificate | `crux::tls_certificate`, `<crux/tls_certificate_start.h>` | `framework/compose/management_start.c`, the one file that takes the key material |
   | Web server, sessions, management | `crux::web`, `crux::web_session`, `crux::web_management`; `crux::web_zephyr` and `<crux/web_zephyr.h>` in the composition zone only | `framework/compose/management_start.c`; the route sources are Crux's own, named in `framework/management/management.cmake` |
   | File area | `crux::file_service`, `<crux/file_service.h>`, with `CONFIG_CRUX_FRAMEWORK_FILE_AREA` (not in the base image) | `framework/compose/file_area_start.c` |
