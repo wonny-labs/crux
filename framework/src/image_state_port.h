@@ -36,7 +36,8 @@ image_state_t crux_framework_image_port_read(void);
 bool crux_framework_image_port_confirm(void);
 
 /* The first call that finds a confirmed image reads and verifies all of it, so it can block for
- * long. A reset is requested only when a return is possible. */
+ * long, and after a failed check a later call can also block. A reset is requested only when a
+ * return is possible. */
 image_return_t crux_framework_image_port_can_return(void);
 
 /*

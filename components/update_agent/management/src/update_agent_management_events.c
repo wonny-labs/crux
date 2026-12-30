@@ -116,6 +116,11 @@ void crux_update_management_port_event(crux_update_management_event_t event,
         record.id = CRUX_SECURITY_EVENT_ID_UPDATE_ACKNOWLEDGED;
         record.result = CRUX_SECURITY_EVENT_OK;
         break;
+    case CRUX_UPDATE_MANAGEMENT_EVENT_RECOVERY_REQUESTED:
+        record.id = CRUX_SECURITY_EVENT_ID_UPDATE_RECOVERY_REQUEST;
+        record.result =
+            reason == CRUX_UPDATE_OK ? CRUX_SECURITY_EVENT_OK : CRUX_SECURITY_EVENT_FAILED;
+        break;
     }
     /* The actor was copied when the command started; none names nobody. */
     if (actor != NULL) {

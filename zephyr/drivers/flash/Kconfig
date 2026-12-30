@@ -36,12 +36,30 @@ config CRUX_FLASH_DISK_REFUSE_ERASE
 	  that was tried and not confirmed stays in its slot, and only its trailer flags keep it from
 	  starting until the next update replaces it.
 
-	  Not for a mode of MCUboot that has to erase: swap, overwrite, serial recovery.
+	  Not for a mode of MCUboot that has to erase: swap, overwrite. An upload in serial recovery
+	  also erases, and fails unless CRUX_FLASH_DISK_ERASE_IN_RECOVERY is set as well.
 
 	  MCUboot must support devices with erase (MCUBOOT_STORAGE_WITH_ERASE), or it overwrites the
 	  slot by writes instead; the build stops then too. With revert, asserts must be off in the
 	  whole image (NDEBUG), because bootutil asserts the result of the erase; the driver does not
 	  compile otherwise. The HAL module of NXP defines NDEBUG when CONFIG_ASSERT=n.
+
+config CRUX_FLASH_DISK_ERASE_IN_RECOVERY
+	bool "Bootloader image only: allow erase in a serial recovery session"
+	help
+	  An exception to CRUX_FLASH_DISK_REFUSE_ERASE for MCUboot's serial recovery, whose upload
+	  erases a slot before it writes. Erase stays refused until MCUboot reports that a session
+	  starts (MCUBOOT_STATUS_SERIAL_DFU_ENTERED), and is then allowed until the next restart. A
+	  session ends in a restart, so a start that runs an image never erases.
+
+	  The switch opens the whole device; MCUboot's upload reaches only image slots.
+
+	  Needs CRUX_FLASH_DISK_REFUSE_ERASE, MCUBOOT_SERIAL, MCUBOOT_ACTION_HOOKS and a
+	  BOOT_SERIAL_UNALIGNED_BUFFER_SIZE that is a multiple of 512 and not 0. The build stops
+	  otherwise. It adds the image's mcuboot_status_change(), so the image cannot have its own.
+
+	  MCUboot does not report this status for BOOT_SERIAL_WAIT_FOR_DFU, because that window can go
+	  on to start an image. An upload in that window still fails.
 
 config CRUX_FLASH_DISK_FLUSH_CONTROL
 	bool "Test fixtures only: do not flush after write and erase"

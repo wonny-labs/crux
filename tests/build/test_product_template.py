@@ -1321,6 +1321,19 @@ class ManifestTest(unittest.TestCase):
         self.assertIn("-crux-boot", self.crux["group-filter"])
         self.assertNotIn("mcuboot", projects["zephyr"]["import"]["name-allowlist"])
 
+    def test_the_boot_group_holds_mcuboot_alone(self):
+        # The scripts and guides that switch crux-boot on run `west update mcuboot` and fetch nothing
+        # else. With CONFIG_BUILD_OUTPUT_META, Zephyr's zephyr_module.py fails on an active project
+        # that is not fetched, so a second project in this group breaks those builds.
+        self.assertEqual(["mcuboot"], [entry["name"] for entry in self.crux["projects"]
+                                       if "crux-boot" in entry.get("groups", [])])
+
+    def test_zcbor_stays_in_the_group_of_serial_recovery(self):
+        projects = {entry["name"]: entry for entry in self.crux["projects"]}
+        self.assertEqual(["crux-serial-recovery"], projects["zcbor"].get("groups"))
+        self.assertIn("-crux-serial-recovery", self.crux["group-filter"])
+        self.assertNotIn("zcbor", projects["zephyr"]["import"]["name-allowlist"])
+
 
 @unittest.skipUnless(WEST and GIT and yaml, "west, git and PyYAML are required for the workspace tests")
 class TemplateWorkspaceTest(unittest.TestCase):

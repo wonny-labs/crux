@@ -30,6 +30,18 @@ target_link_libraries(crux_update_agent_management_zephyr PUBLIC crux_cli_api PR
     crux_service_priority_placement zephyr_interface)
 add_dependencies(crux_update_agent_management_zephyr zephyr_generated_headers)
 target_compile_options(crux_update_agent_management_zephyr PRIVATE -Wall -Wextra -Werror)
+# The request for serial recovery is a second record with its own option. An error here and not a
+# Kconfig dependency, as for the other options that need a part of the devicetree.
+if(CONFIG_CRUX_UPDATE_AGENT_RECOVERY_REQUEST)
+    if(NOT CONFIG_RETENTION_BOOT_MODE)
+        message(FATAL_ERROR "CONFIG_CRUX_UPDATE_AGENT_RECOVERY_REQUEST needs "
+            "CONFIG_RETENTION_BOOT_MODE=y and the chosen node zephyr,boot-mode.")
+    endif()
+    target_sources(crux_update_agent_management_zephyr PRIVATE
+        ${CRUX_UPDATE_MANAGEMENT_DIR}/src/update_agent_recovery_cli.c
+        ${CMAKE_CURRENT_LIST_DIR}/update_agent_recovery_record.c
+        ${CMAKE_CURRENT_LIST_DIR}/update_agent_recovery_zephyr.c)
+endif()
 zephyr_append_cmake_library(crux_update_agent_management_zephyr)
 
 add_library(crux_update_agent_management INTERFACE)

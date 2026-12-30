@@ -17,13 +17,16 @@
  *   - The command "update confirm" stays: an administrator who confirms the image first ends the
  *     check.
  *   - Before the reset, and before the application stops for it, the previous image is read and
- *     verified (crux_update_previous_verify()), once in a boot. That read of a whole image blocks
- *     this thread and holds the update agent: a command or a restart is refused as busy meanwhile.
- *     Its progress reports feed the watchdog channel of the thread.
+ *     verified (crux_update_previous_verify()). A check that fails is repeated once, at least
+ *     UPDATE_TRIAL_RETRY_MS after the start of its pass, so an image is read at most twice in a
+ *     boot. Each read of the whole image blocks this thread and holds the update agent: a command
+ *     or a restart is refused as busy meanwhile. Its progress reports feed the watchdog channel of
+ *     the thread.
  *   - Without a confirmed previous image that verifies there is no reset, because it could leave
  *     nothing to boot. The check goes on, and a later healthy verdict still confirms. With one, an
  *     image that is healthy only after the deadline is not confirmed. While the agent is busy, so
- *     that the previous image cannot be read, neither happens.
+ *     that the previous image cannot be read, or while the second check is awaited, neither
+ *     happens.
  *   - When the agent did not start, the state of the image is not known, and nothing is confirmed
  *     or reset.
  *   - A reset for any other reason before the confirmation also returns to the previous image.
@@ -37,8 +40,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* A failed confirmation, and a reset that is refused or has no image to return to, is tried again
- * after this time. */
+/* A failed confirmation, a failed check of the previous image, and a reset that is refused or has
+ * no image to return to, is tried again after this time. */
 #define UPDATE_TRIAL_RETRY_MS ((uint64_t)10000u)
 
 typedef struct {
