@@ -442,6 +442,9 @@ static void boot_2(void)
                 !end,
             "a log file of the first boot");
     (void)crux_file_service_dir_close(&dir);
+    write_and_read();
+    require(holds_text("file log off requested user=" USER),
+            "who turned the file log off, in the files");
     require(crux_file_service_open(admin, AREA, name, CRUX_FILE_SERVICE_OPEN_READ, 0u, &file) ==
                 CRUX_FILE_SERVICE_OK,
             "the reader's file");

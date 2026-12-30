@@ -438,6 +438,28 @@ Each change leaves a security event, `log.setting_changed` or `log.files_cleared
 otherwise the file log starts with its defaults. The two settings, `log.file.enabled` and `log.file.level`, take two of the
 places for the parameters that an application registers (`<crux/app_management.h>`).
 
+**Turning the record off.** `log file off` is the opt-out from the record in files:
+
+- Only a role with `access.manage` can do it. For any other user the command is unknown, and the configuration commands
+  do not show the setting.
+- The files end with the line `file log off requested user=<name>`. The framework writes it within 500 ms before it
+  stops the file log. The line is missing when the volume takes longer, or when the level for the files is `error`.
+- Every start with the setting off logs `file log off: turned off`.
+- It covers the files only. Security events still go to the RAM ring, to the console log, and to a
+  [remote syslog server](../logging-contract.md#remote-syslog) or an
+  [event store](../security-event-contract.md#file-store) that the product adds. The framework starts neither, so an
+  opt-out from them is the product's.
+- `log file level` takes security events out of the files too: `warn` those that succeeded, `error` all of them.
+
+**How long lines are kept.** The limit is a size and not a time: a new file replaces the oldest one. `log file off`
+removes nothing. `log file clear` and a factory reset do.
+
+*Label:* a record of the stop, written before the stop, is *standard* practice: Linux's audit daemon ends its log with
+`AUDIT_DAEMON_END` ([event description](https://people.redhat.com/sgrubb/audit/system-lifecycle.txt)). The name in the
+line, the time limit and the level are *project-specific*. The opt-out supports point (2)(l) of Annex I Part I of the EU
+Cyber Resilience Act ([mapping](design/framework-spec.md#65-cra-annex-i-traceability)), an engineering mapping and not a
+legal conclusion.
+
 **Who may read the files.** In an image with the [file area](#file-area), the area `logs` serves them, over SFTP and to
 the product's commands, to a role with `log.read`. The framework gives `log.read` only to a role with
 `access.manage`. The read-only role does not get it, because the log can hold more than the status shows. A product can
