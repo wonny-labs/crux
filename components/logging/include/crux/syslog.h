@@ -68,7 +68,8 @@ typedef struct {
 
     /** A server with one of these certificates is accepted, whatever name, dates or issuer the
      * certificate has. Its key must be, as with authorities, an RSA key of at least 2048 bits or
-     * an ECDSA key, of a size or on a curve that the image's TLS library has. */
+     * an ECDSA key, of a size or on a curve that the image's TLS library has. A certificate whose
+     * key is marked for RSA-PSS only is refused. */
     const crux_syslog_fingerprint_t *fingerprints;
     size_t fingerprint_count; /**< At most CRUX_SYSLOG_TRUST_MAX. */
 

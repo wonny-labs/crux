@@ -230,7 +230,7 @@ server. There is no connection without that check, and never one in clear text.
 | Trust | The server is accepted when | Not checked |
 | --- | --- | --- |
 | One or two fingerprints: the current certificate and the next one | The SHA-256 of its whole certificate is one of them, and it proves that it has the key | Name, dates and issuer |
-| One or two authorities, with the server name | Its certificate leads to one of them, is valid now and has the name | Whether the certificate was revoked |
+| One or two authorities, with the server name | Its certificate leads to one of them, is valid now and has the name | Whether the certificate was revoked. An authority's SHA-1 signature on a certificate is accepted, which [RFC 9325](https://www.rfc-editor.org/rfc/rfc9325) section 4.5 forbids ([review](dependency-review-wolfssl-5.9.6.md#7-the-client-role)) |
 
 Authorities need a set clock ([Crux Time](time-contract.md)). Until then the state is `WAITING` with the error
 `NO_CLOCK`. Fingerprints work without a clock. The two kinds cannot be combined.
@@ -245,6 +245,8 @@ The server's key must be one of these, whatever fingerprint or authority its cer
   default wolfSSL has the sizes 2048, 3072 and 4096 only. An image without `CONFIG_WOLFSSL_RSA` accepts no RSA key.
 - An ECDSA key on a curve that the image's wolfSSL has. That is P-256, unless the image adds others, and only P-256 is
   tested.
+
+A certificate whose key is marked for RSA-PSS only is refused.
 
 With authorities, an authority with a shorter RSA key is refused too. That limit is
 [less exact](dependency-review-wolfssl-5.9.6.md#7-the-client-role) in an image whose wolfSSL has other sizes. With
@@ -304,6 +306,7 @@ the lines of security events, with their account names and network addresses, aw
 | Server does not read, or sends TLS data without end | After 5 seconds the connection is closed and made again. Until then `progress_age_ms` grows |
 | No free network transmit buffer | The output tries again for up to 5 seconds, or 10 seconds while it connects. Then the connection is closed and made again, and the error is `RESOURCES` |
 | Full queue | New messages are dropped and counted |
+| Flood of received frames, with [`CONFIG_CRUX_NETIF_RECEIVE_LIMIT`](networking-contract.md#receive-limit) on | Messages wait in the queue, which can overflow |
 | Connection or server lost | What was sent and did not arrive is lost, without a count. The output notices only when it sends: with no messages, the state stays `CONNECTED` |
 | Fatal error, `log_panic()` or restart | What was queued is lost, and nothing more is sent. The [file log](#file-log) keeps messages over a restart |
 
