@@ -2,7 +2,7 @@
 
 > **Status:** Prototype, merged (#435) and off by default. D1 to D9 adopted as recommended on 2026-12-04, and a third choice for D3 later (see [Decisions](#decisions)); D6 and D9 wait for a board measurement. The adoption is no eMMC support claim.
 > **Verified:** By `native_sim` run against the eMMC simulator (a model): the driver cases in five profiles, the build guard tests, and the power-cut replay over the driver's real write trace (P1 to P6); commands and results are in this page.
-> **Not verified:** Any eMMC device or board; MCUboot running on top of the driver, with or without `CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE`; an upload in MCUboot's serial recovery to this driver; the stack peak and boot time of an RT1060 bootloader with the driver (its static size is measured by build only, see D5); the device's timeouts; the five prepared mutants (not run).
+> **Not verified:** Any eMMC device or board; MCUboot running on top of the driver, with or without `CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE`; an upload in MCUboot's serial recovery to this driver; serial recovery with the zcbor module that `west.yml` pins, which has no nesting limit (GHSA-jchr-4hhc-j9gj); the stack peak and boot time of an RT1060 bootloader with the driver (its static size is measured by build only, see D5); the device's timeouts; the five prepared mutants (not run).
 > **Read this first / then:** [boot overview](boot-overview.md), then the [eMMC boot and update feasibility](boot-emmc-investigation.md) record and the [trailer replay record](evidence/boot-emmc/trailer-replay/README.md), then "What it is", "What was not done" and "Decisions".
 
 | Field | Value |
@@ -164,6 +164,11 @@ The switch opens the whole device; MCUboot's upload reaches only image slots.
 - **With RAM load, MCUboot needs a patch:** the pinned revision does not compile with RAM load and serial recovery
   together. [The patch](../zephyr/patches/README.md) is applied with `west patch`, for development builds only. No
   bootloader with this option was built for a target.
+- **Development builds only, also without RAM load, until the zcbor pin moves:** any MCUboot with serial recovery
+  stays exposed to GHSA-jchr-4hhc-j9gj, although MCUboot is at 2.5.2. A deeply nested command, sent without a login,
+  can overflow the bootloader's stack. MCUboot 2.5.2 limits the nesting in its own copy of zcbor (`any_skip()`,
+  `boot/zcbor/src/zcbor_decode.c`). A Zephyr build uses the module that `west.yml` pins instead, and
+  `zcbor_any_skip()` of that revision (`9164bd18`) has no limit.
 
 **Label:** *project-specific workaround*, on a hook that is *documented but optional* (`MCUBOOT_ACTION_HOOKS` in
 `boot/zephyr/Kconfig`). The erase during an upload is MCUboot's normal behaviour (`bs_upload()`,
@@ -211,6 +216,8 @@ By itself, MCUboot stops when it finds no image that it can start, or waits in s
   The host tests run MCUboot's own `main.c`, loader and upload code over slots in memory. They cut an upload in each
   write and erase, with and without `CONFIG_BOOT_ERASE_PROGRESSIVELY`, and send damaged images and images with a wrong
   ECDSA P-256 signature. A cut leaves half of a write or an erase; how a flash device or an eMMC fails is not in them.
+  They build MCUboot's own copy of zcbor and not the pinned module, so a pass says nothing about
+  [the missing nesting limit](#erase-in-a-serial-recovery-session).
 
 **Label:** the hook, the boot mode and the timeout are *documented but optional* (`boot/zephyr/Kconfig` and
 `boot/zephyr/Kconfig.serial_recovery` of the pinned MCUboot); the rule when to restart is *project-specific*. Rejected
@@ -236,6 +243,14 @@ it, and the unit would restart for ever. Nothing can stop the watchdog before th
   because MCUboot could not feed it; and when the control register does not hold the settings.
 - **Before an image may set it,** every image that MCUboot can start must feed the watchdog from its start and through
   each of its waits, and Crux System must be able to take over a running watchdog.
+- **One failing read can outlast the lower limit.** Zephyr's SD stack waits up to `CONFIG_SD_DATA_TIMEOUT` (default
+  10000 ms) for the data and repeats the read `CONFIG_SD_DATA_RETRIES` times (default 3), so with the defaults one
+  read can take 40 s or more. MCUboot does not feed the watchdog during a read, and RAM load reads a whole image in
+  one call. So `CONFIG_SD_DATA_TIMEOUT` x (`CONFIG_SD_DATA_RETRIES` + 1) is only a lower bound for the watchdog's
+  time; the build does not check it.
+- **A core lockup looks like a restart by software.** The RT1062 has one status bit for both, and Zephyr reports both
+  causes for it (`drivers/hwinfo/hwinfo_nxp_src.c`). After a lockup, a failure to find an image therefore opens serial
+  recovery at once, [one start earlier](#without-an-image-that-starts). A reset by the watchdog has its own cause.
 - **Not verified:** the watchdog on real hardware, and the longest time between two feeds in MCUboot.
 
 **Label:** replacing the weak function is *documented but optional* (`boot/zephyr/Kconfig` of the pinned MCUboot). The
