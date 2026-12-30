@@ -17,3 +17,13 @@ tests:
     extra_configs:
       - CONFIG_LOG=y
       - CONFIG_LOG_MODE_DEFERRED=y
+  # The bootloader started the watchdog, and the image takes it over.
+  crux.system.watchdog_hand_over:
+    timeout: 20
+    platform_allow:
+      - native_sim/native/64
+    tags:
+      - system
+      - portable
+    extra_configs:
+      - CONFIG_CRUX_SYSTEM_WATCHDOG_HAND_OVER=y

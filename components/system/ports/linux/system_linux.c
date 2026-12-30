@@ -77,6 +77,11 @@ crux_status_t crux_watchdog_probe(system_watchdog_probe_t *out)
     return CRUX_OK;
 }
 
+bool crux_watchdog_hand_over_allowed(void)
+{
+    return false; /* no bootloader runs before a Host process */
+}
+
 crux_status_t crux_watchdog_impl_start(uint32_t ms)
 {
     if (started || monotonic_ms(&last_feed) != CRUX_OK) {

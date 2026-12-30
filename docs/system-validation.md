@@ -191,6 +191,20 @@ The earlier evidence remains in the existing execution/messaging/serial/logging
 records. No endurance, sustained load, oscillator tolerance, reset propagation,
 physical latch persistence or worst-case latency qualification is claimed.
 
+## Hand-over from the bootloader
+
+`CONFIG_CRUX_SYSTEM_WATCHDOG_HAND_OVER` is Experimental and off by default. The
+[design](design/system-health-design.md#watchdog-lifecycle-and-ownership) holds the rules.
+
+- `tests/system/common.c` covers the lifecycle on the Host: the option on, off, and an expired watchdog.
+- `tests/build/test_watchdog_hand_over.py` runs the port, Zephyr's driver and the vendor HAL against a
+  model of the i.MX WDOG registers, with bits that take one write and a time that loads at a feed. It
+  needs a workspace (`CRUX_WORKSPACE`) and skips without one.
+- `crux.system.watchdog_hand_over` runs the port on `native_sim` with a controlled driver.
+
+These do not show the hand-over from a real bootloader, the time that the hardware counts, or a reset.
+No board has run it.
+
 ## Simulated watchdog on native_sim (tests only)
 
 [ADR-0005](decisions/0005-native-sim-test-watchdog-for-system-consumers.md) route A. The Zephyr module

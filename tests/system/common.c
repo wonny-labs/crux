@@ -7,7 +7,7 @@
 /* Boundary double only: the real common state machine is linked below.
  * Native calls record effects and return controlled observations; no OS model. */
 static bool allowed = true, locked, running, expired, start_running = true;
-static bool clear_effect = true, cause_supported = true, start_expired;
+static bool clear_effect = true, cause_supported = true, start_expired, hand_over;
 static crux_status_t lock_result = CRUX_OK, probe_result = CRUX_OK;
 static crux_status_t start_result = CRUX_OK, feed_result = CRUX_OK;
 static crux_status_t post_start_probe_result = CRUX_OK;
@@ -42,6 +42,10 @@ crux_status_t crux_watchdog_validate_timeout(uint32_t ms)
     if (ms < 500 || ms > 64000)
         return CRUX_ERR_OUT_OF_RANGE;
     return ms % 500 == 0 ? CRUX_OK : CRUX_ERR_NOT_SUPPORTED;
+}
+bool crux_watchdog_hand_over_allowed(void)
+{
+    return hand_over;
 }
 crux_status_t crux_watchdog_probe(system_watchdog_probe_t *out)
 {
@@ -167,6 +171,48 @@ static void prearmed(void)
     running = false;
     assert(crux_watchdog_start(2000, &w) == CRUX_ERR_INVALID_STATE && w.reserved == 42 &&
            starts == 0);
+}
+/* With the option, a watchdog that the bootloader started does not stop the one start. */
+static void hand_over_start(void)
+{
+    crux_watchdog_t other = {42};
+    crux_system_status_t s;
+    hand_over = true;
+    running = true;
+    assert(crux_system_status_get(&s) == CRUX_OK && s.watchdog_state == CRUX_WATCHDOG_IDLE);
+    assert(s.watchdog_status == CRUX_OK && s.watchdog_timeout_ms == 0);
+    assert(starts == 0 && feeds == 0);
+    crux_watchdog_t w = start();
+    assert(starts == 1);
+    assert(crux_system_status_get(&s) == CRUX_OK && s.watchdog_state == CRUX_WATCHDOG_ACTIVE);
+    assert(s.watchdog_status == CRUX_OK && s.watchdog_timeout_ms == 2000);
+    assert(crux_watchdog_feed(w) == CRUX_OK && feeds == 1);
+    assert(crux_watchdog_start(2000, &other) == CRUX_ERR_INVALID_STATE && other.reserved == 42);
+    assert(starts == 1);
+}
+/* The port refuses settings that it cannot change: no owner, and no second try. */
+static void hand_over_refused(void)
+{
+    crux_watchdog_t w = {42};
+    crux_system_status_t s;
+    hand_over = true;
+    running = true;
+    start_result = CRUX_ERR_IO;
+    assert(crux_watchdog_start(2000, &w) == CRUX_ERR_IO && w.reserved == 42);
+    assert(crux_system_status_get(&s) == CRUX_OK && s.watchdog_state == CRUX_WATCHDOG_FAULTED);
+    assert(s.watchdog_status == CRUX_ERR_IO && s.watchdog_timeout_ms == 0);
+    start_result = CRUX_OK;
+    assert(crux_watchdog_start(2000, &w) == CRUX_ERR_INVALID_STATE && w.reserved == 42);
+    assert(starts == 1 && feeds == 0);
+}
+/* A watchdog that has already expired is a fault, not something to take over. */
+static void hand_over_expired(void)
+{
+    crux_watchdog_t w = {42};
+    hand_over = true;
+    running = true;
+    expired = true;
+    assert(crux_watchdog_start(2000, &w) == CRUX_ERR_IO && w.reserved == 42 && starts == 0);
 }
 static void start_failure(void)
 {
@@ -345,6 +391,9 @@ int main(int argc, char **argv)
                  {"lifecycle", lifecycle},
                  {"unready", unready},
                  {"prearmed", prearmed},
+                 {"hand_over_start", hand_over_start},
+                 {"hand_over_refused", hand_over_refused},
+                 {"hand_over_expired", hand_over_expired},
                  {"start_failure", start_failure},
                  {"post_failure", post_failure},
                  {"lock_failure", lock_failure},

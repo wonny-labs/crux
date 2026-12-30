@@ -36,6 +36,10 @@ static bool pending_at_reboot;
 
 /* Real Zephyr driver dispatch and mutexes; only physical effects are doubled. */
 static bool running, ready = true;
+/* What the bootloader set: modes that the provider accepts, and the time. fed_ms is the time that
+ * the counter runs with, which a feed takes over, as on the hardware. */
+static bool settings_accepted = true, time_is_stuck;
+static uint32_t set_ms, fed_ms;
 static int install_result, setup_result, feed_result;
 static unsigned installs, setups, feeds, disables, clears;
 static struct wdt_timeout_cfg installed;
@@ -62,8 +66,10 @@ static int setup(const struct device *dev, uint8_t options)
     ARG_UNUSED(dev);
     ++setups;
     setup_options = options;
-    if (setup_result == 0)
+    if (setup_result == 0) {
         running = true;
+        set_ms = time_is_stuck ? set_ms : installed.window.max;
+    }
     return setup_result;
 }
 static int feed(const struct device *dev, int channel)
@@ -71,6 +77,7 @@ static int feed(const struct device *dev, int channel)
     ARG_UNUSED(dev);
     zassert_equal(channel, 0);
     ++feeds;
+    fed_ms = set_ms;
     return feed_result;
 }
 static int disable(const struct device *dev)
@@ -91,6 +98,11 @@ const struct device *__wrap_crux_watchdog_zephyr_device(void)
 bool __wrap_crux_watchdog_zephyr_running(void)
 {
     return running;
+}
+bool __wrap_crux_watchdog_zephyr_settings(uint32_t *timeout_ms)
+{
+    *timeout_ms = set_ms;
+    return settings_accepted;
 }
 static bool override_cause;
 static uint32_t supported, cause;
@@ -169,6 +181,8 @@ ZTEST(system, test_private_native_mappings)
     ready = true;
     running = false;
     system_watchdog_probe_t probe;
+    zassert_equal(crux_watchdog_hand_over_allowed(),
+                  IS_ENABLED(CONFIG_CRUX_SYSTEM_WATCHDOG_HAND_OVER));
     zassert_equal(crux_watchdog_validate_timeout(499), CRUX_ERR_OUT_OF_RANGE);
     zassert_equal(crux_watchdog_validate_timeout(750), CRUX_ERR_NOT_SUPPORTED);
     zassert_equal(crux_watchdog_validate_timeout(64000), CRUX_OK);
@@ -200,12 +214,56 @@ ZTEST(system, test_private_native_mappings)
     zassert_equal(disables, 0);
     running = false;
 }
+#if defined(CONFIG_CRUX_SYSTEM_WATCHDOG_HAND_OVER)
+static void bootloader_started_it(void)
+{
+    installs = setups = feeds = disables = 0;
+    install_result = setup_result = feed_result = 0;
+    ready = settings_accepted = running = true;
+    time_is_stuck = false;
+    set_ms = fed_ms = 120000;
+}
+ZTEST(system, test_native_hand_over)
+{
+    zassert_true(crux_watchdog_hand_over_allowed());
+    bootloader_started_it();
+    zassert_equal(crux_watchdog_impl_start(2000), CRUX_OK);
+    zassert_equal(fed_ms, 2000, "the feed comes after the new time");
+    zassert_equal(installs, 1);
+    zassert_equal(setups, 1);
+    zassert_equal(feeds, 1);
+    zassert_equal(setup_options, WDT_OPT_PAUSE_HALTED_BY_DBG);
+    zassert_equal(disables, 0);
+
+    bootloader_started_it();
+    settings_accepted = false;
+    zassert_equal(crux_watchdog_impl_start(2000), CRUX_ERR_IO);
+    zassert_equal(installs + setups + feeds + disables, 0, "a refused watchdog is left alone");
+    zassert_equal(fed_ms, 120000);
+
+    bootloader_started_it();
+    time_is_stuck = true;
+    zassert_equal(crux_watchdog_impl_start(2000), CRUX_ERR_IO);
+    bootloader_started_it();
+    feed_result = -EIO;
+    zassert_equal(crux_watchdog_impl_start(2000), CRUX_ERR_IO);
+    bootloader_started_it();
+    setup_result = -EIO;
+    zassert_equal(crux_watchdog_impl_start(2000), CRUX_ERR_IO);
+    zassert_equal(feeds + disables, 0);
+}
+#endif
+/* One start per boot: with the hand-over option, the watchdog runs already in this episode. */
 ZTEST(system, test_public_boot_episode)
 {
+    const unsigned start_feeds = IS_ENABLED(CONFIG_CRUX_SYSTEM_WATCHDOG_HAND_OVER) ? 1 : 0;
     installs = setups = feeds = 0;
     install_result = setup_result = feed_result = 0;
+    settings_accepted = true;
+    time_is_stuck = false;
+    set_ms = 120000;
     ready = false;
-    running = false;
+    running = IS_ENABLED(CONFIG_CRUX_SYSTEM_WATCHDOG_HAND_OVER);
     irq_offload(irq_check, NULL);
     crux_watchdog_t owner = {42};
     zassert_equal(crux_watchdog_start(2000, &owner), CRUX_ERR_NOT_READY);
@@ -281,6 +339,10 @@ ZTEST(system, test_public_boot_episode)
     zassert_equal(crux_watchdog_start(2000, &owner), CRUX_ERR_INVALID_STATE);
     zassert_equal(owner.reserved, 1);
     zassert_equal(installs, 1);
+    zassert_equal(feeds, start_feeds);
+    zassert_equal(crux_system_status_get(&status), CRUX_OK);
+    zassert_equal(status.watchdog_state, CRUX_WATCHDOG_ACTIVE);
+    zassert_equal(status.watchdog_timeout_ms, 2000);
     zassert_equal(crux_watchdog_feed(owner), CRUX_OK);
     feed_result = -EIO;
     zassert_equal(crux_watchdog_feed(owner), CRUX_ERR_IO);

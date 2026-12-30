@@ -104,6 +104,15 @@ crux_status_t crux_system_reset(void);
  * returns CRUX_ERR_INVALID_STATE, so this error alone does not show that another owner started it.
  * A second caller is found only at run time. crux_system_status_get() shows the watchdog state but
  * not its owner, and reserves nothing.
+ *
+ * A watchdog that runs before this call, for example because the bootloader started it, is
+ * refused by default with CRUX_ERR_IO. A provider option can allow the start to take it over
+ * (Zephyr: CONFIG_CRUX_SYSTEM_WATCHDOG_HAND_OVER). The start then sets timeout_ms and feeds at
+ * once, and never stops the watchdog. It returns CRUX_ERR_IO, and no start is possible until the
+ * next reset, when the running watchdog has settings that differ from the provider's and cannot be
+ * changed, or when it does not take timeout_ms. The watchdog then runs on and resets the device.
+ * The time that the bootloader set runs until this call: call it before any wait that can be
+ * longer.
  * @param timeout_ms Requested interval; the supported range and step are provider-specific.
  * @param[out] out Caller-owned writable storage; assigned only on success and unchanged
  * on every returned error. Its previous value is not read; NULL is INVALID_ARGUMENT.
