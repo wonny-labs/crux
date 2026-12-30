@@ -190,7 +190,7 @@ script's "archive ok" line compares that tree, and the archive's download SHA-25
 
 For the remote syslog output, `CONFIG_CRUX_SYSLOG`, the first Crux component that is a TLS client
 ([contract](logging-contract.md#remote-syslog)). It is Experimental and off by default. **Conclusion: no CVE of 5.9.6
-reaches it.** Read and run on 28 and 29 December 2026 with 5.9.6 at the pin of section 1. These rows of section 2 depend
+reaches it.** Read and run on 28 to 30 December 2026 with 5.9.6 at the pin of section 1. These rows of section 2 depend
 on the role:
 
 | CVE | What the client does | Applies |
@@ -209,6 +209,7 @@ wolfSSL's defaults are not enough for this client, so it sets these itself:
 | --- | --- | --- | --- |
 | The session cache keeps the last six sessions, with their keys and up to 208 bytes of heap each in the test | `wolfSSL_CTX_set_session_cache_mode()` with `WOLFSSL_SESS_CACHE_OFF` for its own context | Each connection checks the certificate again, and no keys of an ended connection stay in memory | Documented but optional: wolfSSL `ssl_sess.c` |
 | RSA keys from 1024 bits | At least 2048 bits. For authorities `wolfSSL_CTX_SetMinRsaKey_Sz()`; for the server's own key also a check of the key that `wc_ParseCert()` reads | A server that a fingerprint accepts passes wolfSSL's own check, and wolfSSL compares whole bytes | Standard: [RFC 9325](https://www.rfc-editor.org/rfc/rfc9325) section 4.5. The second check is project-specific |
+| SHA-1 is on, so an authority's SHA-1 signature on a certificate counts | With authorities, the verify callback reads the signature algorithm of every certificate that the server sent, and refuses SHA-1, also inside RSA-PSS. A configured authority is left out | A forged certificate with the same SHA-1 would be trusted. `NO_SHA` would take SHA-1 from every user of wolfSSL in the image | Standard: [RFC 9325](https://www.rfc-editor.org/rfc/rfc9325) section 4.5, and [RFC 8446](https://www.rfc-editor.org/rfc/rfc8446) section 4.4.2.4 for the exception. The check in the callback is project-specific, because wolfSSL has no setting for it. The client reads the RSA-PSS parameters itself, because wolfSSL marks its own function for that as internal |
 | The time since the start as the time for certificate dates | Crux Time, with `wc_SetTimeCb()`, for all users of wolfSSL in the image | Zephyr's clock is not the one that Crux sets | Documented but optional: wolfSSL `asn_public.h` |
 
 In the test on `native_sim` (64-bit) a connection used 9.6 kB of wolfSSL heap at its peak with one ECDSA server
@@ -223,17 +224,15 @@ certificate, or an authority that is fetched and not built in or set by an admin
 thread is not measured, nor heap and time on a 32-bit target. Revocation is not checked.
 CI does not build this client, because it does not fetch wolfSSL.
 
-**Limits that come from wolfSSL** (**Verified** in the 5.9.6 source; only the first has a test):
+**Limits that come from wolfSSL** (**Verified** in the 5.9.6 source; the last has no test):
 
 - **Authority keys.** wolfSSL compares the length of the encoded RSA key, which is about 14 bytes longer than the
   modulus (`ssl_certman.c:3280-3295`, `internal.c:19635-19660`). So an authority key from about 1940 bits passes. That
   matters only in an image with `WOLFSSL_SP_MATH_ALL`: by default wolfSSL cannot use a key of such a size. The test
   shows that 1024 bits are refused in both.
-- **SHA-1.** The Zephyr module leaves SHA-1 on (`zephyr/user_settings.h`), so an authority's SHA-1 signature on a
-  certificate is accepted, which RFC 9325 section 4.5 forbids. A fingerprint does not depend on it.
 - **A copied certificate without its key.** wolfSSL refuses such a server: in TLS 1.3 a `Finished` without a
   `CertificateVerify` (`tls13.c:16140-16150`), in TLS 1.2 a key exchange that the certificate's key did not sign
-  (`internal.c:41078`, `ssl_api_hs.c:652-656`).
+  (`internal.c:41078`, `ssl_api_hs.c:652-656`). The test covers a signature by another key, not a missing one.
 - **Heap before the check.** Whoever answers at the server's address can make wolfSSL hold a certificate message of up
   to about 18.5 kB (`MAX_CERTIFICATE_SZ`, `wolfssl/internal.h:2270`) and a record of up to 16 kB before the client has
   checked it. If the heap is too small, the attempt fails and the next one follows.

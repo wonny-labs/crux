@@ -74,7 +74,8 @@ typedef struct {
     size_t fingerprint_count; /**< At most CRUX_SYSLOG_TRUST_MAX. */
 
     /** A server is accepted when its certificate leads to one of these, is valid now and has the
-     * server name. Needs a set clock: until then there is no connection. */
+     * server name. SHA-1 signatures on the certificates that it sends are refused. Needs a set
+     * clock: until then there is no connection. */
     const crux_syslog_certificate_t *authorities;
     size_t authority_count; /**< At most CRUX_SYSLOG_TRUST_MAX. */
 } crux_syslog_config_t;

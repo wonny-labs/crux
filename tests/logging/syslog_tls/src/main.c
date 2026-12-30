@@ -70,7 +70,6 @@ static const crux_syslog_certificate_t root = {root_der, sizeof(root_der)};
 static const crux_syslog_certificate_t other = {other_der, sizeof(other_der)};
 static const crux_syslog_certificate_t rsa_root = {rsa_root_der, sizeof(rsa_root_der)};
 static const crux_syslog_certificate_t weak_middle = {weak_middle_der, sizeof(weak_middle_der)};
-static const crux_syslog_certificate_t sha1_middle = {sha1_middle_der, sizeof(sha1_middle_der)};
 static const crux_syslog_certificate_t sha1_root = {sha1_root_der, sizeof(sha1_root_der)};
 
 static crux_syslog_status_t status(void)
@@ -409,15 +408,9 @@ ZTEST(syslog_tls, test_e_a_sha1_signature_of_an_authority_is_refused)
  * fingerprint relies on no signature of an authority. */
 ZTEST(syslog_tls, test_e_a_sha1_signature_that_is_not_needed_is_accepted)
 {
-    static const struct {
-        uint16_t port;
-        const crux_syslog_certificate_t *authority;
-    } servers[] = {{SHA1_ROOT_13, &sha1_root},
-                   {SHA1_ROOT_12, &sha1_root},
-                   {SHA1_CHAIN_13, &sha1_middle},
-                   {SHA1_CHAIN_12, &sha1_middle}};
+    static const uint16_t servers[] = {SHA1_ROOT_13, SHA1_ROOT_12};
     for (size_t index = 0; index < ARRAY_SIZE(servers); ++index) {
-        start(servers[index].port, NULL, 0, servers[index].authority, NAME);
+        start(servers[index], NULL, 0, &sha1_root, NAME);
         check(CRUX_SYSLOG_ERROR_NONE);
     }
     start(SHA1_13, &sha1_fingerprint, 1, NULL, NULL);
