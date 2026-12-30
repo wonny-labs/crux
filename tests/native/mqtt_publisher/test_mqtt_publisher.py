@@ -66,6 +66,11 @@ class Broker(threading.Thread):
         self.context.load_cert_chain(FOLDER / f"{chain}.crt", FOLDER / f"{chain}.key")
         if version:
             self.context.minimum_version = self.context.maximum_version = version
+        if mode == "no-connack":
+            # A TLS 1.3 session ticket with no data after it makes zsock_poll spin on the native socket offload:
+            # nsos_adapt_poll_update() of Zephyr v4.5.0 keeps an old POLLIN when nothing is left to read, and
+            # simulated time then stands still. Zephyr's own TCP checks its receive queue again instead.
+            self.context.num_tickets = 0
         self.listener = socket.create_server(("127.0.0.1", PORT))
         self.listener.settimeout(20)
         self.start()
