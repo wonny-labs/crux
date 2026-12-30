@@ -4,7 +4,7 @@
 
 This sample shows a firmware developer how to publish an MQTT message over TLS (Transport Layer Security).
 It uses Zephyr's own [MQTT client](https://docs.zephyrproject.org/latest/connectivity/networking/api/mqtt.html) and TLS sockets with Mbed TLS; Crux adds no MQTT interface.
-The board image is only built: it has never run on a board.
+The board image is compile-only: there is no physical test evidence for it.
 
 The application sets a static address, connects to one broker, publishes one message with QoS 1, waits for its acknowledgement and disconnects.
 It reports success once the broker acknowledged the message, also if the disconnect fails.
