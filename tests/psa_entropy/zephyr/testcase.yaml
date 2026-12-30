@@ -11,5 +11,7 @@ tests:
       - CONFIG_CRUX_FAIL_CLOSED_ENTROPY=y
       - CONFIG_CRUX_TEST_ENTROPY_FAILS=y
   crux.psa_entropy.upstream_fallback.failing_read:
+    # The Crux module of the workspace applies the correction to every image on this route.
+    extra_args: CRUX_MBEDTLS_ENTROPY_CONTROL=ON
     extra_configs:
       - CONFIG_CRUX_TEST_ENTROPY_FAILS=y

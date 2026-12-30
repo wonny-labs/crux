@@ -192,6 +192,24 @@ if(CONFIG_ENTROPY_MCUX_TRNG)
     include("${CMAKE_CURRENT_LIST_DIR}/entropy_mcux_trng_lock.cmake")
 endif()
 
+# Every image whose PSA random source is the legacy RNG over the entropy driver gets the build-local copy of
+# Zephyr's Mbed TLS entropy glue, which returns the error of a failed read. A source it does not know stops the
+# configuration. The call runs at the end of the application's directory, because a workspace may add the Mbed TLS
+# module after this one. CRUX_MBEDTLS_ENTROPY_CONTROL keeps Zephyr's source, for the negative control of
+# tests/psa_entropy/zephyr only.
+if(CONFIG_MBEDTLS_PSA_DRIVER_GET_ENTROPY)
+    if(CRUX_MBEDTLS_ENTROPY_CONTROL)
+        if(NOT CONFIG_BOARD_NATIVE_SIM)
+            message(FATAL_ERROR "CRUX_MBEDTLS_ENTROPY_CONTROL is a native_sim test fixture setting "
+                "and is refused on any other board")
+        endif()
+    else()
+        include("${CMAKE_CURRENT_LIST_DIR}/../cmake/CruxMbedtlsEntropy.cmake")
+        cmake_language(EVAL CODE
+            "cmake_language(DEFER DIRECTORY [[${CMAKE_SOURCE_DIR}]] CALL crux_mbedtls_fail_closed_entropy)")
+    endif()
+endif()
+
 if(CONFIG_CRUX_FS_RELIANCE_EDGE)
     add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/fs/reliance_edge"
         "${CMAKE_CURRENT_BINARY_DIR}/fs_reliance_edge")

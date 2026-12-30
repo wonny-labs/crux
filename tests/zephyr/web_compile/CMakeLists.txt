@@ -9,6 +9,18 @@ target_link_libraries(app PRIVATE crux_web_adapter)
 target_compile_options(app PRIVATE -Wall -Wextra -Werror)
 crux_web_routes(app SOURCES src/routes.c ZEPHYR_RESOURCES REVIEWED reviewed-routes.txt)
 
+# This image selects the web adapter and no Access. The Crux module replaces Zephyr's Mbed TLS entropy source in it
+# all the same, at the end of this directory, so the check runs after that call.
+function(web_compile_check_entropy_source)
+  get_property(source GLOBAL PROPERTY CRUX_MBEDTLS_FAIL_CLOSED_ENTROPY_SOURCE)
+  if(NOT source)
+    message(FATAL_ERROR "The image compiles Zephyr's own Mbed TLS entropy source")
+  endif()
+endfunction()
+if(CONFIG_MBEDTLS)
+  cmake_language(DEFER CALL web_compile_check_entropy_source)
+endif()
+
 # The session module and its PSA ports, compiled for the target and not linked: an image also
 # needs the Access core and its store, which a product composition brings.
 include(${CRUX_ROOT}/components/web/session/sources.cmake)
