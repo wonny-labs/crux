@@ -23,6 +23,9 @@
  * service and the update agent (crux_file_service_start(), crux_update_start()) before the command
  * line.
  *
+ * `update recovery`, which asks for the bootloader's serial recovery at the next restart, is not in
+ * the table below. CONFIG_CRUX_UPDATE_AGENT_RECOVERY_REQUEST adds it as a record of its own.
+ *
  * On Zephyr the commands are in the image as the module record crux_update_agent, which a
  * composition collects with the other records (crux_cli_zephyr_modules(), <crux/cli_zephyr.h>).
  * Do not also pass the table below to crux_cli_init(): it refuses a command that is there twice.
@@ -39,7 +42,7 @@
 extern "C" {
 #endif
 
-/** Permission of `update apply`, `update confirm`, `update acknowledge` and `update cancel`. */
+/** Permission of `update apply`, `confirm`, `acknowledge`, `cancel` and `recovery`. */
 #define CRUX_UPDATE_PERMISSION_INSTALL "update.install"
 /** Permission of `update status`. */
 #define CRUX_UPDATE_PERMISSION_READ "update.read"

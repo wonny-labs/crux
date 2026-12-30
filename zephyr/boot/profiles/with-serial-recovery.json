@@ -1,0 +1,44 @@
+{
+  "name": "with-serial-recovery",
+  "status": "defined",
+  "description": "A development or qualification build whose MCUboot has serial recovery: the rules of bench, with recovery on, over a UART only, and entered only when no image starts or when the application requests it. Not a profile for shipped units, where recovery is off by default, and not the qualification profile. MCUboot's own counter check may be on or off. A profile cannot hold numbers or conditions: scripts/check-secure-boot-settings.py --allow-serial-recovery checks the time limit of a session and the options of the flash-disk driver. Read by scripts/check-boot-profile.py.",
+  "checks": ["signature-validation", "update-counter"],
+  "mcuboot": {
+    "forbidden": {
+      "CONFIG_BOOT_SERIAL_CDC_ACM": "a serial recovery transport (MCUboot Kconfig.serial_recovery)",
+      "CONFIG_MCUBOOT_SERIAL_DIRECT_IMAGE_UPLOAD": "serial recovery uploads to a chosen slot (MCUboot Kconfig.serial_recovery)",
+      "CONFIG_BOOT_SERIAL_ENTRANCE_GPIO": "a pin enters serial recovery (MCUboot Kconfig.serial_recovery)",
+      "CONFIG_BOOT_SERIAL_WAIT_FOR_DFU": "MCUboot waits for serial recovery commands at every boot (MCUboot Kconfig.serial_recovery)",
+      "CONFIG_BOOT_SERIAL_PIN_RESET": "a pin reset enters serial recovery (MCUboot Kconfig.serial_recovery)",
+      "CONFIG_BOOT_MGMT_ECHO": "a serial recovery management command (MCUboot Kconfig.serial_recovery)",
+      "CONFIG_ENABLE_MGMT_PERUSER": "system-specific serial recovery management commands (MCUboot Kconfig.serial_recovery)",
+      "CONFIG_BOOT_MGMT_MCUMGR_PARAMS": "a serial recovery management command that recovery does not need (MCUboot Kconfig.serial_recovery)",
+      "CONFIG_BOOT_SERIAL_IMG_GRP_SLOT_INFO": "a serial recovery management command that recovery does not need (MCUboot Kconfig.serial_recovery)",
+      "CONFIG_BOOT_USB_DFU": "MCUboot writes an image to a slot over USB, outside the normal slot boot path, like serial recovery (MCUboot boot/zephyr/Kconfig)",
+      "CONFIG_BOOT_USB_DFU_WAIT": "MCUboot waits for USB DFU at every boot (MCUboot boot/zephyr/Kconfig)",
+      "CONFIG_BOOT_USB_DFU_GPIO": "a pin enters USB DFU (MCUboot boot/zephyr/Kconfig)",
+      "CONFIG_BOOT_USB_DFU_NO_APPLICATION": "MCUboot enters USB DFU when no image starts (MCUboot boot/zephyr/Kconfig)",
+      "CONFIG_BOOT_USB_DFU_PERMANENT_DOWNLOAD": "USB DFU confirms an image that never ran (MCUboot boot/zephyr/Kconfig)",
+      "CONFIG_BOOT_FIRMWARE_LOADER": "MCUboot runs a loader image from the secondary slot on an error or when the boot mode forces it, outside the normal slot boot path, like serial recovery (MCUboot boot/zephyr/Kconfig)",
+      "CONFIG_SHELL": "a Zephyr shell in the bootloader, which has no login (Zephyr subsys/shell/Kconfig)"
+    },
+    "required": {
+      "CONFIG_MCUBOOT_SERIAL": "this profile is for a bootloader with serial recovery; use bench without it (MCUboot Kconfig.serial_recovery)",
+      "CONFIG_BOOT_SERIAL_UART": "a UART is the only transport of serial recovery (MCUboot Kconfig.serial_recovery)",
+      "CONFIG_BOOT_SERIAL_BOOT_MODE": "the retained boot mode opens a session with a time limit, for a request of the application and when no image starts (MCUboot Kconfig.serial_recovery)",
+      "CONFIG_BOOT_SERIAL_NO_APPLICATION": "MCUboot opens a session when no image starts and the boot mode cannot be stored (MCUboot Kconfig.serial_recovery)",
+      "CONFIG_BOOT_SERIAL_IMG_GRP_IMAGE_STATE": "a client marks the uploaded image with it; with revert, MCUboot erases an image without a mark (MCUboot Kconfig.serial_recovery)",
+      "CONFIG_CRUX_BOOT_RESTART_WITHOUT_IMAGE": "a unit without an image restarts and tries again, and every session checks the images in the slots (zephyr/boot/hooks/Kconfig)",
+      "CONFIG_BOOT_SIGNATURE_TYPE_ECDSA_P256": "MCUboot checks ECDSA P-256 signatures: a signature type must be chosen, and the key checks of this profile read P-256 keys only, so an RSA or Ed25519 key would escape them (MCUboot boot/zephyr/Kconfig, choice BOOT_SIGNATURE_TYPE)"
+    }
+  },
+  "application": {
+    "forbidden": {
+      "CONFIG_SHELL": "a Zephyr shell, which has no login; use the Crux serial console with its login, CONFIG_CRUX_CLI_CONSOLE (docs/cli-contract.md)"
+    }
+  },
+  "keys": {
+    "published-test-keys": "forbidden",
+    "development-keys": "forbidden"
+  }
+}

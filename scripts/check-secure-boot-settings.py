@@ -10,7 +10,8 @@ It reads the resolved `.config` of the two images of a sysbuild product build, M
 2. MCUboot does not validate signatures: CONFIG_BOOT_SIGNATURE_TYPE_NONE=y, or CONFIG_BOOT_VALIDATE_SLOT0 is not
    y. The second option matters in the swap and overwrite modes; RAM load and direct XIP validate the image they
    boot whatever it says, and the rule keeps it on so that a change of mode cannot drop the check;
-3. MCUboot serial recovery is on: CONFIG_MCUBOOT_SERIAL=y;
+3. MCUboot serial recovery is on: CONFIG_MCUBOOT_SERIAL=y. With --allow-serial-recovery it may be on, and the
+   check fails when one of its settings is unsafe (see below);
 4. MCUboot trusts or holds a published MCUboot test key: the check of zephyr/boot/make_emmc_boot_image.py, which
    also refuses a key path that is relative or cannot be read;
 5. MCUboot trusts fewer than two different keys, the active and the standby key. The keys of
@@ -18,6 +19,16 @@ It reads the resolved `.config` of the two images of a sysbuild product build, M
    own public key count once. An entry from which no single P-256 point can be read is refused. The key list is
    also refused with CONFIG_BOOT_HW_KEY, CONFIG_BOOT_BUILTIN_KEY or CONFIG_BOOT_BYPASS_KEY_MATCH, which MCUboot
    says it does not work with.
+
+--allow-serial-recovery is for development and qualification builds. A session then opens on a UART only, when no
+image starts or when the application requests it (CONFIG_BOOT_SERIAL_NO_APPLICATION, CONFIG_BOOT_SERIAL_BOOT_MODE),
+and, if the boot mode can be stored, it ends after at most 15 minutes without a command (CONFIG_CRUX_BOOT_RESTART_WITHOUT_IMAGE,
+CONFIG_BOOT_SERIAL_INACTIVITY_TIMEOUT). An uploaded image can be marked (CONFIG_BOOT_SERIAL_IMG_GRP_IMAGE_STATE).
+Every other way in, USB DFU, an upload to a chosen slot and the extra commands are refused, and a bootloader on the
+flash-disk driver may erase in a session only. A pass does not clear a unit for shipping: recovery is off there by
+default. To switch it on, a product needs MCUboot 2.5.2 or later with its security counter check on
+(CONFIG_MCUBOOT_HW_DOWNGRADE_PREVENTION) and a written risk assessment that accepts the open port. The check names the
+counter check when it is off. It cannot see the version of MCUboot or the risk assessment.
 
 Sysbuild sets MCUboot's CONFIG_BOOT_SIGNATURE_KEY_FILE from SB_CONFIG_BOOT_SIGNATURE_KEY_FILE, so the MCUboot
 .config names the keys that the bootloader embeds. The option names and their sources are listed in
@@ -29,7 +40,7 @@ check derives none. The check reads files only: it builds, signs, programs and b
 images were configured, not how the bootloader behaves on a board. No CI job runs it on a build yet; a product
 runs it on its release build.
 
-Usage: scripts/check-secure-boot-settings.py --mcuboot-config FILE --app-config FILE
+Usage: scripts/check-secure-boot-settings.py --mcuboot-config FILE --app-config FILE [--allow-serial-recovery]
 Exit status: 0 every rule passed, 1 a rule failed, 2 the check cannot run (a file missing, unreadable or without a
 single CONFIG_ option, or zephyr/boot/make_emmc_boot_image.py missing).
 """
@@ -68,6 +79,37 @@ COUNTER = "CONFIG_CRUX_UPDATE_AGENT_COUNTER"
 SIGNATURE_NONE = "CONFIG_BOOT_SIGNATURE_TYPE_NONE"
 VALIDATE_PRIMARY = "CONFIG_BOOT_VALIDATE_SLOT0"
 SERIAL_RECOVERY = "CONFIG_MCUBOOT_SERIAL"
+# MCUboot boot/zephyr/Kconfig.serial_recovery, and the options of zephyr/boot/hooks and zephyr/drivers/flash here.
+RECOVERY_REQUIRED = {
+    "CONFIG_BOOT_SERIAL_UART": "a UART is the only transport that this check allows",
+    "CONFIG_BOOT_SERIAL_BOOT_MODE": "without it no session has a time limit",
+    "CONFIG_BOOT_SERIAL_NO_APPLICATION": "without it MCUboot can stop with no way to repair the unit",
+    "CONFIG_BOOT_SERIAL_IMG_GRP_IMAGE_STATE": "without it nobody can mark an uploaded image, and MCUboot with revert "
+                                              "erases an image without a mark",
+    "CONFIG_CRUX_BOOT_RESTART_WITHOUT_IMAGE": "without it a session can check the image in the RAM and not the one "
+                                              "in the slot, and a unit without an image waits without a limit",
+}
+RECOVERY_FORBIDDEN = {
+    "CONFIG_BOOT_SERIAL_CDC_ACM": "it opens serial recovery over USB",
+    "CONFIG_BOOT_SERIAL_ENTRANCE_GPIO": "a pin opens a session without a limit",
+    "CONFIG_BOOT_SERIAL_PIN_RESET": "every pin reset opens a session without a limit",
+    "CONFIG_BOOT_SERIAL_WAIT_FOR_DFU": "MCUboot accepts commands at every start",
+    "CONFIG_MCUBOOT_SERIAL_DIRECT_IMAGE_UPLOAD": "the sender chooses the slot that an upload replaces",
+    "CONFIG_BOOT_MGMT_ECHO": "it adds a command that recovery does not need",
+    "CONFIG_ENABLE_MGMT_PERUSER": "it adds commands that recovery does not need",
+    "CONFIG_BOOT_MGMT_MCUMGR_PARAMS": "it adds a command that recovery does not need",
+    "CONFIG_BOOT_SERIAL_IMG_GRP_SLOT_INFO": "it adds a command that recovery does not need",
+    **dict.fromkeys(("CONFIG_BOOT_USB_DFU", "CONFIG_BOOT_USB_DFU_WAIT", "CONFIG_BOOT_USB_DFU_GPIO",
+                     "CONFIG_BOOT_USB_DFU_NO_APPLICATION", "CONFIG_BOOT_USB_DFU_PERMANENT_DOWNLOAD"),
+                    "it is a second way to write an image, over USB (MCUboot boot/zephyr/Kconfig)"),
+}
+RECOVERY_LIMIT = "CONFIG_BOOT_SERIAL_INACTIVITY_TIMEOUT"
+# A choice of this project, as MCUboot sets no upper bound: the port has no login, so it stays open no longer than an
+# idle session of the management services does in the reference policy, 15 minutes (docs/management-in-a-product.md).
+RECOVERY_LIMIT_MAX_MS = 15 * 60 * 1000
+FLASH_DISK = "CONFIG_CRUX_FLASH_DISK"
+FLASH_DISK_REQUIRED = ("CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE", "CONFIG_CRUX_FLASH_DISK_ERASE_IN_RECOVERY")
+MCUBOOT_COUNTER = "CONFIG_MCUBOOT_HW_DOWNGRADE_PREVENTION"
 KEY_FILE = "CONFIG_BOOT_SIGNATURE_KEY_FILE"
 # MCUboot boot/zephyr/Kconfig, help of BOOT_SIGNATURE_KEY_FILE: "Multi-key mode is mutually exclusive with
 # BOOT_HW_KEY, BOOT_BUILTIN_KEY, and BOOT_BYPASS_KEY_MATCH."
@@ -97,11 +139,31 @@ def validation_problems(config):
     return problems
 
 
-def serial_recovery_problems(config):
+def serial_recovery_problems(config, allowed=False):
     if config.get(SERIAL_RECOVERY, "n") != "n":
+        if allowed:
+            return recovery_setting_problems(config)
         return [f"{SERIAL_RECOVERY}=y: MCUboot serial recovery accepts images and commands over a serial port. "
                 "Build the product's MCUboot without it"]
     return []
+
+
+def recovery_setting_problems(config):
+    """What is unsafe in the settings of a bootloader that may have serial recovery."""
+    problems = [f"{option} is not y: {reason}" for option, reason in RECOVERY_REQUIRED.items()
+                if config.get(option) != "y"]
+    problems += [f"{option}=y: {reason}" for option, reason in RECOVERY_FORBIDDEN.items()
+                 if config.get(option, "n") != "n"]
+    limit = config.get(RECOVERY_LIMIT, "")
+    if not limit.isdecimal() or int(limit) == 0:
+        problems.append(f"{RECOVERY_LIMIT} is not above 0: a session would wait for commands without a limit")
+    elif int(limit) > RECOVERY_LIMIT_MAX_MS:
+        problems.append(f"{RECOVERY_LIMIT} is above {RECOVERY_LIMIT_MAX_MS}: a port without a login would stay open "
+                        "for more than 15 minutes without a command")
+    if config.get(FLASH_DISK) == "y":
+        problems += [f"{option} is not y: the bootloader may erase a slot in a recovery session only"
+                     for option in FLASH_DISK_REQUIRED if config.get(option) != "y"]
+    return problems
 
 
 def _element(data):
@@ -246,8 +308,8 @@ def trusted_key_problems(config):
     return problems
 
 
-def bootloader_problems(config):
-    return (validation_problems(config) + serial_recovery_problems(config)
+def bootloader_problems(config, allow_serial_recovery=False):
+    return (validation_problems(config) + serial_recovery_problems(config, allow_serial_recovery)
             + EMMC_TOOL.test_key_problems(config) + trusted_key_problems(config))
 
 
@@ -274,24 +336,34 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--mcuboot-config", required=True, type=Path, help="<build>/mcuboot/zephyr/.config")
     parser.add_argument("--app-config", required=True, type=Path, help="<build>/<application>/zephyr/.config")
+    parser.add_argument("--allow-serial-recovery", action="store_true",
+                        help="accept MCUboot serial recovery with safe settings, for a build that does not ship")
     arguments = parser.parse_args(argv)
     if EMMC_TOOL is None:
         print(f"secure-boot settings check: {EMMC_TOOL_PATH} is missing; run the check from a complete Crux "
               "checkout.", file=sys.stderr)
         return 2
-    failures = []
-    for path, check in ((arguments.mcuboot_config, bootloader_problems),
+
+    def check_bootloader(config):
+        return bootloader_problems(config, arguments.allow_serial_recovery)
+
+    failures, configs = [], []
+    for path, check in ((arguments.mcuboot_config, check_bootloader),
                         (arguments.app_config, application_problems)):
         config, problem = read_config(path)
         if problem:
             print(f"secure-boot settings check: {problem}", file=sys.stderr)
             return 2
+        configs.append(config)
         failures.extend(f"{path}: {error}" for error in check(config))
     if failures:
         for failure in failures:
             print(f"secure-boot settings check failed: {failure}", file=sys.stderr)
         return 1
     print("Secure-boot settings: passed (configuration read only, not booted).")
+    if configs[0].get(SERIAL_RECOVERY) == "y":
+        print("Allowed with serial recovery on: not cleared for shipping."
+              + ("" if configs[0].get(MCUBOOT_COUNTER) == "y" else f" {MCUBOOT_COUNTER} is off."))
     return 0
 
 

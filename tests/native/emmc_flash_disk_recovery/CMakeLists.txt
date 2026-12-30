@@ -1,0 +1,16 @@
+cmake_minimum_required(VERSION 3.20.0)
+get_filename_component(CRUX_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
+list(APPEND ZEPHYR_EXTRA_MODULES "${CRUX_ROOT}")
+include(${CRUX_ROOT}/tests/support/emmc_sim/emmc_sim.cmake)
+list(APPEND DTS_ROOT "${CRUX_ROOT}/tests/support/emmc_sim")
+# The two slots of the driver's own suite.
+set(DTC_OVERLAY_FILE "${CRUX_ROOT}/tests/native/emmc_flash_disk/app.overlay")
+find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
+project(crux_emmc_flash_disk_recovery C)
+# In place of MCUboot's library, which zephyr/boot/hooks links for the header with the statuses.
+add_library(MCUBOOT_BOOTUTIL INTERFACE)
+target_include_directories(MCUBOOT_BOOTUTIL INTERFACE "${CRUX_ROOT}/tests/support/mcuboot_stand_in")
+target_sources(app PRIVATE main.c)
+target_link_libraries(app PRIVATE MCUBOOT_BOOTUTIL)
+crux_emmc_sim_add(app)
+target_compile_options(app PRIVATE -Wall -Wextra -Werror)

@@ -388,6 +388,7 @@ Values are stable. A later change adds values and never reuses one. Projects use
 | 0x0A05 | `update.confirmed` | C | The running image was confirmed, by a command or, with no user, by the health check of a framework image |
 | 0x0A07 | `update.outcome` | C | At a start, an update is on trial or did not stay. [Below](#from-the-update-agent-port) |
 | 0x0A08 | `update.acknowledged` | C | The outcome of an update was cleared |
+| 0x0A09 | `update.recovery_request` | C | An operator asked for the bootloader's serial recovery at the next restart |
 | 0x0F00 | `event.unknown` | R | This component |
 | 0x0F01 | `event.lost` | R | This component, a line only |
 
@@ -510,6 +511,7 @@ Experimental, with the [update commands](update-agent-contract.md#update-command
 | `CANCELLED` | `update.cancelled` | `OK` | None | A cancel was accepted while an update ran. How that update ended is its own record. |
 | `CONFIRMED` | `update.confirmed` | `OK` | None | The running image was confirmed |
 | `ACKNOWLEDGED` | `update.acknowledged` | `OK` | None | `update acknowledge` cleared the outcome |
+| `RECOVERY_REQUESTED` | `update.recovery_request` | `OK`, or `FAILED` when the request could not be stored | None | A confirmed `update recovery`, which [an option](update-agent-contract.md#request-for-serial-recovery) adds |
 
 No record carries a file name, a path, an image byte, a key, a digest or a version.
 
