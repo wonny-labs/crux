@@ -42,7 +42,8 @@ enum {
  * maximum is N (project-specific reading of the specification; no other source). */
 #define BOOT_COUNTER_MAX 255u
 
-/* Why the supervisor, the fatal error handler or a restart (application or alarm) wrote it. */
+/* Why the supervisor, the fatal error handler or a restart (application or alarm) wrote the record.
+ */
 typedef enum {
     BOOT_FAULT_NONE = 0,     /* no record */
     BOOT_FAULT_DEADLINE = 1, /* a startup step passed its deadline; the name is the step */
