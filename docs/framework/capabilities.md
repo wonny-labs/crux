@@ -429,7 +429,7 @@ says what a file holds, when lines are written and what can be lost. This sectio
 | `log status` | Shows the state, the last error, the level, the messages written and dropped, how full the queue is, and the limits of the files. It never waits for the volume, so it does not show what the files take now | the status read permission | serial, SSH |
 | `log file on`, `log file off` | Turns the file log on or off, and saves it | `access.manage` | serial, SSH |
 | `log file level <error\|warn\|info\|debug>` | Sets the least severe level for the files (default `info`), and saves it. The console keeps its own | `access.manage` | serial, SSH |
-| `log file clear` | Removes the log files, and the lines kept in RAM. One that a reader holds open stays, and the answer counts it. One command removes 64 files at most and says when more are left | `access.manage` | serial, SSH |
+| `log file clear` | Removes the log files, and the [lines that a reset keeps](../logging-contract.md#lines-that-a-reset-keeps) in RAM. Lines that still wait to be written stay, and go into the next files. A file that a reader holds open stays, and the answer counts it. One command removes 64 files at most and says when more are left | `access.manage` | serial, SSH |
 
 `log file on`, `off`, `level` and `clear` use the volume and wait for as long as it hangs.
 
@@ -442,9 +442,15 @@ places for the parameters that an application registers (`<crux/app_management.h
 
 - Only a role with `access.manage` can do it. For any other user the command is unknown, and the configuration commands
   do not show the setting.
-- The files end with the line `file log off requested user=<name>`. The framework writes it within 500 ms before it
-  stops the file log. The line is missing when the volume takes longer, or when the level for the files is `error`.
-- Every start with the setting off logs `file log off: turned off`.
+- The files end with the line `file log off requested user=<name>`. Before it stops the file log, the framework waits
+  up to 500 ms for the line to be written. When the volume takes longer, a write that already runs can still bring it;
+  otherwise it waits in RAM like the lines below. With the level `error` for the files it is not written at all.
+- Messages logged while the file log is off wait in RAM, as far as the queue holds them
+  (`CONFIG_CRUX_LOG_FILE_QUEUE_BYTES`); when it is full, new ones are dropped and counted. The next `log file on` writes
+  them, also after `log file clear`. A restart loses them, except
+  [lines that a reset keeps](../logging-contract.md#lines-that-a-reset-keeps). `log status` shows how full the queue is.
+- Every start with the setting off logs `file log off: turned off`. When the file log could not run anyway, the start
+  logs that reason instead: `storage not available` or `volume too small`.
 - It covers the files only. Security events still go to the RAM ring, to the console log, and to a
   [remote syslog server](../logging-contract.md#remote-syslog) or an
   [event store](../security-event-contract.md#file-store) that the product adds. The framework starts neither, so an
@@ -452,7 +458,7 @@ places for the parameters that an application registers (`<crux/app_management.h
 - `log file level` takes security events out of the files too: `warn` those that succeeded, `error` all of them.
 
 **How long lines are kept.** The limit is a size and not a time: a new file replaces the oldest one. `log file off`
-removes nothing. `log file clear` and a factory reset do.
+removes nothing. `log file clear` and a factory reset remove the files.
 
 *Label:* a record of the stop, written before the stop, is *standard* practice: Linux's audit daemon ends its log with
 `AUDIT_DAEMON_END` ([event description](https://people.redhat.com/sgrubb/audit/system-lifecycle.txt)). The name in the

@@ -275,7 +275,8 @@ log_file_result_t crux_framework_log_file_enable(bool wanted)
     if (result == LOG_FILE_DONE) {
         atomic_store(&enabled, wanted);
         if (!wanted) {
-            /* The line that says who asked for it. It is lost when the volume takes longer. */
+            /* The line that says who asked for it. When the volume takes longer, a write that runs
+             * can still bring it, or it waits in RAM for the next start of the file log. */
             crux_framework_log_file_sync();
         }
 
