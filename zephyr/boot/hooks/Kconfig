@@ -28,3 +28,26 @@ config CRUX_BOOT_RESTART_WITHOUT_IMAGE
 	  report a restart by software, the unit opens recovery at the first failure. Where the driver
 	  says that it can, but the cause is missing after a restart, the unit restarts for ever and
 	  never opens recovery. Check it on the board.
+
+config CRUX_BOOT_WATCHDOG
+	bool "Bootloader image only: start the hardware watchdog"
+	depends on CRUX_MODULE
+	help
+	  A hang in MCUboot, or in a new image before it starts its own watchdog, then ends in a
+	  reset after BOOT_WATCHDOG_TIMEOUT_MS. For the watchdog of the devicetree alias watchdog0,
+	  which must be an nxp,imx-wdog.
+
+	  MCUboot can do this by itself, but on this watchdog only up to 64.5 s: Zephyr's driver
+	  refuses more, and MCUboot goes on with the watchdog off. This option adds the image's
+	  mcuboot_watchdog_setup(), so the image cannot have its own. It also pauses the watchdog
+	  while a debugger stops the processor.
+
+	  Nothing can stop the watchdog before the next reset. Do not set this option before every
+	  image that MCUboot can start feeds it, from its start and through each of its waits. An
+	  application with Crux System does not do that yet: crux_watchdog_start() returns
+	  CRUX_ERR_IO when the watchdog runs already. The unit would restart for ever, and a good
+	  new image would go back to the old one.
+
+	  It needs IS_BOOTLOADER, WATCHDOG and BOOT_WATCHDOG_INSTALL_TIMEOUT_AT_BOOT, and a time of
+	  500 to 128000 ms in steps of 500. The build stops otherwise, also with the 300000 ms that
+	  MCUboot sets by default.

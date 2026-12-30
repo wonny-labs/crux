@@ -213,6 +213,30 @@ By itself, MCUboot stops when it finds no image that it can start, or waits in s
 alternatives: a patch of `main.c`, which Crux would have to carry at each update; and a stored count of failures, a
 second record that can be lost or wrong.
 
+#### Watchdog from MCUboot on
+
+`CONFIG_CRUX_BOOT_WATCHDOG=y` in the bootloader starts the hardware watchdog of the devicetree alias `watchdog0`
+(`zephyr/boot/hooks/boot_watchdog.c`). It is off by default. **Do not use it with an application that uses Crux System
+yet:** `crux_watchdog_start()` returns `CRUX_ERR_IO` when a watchdog runs already, because
+[System health](design/system-health-design.md) does not take over a watchdog that it did not start. Nobody would feed
+it, and the unit would restart for ever. Nothing can stop the watchdog before the next reset.
+
+- **Why MCUboot's own setup is not enough:** Zephyr's driver for `nxp,imx-wdog` refuses more than 64.5 s
+  (`mcux_wdog_install_timeout()` in `drivers/watchdog/wdt_mcux_imx_wdog.c` compares the time in half seconds with 128).
+  MCUboot logs the error and starts the image with the watchdog off. The hardware counts 128 s.
+- **How:** the hook replaces MCUboot's weak `mcuboot_watchdog_setup()` and sets the registers with the vendor's driver.
+  MCUboot still feeds the watchdog through Zephyr's driver. The watchdog pauses while a debugger stops the processor.
+- **Time:** `CONFIG_BOOT_WATCHDOG_TIMEOUT_MS`, 500 to 128000 in steps of 500. The build stops otherwise, also with
+  MCUboot's default of 300000.
+- **Before an image may set it,** every image that MCUboot can start must feed the watchdog from its start and through
+  each of its waits, and Crux System must be able to take over a running watchdog.
+- **Not verified:** the watchdog on real hardware, and the longest time between two feeds in MCUboot.
+
+**Label:** replacing the weak function is *documented but optional* (`boot/zephyr/Kconfig` of the pinned MCUboot). The
+direct use of the vendor's driver is a *project-specific workaround* for the limit of Zephyr's driver. Rejected
+alternatives: a time of at most 64.5 s through Zephyr's driver, which leaves less time for a slow start; and a patch of
+that driver, which Crux would have to carry and which would change every image.
+
 ## How to run the tests
 
 The tests need `native_sim` and a Zephyr tree at the revision that `west.yml` pins. The driver cases above ran at that revision; the replay and the mutants ran on v4.4.2, and a run of them on the pinned revision is not recorded on this page. In a west workspace with the module discovered:
