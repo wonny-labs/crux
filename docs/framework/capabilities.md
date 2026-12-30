@@ -153,11 +153,23 @@ allow a restart at any time.
 | Log of the next start | `last restart alarm <time or ssh> <uptime in ms> in a row=<n> limit=<n>` |
 | Status item `device.last_fault` after the restart | `restart alarm <time or ssh> <uptime in ms>` |
 
-The reset waits while an operator has stopped the application, an update runs, a new image is on trial, an installed
-update waits for its restart, or network settings are being saved. An application in fault does not hold it back, and the
-restart starts it again. The reset does not count towards safe mode. After a restart that no operator asked for, or a
-fault, the device waits until it has run for 24 hours, so a hang that comes back causes about one reset a day. The
-reasons are in [specification section 4.3](design/framework-spec.md#43-runtime-supervision).
+The reset waits while one of these holds:
+
+- An operator has stopped the application, or a stop runs or waits. An application also stays stopped when a planned
+  reset did not happen; start it again, or restart the device.
+- An update runs, a new image is on trial, or an installed update waits for its restart.
+- The state of the update cannot be read, or the update agent did not start, so nobody knows whether the image is on
+  trial. While that lasts, the device never resets after an alarm, and an operator has to restart it.
+- Network settings are being saved.
+
+A save of the web configuration, an SFTP transfer and a change of an account do not hold it back. An application in fault
+does not either, and the restart starts it again.
+
+The reset does not count towards safe mode. When no successful boot came before it, it uses up one of the
+[restarts in a row](#health-supervision) of `crux_app_restart()` that do not count. After a restart that no operator
+asked for, after a fault, and when the start cannot tell, the device waits until it has run for 24 hours. A hang that
+comes back therefore causes about one reset a day. The reasons are in
+[specification section 4.3](design/framework-spec.md#43-runtime-supervision).
 
 ## Web management
 
@@ -456,8 +468,8 @@ GPL-3.0-or-later or commercial. A product builds it as [the template says](../..
   earlier step did, and then the server on `CONFIG_CRUX_SSH_PORT` (default 22); the other settings are the `CONFIG_CRUX_SSH_*` symbols
   (`framework/compose/ssh_start.c`). It also starts in safe mode. A refused start logs
   `ssh start refused at ...` and leaves the device running without SSH. The SSH threads have no task watchdog
-  channel: a server or a connection that makes no progress for 60 s raises an [alarm](#alarm-without-a-reset) and does not
-  reset the device.
+  channel: a server or a connection that makes no progress for 60 s raises an [alarm](#alarm-without-a-reset). It resets the
+  device only with the [reset after a lasting alarm](#reset-after-a-lasting-alarm).
 - **Host key.** The device's, from the credential store, made at the first start; the log shows its public
   fingerprint. A factory reset keeps it.
 - **Device identity.** A boot that enters safe mode because a required identity is missing or not established also

@@ -227,8 +227,9 @@ static void test_what_an_update_keeps_from_an_unasked_restart(void)
         crux_update_state_t state;
         const char *reason;
     } cases[] = {
-        {CRUX_UPDATE_STATE_NOT_STARTED, NULL},
-        {CRUX_UPDATE_STATE_UNAVAILABLE, NULL},
+        /* The running image can be on trial, and nobody knows. */
+        {CRUX_UPDATE_STATE_NOT_STARTED, "the state of the running image is not known"},
+        {CRUX_UPDATE_STATE_UNAVAILABLE, "the state of the running image is not known"},
         {CRUX_UPDATE_STATE_IDLE, NULL},
         {CRUX_UPDATE_STATE_OUTCOME, NULL},
         {CRUX_UPDATE_STATE_FAILED, NULL},

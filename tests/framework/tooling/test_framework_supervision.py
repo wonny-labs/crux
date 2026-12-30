@@ -117,6 +117,59 @@ class StatusItemLimit(unittest.TestCase):
                 self.assertLessEqual(self.framework_count(options) + self.largest_application_count(options), limit)
 
 
+def function_body(code, signature):
+    body = code[code.index(signature):]
+    return body[:body.index("\n}\n")]
+
+
+class AlarmResetWiring(unittest.TestCase):
+    """The parts of the reset after an alarm that no host test runs: what framework.c and the reboot
+    thread give to alarm_reset.c, whose rules tests/framework/host/test_alarm_reset.c checks."""
+
+    def setUp(self):
+        self.code = c_code(ROOT / "framework" / "src" / "framework.c")
+        self.thread = c_code(ROOT / "framework" / "ports" / "zephyr" / "reboot_zephyr.c")
+
+    def test_every_check_of_the_device_is_asked(self):
+        hold = function_body(self.thread, "static const char *alarm_hold(void)")
+        for check in (".app_stopped = crux_framework_control_stopped_app,", ".faulted = faulted,",
+                      ".saving = save_pending,"):
+            self.assertIn(check, hold)
+        self.assertRegex(hold, r"#ifdef CONFIG_CRUX_FRAMEWORK_UPDATE\n"
+                               r"\s*\.update = crux_framework_update_holds_reset,\n#endif")
+        self.assertIn("return crux_framework_alarm_reset_hold(crux_framework_supv_port_uptime_ms(), &alarm_checks);",
+                      hold)
+        self.assertIn("return crux_framework_supv_port_fault(&reason, name);",
+                      function_body(self.thread, "static bool faulted(void)"))
+        self.assertRegex(function_body(self.thread, "static bool save_pending(void)"),
+                         r"#ifdef CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS\n"
+                         r"\s*return crux_framework_network_save_pending\(NULL\);")
+        self.assertIn(".hold = alarm_hold,", function_body(self.thread, "static const char *alarm_reset(void)"))
+
+    def test_a_stop_that_waits_or_runs_counts_as_stopped(self):
+        body = function_body(self.code, "bool crux_framework_control_stopped_app(void)")
+        self.assertRegex(body, r"return crux_framework_requests_stop_waits\(&fw\.requests\) \|\|\s*"
+                               r"crux_framework_contract_stopped\(&fw\.app\);")
+
+    def test_the_boot_gives_what_it_knows_about_the_reset_before_it(self):
+        boot = function_body(self.code, "static void decide_boot(void)")
+        for field in (".boot_class = decision->boot_class,", ".region_valid = fw.boot.region_valid,",
+                      ".cause_captured = fw.cause_status == CRUX_OK,", ".causes = fw.cause.causes,",
+                      ".supported = fw.cause.supported,"):
+            self.assertIn(field, boot)
+        self.assertRegex(boot, r"crux_framework_alarm_reset_init\(\(uint32_t\)CONFIG_CRUX_FRAMEWORK_ALARM_RESET_DELAY_S "
+                               r"\* 1000u,\s*crux_framework_alarm_reset_after_own\(&before\)\);")
+
+    def test_the_pass_has_a_feed_of_its_own_and_comes_before_the_gate_opens(self):
+        # A planned stop can take most of the reload period. The gate that refuses operator requests
+        # opens again only when no reset of any kind has followed.
+        run = function_body(self.thread, "static void reboot_run(")
+        self.assertRegex(run, r"#ifdef CONFIG_CRUX_FRAMEWORK_ALARM_RESET\n"
+                              r"\s*crux_framework_supv_port_feed_channel\(channel\);\n"
+                              r"\s*crux_framework_alarm_reset_pass\(&alarm_reset_port\);\n#endif\n"
+                              r"\s*crux_framework_control_reset_abandoned\(\);")
+
+
 @unittest.skipUnless(KCONFIGLIB, "Kconfiglib is not available (pip kconfiglib, or ZEPHYR_BASE)")
 class AlarmResetOptions(unittest.TestCase):
     """The reset after an alarm that lasts (specification section 4.3): only a product that asks for it

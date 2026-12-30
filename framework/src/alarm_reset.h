@@ -39,10 +39,20 @@
  * crux_framework_alarm_reset_after_own(). */
 void crux_framework_alarm_reset_init(uint32_t delay_ms, bool after_own_reset);
 
+/* What a boot knows about the reset before it (boot_record.h). */
+typedef struct {
+    boot_class_t boot_class;
+    bool region_valid;   /* the retained region survived and decoded */
+    bool cause_captured; /* the reset cause was read */
+    uint32_t causes;     /* BOOT_CAUSE_* bits that were latched */
+    uint32_t supported;  /* BOOT_CAUSE_* bits that the device can report */
+} alarm_reset_boot_t;
+
 /* True when the last boot may have ended with a reset of the device's own: a restart that no
- * operator asked for, or a fault. told is false when neither the retained region nor the reset
- * cause could show such a reset; the answer is then always true. */
-bool crux_framework_alarm_reset_after_own(boot_class_t boot_class, bool told);
+ * operator asked for, or a fault. Also true when the boot cannot tell: with no region and no cause
+ * that can show a software reset, and with a latched POR next to a sign that the power stayed on,
+ * which is a valid region or another cause of an own reset. */
+bool crux_framework_alarm_reset_after_own(const alarm_reset_boot_t *boot);
 
 /* On the supervisor thread, once per period after crux_framework_alarm_check(). */
 void crux_framework_alarm_reset_watch(uint64_t now_ms);
@@ -58,13 +68,25 @@ typedef struct {
 /* On the reboot thread, once per pass: carry out a reset that is due, and log once why it waits. */
 void crux_framework_alarm_reset_pass(const alarm_reset_port_t *port);
 
-/* On the reboot thread: why this module holds the reset back now, or NULL. app_stopped is true
- * while the application is stopped: an operator stopped it, and a reset would start it again. */
-const char *crux_framework_alarm_reset_hold(uint64_t now_ms, bool app_stopped);
+/* The state of the device that holds the reset back. All but update are set. */
+typedef struct {
+    /* The application is stopped, or an operator's stop runs or waits: a reset would start it. */
+    bool (*app_stopped)(void);
+    /* The supervisor has latched a fault and resets the device itself. */
+    bool (*faulted)(void);
+    /* A save of the network settings is pending. */
+    bool (*saving)(void);
+    /* Why the update agent needs the running image to stay, or NULL. NULL without an agent. */
+    const char *(*update)(void);
+} alarm_reset_checks_t;
+
+/* On the reboot thread: why the reset must wait now, or NULL. Asked before and after the settle
+ * wait. An update that runs is not reported here (crux_framework_update_reset_reserve()). */
+const char *crux_framework_alarm_reset_hold(uint64_t now_ms, const alarm_reset_checks_t *checks);
 
 /* On the reboot thread, when nothing holds the reset back any more and just before the application
- * stops: log it. Only the reset starts the application again, so from here on this module holds
- * nothing back, and it tries again until the reset comes, also when the alarm ends. */
+ * stops: log it. Only the reset starts the application again, so from here on only a fault, a save
+ * or an update holds the reset back, and it is tried until it comes, also when the alarm ends. */
 void crux_framework_alarm_reset_begin(void);
 
 /* On the reboot thread, in the reset: the name for the record and the log, such as "alarm ssh". */

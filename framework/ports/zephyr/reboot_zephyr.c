@@ -255,28 +255,29 @@ static void settle(void)
 #endif
 
 #ifdef CONFIG_CRUX_FRAMEWORK_ALARM_RESET
-/* No operator waits for this reset, so everything that a reset would cut holds it back. */
-static const char *alarm_hold(void)
+static bool faulted(void)
 {
     boot_fault_reason_t reason;
     char name[BOOT_NAME_SIZE];
-    const char *held = crux_framework_alarm_reset_hold(crux_framework_supv_port_uptime_ms(),
-                                                       crux_framework_control_stopped_app());
 
-    if (held != NULL) {
-        return held;
-    }
-    if (crux_framework_supv_port_fault(&reason, name)) {
-        return "a fault resets the device";
-    }
-    if (save_pending()) {
-        return "the network settings are being saved";
-    }
+    return crux_framework_supv_port_fault(&reason, name);
+}
+
+/* What holds this reset back besides the rules of alarm_reset.c: a stopped application, a fault, a
+ * save of the network settings and the state of an update. A save of the web configuration, a file
+ * transfer and a change of an account do not: this reset cuts what is left of them. */
+static const char *alarm_hold(void)
+{
+    static const alarm_reset_checks_t alarm_checks = {
+        .app_stopped = crux_framework_control_stopped_app,
+        .faulted = faulted,
+        .saving = save_pending,
 #ifdef CONFIG_CRUX_FRAMEWORK_UPDATE
-    return crux_framework_update_holds_reset();
-#else
-    return NULL;
+        .update = crux_framework_update_holds_reset,
 #endif
+    };
+
+    return crux_framework_alarm_reset_hold(crux_framework_supv_port_uptime_ms(), &alarm_checks);
 }
 
 static void alarm_device_reset(void)

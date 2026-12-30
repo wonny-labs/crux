@@ -475,14 +475,16 @@ static void decide_boot(void)
         say_crash_record(&decision->fault, text);
     }
 #ifdef CONFIG_CRUX_FRAMEWORK_ALARM_RESET
-    /* A record of the last boot tells, or a reset cause that can show a software reset. */
-    const bool told =
-        fw.boot.region_valid || (fw.cause_status == CRUX_OK &&
-                                 (fw.cause.supported & (uint32_t)CRUX_RESET_CAUSE_SOFTWARE) != 0u);
+    const alarm_reset_boot_t before = {
+        .boot_class = decision->boot_class,
+        .region_valid = fw.boot.region_valid,
+        .cause_captured = fw.cause_status == CRUX_OK,
+        .causes = fw.cause.causes,
+        .supported = fw.cause.supported,
+    };
 
-    crux_framework_alarm_reset_init(
-        (uint32_t)CONFIG_CRUX_FRAMEWORK_ALARM_RESET_DELAY_S * 1000u,
-        crux_framework_alarm_reset_after_own(decision->boot_class, told));
+    crux_framework_alarm_reset_init((uint32_t)CONFIG_CRUX_FRAMEWORK_ALARM_RESET_DELAY_S * 1000u,
+                                    crux_framework_alarm_reset_after_own(&before));
 #endif
 }
 #endif
@@ -1899,7 +1901,9 @@ bool crux_framework_control_app_command(app_command_access_t access)
 
 bool crux_framework_control_stopped_app(void)
 {
-    return crux_framework_contract_state(&fw.app) == APP_STOPPED;
+    /* In this order: the application thread takes a request before its stop begins. */
+    return crux_framework_requests_stop_waits(&fw.requests) ||
+           crux_framework_contract_stopped(&fw.app);
 }
 
 bool crux_framework_control_may_restart(void)

@@ -71,8 +71,10 @@ void crux_framework_update_reset_release(void);
 
 /* Why a restart that nobody asked for must wait, or NULL: the running image is on trial, and any
  * reset would end the trial, or an installed image waits for the restart that starts it. Both are
- * the operator's or the health check's to decide. An operation that runs is not reported here,
- * because crux_framework_update_reset_reserve() decides about it. It takes no lock. */
+ * the operator's or the health check's to decide. Also when the agent cannot say whether the image
+ * is on trial: its status cannot be read, or it did not start, which lasts until a restart. An
+ * operation that runs is not reported here, because crux_framework_update_reset_reserve() decides
+ * about it. It takes no lock. */
 const char *crux_framework_update_holds_reset(void);
 
 /* On the reboot thread, in the planned reset of a factory reset: true when the restart goes on over

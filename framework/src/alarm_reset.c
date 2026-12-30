@@ -59,9 +59,19 @@ void crux_framework_alarm_reset_init(uint32_t delay_ms, bool after_own_reset)
     atomic_store(&due, 0u);
 }
 
-bool crux_framework_alarm_reset_after_own(boot_class_t boot_class, bool told)
+bool crux_framework_alarm_reset_after_own(const alarm_reset_boot_t *boot)
 {
-    return !told || boot_class == BOOT_CLASS_RESTART || boot_class == BOOT_CLASS_FAULT;
+    const uint32_t causes = boot->cause_captured ? boot->causes : 0u;
+    /* A POR bit that an earlier start could not clear stays latched. */
+    const bool old_por =
+        (causes & BOOT_CAUSE_POR) != 0u &&
+        (boot->region_valid ||
+         (causes & (BOOT_CAUSE_SOFTWARE | BOOT_CAUSE_WATCHDOG | BOOT_CAUSE_CPU_LOCKUP)) != 0u);
+    const bool told = boot->region_valid ||
+                      (boot->cause_captured && (boot->supported & BOOT_CAUSE_SOFTWARE) != 0u);
+
+    return !told || old_por || boot->boot_class == BOOT_CLASS_RESTART ||
+           boot->boot_class == BOOT_CLASS_FAULT;
 }
 
 void crux_framework_alarm_reset_watch(uint64_t now_ms)
@@ -82,21 +92,35 @@ void crux_framework_alarm_reset_watch(uint64_t now_ms)
     atomic_store(&due, lasting);
 }
 
-const char *crux_framework_alarm_reset_hold(uint64_t now_ms, bool app_stopped)
+/* Before the application has been stopped for the reset. */
+static const char *not_yet(uint64_t now_ms, const alarm_reset_checks_t *checks)
 {
-    if (work.begun) {
-        return NULL;
-    }
     if (work.alarm == 0u || atomic_load(&due) != work.alarm) {
         return "the alarm has ended";
     }
     if (spaced && now_ms < ALARM_RESET_SPACING_MS) {
         return "the device has restarted by itself less than a day ago";
     }
-    if (app_stopped) {
+    if (checks->app_stopped()) {
         return "the application has been stopped";
     }
     return NULL;
+}
+
+const char *crux_framework_alarm_reset_hold(uint64_t now_ms, const alarm_reset_checks_t *checks)
+{
+    const char *held = work.begun ? NULL : not_yet(now_ms, checks);
+
+    if (held != NULL) {
+        return held;
+    }
+    if (checks->faulted()) {
+        return "a fault resets the device";
+    }
+    if (checks->saving()) {
+        return "the network settings are being saved";
+    }
+    return checks->update != NULL ? checks->update() : NULL;
 }
 
 const char *crux_framework_alarm_reset_name(void)

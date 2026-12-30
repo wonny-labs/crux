@@ -546,9 +546,9 @@ add_executable(crux_framework_service_alarm_test test_service_alarm.c ../../../f
 target_include_directories(crux_framework_service_alarm_test PRIVATE ../../../framework/src)
 target_compile_options(crux_framework_service_alarm_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
 add_test(NAME service_alarm COMMAND crux_framework_service_alarm_test)
-# The reset after an alarm that lasts, over the real alarm.
+# The reset after an alarm that lasts, over the real alarm and the real steps of the reset.
 add_executable(crux_framework_alarm_reset_test test_alarm_reset.c ../../../framework/src/alarm_reset.c
-    ../../../framework/src/service_alarm.c)
+    ../../../framework/src/reboot_policy.c ../../../framework/src/service_alarm.c)
 target_include_directories(crux_framework_alarm_reset_test PRIVATE ../../../framework/src
     ../../../components/logging/include ../../../components/base/include)
 target_compile_options(crux_framework_alarm_reset_test PRIVATE -Wall -Wextra -Wpedantic -Werror)

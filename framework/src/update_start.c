@@ -194,6 +194,10 @@ const char *crux_framework_update_holds_reset(void)
     if (crux_update_status_get(&status) != CRUX_UPDATE_OK) {
         return "the state of an update cannot be read";
     }
+    if (status.state == CRUX_UPDATE_STATE_NOT_STARTED ||
+        status.state == CRUX_UPDATE_STATE_UNAVAILABLE) {
+        return "the state of the running image is not known";
+    }
     if (status.state == CRUX_UPDATE_STATE_TESTING) {
         return "a new image is on trial";
     }

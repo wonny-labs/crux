@@ -35,8 +35,9 @@ bool crux_framework_control_app_command(app_command_access_t access);
  * drops a waiting one.
  */
 
-/* True while the application is stopped: by an operator, or by a planned reset that did not happen.
- * An application in fault is not. Any thread; it never waits. */
+/* True while the application is stopped, by an operator or by a planned reset that did not happen,
+ * and while a stop runs or an operator's stop waits. An application in fault is not stopped. Any
+ * thread; it never waits. */
 bool crux_framework_control_stopped_app(void);
 
 /*
