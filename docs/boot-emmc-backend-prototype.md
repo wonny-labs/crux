@@ -244,8 +244,8 @@ that driver, which Crux would have to carry and which would change every image.
 
 ### Adopted workarounds
 
-**Owner decision, 2026-12-30:** adopt the 512-byte alignment and the flash node for the slots on an eMMC. Use the
-MCUboot patch in development builds only. The pull request that adds this section records the approval. Each one is a
+**Owner decision:** adopt the 512-byte alignment and the flash node for the slots on an eMMC. Use the MCUboot patch in
+development builds only. The pull request that adds this section records the approval and its date. Each one is a
 *project-specific workaround* and stays only until its condition for removal is met.
 
 | | 512-byte alignment | Flash node | MCUboot patch |
@@ -256,10 +256,10 @@ MCUboot patch in development builds only. The pull request that adds this sectio
 | Cost | A trailer of 2560 bytes and no swap mode: MCUboot allows 128 at most there. `imgtool` stops at 128 too, so `make_emmc_boot_image.py confirm` makes the confirmed image | The sector count must follow the slot size by hand | It is checked again at each new MCUboot |
 | Rejected | 4096: more stack in the bootloader. Reliable write: not in the pinned Zephyr. A block of 8 with a read, a change and a write: one torn sector can hit every flag ([record](evidence/boot-emmc/trailer-replay/README.md)) | A patch of MCUboot's port for a disk, which Crux would have to carry at each update | No serial recovery in development, which would leave it untested; a copy of MCUboot in a fork, which hides the difference from upstream |
 | Tests | `tests/native/emmc_flash_disk`, `emmc_flash_disk_fault` and `emmc_flash_replay`; `tests/build/test_emmc_boot_image.py`, also for two images with different values | `scripts/test-boot-composition-emmc.sh`: MCUboot builds, and without execution from the NOR | `tests/build/test_mcuboot_ram_load_patch.py` |
-| Remove when | The slots leave the eMMC, or MCUboot reads slots from a block device. The tool's `confirm` goes earlier, when `imgtool` takes 512 | MCUboot's port takes a device that is not memory mapped without these settings | The pinned MCUboot has a correction of [#3071](https://github.com/mcu-tools/mcuboot/issues/3071). Check its initial value [first](../zephyr/patches/README.md#mcubootram-load-serial-recoverypatch) |
+| Remove when | The slots leave the eMMC, or MCUboot reads slots from a block device. The tool's `confirm` goes earlier, when `imgtool` takes 512 | MCUboot's port takes a device that is not memory mapped without these settings | The pinned MCUboot has a correction of [mcu-tools/mcuboot#3071](https://github.com/mcu-tools/mcuboot/issues/3071). Check its initial value [first](../zephyr/patches/README.md#mcubootram-load-serial-recoverypatch) |
 
-**Not verified:** any of the three on a board with an eMMC. **Upstream:** #3071 is reported and open. No question about
-the other two has been sent.
+**Not verified:** any of the three on a board with an eMMC. **Upstream:** mcu-tools/mcuboot#3071 is reported and
+open. No question about the other two has been sent.
 
 **Sources**, all at `d7a6b3d9`: the limits in `boot/bootutil/include/bootutil/bootutil_public.h` and
 `scripts/imgtool/main.py`. For the flash device, finding P19 of the

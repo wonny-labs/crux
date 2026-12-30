@@ -37,7 +37,7 @@ The cost is that a recovery session has to name the slot: [below](#what-the-patc
 
 The readers lose no protection through the plain `return`: the check of the call could never pass, and a wrong value other than `FIH_NEGATIVE_VALUE` still selects the RAM, which is what runs.
 
-**Status:** adopted for development builds only ([decision](../../docs/boot-emmc-backend-prototype.md#adopted-workarounds)). Reported upstream as [mcu-tools/mcuboot#3071](https://github.com/mcu-tools/mcuboot/issues/3071), which was open without an answer on 2026-12-30. It asks which initial value upstream wants.
+**Status:** adopted for development builds only ([decision](../../docs/boot-emmc-backend-prototype.md#adopted-workarounds)). Reported upstream as [mcu-tools/mcuboot#3071](https://github.com/mcu-tools/mcuboot/issues/3071), which is open without an answer. It asks which initial value upstream wants.
 **Remove it** when the pinned MCUboot corrects both places. If upstream chooses `FIH_NEGATIVE_VALUE`, keep a patch for the initial value, for the reason above.
 
 **Label:** *project-specific workaround* for an upstream defect; MCUboot's main branch has it too.
