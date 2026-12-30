@@ -46,6 +46,22 @@ enum {
     WEAK_RSA_12,
     WEAK_CHAIN_13,
     WEAK_CHAIN_12,
+    SHA1_13,
+    SHA1_12,
+    SHA1_CHAIN_13,
+    SHA1_CHAIN_12,
+    SHA1_RSA_13,
+    SHA1_RSA_12,
+    SHA1_PSS_13,
+    SHA1_PSS_12,
+    SHA256_PSS_13,
+    SHA256_PSS_12,
+    SHA1_ROOT_13,
+    SHA1_ROOT_12,
+    STOLEN_13,
+    STOLEN_12,
+    PSS_KEY_13,
+    PSS_KEY_12,
     NOBODY,
 };
 
@@ -54,6 +70,8 @@ static const crux_syslog_certificate_t root = {root_der, sizeof(root_der)};
 static const crux_syslog_certificate_t other = {other_der, sizeof(other_der)};
 static const crux_syslog_certificate_t rsa_root = {rsa_root_der, sizeof(rsa_root_der)};
 static const crux_syslog_certificate_t weak_middle = {weak_middle_der, sizeof(weak_middle_der)};
+static const crux_syslog_certificate_t sha1_middle = {sha1_middle_der, sizeof(sha1_middle_der)};
+static const crux_syslog_certificate_t sha1_root = {sha1_root_der, sizeof(sha1_root_der)};
 
 static crux_syslog_status_t status(void)
 {
@@ -351,6 +369,82 @@ ZTEST(syslog_tls, test_e_an_rsa_key_of_an_authority_needs_2048_bits)
         check(CRUX_SYSLOG_ERROR_CERTIFICATE);
         start(servers[index], &weak_chain_fingerprint, 1, NULL, NULL);
         check(CRUX_SYSLOG_ERROR_NONE);
+    }
+}
+
+/* RFC 4055 section 1.2: the key's own type says that it is for RSA-PSS only. */
+ZTEST(syslog_tls, test_e_an_rsa_key_for_pss_only_is_refused)
+{
+    static const uint16_t servers[] = {PSS_KEY_13, PSS_KEY_12};
+    for (size_t index = 0; index < ARRAY_SIZE(servers); ++index) {
+        start(servers[index], &pss_key_fingerprint, 1, NULL, NULL);
+        check(CRUX_SYSLOG_ERROR_CERTIFICATE);
+        start(servers[index], NULL, 0, &root, NAME);
+        check(CRUX_SYSLOG_ERROR_CERTIFICATE);
+    }
+}
+
+/* RFC 9325 section 4.5, for each signature that leads to the authority: on the server's certificate
+ * and on an authority between, with ECDSA, RSA and RSA-PSS. */
+ZTEST(syslog_tls, test_e_a_sha1_signature_of_an_authority_is_refused)
+{
+    static const struct {
+        uint16_t port;
+        const crux_syslog_certificate_t *authority;
+    } servers[] = {
+        {SHA1_13, &root},         {SHA1_12, &root},         {SHA1_CHAIN_13, &root},
+        {SHA1_CHAIN_12, &root},   {SHA1_RSA_13, &rsa_root}, {SHA1_RSA_12, &rsa_root},
+        {SHA1_PSS_13, &rsa_root}, {SHA1_PSS_12, &rsa_root},
+    };
+    for (size_t index = 0; index < ARRAY_SIZE(servers); ++index) {
+        start(servers[index].port, NULL, 0, servers[index].authority, NAME);
+        crux_syslog_status_t now = result();
+        zassert_equal(now.error, CRUX_SYSLOG_ERROR_CERTIFICATE, "port %u state %d error %d",
+                      servers[index].port, (int)now.state, (int)now.error);
+        zassert_equal(crux_syslog_stop(), CRUX_OK);
+    }
+}
+
+/* RFC 8446 section 4.4.2.4: nobody relies on the signature of a trusted certificate itself. A
+ * fingerprint relies on no signature of an authority. */
+ZTEST(syslog_tls, test_e_a_sha1_signature_that_is_not_needed_is_accepted)
+{
+    static const struct {
+        uint16_t port;
+        const crux_syslog_certificate_t *authority;
+    } servers[] = {{SHA1_ROOT_13, &sha1_root},
+                   {SHA1_ROOT_12, &sha1_root},
+                   {SHA1_CHAIN_13, &sha1_middle},
+                   {SHA1_CHAIN_12, &sha1_middle}};
+    for (size_t index = 0; index < ARRAY_SIZE(servers); ++index) {
+        start(servers[index].port, NULL, 0, servers[index].authority, NAME);
+        check(CRUX_SYSLOG_ERROR_NONE);
+    }
+    start(SHA1_13, &sha1_fingerprint, 1, NULL, NULL);
+    check(CRUX_SYSLOG_ERROR_NONE);
+    start(SHA1_CHAIN_12, &sha1_chain_fingerprint, 1, NULL, NULL);
+    check(CRUX_SYSLOG_ERROR_NONE);
+}
+
+ZTEST(syslog_tls, test_e_a_sha256_signature_with_rsa_pss_is_accepted)
+{
+    static const uint16_t servers[] = {SHA256_PSS_13, SHA256_PSS_12};
+    for (size_t index = 0; index < ARRAY_SIZE(servers); ++index) {
+        start(servers[index], NULL, 0, &rsa_root, NAME);
+        check(CRUX_SYSLOG_ERROR_NONE);
+    }
+}
+
+/* Everybody can copy a certificate. These servers show the certificate of SERVER_13 and SERVER_12
+ * and sign the handshake with another key. */
+ZTEST(syslog_tls, test_e_a_certificate_without_its_key_is_refused)
+{
+    static const uint16_t servers[] = {STOLEN_13, STOLEN_12};
+    for (size_t index = 0; index < ARRAY_SIZE(servers); ++index) {
+        start(servers[index], &server_fingerprint, 1, NULL, NULL);
+        check(CRUX_SYSLOG_ERROR_TLS);
+        start(servers[index], NULL, 0, &root, NAME);
+        check(CRUX_SYSLOG_ERROR_TLS);
     }
 }
 
