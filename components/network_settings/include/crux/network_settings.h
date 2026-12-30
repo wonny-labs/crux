@@ -93,9 +93,12 @@ typedef enum {
 
 /** Stable reasons, which are the field codes of web/api/openapi.yaml. */
 typedef enum {
-    CRUX_NETWORK_PROBLEM_NOT_UNICAST = 1,           /**< `not_unicast` */
-    CRUX_NETWORK_PROBLEM_PREFIX_NOT_USABLE = 2,     /**< `prefix_not_usable` */
-    CRUX_NETWORK_PROBLEM_GATEWAY_OUTSIDE_SUBNET = 3 /**< `gateway_outside_subnet` */
+    CRUX_NETWORK_PROBLEM_NOT_UNICAST = 1,            /**< `not_unicast` */
+    CRUX_NETWORK_PROBLEM_PREFIX_NOT_USABLE = 2,      /**< `prefix_not_usable` */
+    CRUX_NETWORK_PROBLEM_GATEWAY_OUTSIDE_SUBNET = 3, /**< `gateway_outside_subnet` */
+    /** The network overlaps that of the device's other interface
+     * (<crux/network_settings_second.h>). `rule_not_met` */
+    CRUX_NETWORK_PROBLEM_SUBNET_IN_USE = 4
 } crux_network_problem_t;
 
 typedef struct {
@@ -142,7 +145,10 @@ typedef enum {
     CRUX_NETWORK_BOOT_VALUES_INVALID = 7, /**< The values fail crux_network_settings_validate(). */
     CRUX_NETWORK_BOOT_CHECK_MISMATCH = 8, /**< The check key is not that of the values. */
     CRUX_NETWORK_BOOT_APPLY_FAILED = 9, /**< The port refused the saved choice, so defaults ran. */
-    CRUX_NETWORK_BOOT_SAVED_DHCP = 10   /**< DHCP was saved, and its client was started. */
+    CRUX_NETWORK_BOOT_SAVED_DHCP = 10,  /**< DHCP was saved, and its client was started. */
+    /** The second interface only: its network overlaps that of the first, so its defaults ran, or
+     * nothing when they overlap too. */
+    CRUX_NETWORK_BOOT_OVERLAP = 11
 } crux_network_boot_reason_t;
 
 /** What the composition gives the boot. */
@@ -182,7 +188,10 @@ typedef enum {
     CRUX_NETWORK_LEASE_NONE = 0,      /**< DHCP does not run. */
     CRUX_NETWORK_LEASE_SEARCHING = 1, /**< No address: the client is asking for one. */
     CRUX_NETWORK_LEASE_HELD = 2,      /**< The interface has the address of a lease. */
-    CRUX_NETWORK_LEASE_LINK_DOWN = 3  /**< No address: the interface has no link. */
+    CRUX_NETWORK_LEASE_LINK_DOWN = 3, /**< No address: the interface has no link. */
+    /** No address: the lease was in the network of the device's other interface, or its netmask had
+     * no prefix length (crux_network_second_check_leases()). The client starts again later. */
+    CRUX_NETWORK_LEASE_REFUSED = 4
 } crux_network_lease_state_t;
 
 /** The remaining_s of a lease that does not end (RFC 2131, section 3.3). */

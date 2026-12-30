@@ -376,7 +376,7 @@ Values are stable. A later change adds values and never reuses one. Projects use
 | 0x0701 | `ssh.host_key_missing` | C | SSH access adapter: the credential store could not supply the host key |
 | 0x0800 | `network.changed` | C | Network settings service |
 | 0x0801 | `network.save_failed` | C | Network settings service |
-| 0x0802 | `network.saved_ignored` | C | Network settings service |
+| 0x0802 | `network.saved_ignored` | C | Network settings service. The three have no subject, or `port2` for a [second interface](network-settings-service.md#second-interface) |
 | 0x0900 | `system.reboot_requested` | C | Reboot service: an accepted request, including one made while another was pending |
 | 0x0901 | `system.reboot_refused` | R | Reboot service: the policy refused, at the request or at the check before the reset |
 | 0x0902 | `system.reboot_failed` | C | Reboot service: the restart did not happen, because the reset returned, because a save stayed in flight for the whole wait, or because the sleep port could not sleep |

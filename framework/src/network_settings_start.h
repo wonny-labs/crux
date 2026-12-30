@@ -23,6 +23,9 @@
 
 #include <crux/config_service.h>
 #include <crux/network_settings.h>
+#ifdef CONFIG_CRUX_NETWORK_SETTINGS_SECOND
+#include <crux/network_settings_second.h>
+#endif
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -52,7 +55,9 @@ void crux_framework_network_boot(const network_defaults_t *texts);
 /* The same after a failed core part, when no saved settings can be read. Zephyr's network
  * configuration has set the default address before main() and, in an image with DHCP, has started
  * the client, whose lease would replace that address. So such an image applies the default address,
- * which ends the client. An image without DHCP has nothing to do, and nothing happens. */
+ * which ends the client. An image with a second interface applies it too, because the apply port
+ * then also makes the gateway Zephyr's default router. An image with neither has nothing to do, and
+ * nothing happens. */
 void crux_framework_network_boot_default(const network_defaults_t *texts);
 
 /* With DHCP, look at the lease: log a lease that came, changed or went, once each, and keep the
@@ -68,15 +73,27 @@ void crux_framework_network_follow_lease(void);
 service_health_t crux_framework_network_health(service_health_t interface);
 
 /* The address that the boot applied, as text, for a listener that takes one address; NULL when none
- * was applied, and 0.0.0.0, every address, with DHCP, whose address comes later and can change.
+ * was applied, and 0.0.0.0, every address, with DHCP, whose address comes later and can change, and
+ * in an image with management on a second interface.
  * Valid for the program's life, on the start function's thread. */
 const char *crux_framework_network_listen_address(void);
 
-/* The application's entries followed by the five of the service, for crux_config_service_start().
+/* Why the saved settings of an interface did not run, or NULL when the boot did what it was asked
+ * for. */
+const char *crux_framework_network_fallback(crux_network_boot_reason_t reason);
+
+/* The application's entries followed by the five of the service, and by the one of a second
+ * interface in an image that has it, for crux_config_service_start().
  * Borrowed for the program's life. More entries than the service takes give false, and nothing of
  * them; the application's registration has checked them against NETWORK_SETTINGS_TABLE_ROOM. */
+#ifdef CONFIG_CRUX_NETWORK_SETTINGS_SECOND
+#define NETWORK_SETTINGS_TABLE_ENTRIES                                                             \
+    ((size_t)CRUX_NETWORK_SETTINGS_ENTRY_COUNT + (size_t)CRUX_NETWORK_SECOND_ENTRY_COUNT)
+#else
+#define NETWORK_SETTINGS_TABLE_ENTRIES ((size_t)CRUX_NETWORK_SETTINGS_ENTRY_COUNT)
+#endif
 #define NETWORK_SETTINGS_TABLE_ROOM                                                                \
-    ((size_t)CRUX_CONFIG_SERVICE_MAX - (size_t)CRUX_NETWORK_SETTINGS_ENTRY_COUNT)
+    ((size_t)CRUX_CONFIG_SERVICE_MAX - NETWORK_SETTINGS_TABLE_ENTRIES)
 bool crux_framework_network_table(const crux_config_service_entry_t *application, size_t count,
                                   const crux_config_service_entry_t **table, size_t *table_count);
 

@@ -86,6 +86,31 @@ set_tests_properties(NetworkSettings.dhcp PROPERTIES TIMEOUT 240)
 # As the progress suite: scripts/test-network-settings.sh builds it with the boot suite.
 add_dependencies(network_settings_boot network_settings_dhcp)
 
+# The second interface, as an image with it builds the service, with DHCP and without it, and the
+# suite of DHCP on the first interface once more in such an image.
+function(crux_network_settings_second_suite suite source)
+    add_executable(network_settings_${suite} ${source} net_test.c fake_port.c fake_second_port.c
+        ${CRUX_NETWORK_SETTINGS_SOURCES} ${CRUX_NETWORK_SETTINGS_SECOND_SOURCES}
+        ../../components/config_service/src/config_service.c)
+    target_include_directories(network_settings_${suite} PRIVATE . ../configuration
+        ../../components/network_settings/src ../../components/config_service/src)
+    target_compile_definitions(network_settings_${suite} PRIVATE CRUX_NETWORK_SETTINGS_TESTING=1
+        CRUX_NETWORK_SETTINGS_SECOND=1 CRUX_CONFIG_SERVICE_SAVE_WAIT_MS=50u
+        CRUX_NETWORK_SETTINGS_BUSY_WAIT_MS=400u CRUX_NETWORK_SETTINGS_BUSY_STEP_MS=10u _GNU_SOURCE
+        ${ARGN})
+    target_link_libraries(network_settings_${suite} PRIVATE crux_network_settings_api
+        crux_access_test_composition crux_config_service_fake_events crux_configuration_fake_provider
+        crux::sync crux::thread crux::configuration Threads::Threads)
+    target_compile_options(network_settings_${suite} PRIVATE -Wall -Wextra -Wpedantic -Werror -UNDEBUG)
+    add_test(NAME NetworkSettings.${suite} COMMAND network_settings_${suite})
+    set_tests_properties(NetworkSettings.${suite} PROPERTIES TIMEOUT 240)
+    # As the progress suite: scripts/test-network-settings.sh builds it with the boot suite.
+    add_dependencies(network_settings_boot network_settings_${suite})
+endfunction()
+crux_network_settings_second_suite(second second.c CRUX_NETWORK_SETTINGS_DHCP=1)
+crux_network_settings_second_suite(second_static second.c)
+crux_network_settings_second_suite(dhcp_second dhcp.c CRUX_NETWORK_SETTINGS_DHCP=1)
+
 # On the no-provider port, as a composition selects it while no Configuration provider exists.
 add_executable(network_settings_no_provider no_provider.c
     $<TARGET_OBJECTS:network_settings_test_fixture>)
@@ -147,4 +172,22 @@ if(TARGET cli_test_scripted)
     add_test(NAME NetworkSettings.cli_dhcp COMMAND network_settings_cli_dhcp)
     set_tests_properties(NetworkSettings.cli_dhcp PROPERTIES TIMEOUT 60)
     add_dependencies(network_settings_cli network_settings_cli_dhcp)
+
+    # The same commands in an image with a second interface, and with DHCP.
+    add_executable(network_settings_cli_second cli_second.c ${CRUX_NETWORK_SETTINGS_SOURCES}
+        ${CRUX_NETWORK_SETTINGS_SECOND_SOURCES}
+        ../../components/network_settings/src/network_settings_cli.c
+        ../../components/config_service/src/config_service.c)
+    target_include_directories(network_settings_cli_second PRIVATE
+        ../../components/network_settings/src ../../components/config_service/src ../configuration)
+    target_compile_definitions(network_settings_cli_second PRIVATE CRUX_NETWORK_SETTINGS_TESTING=1
+        CRUX_NETWORK_SETTINGS_DHCP=1 CRUX_NETWORK_SETTINGS_SECOND=1
+        CRUX_CONFIG_SERVICE_SAVE_WAIT_MS=50u _GNU_SOURCE)
+    target_link_libraries(network_settings_cli_second PRIVATE cli_test_scripted
+        crux_network_settings_api crux_config_service_fake_events crux_configuration_fake_provider
+        crux::configuration crux::sync crux::thread Threads::Threads)
+    target_compile_options(network_settings_cli_second PRIVATE -Wall -Wextra -Wpedantic -Werror -UNDEBUG)
+    add_test(NAME NetworkSettings.cli_second COMMAND network_settings_cli_second)
+    set_tests_properties(NetworkSettings.cli_second PROPERTIES TIMEOUT 60)
+    add_dependencies(network_settings_cli network_settings_cli_second)
 endif()

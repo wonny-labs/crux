@@ -14,6 +14,12 @@ const crux_network_settings_t net_set_a = {0xC6336414u, 24u, true,
 const crux_network_settings_t net_set_b = {0xCB007114u, 26u, true,
                                            0xCB007101u}; /* 203.0.113.20/26 gw .1 */
 
+#ifdef CRUX_NETWORK_SETTINGS_SECOND
+const crux_network_settings_t net_second_defaults = {0xC612000Au, 24u, false, 0u};
+crux_network_boot_report_t net_second_report;
+bool net_second_no_boot, net_second_no_entry;
+#endif
+
 static unsigned cases_run, cases_failed;
 
 void net_run_case(const char *name, void (*body)(void))
@@ -127,7 +133,20 @@ void net_boot_with(const net_options_t *options, crux_network_boot_report_t *rep
     }
     table[NET_TABLE_ENTRIES - 1u] = (crux_config_service_entry_t){
         &param_tail, "cfg.read", "cfg.write", false, CRUX_CONFIG_ACTIVATION_APPLICATION};
+#ifdef CRUX_NETWORK_SETTINGS_SECOND
+    table[NET_TABLE_ENTRIES - 2u] = crux_network_second_entries(&count)[0];
+    CHECK(count == CRUX_NETWORK_SECOND_ENTRY_COUNT);
+#endif
     CHECK(crux_network_settings_boot(&config, report) == CRUX_NETWORK_OK);
+#ifdef CRUX_NETWORK_SETTINGS_SECOND
+    if (!net_second_no_boot) {
+        config.defaults = net_second_defaults;
+        CHECK(crux_network_second_boot(&config, &net_second_report) == CRUX_NETWORK_OK);
+    }
+    if (net_second_no_entry) {
+        table[NET_TABLE_ENTRIES - 2u] = table[NET_TABLE_ENTRIES - 1u];
+    }
+#endif
     net_events_clear();
 }
 
@@ -174,6 +193,19 @@ void net_store_u32(const char *key, uint32_t value)
                              (uint8_t)(value >> 24)};
 
     config_fault_record(key, wire, sizeof(wire));
+}
+
+/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the key comes first, as in the others */
+void net_store_text(const char *key, const char *text)
+{
+    uint8_t wire[4u + 64u] = {1, CRUX_CONFIG_STRING, 1, 0};
+    const size_t length = strlen(text);
+
+    CHECK(length <= 64u);
+    /* A record has a length and no terminator.
+     * NOLINTNEXTLINE(bugprone-not-null-terminated-result) */
+    memcpy(&wire[4], text, length);
+    config_fault_record(key, wire, 4u + length);
 }
 
 void net_store_bool(const char *key, bool value)

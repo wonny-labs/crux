@@ -47,14 +47,14 @@ are those of 5.9.4 unless 5.9.6 is named.
 | CVE | What it needs | What Crux has | Applies |
 | --- | --- | --- | --- |
 | CVE-2026-118098, Medium: timing of AES table lookups | Software AES with the default table core, on a target where memory timing depends on the data | wolfPSA turns on `WOLFSSL_AES_CONSTANT_TIME` (wolfPSA `zephyr/Kconfig:64-65`), whose default is `WOLFSSL_AES_TOUCH_LINES`. The advisory names that core as not affected. Every management image selects wolfPSA (`wolf.conf:9-10`), and SSH, HTTPS and PSA share one wolfCrypt. The resolved 5.9.4 `.config` files of the RT1060 management images show it, for example `docs/evidence/rt1060-management-image-feasibility/integrated-vehicle/config.txt:277-278` (`CONFIG_WOLFSSL_AES_CONSTANT_TIME=y`, `CONFIG_WOLFSSL_AES_TOUCH_LINES=y`). Five test images use wolfSSL without wolfPSA and without the constant-time option, so they use the table core: `tests/zephyr/ssh_provider` in its default build, `tests/zephyr/ssh_wolf_probe`, `tests/ssh/cli/openssh` and `tests/ssh/sftp/native_sim`, which add only `wolf-ssh.conf` (a recorded SSH provider build: `docs/evidence/rt1060-management-image-feasibility/ssh-provider-baseline/config.txt:240`), and `tests/zephyr/web_compile` with `wolfssl.conf`, the RT1060 HTTPS build of `scripts/test-web.sh target wolfssl`, which loads no wolfPSA (`scripts/test-web.sh:182-191`, module list at line 188). They hold test keys only. The stored-host-key variant of `ssh_provider` adds a PSA provider (`stored-host-key.conf:4-5`) and was not checked | yes, in these test images; no in the management images |
-| CVE-2026-150192, High: a peer key stays after `wolfSSL_clear()` | One session object reused for a second handshake that verifies a peer certificate | The socket patch calls `wolfSSL_clear()` only to reset a session, but each accepted connection gets a new object (`ztls_accept_ctx`), and Crux verifies no client certificate: `components/web/ports/zephyr/web_http_server.c:112-128` sets the version and the cipher suite only, and no component sets `ZSOCK_TLS_PEER_VERIFY`. With no level set, the patched backend gives a server `WOLFSSL_VERIFY_NONE` (wolfSSL/osp `zephyr/4.4/zephyr-tls-4.4.1.patch` at `8c32b060`, patch lines 2488-2497). No Crux component is a TLS client. The one client in a wolfSSL image is a test, `tests/native/management_composition/src/main.c:451-459`, and it verifies its peer | no |
+| CVE-2026-150192, High: a peer key stays after `wolfSSL_clear()` | One session object reused for a second handshake that verifies a peer certificate | The socket patch calls `wolfSSL_clear()` only to reset a session, but each accepted connection gets a new object (`ztls_accept_ctx`), and Crux verifies no client certificate: `components/web/ports/zephyr/web_http_server.c:112-128` sets the version and the cipher suite only, and no component sets `ZSOCK_TLS_PEER_VERIFY`. With no level set, the patched backend gives a server `WOLFSSL_VERIFY_NONE` (wolfSSL/osp `zephyr/4.4/zephyr-tls-4.4.1.patch` at `8c32b060`, patch lines 2488-2497). Section 7 covers the one Crux component that is a TLS client. The one client in a management image is a test, `tests/native/management_composition/src/main.c:451-459`, and it verifies its peer | no |
 | CVE-2026-154343, Medium: session ticket state stays after `wolfSSL_clear()` | The same reuse on a server that requires client certificates | Session tickets are on by default (`zephyr/Kconfig:407-410`). The rest is as in the row above: a new object for each connection, and no client certificates. The advisory says that Zephyr TLS sockets are believed affected, so a product that requires client certificates needs 5.9.6 | no |
 | CVE-2026-154342, Low: client certificate state on resumption | A server that relies on client certificates | None required, as above | no |
 | CVE-2026-150191, High | `OPENSSL_EXTRA` and a direct call to `wolfSSL_X509_verify_cert()` | Only `OPENSSL_EXTRA_X509_SMALL` (`user_settings.h:251-252`). Neither Crux nor the socket patch calls it | no |
 | CVE-2026-154341, Medium | `OPENSSL_EXTRA` and alternative certificate chains | Neither is on | no |
 | CVE-2026-154296, Low | A call to `wolfSSL_X509_check_email()` | No caller | no |
 | CVE-2026-154295, Low | TLS 1.2 secure renegotiation | `HAVE_SECURE_RENEGOTIATION` is not defined, and the listener accepts TLS 1.3 only | no |
-| CVE-2026-151872, Low | `HAVE_ANON`, on a client | Not defined, and no component is a client | no |
+| CVE-2026-151872, Low | `HAVE_ANON`, on a client | Not defined. Section 7 covers the client component | no |
 | CVE-2026-154324, -151701 (Medium), -154291, -121726 (Low) | PKCS #7 (`HAVE_PKCS7`) | Not defined | no |
 | CVE-2026-154344, Low | `FP_ECC` with custom curves | `FP_ECC` is commented out (`user_settings.h:361`) | no |
 | CVE-2026-122046, Low | The ML-KEM assembly on a Cortex-M3 | The board is a Cortex-M7, `CONFIG_WOLFCRYPT_ASM` is off, and only a test configuration turns ML-KEM on (`tests/zephyr/ssh_provider/mlkem.conf`) | no |
@@ -65,7 +65,8 @@ The notes also name one flaw without a CVE, in dual-algorithm certificates. That
 
 **What would turn a "no" into "applies".** Client certificates on a listener, a TLS client component, a wolfSSL
 settings file, `CONFIG_WOLFPSA_AES_FAST`, or a product image that uses wolfSSL without wolfPSA and without
-`CONFIG_WOLFSSL_AES_CONSTANT_TIME`. Each needs a new review.
+`CONFIG_WOLFSSL_AES_CONSTANT_TIME`. Each needs a new review. The first TLS client component is
+reviewed in [section 7](#7-the-client-role).
 
 **Not established.** The resolved `.config` of a wolf image built with the new pin was not read. The configuration is
 read from the files. For the AES core it agrees with the resolved 5.9.4 `.config` files of the RT1060 management
@@ -184,3 +185,55 @@ script's "archive ok" line compares that tree, and the archive's download SHA-25
 | Author and date | Claude Code agent (`claude-opus-5-5`), 21 December 2026 |
 | Reviewer | Independent `reviewer` agent, recorded in the pull request |
 | Release notes line | wolfSSL 5.9.4 to 5.9.6, for the 19 CVEs of section 2. None reaches a management image that Crux composes. See this review |
+
+## 7. The client role
+
+For the remote syslog output, `CONFIG_CRUX_SYSLOG`, the first Crux component that is a TLS client
+([contract](logging-contract.md#remote-syslog)). It is Experimental and off by default. **Conclusion: no CVE of 5.9.6
+reaches it.** Read and run on 28 and 29 December 2026 with 5.9.6 at the pin of section 1. These rows of section 2 depend
+on the role:
+
+| CVE | What the client does | Applies |
+| --- | --- | --- |
+| CVE-2026-118098 | `CONFIG_CRUX_SYSLOG_TRANSPORT_WOLFSSL` turns on `CONFIG_WOLFSSL_AES_CONSTANT_TIME`. An image can turn it off again, and then the CVE applies | no, with that setting |
+| CVE-2026-150192 | It verifies a peer certificate, which is a condition of the advisory. It never calls `wolfSSL_clear()`: each connection has a new context and a new session object, freed at its end (`syslog_tls_wolfssl.c`) | no |
+| CVE-2026-154343, -154342 | Both concern a server that requires client certificates | no |
+| CVE-2026-150191, -154341, -154296 | It calls none of these functions. `OPENSSL_EXTRA` and alternative chains stay off | no |
+| CVE-2026-154295 | It accepts TLS 1.2. `HAVE_SECURE_RENEGOTIATION` stays off | no |
+| CVE-2026-151872 | It is a client. `HAVE_ANON` stays off, and it offers named cipher suites only, each with a certificate | no |
+| The other rows | The client uses none of these parts | no |
+
+wolfSSL's defaults are not enough for this client, so it sets these itself:
+
+| Default of the module | What the client sets | Why | Label and source |
+| --- | --- | --- | --- |
+| The session cache keeps the last six sessions, with their keys and up to 208 bytes of heap each in the test | `wolfSSL_CTX_set_session_cache_mode()` with `WOLFSSL_SESS_CACHE_OFF` for its own context | Each connection checks the certificate again, and no keys of an ended connection stay in memory | Documented but optional: wolfSSL `ssl_sess.c` |
+| RSA keys from 1024 bits | At least 2048 bits. For authorities `wolfSSL_CTX_SetMinRsaKey_Sz()`; for the server's own key also a check of the key that `wc_ParseCert()` reads | A server that a fingerprint accepts passes wolfSSL's own check, and wolfSSL compares whole bytes | Standard: [RFC 9325](https://www.rfc-editor.org/rfc/rfc9325) section 4.5. The second check is project-specific |
+| The time since the start as the time for certificate dates | Crux Time, with `wc_SetTimeCb()`, for all users of wolfSSL in the image | Zephyr's clock is not the one that Crux sets | Documented but optional: wolfSSL `asn_public.h` |
+
+In the test on `native_sim` (64-bit) a connection used 9.6 kB of wolfSSL heap at its peak with one ECDSA server
+certificate, 12.0 kB with a chain of two, and 18.2 kB with one RSA certificate of 2048 bits. These are measurements, not
+an upper bound: larger or more certificates need more. None of it stayed after the connection ended.
+
+**What would change this:** `OPENSSL_EXTRA`, a wolfSSL settings file (the option refuses one), resumption, a client
+certificate, or an authority that is fetched and not built in or set by an administrator.
+
+**Not established.** Nothing has run on a board. The runs used the sockets of the host computer
+(`CONFIG_NET_NATIVE_OFFLOADED_SOCKETS`), so Zephyr's own TCP stack has never run under this client. The stack of the
+thread is not measured, nor heap and time on a 32-bit target. Revocation is not checked.
+CI does not build this client, because it does not fetch wolfSSL.
+
+**Limits that come from wolfSSL** (**Verified** in the 5.9.6 source; only the first has a test):
+
+- **Authority keys.** wolfSSL compares the length of the encoded RSA key, which is about 14 bytes longer than the
+  modulus (`ssl_certman.c:3280-3295`, `internal.c:19635-19660`). So an authority key from about 1940 bits passes. That
+  matters only in an image with `WOLFSSL_SP_MATH_ALL`: by default wolfSSL cannot use a key of such a size. The test
+  shows that 1024 bits are refused in both.
+- **SHA-1.** The Zephyr module leaves SHA-1 on (`zephyr/user_settings.h`), so an authority's SHA-1 signature on a
+  certificate is accepted, which RFC 9325 section 4.5 forbids. A fingerprint does not depend on it.
+- **A copied certificate without its key.** wolfSSL refuses such a server: in TLS 1.3 a `Finished` without a
+  `CertificateVerify` (`tls13.c:16140-16150`), in TLS 1.2 a key exchange that the certificate's key did not sign
+  (`internal.c:41078`, `ssl_api_hs.c:652-656`).
+- **Heap before the check.** Whoever answers at the server's address can make wolfSSL hold a certificate message of up
+  to about 18.5 kB (`MAX_CERTIFICATE_SZ`, `wolfssl/internal.h:2270`) and a record of up to 16 kB before the client has
+  checked it. If the heap is too small, the attempt fails and the next one follows.

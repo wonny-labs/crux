@@ -379,6 +379,29 @@ target_compile_definitions(crux_framework_network_settings_start_test PRIVATE
 target_compile_options(crux_framework_network_settings_start_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
 add_test(NAME network_settings_start COMMAND crux_framework_network_settings_start_test)
 
+# The second network interface, without and with management on it, and in an image without DHCP.
+foreach(suite IN ITEMS network_second_start network_second_management network_second_static)
+    set(target crux_framework_${suite}_test)
+    add_executable(${target} test_network_second_start.c
+        ../../../framework/src/network_second_start.c ../../../framework/src/network_settings_start.c
+        ../../../framework/src/management_policy.c
+        ../../../components/network_settings/src/network_settings_check.c)
+    target_include_directories(${target} PRIVATE ../../../framework/src
+        ../../../components/network_settings/include ../../../components/access/include
+        ../../../components/config_service/include ../../../components/configuration/include
+        ../../../components/logging/include ../../../components/base/include)
+    target_compile_definitions(${target} PRIVATE CONFIG_CRUX_NETWORK_SETTINGS_SECOND=1)
+    target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    add_test(NAME ${suite} COMMAND ${target})
+endforeach()
+target_compile_definitions(crux_framework_network_second_start_test PRIVATE
+    CONFIG_CRUX_NETWORK_SETTINGS_DHCP=1
+    CONFIG_CRUX_FRAMEWORK_NETWORK_SECOND_FILTER=1 CONFIG_CRUX_WEB_PORT=443 CONFIG_CRUX_SSH_PORT=22)
+target_compile_definitions(crux_framework_network_second_management_test PRIVATE
+    CONFIG_CRUX_NETWORK_SETTINGS_DHCP=1 CONFIG_CRUX_FRAMEWORK_NETWORK_SECOND_MANAGEMENT=1)
+target_compile_definitions(crux_framework_network_second_static_test PRIVATE
+    CONFIG_CRUX_FRAMEWORK_NETWORK_SECOND_FILTER=1 CONFIG_CRUX_WEB_PORT=443 CONFIG_CRUX_SSH_PORT=22)
+
 # The framework's part of the update agent. The start, against a fake agent: the grants, the log and the
 # event of the last update's outcome. crux/update_agent_cli.h gives the permission texts of the commands,
 # which the framework repeats.

@@ -99,18 +99,6 @@ bool crux_log_file_inbox_take(crux_log_file_inbox_t *inbox, crux_log_record_t *r
     return true;
 }
 
-/* NOLINTNEXTLINE(bugprone-easily-swappable-parameters): named at each call. */
-uint64_t crux_log_file_up_ms(uint64_t now_ms, uint32_t now_ticks, uint32_t message_ticks,
-                             uint32_t ticks_per_second)
-{
-    if (ticks_per_second == 0u) {
-        return now_ms;
-    }
-    uint32_t ticks = now_ticks - message_ticks; /* Modulo 2^32, so right across the wrap. */
-    uint64_t age_ms = (uint64_t)ticks * 1000u / ticks_per_second;
-    return age_ms < now_ms ? now_ms - age_ms : 0u;
-}
-
 /* The lines. */
 
 static size_t append_text(char *line, size_t used, const char *text, size_t limit)

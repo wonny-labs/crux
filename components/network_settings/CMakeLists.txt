@@ -9,6 +9,11 @@ set(CRUX_NETWORK_SETTINGS_SOURCES
 list(TRANSFORM CRUX_NETWORK_SETTINGS_SOURCES PREPEND "${CMAKE_CURRENT_LIST_DIR}/")
 set(CRUX_NETWORK_SETTINGS_SOURCES "${CRUX_NETWORK_SETTINGS_SOURCES}" CACHE INTERNAL
     "Portable network settings sources")
+# With the definition CRUX_NETWORK_SETTINGS_SECOND, which every source above then needs too.
+set(CRUX_NETWORK_SETTINGS_SECOND_SOURCES src/network_settings_second.c)
+list(TRANSFORM CRUX_NETWORK_SETTINGS_SECOND_SOURCES PREPEND "${CMAKE_CURRENT_LIST_DIR}/")
+set(CRUX_NETWORK_SETTINGS_SECOND_SOURCES "${CRUX_NETWORK_SETTINGS_SECOND_SOURCES}" CACHE INTERNAL
+    "Portable sources of the second network interface")
 
 # The core calls the apply port, which the product implements and
 # <crux/network_settings_apply_port.h> declares, and the private event port in

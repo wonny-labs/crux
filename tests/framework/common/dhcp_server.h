@@ -6,6 +6,9 @@
  * A dummy network interface of the native_sim scenarios whose other end is a small DHCP server: it
  * answers Zephyr's client as RFC 2131 says a server does, or stays silent. Without the loopback
  * interface (CONFIG_NET_LOOPBACK=n) it is the default interface. No address reaches another host.
+ *
+ * A scenario whose devicetree has the chosen node crux,network-port2 gets a second such interface
+ * on that node, with the same server on its other end.
  */
 
 #include <stdbool.h>
@@ -25,6 +28,8 @@
 struct dhcp_server {
     bool on;
     uint32_t address;
+    uint32_t second_address; /* on the second interface; 0 gives it no answer */
+    uint32_t netmask;        /* on both, 255.255.255.0 at the start */
     uint32_t lease_s;
     uint32_t t1_s;
     uint32_t t2_s;
@@ -34,5 +39,8 @@ extern struct dhcp_server dhcp_server;
 /* The messages of the client, whether the server is on or not. */
 extern atomic_t dhcp_server_discovers;
 extern atomic_t dhcp_server_requests;
+
+/* The other IPv4 packets that the device sent, on the first interface and on the second one. */
+extern atomic_t dhcp_server_others[2];
 
 #endif

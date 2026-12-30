@@ -26,8 +26,8 @@ target_link_libraries(crux_log_file INTERFACE crux::base crux::logging crux::fil
 add_library(crux_log_file_zephyr STATIC ../../src/log_file_core.c ../../src/log_file_ring.c
     log_file_zephyr.c)
 # The core uses the types of Crux Time also in an image without CONFIG_CRUX_TIME, which has no crux::time.
-target_include_directories(crux_log_file_zephyr PRIVATE ../../src ../../../src ../../../../file/src
-    ../../../../time/include)
+target_include_directories(crux_log_file_zephyr PRIVATE ../../src ../../../src ../../../ports/zephyr
+    ../../../../file/src ../../../../time/include)
 target_link_libraries(crux_log_file_zephyr PRIVATE crux_log_file zephyr_interface)
 if(CONFIG_CRUX_TIME)
     target_link_libraries(crux_log_file_zephyr PRIVATE crux::time)

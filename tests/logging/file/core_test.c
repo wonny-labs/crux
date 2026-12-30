@@ -877,16 +877,16 @@ static void the_time_of_a_message_survives_the_wrap_of_its_counter(void)
 {
     /* A millisecond clock, 50 days after the start: past the 32 bits. */
     uint64_t now = UINT64_C(50) * 86400000u;
-    CHECK(crux_log_file_up_ms(now, (uint32_t)now, (uint32_t)(now - 25u), 1000u) == now - 25u);
-    CHECK(crux_log_file_up_ms(UINT64_C(0x100000005), 5u, 0xFFFFFFFBu, 1000u) ==
+    CHECK(crux_log_record_up_ms(now, (uint32_t)now, (uint32_t)(now - 25u), 1000u) == now - 25u);
+    CHECK(crux_log_record_up_ms(UINT64_C(0x100000005), 5u, 0xFFFFFFFBu, 1000u) ==
           UINT64_C(0xFFFFFFFB));
     /* A cycle counter of 1 MHz, which wraps every 71 minutes. */
-    CHECK(crux_log_file_up_ms(7200000u, 1000u, 1000u - 3000000u, 1000000u) == 7197000u);
+    CHECK(crux_log_record_up_ms(7200000u, 1000u, 1000u - 3000000u, 1000000u) == 7197000u);
     /* 32768 Hz. */
-    CHECK(crux_log_file_up_ms(10000u, 40000u, 40000u - 32768u, 32768u) == 9000u);
+    CHECK(crux_log_record_up_ms(10000u, 40000u, 40000u - 32768u, 32768u) == 9000u);
     /* Never before the start. */
-    CHECK(crux_log_file_up_ms(3u, 100u, 0u, 1000u) == 0u);
-    CHECK(crux_log_file_up_ms(3u, 100u, 0u, 0u) == 3u);
+    CHECK(crux_log_record_up_ms(3u, 100u, 0u, 1000u) == 0u);
+    CHECK(crux_log_record_up_ms(3u, 100u, 0u, 0u) == 3u);
 }
 
 int main(void)

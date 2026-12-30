@@ -11,6 +11,9 @@
 
 #include <crux/config_service.h>
 #include <crux/network_settings.h>
+#ifdef CRUX_NETWORK_SETTINGS_SECOND
+#include <crux/network_settings_second.h>
+#endif
 
 #include <stdlib.h>
 
@@ -36,8 +39,21 @@ extern const crux_network_settings_t net_defaults;
  * second. */
 extern const crux_network_settings_t net_set_a, net_set_b;
 
-/* The table that the case uses: one ordinary parameter, the five of the service, one more. */
-#define NET_TABLE_ENTRIES (CRUX_NETWORK_SETTINGS_ENTRY_COUNT + 2u)
+#ifdef CRUX_NETWORK_SETTINGS_SECOND
+/* The defaults of the second interface: 198.18.0.10/24. */
+extern const crux_network_settings_t net_second_defaults;
+/* What the boot of the fixture made of the second interface. */
+extern crux_network_boot_report_t net_second_report;
+/* When set, the fixture leaves out the boot call, or the table's entry, of the second interface. */
+extern bool net_second_no_boot, net_second_no_entry;
+#define NET_SECOND_ENTRIES CRUX_NETWORK_SECOND_ENTRY_COUNT
+#else
+#define NET_SECOND_ENTRIES 0u
+#endif
+
+/* The table that the case uses: one ordinary parameter, the five of the service, that of the
+ * second interface when it is built, one more. */
+#define NET_TABLE_ENTRIES (CRUX_NETWORK_SETTINGS_ENTRY_COUNT + NET_SECOND_ENTRIES + 2u)
 #define NET_CFG_LIMIT "limit"
 #define NET_CFG_TAIL "tail"
 
@@ -58,6 +74,7 @@ void net_start(void);
 /* What the store holds, written the way the Configuration mechanism writes it. */
 void net_store_u32(const char *key, uint32_t value);
 void net_store_bool(const char *key, bool value);
+void net_store_text(const char *key, const char *text);
 /* The five records of a complete set, with the check key of the set unless it is overridden. */
 void net_store_set(const crux_network_settings_t *set, bool use_saved);
 
@@ -75,6 +92,25 @@ const crux_network_settings_t *net_port_applied(size_t index);
 void net_port_fail_applies(size_t count);
 /* Overrides what the interface reports. */
 void net_port_set_running(bool has_running, const crux_network_settings_t *settings);
+
+#ifdef CRUX_NETWORK_SETTINGS_SECOND
+/* The fake port of the second interface (fake_second_port.c). It runs the address that was applied
+ * last. Its DHCP client gets net_second_leased at once when it is set. No boot empties it. */
+typedef struct {
+    size_t applies;
+    crux_network_settings_t applied; /* The last one. */
+    bool refuse_apply;
+    bool has_running;
+    crux_network_settings_t running;
+    bool refuse_client;
+    size_t client_starts;
+    size_t client_stops;
+    bool client_runs;
+    bool no_prefix; /* The lease that the client holds has a netmask without a prefix length. */
+} net_second_port_t;
+extern net_second_port_t net_second_port;
+extern const crux_network_settings_t *net_second_leased;
+#endif
 
 /* The recording event port. */
 typedef struct {
