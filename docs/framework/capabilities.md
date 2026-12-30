@@ -165,6 +165,9 @@ The reset waits while one of these holds:
 A save of the web configuration, an SFTP transfer and a change of an account do not hold it back. An application in fault
 does not either, and the restart starts it again.
 
+Lines still queued for a remote syslog server that the application set up ([logging contract](../logging-contract.md))
+are lost at this reset.
+
 The reset does not count towards safe mode. When no successful boot came before it, it uses up one of the
 [restarts in a row](#health-supervision) of `crux_app_restart()` that do not count. After a restart that no operator
 asked for, after a fault, and when the start cannot tell, the device waits until it has run for 24 hours. A hang that

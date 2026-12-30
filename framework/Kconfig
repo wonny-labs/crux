@@ -489,10 +489,15 @@ config CRUX_FRAMEWORK_ALARM_RESET
 	  next start reports the restart "alarm time" or "alarm ssh". It does not count
 	  towards safe mode, and a start that follows a reset of the device's own waits
 	  until it has run for a day, so a hang that comes back causes about one reset a
-	  day. An update, a trial of a new image and an installed image that waits for its
-	  restart hold the reset back, and so does an application that an operator has
-	  stopped. The application cannot refuse the reset: leave this off when a restart
-	  at any time is not safe for the process that the device controls.
+	  day. The reset waits while the startup of the application has not ended, while
+	  an operator has stopped the application or a stop runs or waits (also after a
+	  planned reset that did not happen), while a fault is latched, while the network
+	  settings are being saved, while an update runs, a new image is on trial or an
+	  installed image waits for its restart, and while the state of the image or of
+	  the update is not known or cannot be read; in the last case the device never
+	  resets after an alarm while that lasts. The application cannot refuse the
+	  reset: leave this off when a restart at any time is not safe for the process
+	  that the device controls.
 
 config CRUX_FRAMEWORK_ALARM_RESET_DELAY_S
 	int "Seconds that an alarm lasts before the device resets"
