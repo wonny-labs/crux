@@ -49,5 +49,5 @@ config CRUX_BOOT_WATCHDOG
 	  new image would go back to the old one.
 
 	  It needs IS_BOOTLOADER, WATCHDOG and BOOT_WATCHDOG_INSTALL_TIMEOUT_AT_BOOT, and a time of
-	  500 to 128000 ms in steps of 500. The build stops otherwise, also with the 300000 ms that
+	  10000 to 128000 ms in steps of 500. The build stops otherwise, also with the 300000 ms that
 	  MCUboot sets by default.

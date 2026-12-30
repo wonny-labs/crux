@@ -12,6 +12,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 /* The vendor's device and common headers, for the register layout in the real PERI_WDOG.h */
@@ -38,9 +39,14 @@ static inline uint32_t DisableGlobalIRQ(void)
 {
     return 0;
 }
+/* The vendor's driver calls this right after it wrote the registers. WCR_IN_HARDWARE is what the
+ * hardware then holds instead, for example because a field was written before. */
 static inline void EnableGlobalIRQ(uint32_t mask)
 {
     (void)mask;
+#ifdef WCR_IN_HARDWARE
+    registers.WCR = WCR_IN_HARDWARE;
+#endif
 }
 static inline int EnableIRQ(IRQn_Type irq)
 {
@@ -55,7 +61,7 @@ static inline int EnableIRQ(IRQn_Type irq)
 #define LOG_ERR(...)
 #define LOG_DBG(...)
 #define BOOT_LOG_MODULE_DECLARE(name) struct stand_in_log
-#define BOOT_LOG_ERR(...)
+#define BOOT_LOG_ERR(...) (void)fprintf(stderr, __VA_ARGS__)
 #define BOOT_LOG_INF(...)
 
 /* Zephyr: devicetree.h. WATCHDOG_STATUS and _COMPATIBLE say what the alias watchdog0 has. */
@@ -85,9 +91,12 @@ extern const struct device watchdog;
 #define DEVICE_MMIO_NAMED_MAP(device, name, flags)
 #define PINCTRL_STATE_DEFAULT 0
 struct pinctrl_dev_config;
+#ifndef WATCHDOG_READY
+#define WATCHDOG_READY 1
+#endif
 static inline bool device_is_ready(const struct device *device)
 {
-    return device != NULL;
+    return WATCHDOG_READY && (device != NULL);
 }
 static inline int pinctrl_apply_state(const struct pinctrl_dev_config *config, int state)
 {

@@ -62,24 +62,41 @@ class WatchdogTest(unittest.TestCase):
              *map(str, sources), "-o", str(program)], capture_output=True, text=True, check=False)
         return program, built
 
-    def registers(self, timeout, hook=HOOK):
-        program, built = self.build(timeout, hook=hook)
+    def run_setup(self, timeout, *defines, hook=HOOK):
+        """The registers after a start, and what MCUboot logged as an error."""
+        program, built = self.build(timeout, *defines, hook=hook)
         self.assertEqual(0, built.returncode, built.stderr)
-        return subprocess.run([str(program)], capture_output=True, text=True, check=True, timeout=60).stdout.strip()
+        run = subprocess.run([str(program)], capture_output=True, text=True, check=True, timeout=60)
+        return run.stdout.strip(), run.stderr.strip()
 
     def test_it_runs_with_the_time_that_the_build_sets(self):
         """WCR: the time in half seconds less one in bits 15 to 8, then 0x36: on (0x04), paused while a debugger stops
         the processor (0x02), going on while the processor sleeps, and no reset at once (0x30). No interrupt, and the
         16 s counter that runs from the reset is off. The feed of MCUboot reaches it."""
-        for timeout, value in ((120000, "ef36"), (128000, "ff36"), (64500, "8036"), (500, "0036")):
+        for timeout, value in ((120000, "ef36"), (128000, "ff36"), (64500, "8036"), (10000, "1336")):
             with self.subTest(timeout=timeout):
-                self.assertEqual(f"WCR={value} WICR=0000 WMCR=0000 WSR=aaaa", self.registers(timeout))
+                self.assertEqual((f"WCR={value} WICR=0000 WMCR=0000 WSR=aaaa", ""), self.run_setup(timeout))
+
+    def test_settings_that_the_hardware_did_not_take_are_logged(self):
+        """Off, another time, and running on while a debugger stops the processor."""
+        for value in ("0xef32", "0xff36", "0xef34"):
+            with self.subTest(value=value):
+                _, error = self.run_setup(120000, f"WCR_IN_HARDWARE={value}")
+                self.assertEqual(f"The watchdog did not take its settings: WCR is {value}, not 0xef36", error)
+
+    def test_a_watchdog_that_zephyr_could_not_start_stays_off(self):
+        """MCUboot could not feed it: mcuboot_watchdog_feed() does nothing then."""
+        registers, error = self.run_setup(120000, "WATCHDOG_READY=0")
+        self.assertTrue(registers.startswith(OFF), registers)
+        self.assertEqual("The watchdog is off: its device is not ready", error)
 
     def test_without_the_hook_a_time_above_64_s_leaves_it_off(self):
         """Zephyr's driver compares the time in half seconds with 128 and refuses it, and MCUboot goes on. When this
         fails, check whether the hook can use the driver, or is not needed any more."""
-        self.assertTrue(self.registers(120000, hook=None).startswith(OFF))
-        self.assertTrue(self.registers(64000, hook=None).startswith("WCR=7f34"))
+        registers, error = self.run_setup(120000, hook=None)
+        self.assertTrue(registers.startswith(OFF), registers)
+        self.assertEqual("Watchdog install timeout failed: -22", error)
+        self.assertTrue(self.run_setup(64000, hook=None)[0].startswith("WCR=7f34"))
 
     def test_another_watchdog_stops_the_build(self):
         for define, message in (("WATCHDOG_STATUS=0", "needs the devicetree alias watchdog0"),
@@ -111,13 +128,18 @@ class BuildRefusalTest(unittest.TestCase):
         self.assertEqual(0, self.configure(OPTION, *self.NEEDS, f"{TIMEOUT}=128000")[0])
         for timeout in (128001, 128500, 300000):
             with self.subTest(timeout=timeout):
-                self.assertIn(f"{TIMEOUT} must be 500 to 128000 in steps of 500, not {timeout}",
+                self.assertIn(f"{TIMEOUT} must be 10000 to 128000 in steps of 500, not {timeout}",
                               self.refused(*self.NEEDS, f"{TIMEOUT}={timeout}"))
 
-    def test_a_time_that_the_hardware_cannot_count_stops_the_build(self):
-        for timeout in (0, 499, 120001):
+    def test_a_time_between_two_steps_of_the_hardware_stops_the_build(self):
+        self.assertIn("in steps of 500", self.refused(*self.NEEDS, f"{TIMEOUT}=120001"))
+
+    def test_less_than_10_s_stops_the_build(self):
+        """The hook that restarts a unit without an image feeds the watchdog once a second only."""
+        self.assertEqual(0, self.configure(OPTION, *self.NEEDS, f"{TIMEOUT}=10000")[0])
+        for timeout in (0, 500, 1000, 9500):
             with self.subTest(timeout=timeout):
-                self.assertIn("in steps of 500", self.refused(*self.NEEDS, f"{TIMEOUT}={timeout}"))
+                self.assertIn(f"{TIMEOUT} must be 10000 to 128000", self.refused(*self.NEEDS, f"{TIMEOUT}={timeout}"))
 
     def test_each_missing_need_stops_the_build(self):
         for missing in self.NEEDS:

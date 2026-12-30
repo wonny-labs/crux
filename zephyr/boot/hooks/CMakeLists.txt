@@ -27,11 +27,12 @@ if(CONFIG_CRUX_BOOT_WATCHDOG)
             message(FATAL_ERROR "CONFIG_CRUX_BOOT_WATCHDOG needs ${needed}=y.")
         endif()
     endforeach()
-    # The counter of the i.MX WDOG block has 8 bits and counts half seconds.
+    # The counter of the i.MX WDOG block has 8 bits and counts half seconds. The lower limit is ten times
+    # the second that boot_go.c sleeps between two feeds.
     set(timeout "${CONFIG_BOOT_WATCHDOG_TIMEOUT_MS}")
     math(EXPR part "${timeout} % 500")
-    if(timeout LESS 500 OR timeout GREATER 128000 OR NOT part EQUAL 0)
-        message(FATAL_ERROR "CONFIG_BOOT_WATCHDOG_TIMEOUT_MS must be 500 to 128000 in steps of 500, "
+    if(timeout LESS 10000 OR timeout GREATER 128000 OR NOT part EQUAL 0)
+        message(FATAL_ERROR "CONFIG_BOOT_WATCHDOG_TIMEOUT_MS must be 10000 to 128000 in steps of 500, "
             "not ${timeout}, with CONFIG_CRUX_BOOT_WATCHDOG=y.")
     endif()
 endif()

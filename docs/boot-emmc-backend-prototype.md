@@ -226,8 +226,10 @@ it, and the unit would restart for ever. Nothing can stop the watchdog before th
   MCUboot logs the error and starts the image with the watchdog off. The hardware counts 128 s.
 - **How:** the hook replaces MCUboot's weak `mcuboot_watchdog_setup()` and sets the registers with the vendor's driver.
   MCUboot still feeds the watchdog through Zephyr's driver. The watchdog pauses while a debugger stops the processor.
-- **Time:** `CONFIG_BOOT_WATCHDOG_TIMEOUT_MS`, 500 to 128000 in steps of 500. The build stops otherwise, also with
-  MCUboot's default of 300000.
+- **Time:** `CONFIG_BOOT_WATCHDOG_TIMEOUT_MS`, 10000 to 128000 in steps of 500. The build stops otherwise, also with
+  MCUboot's default of 300000. The lower limit is ten times the second that `boot_go.c` sleeps between two feeds.
+- **Errors** go to MCUboot's log, and the start goes on: when Zephyr's device is not ready, the watchdog stays off,
+  because MCUboot could not feed it; and when the control register does not hold the settings.
 - **Before an image may set it,** every image that MCUboot can start must feed the watchdog from its start and through
   each of its waits, and Crux System must be able to take over a running watchdog.
 - **Not verified:** the watchdog on real hardware, and the longest time between two feeds in MCUboot.
