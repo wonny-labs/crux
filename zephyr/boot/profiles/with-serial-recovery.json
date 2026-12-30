@@ -1,7 +1,7 @@
 {
   "name": "with-serial-recovery",
   "status": "defined",
-  "description": "A development or qualification build whose MCUboot has serial recovery: the rules of bench, with recovery on, over a UART only, and entered only when no image starts or when the application requests it. Not a profile for shipped units, where recovery is off by default, and not the qualification profile. MCUboot's own counter check may be on or off. A profile cannot hold numbers or conditions: scripts/check-secure-boot-settings.py --allow-serial-recovery checks the time limit of a session and the options of the flash-disk driver. Read by scripts/check-boot-profile.py.",
+  "description": "A development or qualification build whose MCUboot has serial recovery: the rules of bench, with recovery on, over a UART only, and entered only when no image starts or when the application requests it. Until the zcbor pin in west.yml moves, for development builds only: that revision has no nesting limit (GHSA-jchr-4hhc-j9gj), and this profile does not check it. Not a profile for shipped units, where recovery is off by default, and not the qualification profile. MCUboot's own counter check may be on or off. A profile cannot hold numbers or conditions: scripts/check-secure-boot-settings.py --allow-serial-recovery checks the time limit of a session and the options of the flash-disk driver. Read by scripts/check-boot-profile.py.",
   "checks": ["signature-validation", "update-counter"],
   "mcuboot": {
     "forbidden": {

@@ -243,10 +243,10 @@ it, and the unit would restart for ever. Nothing can stop the watchdog before th
   because MCUboot could not feed it; and when the control register does not hold the settings.
 - **Before an image may set it,** every image that MCUboot can start must feed the watchdog from its start and through
   each of its waits, and Crux System must be able to take over a running watchdog.
-- **One failing read can outlast the lower limit.** Zephyr's SD stack waits up to `CONFIG_SD_DATA_TIMEOUT` (default
-  10000 ms) for the data and repeats the read `CONFIG_SD_DATA_RETRIES` times (default 3), so with the defaults one
-  read can take 40 s or more. MCUboot does not feed the watchdog during a read, and RAM load reads a whole image in
-  one call. So `CONFIG_SD_DATA_TIMEOUT` x (`CONFIG_SD_DATA_RETRIES` + 1) is only a lower bound for the watchdog's
+- **One failing read can outlast the lower limit.** Zephyr's SD stack sets the time to wait for the data,
+  `CONFIG_SD_DATA_TIMEOUT` (default 10000 ms), and the retry count, `CONFIG_SD_DATA_RETRIES` (default 3). The USDHC
+  driver repeats the read (`imx_usdhc_request()`), so with the defaults one read can take 40 s or more. MCUboot does
+  not feed the watchdog during a read, and RAM load reads a whole image in one call. So `CONFIG_SD_DATA_TIMEOUT` x (`CONFIG_SD_DATA_RETRIES` + 1) is only a lower bound for the watchdog's
   time; the build does not check it.
 - **A core lockup looks like a restart by software.** The RT1062 has one status bit for both, and Zephyr reports both
   causes for it (`drivers/hwinfo/hwinfo_nxp_src.c`). After a lockup, a failure to find an image therefore opens serial
