@@ -16,11 +16,12 @@ A decision record holds one platform-wide decision that stays in force: its cont
 | [0008](0008-versioning-and-release-rules.md) | Crux versioning and release rules | Accepted, 25 November 2026, as recommended (O2 to O8) |
 | [0009](0009-tiered-ci.md) | Tiered CI for Crux and its product repositories | Proposed |
 | [0032](0032-one-repository-for-crux-and-its-framework.md) | One repository for Crux and its optional framework | Accepted, 1 December 2026 |
-| [0033](0033-ssh-start-as-a-composition-interface.md) | The SSH start as a composition interface | Accepted, 22 December 2026, as recommended (H1 and H2). Amends ADR-0004 C8 |
+| [0033](0033-ssh-start-as-a-composition-interface.md) | The SSH start as a composition interface | Accepted, 22 December 2026, as recommended (H1 and H2). Amends ADR-0004 C8. Amended by ADR-0034 |
+| [0034](0034-mbed-tls-with-wolfcrypt-for-ssh.md) | Mbed TLS with wolfCrypt for SSH in one image | Accepted, 31 December 2026, as recommended (X1 to X5), Experimental. Amends ADR-0033 and D5 of the secure management design |
 
 ## Convention
 
-- One file per decision, `NNNN-short-title.md`, numbered in order and never reused. The next new record is 0034: 0010 to 0031 are taken by records kept outside this repository.
+- One file per decision, `NNNN-short-title.md`, numbered in order and never reused. The next new record is 0035: 0010 to 0031 are taken by records kept outside this repository.
 - Each record has a status line: **Proposed**, **Accepted** (stating what the owner decided and the date, in the status line or in the record; the owner's words, and where they were given, may be kept in the record's linked history file under `docs/history/`), **Amended by ADR-NNNN** (the body stays and the later record names what it changes), **Superseded by ADR-NNNN** or **Withdrawn**.
 - An accepted record's decisions are not rewritten. A later decision supersedes it with a new record, and the old record's status line links to the new one. The drafting narration, measurements and approval history of a record may move to `docs/history/`, with a pointer at the end of the record; the decisions and their consequences stay in the record.
 - A record states options, trade-offs and a recommendation for each decision. It ends with a list of the decisions taken, by their codes.

@@ -5,6 +5,8 @@ proposal commit `ed6f3bd`. Approval includes the completed-text contract and
 TDD outline; hardware, merge and issue closure remain excluded. The
 [file log amendment](#file-log-amendment) is approved too, and so is the
 [remote syslog amendment](#remote-syslog-amendment) (owner, 29 December 2026).
+The feature of the [product log sources amendment](#product-log-sources-amendment)
+is approved (owner, 30 December 2026, chat).
 
 ## Intent, baseline and scope
 
@@ -302,3 +304,20 @@ queue, the native thread and the drop rule are those of the [file log](#file-log
 
 The target lives in `components/logging/syslog/`. The format and the decisions are portable code in `src/`, tested on
 the Host. The backend and the thread are in `ports/zephyr/`. The TLS connection is there too.
+
+## Product log sources amendment
+
+A line that a product writes with `crux_log_write()` prints under `crux_logging` with its tag in the text, so a reader
+cannot tell the parts of a product apart by their source. A product can declare its tags as Zephyr log sources. The
+[contract](../logging-contract.md#product-log-sources) says how; this section gives the reasons.
+
+The build departs from the first proposal in two points: the macro takes only the tag, not a name and a tag text, and
+Crux's own tags are records of the same section, not a table that is searched first.
+
+| Choice | Reason | Main alternative rejected | Label and source |
+| --- | --- | --- | --- |
+| One Zephyr log instance for each tag, `app.<tag>` | It is how Crux's own tags already print, and every backend shows the source without a change | The tag in the text only | Standard: `LOG_INSTANCE_REGISTER()`, Zephyr v4.5.0 `include/zephyr/logging/log_instance.h` |
+| Records in an iterable section | A tag is declared in one place, in constant memory, with no call at start and no lock | A function that registers tags at run time: it needs memory, a lock and an order at start | Standard: Zephyr v4.5.0 `include/zephyr/sys/iterable_sections.h` |
+| Crux's own tags are records of the same section | One lookup, and the linker refuses a product's record with the name of a Crux source | A table that is searched first: a product's declaration of a Crux tag would have no effect, without an error | Project-specific |
+| The tag is the name in the macro | A second declaration of a tag is a second definition of one symbol, so the build fails | A name and a separate tag text: the build cannot compare texts across files, so a double tag shows only at start | Project-specific, as `CRUX_CLI_MODULE()` |
+| The prefix `app` | It keeps a product's sources apart from `crux.` and from Zephyr's modules | A prefix that the product chooses: another name to keep unique | Project-specific |

@@ -116,7 +116,8 @@ and cleared.
 ### Alarm without a reset
 
 A hang of time synchronisation, or of the SSH server or one of its connections (SFTP included), does not reset the
-device. It raises an alarm, which ends when the service makes progress again or the device restarts:
+device, unless the product [asks for it](#reset-after-a-lasting-alarm). It raises an alarm, which ends when the service
+makes progress again or the device restarts:
 
 | Where | What it shows |
 |---|---|
@@ -135,6 +136,45 @@ The alarm for SSH needs Crux's progress reports. When the framework cannot regis
 `crux service progress not registered: those threads are supervised indirectly only` once at the start. There is then no
 alarm for SSH, and `device.health.ssh` stays `healthy` during a hang. The alarm for time synchronisation is not affected.
 
+### Reset after a lasting alarm
+
+A product that must get time synchronisation or SSH back without a person sets `CONFIG_CRUX_FRAMEWORK_ALARM_RESET=y`.
+It is off by default. When an alarm has lasted for `CONFIG_CRUX_FRAMEWORK_ALARM_RESET_DELAY_S` (600 to 86400 s, 3600 by
+default, not measured), the framework stops the application as for an operator's restart and resets the device.
+
+**The application cannot refuse this reset.** Leave the option off when the process that the device controls does not
+allow a restart at any time.
+
+| Where | What it shows |
+|---|---|
+| Log, warning, at the alarm | `no progress service=<time or ssh> age=<ms> ms: reset if it lasts` |
+| Log, warning, once per reason, while the reset must wait | `alarm <time or ssh>: the reset waits: <reason>` |
+| Log, warning, before the application stops | `alarm <time or ssh>: it lasts, so the device resets` |
+| Log of the next start | `last restart alarm <time or ssh> <uptime in ms> in a row=<n> limit=<n>` |
+| Status item `device.last_fault` after the restart | `restart alarm <time or ssh> <uptime in ms>` |
+
+The reset waits while one of these holds:
+
+- An operator has stopped the application, or a stop runs or waits. An application also stays stopped when a planned
+  reset did not happen; start it again, or restart the device.
+- An update runs (unless it hangs), a new image is on trial, or an installed update waits for its restart.
+- The state of the update cannot be read, or the update agent did not start, so nobody knows whether the image is on
+  trial. While that lasts, the device never resets after an alarm, and an operator has to restart it.
+- Network settings are being saved.
+- The startup of the application has not ended, or the supervisor has latched a fault and resets the device itself.
+
+A save of the web configuration, an SFTP transfer and a change of an account do not hold it back. An application in fault
+does not either, and the restart starts it again.
+
+Lines still queued for a remote syslog server that the application set up ([logging contract](../logging-contract.md))
+are lost at this reset.
+
+The reset does not count towards safe mode. When no successful boot came before it, it uses up one of the
+[restarts in a row](#health-supervision) of `crux_app_restart()` that do not count. After a restart that no operator
+asked for, after a fault, and when the start cannot tell, the device waits until it has run for 24 hours. A hang that
+comes back therefore causes about one reset a day. The reasons are in
+[specification section 4.3](design/framework-spec.md#43-runtime-supervision).
+
 ## Web management
 
 HTTPS management (`CRUX_FRAMEWORK_MANAGEMENT`) with the Mbed TLS profile of Crux: login and sessions of
@@ -152,8 +192,8 @@ disk, so nothing persists across a reset.
   no framework, no external URL and no inline script or style.
 - The first account is made on the serial command line. Configuration is not saved, because the FatFs RAM disk has no
   save provider (gap C4); an image with a Settings File selection saves it (gap C22). There is no
-  reboot, network or file route on the web. SSH and SFTP are in images on the Wolf profile only, which have no
-  web management ([SSH and SFTP](#ssh-and-sftp)).
+  reboot, network or file route on the web. SSH and SFTP need an image of their own on the Wolf profile, or the
+  Experimental profile that has both ([SSH and SFTP](#ssh-and-sftp)).
 - The resolved configuration offers TLS 1.2 and TLS 1.3 with ECDHE and authenticated encryption only; the
   `base-tls-policy` check of CI checks it (criterion 39).
 - No fragment of this repository names a Crux Thread, Sync or Queue symbol; the Crux services select them.
@@ -172,7 +212,7 @@ connects [Crux's network settings service](../network-settings-service.md). It i
 - a static address through `CONFIG_NET_CONFIG_SETTINGS`, with no IPv4 autoconfiguration, and with no DHCP client unless
   [DHCP is a choice](#dhcp).
 
-The base image and the template's reference board files have no Settings File selection, so they do not have the feature.
+The base image and the template's reference board files have no Settings File selection, so they do not have the feature. The board image [`tests/board_images/network_settings`](../../tests/board_images/network_settings/README.md) adds it to the base image, with the volume on the microSD card.
 
 | Command | What it does | Permission | Channels |
 |---|---|---|---|
@@ -429,7 +469,7 @@ says what a file holds, when lines are written and what can be lost. This sectio
 | `log status` | Shows the state, the last error, the level, the messages written and dropped, how full the queue is, and the limits of the files. It never waits for the volume, so it does not show what the files take now | the status read permission | serial, SSH |
 | `log file on`, `log file off` | Turns the file log on or off, and saves it | `access.manage` | serial, SSH |
 | `log file level <error\|warn\|info\|debug>` | Sets the least severe level for the files (default `info`), and saves it. The console keeps its own | `access.manage` | serial, SSH |
-| `log file clear` | Removes the log files, and the lines kept in RAM. One that a reader holds open stays, and the answer counts it. One command removes 64 files at most and says when more are left | `access.manage` | serial, SSH |
+| `log file clear` | Removes the log files, and the [lines that a reset keeps](../logging-contract.md#lines-that-a-reset-keeps) in RAM. Lines that still wait to be written stay, and go into the next files. A file that a reader holds open stays, and the answer counts it. One command removes 64 files at most and says when more are left | `access.manage` | serial, SSH |
 
 `log file on`, `off`, `level` and `clear` use the volume and wait for as long as it hangs.
 
@@ -437,6 +477,39 @@ Each change leaves a security event, `log.setting_changed` or `log.files_cleared
 `changed, but not saved`, the change lasts until the restart. The image must save settings for a change to survive;
 otherwise the file log starts with its defaults. The two settings, `log.file.enabled` and `log.file.level`, take two of the
 places for the parameters that an application registers (`<crux/app_management.h>`).
+
+**Turning the record off.** `log file off` is the opt-out from the record in files:
+
+- Only a role with `access.manage` can do it. For any other user the command is unknown, and the configuration commands
+  do not show the setting.
+- The files end with the line `file log off requested user=<name>` when it can be written. Before it stops the file
+  log, the framework waits up to 500 ms for that. When the volume takes longer, a write that already runs can still
+  bring it. Otherwise the line waits in RAM like the lines below. That is also so when a reader holds the newest file
+  open, or when a write to the file fails. When the sync or the close after the write fails, the line is counted as
+  dropped and the next `log file on` does not write it, although it can be in the file. With the level `error` for the
+  files it is not written at all.
+- Messages logged while the file log is off wait in RAM, as far as the queue holds them
+  (`CONFIG_CRUX_LOG_FILE_QUEUE_BYTES`); when it is full, new ones are dropped and counted. The next `log file on` writes
+  them, also after `log file clear`. A restart loses them, except
+  [lines that a reset keeps](../logging-contract.md#lines-that-a-reset-keeps). `log status` shows how full the queue is. After `log file
+  clear` with the file log off, no line is kept over a reset until the next `log file on` or restart. A restart then
+  loses them all, and only the outputs outside the files, below, can still show who turned the file log off.
+- Every start with the setting off logs `file log off: turned off`. When the file log could not run anyway, the start
+  logs that reason instead: `storage not available` or `volume too small`.
+- It covers the files only. Security events still go to the RAM ring, to the console log, and to a
+  [remote syslog server](../logging-contract.md#remote-syslog) or an
+  [event store](../security-event-contract.md#file-store) that the product adds. The framework starts neither, so an
+  opt-out from them is the product's.
+- `log file level` takes security events out of the files too: `warn` those that succeeded, `error` all of them.
+
+**How long lines are kept.** The limit is a size and not a time: a new file replaces the oldest one. `log file off`
+removes nothing. `log file clear` and a factory reset remove the files.
+
+*Label:* a record of the stop, written before the stop, is *standard* practice: Linux's audit daemon ends its log with
+`AUDIT_DAEMON_END` ([event description](https://people.redhat.com/sgrubb/audit/system-lifecycle.txt)). The name in the
+line, the time limit and the level are *project-specific*. The opt-out supports point (2)(l) of Annex I Part I of the EU
+Cyber Resilience Act ([mapping](design/framework-spec.md#65-cra-annex-i-traceability)), an engineering mapping and not a
+legal conclusion.
 
 **Who may read the files.** In an image with the [file area](#file-area), the area `logs` serves them, over SFTP and to
 the product's commands, to a role with `log.read`. The framework gives `log.read` only to a role with
@@ -459,21 +532,25 @@ They are not the audit record.
 
 ## SSH and SFTP
 
-`CONFIG_CRUX_FRAMEWORK_SSH` (on by default when Crux's `CONFIG_CRUX_SSH` is on) adds SSH and SFTP. Only the Wolf
-profile can carry it, so an image with SSH has no web management, and wolfSSL, wolfPSA and wolfSSH are
-GPL-3.0-or-later or commercial. A product builds it as [the template says](../../templates/product/README.md#serve-ssh-and-sftp).
+`CONFIG_CRUX_FRAMEWORK_SSH` (on by default when Crux's `CONFIG_CRUX_SSH` is on) adds SSH and SFTP. On the Wolf
+profile an image with SSH has no web management. Beside Mbed TLS it has web management too (Experimental, see the
+last point below). wolfSSL and wolfSSH are GPL-3.0-or-later or commercial, and so is wolfPSA, which is linked on the
+Wolf profile only. A product builds it as [the template says](../../templates/product/README.md#serve-ssh-and-sftp).
 
 - **Start.** The `ssh` step follows the command line step: with SFTP it starts the [file area](#file-area), unless an
   earlier step did, and then the server on `CONFIG_CRUX_SSH_PORT` (default 22); the other settings are the `CONFIG_CRUX_SSH_*` symbols
   (`framework/compose/ssh_start.c`). It also starts in safe mode. A refused start logs
   `ssh start refused at ...` and leaves the device running without SSH. The SSH threads have no task watchdog
-  channel: a server or a connection that makes no progress for 60 s raises an [alarm](#alarm-without-a-reset) and does not
-  reset the device.
+  channel: a server or a connection that makes no progress for 60 s raises an [alarm](#alarm-without-a-reset). It resets the
+  device only with the [reset after a lasting alarm](#reset-after-a-lasting-alarm).
 - **Host key.** The device's, from the credential store, made at the first start; the log shows its public
   fingerprint. A factory reset keeps it.
 - **Device identity.** A boot that enters safe mode because a required identity is missing or not established also
-  leaves SSH off. That option (`CONFIG_CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY`) needs web management, so at the
-  pinned Zephyr no image has both.
+  leaves SSH off. That option (`CONFIG_CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY`) needs web management, so an image
+  with both is on the profile of the next point.
+- **SSH beside web management.** Experimental, on Mbed TLS with wolfCrypt for SSH ([ADR-0034](../decisions/0034-mbed-tls-with-wolfcrypt-for-ssh.md)).
+  Its first start makes an ECDSA P-256 host key, where the Wolf profile makes Ed25519. The application template has no
+  variant for it yet.
 - **Commands.** An SSH session has the built-in commands of Crux and, with [network settings](#network-address), `network show` and `network set`. Of the framework's own commands, only
   those of the [log files](#log-files) and of the [stored crash records](crash-dump.md#store-the-record-as-files)
   (`crash list`, `crash clear`) run over SSH. A product command runs over SSH only with `CONFIG_CRUX_FRAMEWORK_APP_COMMANDS_SSH`.

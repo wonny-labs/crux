@@ -192,6 +192,35 @@ if(CONFIG_ENTROPY_MCUX_TRNG)
     include("${CMAKE_CURRENT_LIST_DIR}/entropy_mcux_trng_lock.cmake")
 endif()
 
+# Every image whose PSA random source is the legacy RNG over the entropy driver gets the build-local copy of
+# Zephyr's Mbed TLS entropy glue, which returns the error of a failed read. A source it does not know stops the
+# configuration. The call runs at the end of the application's directory, because a workspace may add the Mbed TLS
+# module after this one. CRUX_MBEDTLS_ENTROPY_CONTROL keeps Zephyr's source, for the negative control of
+# tests/psa_entropy/zephyr only.
+if(CONFIG_MBEDTLS_PSA_DRIVER_GET_ENTROPY)
+    if(CRUX_MBEDTLS_ENTROPY_CONTROL)
+        if(NOT CONFIG_BOARD_NATIVE_SIM)
+            message(FATAL_ERROR "CRUX_MBEDTLS_ENTROPY_CONTROL is a native_sim test fixture setting "
+                "and is refused on any other board")
+        endif()
+    else()
+        # Only a warning, because PSA hash functions work without psa_crypto_init().
+        if(NOT CONFIG_ENTROPY_HAS_DRIVER)
+            message(WARNING "The image has no entropy driver (CONFIG_ENTROPY_HAS_DRIVER), so every entropy read "
+                "of Mbed TLS fails and psa_crypto_init() returns an error. Only PSA functions that need no "
+                "initialisation, such as hashing, work in it")
+        endif()
+        include("${CMAKE_CURRENT_LIST_DIR}/../cmake/CruxMbedtlsEntropy.cmake")
+        cmake_language(EVAL CODE
+            "cmake_language(DEFER DIRECTORY [[${CMAKE_SOURCE_DIR}]] CALL crux_mbedtls_fail_closed_entropy)")
+    endif()
+endif()
+
+if(CONFIG_DT_HAS_CRUX_FSTAB_LITTLEFS_DISK_ENABLED)
+    add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/fs/littlefs_disk"
+        "${CMAKE_CURRENT_BINARY_DIR}/fs_littlefs_disk")
+endif()
+
 if(CONFIG_CRUX_FS_RELIANCE_EDGE)
     add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/fs/reliance_edge"
         "${CMAKE_CURRENT_BINARY_DIR}/fs_reliance_edge")
@@ -407,11 +436,9 @@ endif()
 # CONFIG_CRUX_SSH_CLI, CONFIG_CRUX_SSH_SFTP and the sizes of the provider from the Kconfig symbols. Without
 # CONFIG_CRUX_SSH the module builds nothing for SSH.
 if(CONFIG_CRUX_SSH)
-    # The design gives the Mbed profile no SSH provider, and two TLS stacks are not a supported image.
-    if(CONFIG_MBEDTLS OR CONFIG_PSA_CRYPTO_PROVIDER_MBEDTLS)
-        message(FATAL_ERROR "CONFIG_CRUX_SSH needs the Wolf profile. The Mbed profile has no SSH provider: "
-                            "see docs/plans/secure-management-design.md#provider-profiles")
-    endif()
+    # The Wolf profile, or Mbed TLS as the only TLS stack with wolfCrypt for SSH. Any other image is refused.
+    include("${CMAKE_CURRENT_LIST_DIR}/../components/ssh/ports/zephyr/crypto_profile.cmake")
+    crux_ssh_crypto_profile(crux_ssh_profile)
     if(NOT CONFIG_WOLFSSL OR NOT CONFIG_WOLFSSH)
         message(FATAL_ERROR "CONFIG_CRUX_SSH needs CONFIG_WOLFSSL and CONFIG_WOLFSSH, from the "
                             "crux-secure-management west group")

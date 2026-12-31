@@ -199,6 +199,9 @@ app_command_conditions_t crux_framework_contract_conditions(const app_contract_t
                                                             bool safe_mode);
 
 app_state_t crux_framework_contract_state(const app_contract_t *contract);
+/* True while the application is stopped, and while its stop runs, whose state still says running.
+ * An application in fault, or one that is held, is not stopped. Any thread; it never waits. */
+bool crux_framework_contract_stopped(const app_contract_t *contract);
 /* How often a start succeeded in this boot. It counts a start before the state says running, so a
  * reader on another thread that reads the state first and then this number notices a stop and a
  * start between two of its looks. */

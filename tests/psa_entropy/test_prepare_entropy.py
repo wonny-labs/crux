@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Check the generated Mbed TLS entropy source against the pinned Zephyr source, and the CMake
-function that puts it in place of the original."""
+# SPDX-License-Identifier: Apache-2.0
+"""Check the generated Mbed TLS entropy source against the pinned Zephyr source, the CMake
+function that puts it in place of the original, and the images that the Crux module applies it to."""
 import importlib.util
 import os
 from pathlib import Path
@@ -172,6 +173,110 @@ class FailClosedEntropyFunctionTests(unittest.TestCase):
         result, _, _ = self.configure(owners=("mbedtls_standin", "mbedtls_second"))
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Expected exactly one library", result.stderr)
+
+
+# A stand-in for a Zephyr image with the repository's own module file, zephyr/CMakeLists.txt. As in
+# Zephyr, the modules are subdirectories of the Zephyr directory, which the application adds, and
+# their order follows the workspace. The application itself never names the correction, and no Crux
+# service is selected, so only the random source decides. tests/zephyr/web_compile checks a real image.
+MODULE_ZEPHYR_CMAKE = """\
+foreach(name IN LISTS STANDIN_MODULES)
+    if(name STREQUAL "crux")
+        add_subdirectory("${CRUX_ROOT}/zephyr" "${CMAKE_BINARY_DIR}/modules/crux")
+    else()
+        add_subdirectory(modules/mbedtls "${CMAKE_BINARY_DIR}/modules/mbedtls")
+    endif()
+endforeach()
+"""
+MODULE_APP_CMAKE = """\
+cmake_minimum_required(VERSION 3.20)
+project(standin C)
+file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/sources.txt"
+    CONTENT "$<JOIN:$<TARGET_PROPERTY:mbedtls_standin,SOURCES>,\\n>\\n")
+add_subdirectory("${ZEPHYR_BASE}" zephyr)
+"""
+
+
+class ModuleAppliesTheCorrectionTests(unittest.TestCase):
+    def configure(self, *settings, modules=("mbedtls", "crux"), drift=False):
+        """Configure the stand-in image. Return the CMake result, the sources and the original's path."""
+        work = Path(tempfile.mkdtemp(prefix="crux-entropy-module-")).resolve()
+        self.addCleanup(shutil.rmtree, work, ignore_errors=True)
+        mbedtls = work / "zephyr" / "modules" / "mbedtls"
+        mbedtls.mkdir(parents=True)
+        (work / "zephyr" / "CMakeLists.txt").write_text(MODULE_ZEPHYR_CMAKE)
+        original = (ZEPHYR / PREPARE.RELATIVE_SOURCE).read_text()
+        (mbedtls / "zephyr_entropy.c").write_text(original + ("/* drift */\n" if drift else ""))
+        (mbedtls / "other.c").write_text("int standin_other;\n")
+        (mbedtls / "CMakeLists.txt").write_text(MBEDTLS_CMAKE)
+        app = work / "app"
+        app.mkdir()
+        (app / "CMakeLists.txt").write_text(MODULE_APP_CMAKE)
+        build = work / "build"
+        result = subprocess.run([
+            "cmake", "-S", str(app), "-B", str(build),
+            f"-DZEPHYR_BASE={work / 'zephyr'}",
+            f"-DCRUX_ROOT={ROOT}",
+            f"-DPYTHON_EXECUTABLE={sys.executable}",
+            f"-DSTANDIN_MODULES={';'.join(modules)}",
+            "-DSTANDIN_OWNERS=mbedtls_standin",
+            *(f"-D{setting}" for setting in settings),
+        ], capture_output=True, text=True)
+        listing = build / "sources.txt"
+        sources = [mbedtls / line for line in listing.read_text().split()] if listing.exists() else []
+        return result, sources, mbedtls / "zephyr_entropy.c"
+
+    def entropy_source(self, result, sources):
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("other.c", [path.name for path in sources])
+        entropy = [path for path in sources if path.name == "zephyr_entropy.c"]
+        self.assertEqual(len(entropy), 1, sources)
+        return entropy[0]
+
+    def assert_corrected(self, result, sources, original):
+        source = self.entropy_source(result, sources)
+        self.assertNotEqual(source, original)
+        self.assertEqual(source.read_text().count(CALL + "false)"), 1)
+        self.assertNotIn(CALL + "true)", source.read_text())
+
+    ROUTE = "CONFIG_MBEDTLS_PSA_DRIVER_GET_ENTROPY=y"
+
+    def test_an_image_with_no_crux_service_compiles_the_corrected_copy(self):
+        self.assert_corrected(*self.configure(self.ROUTE))
+
+    def test_an_image_with_no_entropy_driver_configures_with_a_warning(self):
+        result, sources, original = self.configure(self.ROUTE)
+        self.assert_corrected(result, sources, original)
+        self.assertIn("CMake Warning", result.stderr)
+        self.assertIn("The image has no entropy driver", result.stderr)
+
+    def test_an_image_with_an_entropy_driver_configures_without_a_warning(self):
+        result, sources, original = self.configure(self.ROUTE, "CONFIG_ENTROPY_HAS_DRIVER=y")
+        self.assert_corrected(result, sources, original)
+        self.assertNotIn("The image has no entropy driver", result.stderr)
+
+    def test_the_order_of_the_modules_does_not_matter(self):
+        # A west workspace whose manifest repository is Crux adds the Crux module before Mbed TLS.
+        self.assert_corrected(*self.configure(self.ROUTE, modules=("crux", "mbedtls")))
+
+    def test_a_drifted_upstream_source_fails_configuration(self):
+        result, _, _ = self.configure(self.ROUTE, drift=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Unsupported upstream", result.stderr)
+
+    def test_an_image_on_another_route_keeps_the_original(self):
+        result, sources, original = self.configure("CONFIG_MBEDTLS_PSA_CRYPTO_EXTERNAL_RNG=y")
+        self.assertEqual(self.entropy_source(result, sources), original)
+
+    def test_the_control_keeps_the_original_on_native_sim(self):
+        result, sources, original = self.configure(
+            self.ROUTE, "CRUX_MBEDTLS_ENTROPY_CONTROL=ON", "CONFIG_BOARD_NATIVE_SIM=y")
+        self.assertEqual(self.entropy_source(result, sources), original)
+
+    def test_the_control_is_refused_on_any_other_board(self):
+        result, _, _ = self.configure(self.ROUTE, "CRUX_MBEDTLS_ENTROPY_CONTROL=ON")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("CRUX_MBEDTLS_ENTROPY_CONTROL", result.stderr)
 
 
 if __name__ == "__main__":

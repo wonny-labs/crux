@@ -25,7 +25,7 @@ product manufacturer owns those obligations and the conclusions drawn from this 
 | D2 | A device generates its own TLS certificate and SSH host key at first boot. An operator can replace the TLS certificate later. | Owner, 3 November 2026 |
 | D3 | Web, CLI, file transfer and serial console share one account and role store. | Owner, 3 November 2026 |
 | D4 | The Pilot evaluates wolfSSL and wolfSSH under GPLv3. Products use a commercial licence that they obtain themselves. | Owner, 3 November 2026 |
-| D5 | One provider profile is selected at build time. Running two stacks side by side at run time is not a goal. | Owner, 3 November 2026 |
+| D5 | One provider profile is selected at build time. Running two stacks side by side at run time is not a goal. One profile may pair Mbed TLS, as the only TLS stack, with wolfCrypt for SSH. | Owner, 3 November 2026. The last sentence was added by [ADR-0034](../decisions/0034-mbed-tls-with-wolfcrypt-for-ssh.md), owner, 31 December 2026, Experimental |
 | D6 | Telnet, FTP and plain HTTP are not provided (1 November 2026). WinSCP must work as an SFTP client (3 November 2026). | Owner |
 | D7 | Common work comes first. HTTPS and CLI/SFTP then proceed in parallel. | Owner, 3 November 2026 |
 | D8 | The Wolf profile is the first complete profile. Mbed TLS validates the HTTPS seam. | Proposal |
@@ -109,6 +109,7 @@ Three rules hold this together.
 | --- | --- | --- | --- | --- |
 | Wolf | wolfSSL behind Zephyr TLS sockets | wolfSSH | wolfPSA over wolfCrypt | First complete profile |
 | Mbed | Mbed TLS behind Zephyr TLS sockets | Not provided | TF-PSA-Crypto | HTTPS seam validation |
+| Mbed with wolfCrypt for SSH | Mbed TLS behind Zephyr TLS sockets | wolfSSH on wolfCrypt, without wolfSSL's TLS layer | TF-PSA-Crypto | Experimental ([ADR-0034](../decisions/0034-mbed-tls-with-wolfcrypt-for-ssh.md)) |
 
 The seams differ on purpose. They follow existing interfaces and avoid general wrappers.
 
@@ -118,7 +119,8 @@ The seams differ on purpose. They follow existing interfaces and avoid general w
   public contract, because projects never see SSH.
 - **Crypto:** the PSA Crypto API for Crux-owned code, qualified under Issue #142.
 
-A build that enables CLI/SFTP with the Mbed profile fails at configuration time. Zephyr SSH would be
+A build that enables CLI/SFTP with the plain Mbed profile, or with two TLS stacks, fails at
+configuration time, and the message names each rule that the image breaks. Zephyr SSH would be
 a future second SSH provider, and adding it should require no change above the private interface.
 It is not selected now because it is experimental, lacks SFTP and multiple accounts, and needs Zephyr
 v4.5.0, for which no wolfSSL socket patch exists yet.

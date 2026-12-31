@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 #ifndef CRUX_SYSTEM_PORT_H
 #define CRUX_SYSTEM_PORT_H
 #include <crux/system.h>
@@ -12,7 +13,12 @@ bool crux_watchdog_is_emulated(void);
 /* Pure profile validation; no device effects. */
 crux_status_t crux_watchdog_validate_timeout(uint32_t timeout_ms);
 crux_status_t crux_watchdog_probe(system_watchdog_probe_t *out);
-/* Called once after ownership admission; failure may have irreversible effects. */
+/* The composition's choice: may the start take over a watchdog that runs already? No effects. */
+bool crux_watchdog_hand_over_allowed(void);
+/* Called once after ownership admission; failure may have irreversible effects. The watchdog runs
+ * already only where hand-over is allowed. The port then refuses settings that differ from its own
+ * and that it cannot change, except the pause for a debugger, sets the time and feeds at once,
+ * because the time counts from there. */
 crux_status_t crux_watchdog_impl_start(uint32_t timeout_ms);
 crux_status_t crux_watchdog_impl_feed(void);
 crux_status_t crux_system_reset_status(void);

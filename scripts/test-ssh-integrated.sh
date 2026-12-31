@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 # One native_sim image with HTTPS web management, the command line over SSH and SFTP (Issue #197), driven from
 # outside by OpenSSH and curl. It is native_sim only, and it never flashes, resets or runs anything on a board.
 #
@@ -9,8 +10,8 @@
 # build:  the image, tests/native/management_ssh, on the Wolf profile: a patched copy of Zephyr for the TLS socket
 #         backend (scripts/prepare-wolf-tls-zephyr.sh), then wolfSSL, wolfSSH and wolfPSA at their pins. Then the
 #         configuration controls.
-# controls: only the configuration controls, on an image that `build` prepared: the Mbed profile must stop, and so
-#         must an image that does not select SSH, each for its reason.
+# controls: only the configuration controls, on an image that `build` prepared: Mbed TLS together with wolfSSL TLS
+#         must stop, and so must an image that does not select SSH, each for its reason.
 # run:    tests/native/management_ssh/driver.py against the built image: ssh, sftp and curl, and the listeners
 #         together. It needs the OpenSSH client tools, curl and OpenSSL.
 # all:    guards, build and run.
@@ -81,18 +82,18 @@ run_build() {
     run_controls "$modules"
 }
 
-# The Mbed profile has no SSH provider, so a build with it must stop at configuration, for that reason, and an
-# image that does not select CONFIG_CRUX_SSH must stop too, rather than build with no SSH.
+# An SSH image has one TLS stack, so a build with Mbed TLS together with wolfSSL TLS must stop at configuration, for
+# that reason, and an image that does not select CONFIG_CRUX_SSH must stop too, rather than build with no SSH.
 run_controls() { # module list
     local mbed="$out/control-mbed.conf" log="$out/control-mbed.log"
     printf 'CONFIG_MBEDTLS=y\n' > "$mbed"
     if ZEPHYR_BASE="$out/zephyr-wolf" cmake -S "$image_dir" -B "$out/control-mbed" -G Ninja -DBOARD=native_sim/native/64 \
         "-DZEPHYR_MODULES=$1" "-DCRUX_SSH_TEST_EXTRA_CONF=$mbed" "-DPython3_EXECUTABLE=$(command -v python3)" > "$log" 2>&1; then
-        fail 'Control: an image on the Mbed profile configured'
+        fail 'Control: an image with Mbed TLS and wolfSSL TLS configured'
     fi
-    tr '\n' ' ' < "$log" | tr -s ' ' | grep -q 'The Mbed profile has no SSH provider' ||
-        fail "Control: the Mbed image stopped for another reason: see $log"
-    printf 'control ok: CONFIG_MBEDTLS=y stops the image at configuration, for its reason\n'
+    tr '\n' ' ' < "$log" | tr -s ' ' | grep -q 'a second TLS stack: set CONFIG_WOLFSSL_CRYPTO_ONLY=y' ||
+        fail "Control: the image with two TLS stacks stopped for another reason: see $log"
+    printf 'control ok: CONFIG_MBEDTLS=y beside wolfSSL TLS stops the image at configuration, for its reason\n'
     printf 'CONFIG_CRUX_SSH=n\n' > "$mbed"
     if ZEPHYR_BASE="$out/zephyr-wolf" cmake -S "$image_dir" -B "$out/control-mbed" -G Ninja -DBOARD=native_sim/native/64 \
         "-DZEPHYR_MODULES=$1" "-DCRUX_SSH_TEST_EXTRA_CONF=$mbed" "-DPython3_EXECUTABLE=$(command -v python3)" > "$log" 2>&1; then

@@ -215,12 +215,11 @@ bool crux_framework_image_port_request_reset(void)
 
     if (can_return == IMAGE_RETURN_POSSIBLE) {
         refused = port->reset();
-    } else if (can_return == IMAGE_RETURN_UNKNOWN && waits_for_recheck()) {
+    } else if (can_return == IMAGE_RETURN_UNKNOWN ? waits_for_recheck()
+                                                  : previous == PREVIOUS_REFUSED) {
         refused = reset_refusal_said; /* verify_previous() said it */
     } else if (can_return == IMAGE_RETURN_UNKNOWN) {
         refused = "the previous image could not be checked while the update agent is busy";
-    } else if (previous == PREVIOUS_REFUSED) {
-        refused = reset_refusal_said; /* verify_previous() said it */
     } else {
         refused = "no confirmed previous image";
     }

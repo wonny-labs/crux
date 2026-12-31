@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+# The options of the eMMC model, a test support driver outside the Crux module.
+rsource "../../support/emmc_sim/Kconfig"
+source "Kconfig.zephyr"

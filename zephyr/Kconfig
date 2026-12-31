@@ -488,7 +488,7 @@ if CRUX_SYSLOG
 config CRUX_SYSLOG_TRANSPORT_WOLFSSL
 	bool "TLS by wolfSSL"
 	default y
-	depends on WOLFSSL && !WOLFSSL_HAS_SETTINGS_FILE
+	depends on WOLFSSL && !WOLFSSL_HAS_SETTINGS_FILE && !WOLFSSL_CRYPTO_ONLY
 	depends on CRUX_TIME && NET_SOCKETS && NET_IPV4 && NET_TCP
 	# The output compares the server's certificate in the callback, so it must always be called.
 	select WOLFSSL_ALWAYS_VERIFY_CB
@@ -499,7 +499,9 @@ config CRUX_SYSLOG_TRANSPORT_WOLFSSL
 	  The connection uses wolfSSL on a plain TCP socket. wolfSSL has the GPL or a commercial licence
 	  and comes with the crux-secure-management west group: see
 	  docs/dependency-review-wolfssl-5.9.6.md. From the first connection on, wolfSSL reads the time
-	  for certificate dates from Crux Time, for all its users in the image.
+	  for certificate dates from Crux Time, for all its users in the image. An image that builds
+	  wolfSSL without its TLS layer (CONFIG_WOLFSSL_CRYPTO_ONLY), as SSH beside Mbed TLS does, has no
+	  transport, and the build refuses remote syslog in it.
 
 config CRUX_SYSLOG_QUEUE_BYTES
 	int "Bytes of log text queued for the server"
@@ -547,6 +549,30 @@ config CRUX_SYSTEM
 	help
 	  Explicit native WATCHDOG/HWINFO/REBOOT composition required. No auto-arm,
 	  auto-clear, application health assessment, stop or reconfiguration.
+
+config CRUX_SYSTEM_WATCHDOG_HAND_OVER
+	bool "Take over the watchdog that the bootloader started [EXPERIMENTAL]"
+	depends on CRUX_SYSTEM
+	help
+	  Experimental (ADR-0001 Decision 4). Without this option, crux_watchdog_start() refuses a
+	  watchdog that runs already: another owner is a fault. With it, the start takes such a
+	  watchdog over: it sets the application's time and feeds at once. Nothing stops the
+	  watchdog in between. A watchdog that is off starts as before.
+
+	  Set it only where the bootloader starts the watchdog that crux-watchdog0 selects, and
+	  nothing else in the image does: the start cannot tell who started it. Set the same modes in
+	  the bootloader: on in the wait and stop modes, no signal on the pin and no interrupt before
+	  the reset. In MCUboot, its own setup and the bootloader option CRUX_BOOT_WATCHDOG both set
+	  these modes. They can be written once after a reset, so the start returns CRUX_ERR_IO when
+	  they differ. The bootloader's time then runs on and resets the device, unless the
+	  bootloader set it to pause in a low-power mode.
+
+	  The pause for a debugger can be written once too, but the start accepts both values and
+	  the bootloader's value stays. CRUX_BOOT_WATCHDOG sets the pause. MCUboot's own setup does
+	  not: the watchdog then runs on while a debugger stops the processor, and a stop that is
+	  longer than the application's time resets the device.
+
+	  The bootloader's time runs until the start. Call it before each wait that can take longer.
 
 config CRUX_SYSTEM_NATIVE_SIM_WATCHDOG
 	bool "Simulated Crux System watchdog, native_sim tests only [EXPERIMENTAL]"
@@ -778,9 +804,9 @@ config CRUX_UPDATE_AGENT_MANAGEMENT
 	  A framework image (CRUX_FRAMEWORK) needs CRUX_FRAMEWORK_UPDATE beside it: the build stops
 	  without that option, which starts the update agent and gives the roles the permissions.
 
-	  On the Mbed profile of PSA Crypto, which refuses CRUX_SSH, the commands are on the serial
-	  console only and there is no SFTP upload. On the Wolf profile beside CRUX_SSH they are on SSH
-	  too, for a session whose role holds the permission. No run on a board covers this option yet.
+	  Without CRUX_SSH the commands are on the serial console only and there is no SFTP upload.
+	  Beside CRUX_SSH they are on SSH too, for a session whose role holds the permission. No run
+	  on a board covers this option yet.
 
 config CRUX_UPDATE_AGENT_RECOVERY_REQUEST
 	bool "Crux update command that requests serial recovery [EXPERIMENTAL]"
@@ -935,7 +961,8 @@ config CRUX_FILE_LITTLEFS_BLK_DEV
 	  (an enabled zephyr,sdmmc-disk or zephyr,mmc-disk node), on any board. On native_sim a RAM
 	  disk (zephyr,ram-disk) is accepted too, for tests. Off by default. Names are stored as they
 	  are. It mounts and formats nothing by itself: the composition mounts the volume with
-	  FS_MOUNT_FLAG_USE_DISK_ACCESS and FS_MOUNT_FLAG_NO_FORMAT, and never formats on the path of a
+	  FS_MOUNT_FLAG_USE_DISK_ACCESS and FS_MOUNT_FLAG_NO_FORMAT, as the mount object of a
+	  crux,fstab,littlefs-disk devicetree entry has them, and never formats on the path of a
 	  failed mount, because Zephyr's mount otherwise formats a volume it cannot read. The build
 	  refuses FatFs in the same image, and an eMMC disk without CONFIG_CRUX_MMC_CACHE_FLUSH.
 	  CONFIG_FS_LITTLEFS_NUM_FILES must cover CONFIG_CRUX_FILE_POOL_SIZE and the files that other
@@ -1222,10 +1249,11 @@ config CRUX_PSA_THREADING
 	  Turns on MBEDTLS_THREADING_C and MBEDTLS_THREADING_ALT in TF-PSA-Crypto's user configuration
 	  and builds the locks of the core on k_mutex and k_condvar. They are registered at POST_KERNEL
 	  priority 0, before the module's own PSA start, so the core is locked before anything uses it.
-	  CONFIG_CRUX_ACCESS refuses an Mbed profile image without them (or without a lock provider of
-	  the product's own, set through CONFIG_TF_PSA_CRYPTO_USER_CONFIG_FILE). The option sets that
-	  file name to the module's own header, so a product that sets another file keeps its own locks
-	  and leaves this option off; setting both is refused at configuration.
+	  CONFIG_CRUX_ACCESS and CONFIG_CRUX_SSH each refuse an image with Mbed TLS without them (or
+	  without a lock provider of the product's own, set through
+	  CONFIG_TF_PSA_CRYPTO_USER_CONFIG_FILE). The option sets that file name to the module's own
+	  header, so a product that sets another file keeps its own locks and leaves this option off;
+	  setting both is refused at configuration.
 
 	  The locks show no absence of a race: no case exercises a concurrent use of the core
 	  (docs/psa-crypto-qualification.md).
@@ -1573,12 +1601,16 @@ menuconfig CRUX_SSH
 	  composition target crux::ssh_zephyr for <crux/ssh_zephyr.h> (Experimental, ADR-0033): a
 	  product links it and calls crux_ssh_start() and crux_ssh_stop(). The product provides the Access
 	  core, the credential store, which holds the host key, and the CLI core and file service that the
-	  two options below name. Only the Wolf profile can carry it: wolfSSH
-	  needs wolfSSL, and a build with CONFIG_MBEDTLS is refused at configuration. Without the
-	  crux-secure-management west group there is no wolfSSH, and the symbol cannot be set. The access
-	  adapter reports its two security events through the event core, so an image with this symbol must
-	  also link the security event core, or it does not link. CONFIG_CRUX_ACCESS builds it, and this
-	  symbol does not select it. See docs/ssh-wolf-provider.md and docs/ssh-integrated-image.md.
+	  two options below name. wolfSSH computes with wolfCrypt, a part of wolfSSL. The rest of the
+	  image takes the Wolf profile, or Mbed TLS for PSA Crypto and TLS (Experimental, ADR-0034),
+	  which needs CONFIG_WOLFSSL_CRYPTO_ONLY=y, CONFIG_WOLFSSL_AES_CONSTANT_TIME=y and
+	  CONFIG_CRUX_PSA_THREADING=y: see components/ssh/ports/zephyr/wolf-ssh-mbedtls.conf. The
+	  configuration refuses any other image with CONFIG_MBEDTLS and names what is missing. Without
+	  the crux-secure-management west group there is no wolfSSH, and the symbol cannot be set. The
+	  access adapter reports its two security events through the event core, so an image with this
+	  symbol must also link the security event core, or it does not link. CONFIG_CRUX_ACCESS builds
+	  it, and this symbol does not select it. See docs/ssh-wolf-provider.md and
+	  docs/ssh-integrated-image.md.
 
 if CRUX_SSH
 

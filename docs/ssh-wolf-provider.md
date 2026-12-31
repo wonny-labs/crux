@@ -218,7 +218,7 @@ The memory cost seen in simulation is in the [record](ssh-validation.md).
 
 ## Results
 
-`scripts/test-ssh-provider.sh` runs the Host `Ssh.*` tests, the conformance cases of `tests/ssh` on this provider over real sockets, the OpenSSH cases of `openssh_test.py`, an RT1060-EVKB compile and the refusal of the Mbed profile.
+`scripts/test-ssh-provider.sh` runs the Host `Ssh.*` tests, the conformance cases of `tests/ssh` on this provider over real sockets, the OpenSSH cases of `openssh_test.py`, an RT1060-EVKB compile and the refusal of Mbed TLS beside wolfSSL's TLS. `scripts/test-ssh-mbedtls.sh` runs the conformance and OpenSSH cases beside Mbed TLS ([ADR-0034](decisions/0034-mbed-tls-with-wolfcrypt-for-ssh.md)).
 It needs the optional stacks. No workflow runs it, so CI covers only the Host suites.
 It requires at least one conformance case but does not check the count, so a run that lost some cases would still pass.
 
@@ -466,7 +466,7 @@ The provider wipes a password from wolfSSH's input buffer once the callback retu
 | Back-pressure on send | Shown by injection. Not with a real full socket and a client that stops reading, and not in SFTP. |
 | Floods | Shown on `native_sim`. On a target, the receive budget's effect on throughput and control work is not known. |
 | Arena exhaustion | Shown on `native_sim` for clients before keys. wolfSSL's behaviour at each allocation failure is not walked. |
-| Stored host key | Shown on `native_sim` for the store's ports on wolfPSA. The Access ports in that image are fakes. Nothing ran on TF-PSA-Crypto, which has no Ed25519. |
+| Stored host key | Shown on `native_sim` for the store's ports on wolfPSA. The Access ports in that image are fakes. On TF-PSA-Crypto the store creates a P-256 key and keeps an Ed25519 key that the Wolf profile stored ([the image on Mbed TLS](ssh-integrated-image.md#the-image-on-mbed-tls)). |
 | Product handling of the host key | `start()` copies the key into wolfSSH before it returns, and `stop()` frees wolfSSH's copy, which wipes it ([contract](ssh-provider-contract.md#threads-and-the-wolfssh-loop)). A product does not hold the key: `crux_ssh_start()` loads it from the credential store and wipes its own buffer before it returns ([the SSH start](composition-interfaces.md#the-ssh-start)). **Test only:** `tests/zephyr/ssh_provider/src/main.c` still keeps its test key in a static buffer for the life of the process and never wipes it. |
 | Replacing the host key, reading its fingerprint under `access.manage` | Not built: decision 24, and the `device fingerprint` command of the [CLI contract](cli-contract.md#what-exists) |
 | RT1060-EVKB size and the provider beside the TLS socket backend on a board | Compile results only, in the [record](ssh-validation.md). The recorded figures predate the wire check module. |

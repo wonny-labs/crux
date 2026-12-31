@@ -299,8 +299,9 @@ target_compile_definitions(crux_framework_file_area_ssh_sftp_update_test PRIVATE
 
 # The mount of the framework's volume, against a fake file system: an image that keeps a volume that
 # does not mount (CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP), and images without the option on LittleFS and
-# on FatFs, and one on Reliance Edge. storage_stand_in/ holds what the source needs of two Zephyr headers.
-foreach(image keep format format_fatfs format_reliance_edge)
+# on FatFs, and one on Reliance Edge, and both kinds with LittleFS on a whole disk. storage_stand_in/ holds
+# what the source needs of two Zephyr headers.
+foreach(image keep format format_fatfs format_reliance_edge keep_littlefs_disk format_littlefs_disk)
     set(target crux_framework_storage_mount_${image}_test)
     add_executable(${target} test_storage_mount.c ../../../framework/compose/storage_mount.c)
     target_include_directories(${target} PRIVATE storage_stand_in ../../../framework/src
@@ -314,6 +315,10 @@ target_compile_definitions(crux_framework_storage_mount_keep_test PRIVATE
 target_compile_definitions(crux_framework_storage_mount_format_fatfs_test PRIVATE STAND_IN_FATFS=1)
 target_compile_definitions(crux_framework_storage_mount_format_reliance_edge_test PRIVATE
     STAND_IN_RELIANCE_EDGE=1)
+target_compile_definitions(crux_framework_storage_mount_keep_littlefs_disk_test PRIVATE
+    CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP=1 STAND_IN_LITTLEFS_DISK=1)
+target_compile_definitions(crux_framework_storage_mount_format_littlefs_disk_test PRIVATE
+    STAND_IN_LITTLEFS_DISK=1)
 
 # The root of the file log on that volume, whether the volume is large enough, and the path that a factory
 # reset empties, in an image with Access.
@@ -569,6 +574,13 @@ add_executable(crux_framework_service_alarm_test test_service_alarm.c ../../../f
 target_include_directories(crux_framework_service_alarm_test PRIVATE ../../../framework/src)
 target_compile_options(crux_framework_service_alarm_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
 add_test(NAME service_alarm COMMAND crux_framework_service_alarm_test)
+# The reset after an alarm that lasts, over the real alarm and the real steps of the reset.
+add_executable(crux_framework_alarm_reset_test test_alarm_reset.c ../../../framework/src/alarm_reset.c
+    ../../../framework/src/reboot_policy.c ../../../framework/src/service_alarm.c)
+target_include_directories(crux_framework_alarm_reset_test PRIVATE ../../../framework/src
+    ../../../components/logging/include ../../../components/base/include)
+target_compile_options(crux_framework_alarm_reset_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_test(NAME alarm_reset COMMAND crux_framework_alarm_reset_test)
 
 # Supervision of the Crux service threads by their progress reports (specification sections 4.3 and
 # 4.4, gap C8; criterion 33, host part), against a fake channel port, with concurrent reporters.

@@ -1,0 +1,27 @@
+sample:
+  name: Crux MQTT publisher over TLS
+  description: >-
+    Brings up the EVKB Ethernet interface with a fixed IPv4 address and publishes one MQTT 3.1.1
+    message over TLS to a broker at 192.168.77.1 port 8883, after it verified the broker certificate.
+    It runs only on a board on an isolated network with that broker (fixture crux_mqtt_tls_broker);
+    without the fixture Twister only builds it.
+common:
+  tags: [crux, networking, mqtt, tls]
+  modules: [mbedtls, tf-psa-crypto]
+  platform_allow:
+    - mimxrt1060_evk@B/mimxrt1062/qspi
+  integration_platforms:
+    - mimxrt1060_evk@B/mimxrt1062/qspi
+  harness: console
+  harness_config:
+    fixture: crux_mqtt_tls_broker
+    type: multi_line
+    ordered: true
+    regex:
+      - "^NETIF admin=[01] link=-?[0-9]+ address=[01]$"
+      - "^MQTT publish=0$"
+tests:
+  crux.sample.networking.mqtt_publisher:
+    # The network overlay of the echo client; relative to this folder.
+    extra_args:
+      - DTC_OVERLAY_FILE="../../../boards/nxp/mimxrt1060_evk/common/network.overlay"

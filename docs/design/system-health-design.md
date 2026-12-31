@@ -154,10 +154,33 @@ No dependency on Crux Thread and no fragile native thread-ID lifetime binding.
   successful activation or a quarantined native activation attempt returns
   INVALID_STATE. Concurrent calls serialize; a later starter observes the
   completed first transition and cannot acquire a second owner.
-- IDLE means Crux has not activated its qualified, observed-unarmed binding.
+- IDLE means Crux has not activated its qualified binding: the watchdog was
+  observed unarmed, or the composition allows a hand-over and it runs already.
   An already running unowned native watchdog must not be silently adopted. The
   RT1060 port uses the native HAL running-status observation privately alongside
   the Zephyr API; unexpected pre-arming yields FAULTED/IO with no new owner.
+- A composition whose bootloader starts the watchdog can allow the hand-over
+  (`CONFIG_CRUX_SYSTEM_WATCHDOG_HAND_OVER`, off by default). `start` then sets the
+  new time, feeds at once, because the i.MX WDOG loads a new time only at a feed,
+  and reads the time back. It never stops the watchdog. The mode bits that are
+  written once after a reset must be those that the port sets itself, except the
+  pause for a debugger (WDBG). If they differ, `start` writes nothing, does not
+  feed, and reports FAULTED/IO; the bootloader's time runs on and resets the
+  device, unless the bootloader set it to pause in a low-power mode. The port
+  cannot tell who started the watchdog, so the option is only for an image with
+  no other owner.
+  Either value of WDBG is accepted, because MCUboot's own setup calls
+  `wdt_setup(device, 0)` and leaves it 0. That watchdog supervises a running image
+  as Crux's own does, and refusing it only caused a restart loop. The bit keeps
+  the bootloader's value: with 0 the watchdog runs on while a debugger stops the
+  processor, and a stop longer than the time resets the device. Set
+  `CONFIG_CRUX_BOOT_WATCHDOG` in MCUboot to have the pause. The other bits stay
+  an error: they pause the watchdog in a low-power mode, drive its pin or raise
+  an interrupt first, which changes the supervision itself. Linux's driver for
+  this block (`drivers/watchdog/imx2_wdt.c`) goes further and takes a running
+  watchdog over without comparing any of them.
+  The hand-over is an option of the existing `start`, because the application has
+  one start in either case and a second function would add a second owner path.
 - An install/setup failure can leave native state installed or uncertain. Once
   native installation is attempted, unexpected failure quarantines that binding
   for the rest of the boot. No automatic disable, rollback, retry or rearm is

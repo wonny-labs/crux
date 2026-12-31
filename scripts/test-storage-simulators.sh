@@ -479,10 +479,10 @@ root = Path(sys.argv[1])
 for directory, expected in [
     ('twister-storage-file', {'native_sim/native': 7, 'native_sim/native/64': 7}),
     # Two scenarios: the default pools and CONFIG_CRUX_FILE_POOL_SIZE=8 (crux.file.fatfs.pool8).
-    ('twister-storage-fatfs', {('native_sim/native', 'crux.file.fatfs'): 19,
-                               ('native_sim/native/64', 'crux.file.fatfs'): 19,
-                               ('native_sim/native', 'crux.file.fatfs.pool8'): 19,
-                               ('native_sim/native/64', 'crux.file.fatfs.pool8'): 19}),
+    ('twister-storage-fatfs', {('native_sim/native', 'crux.file.fatfs'): 22,
+                               ('native_sim/native/64', 'crux.file.fatfs'): 22,
+                               ('native_sim/native', 'crux.file.fatfs.pool8'): 22,
+                               ('native_sim/native/64', 'crux.file.fatfs.pool8'): 22}),
     ('twister-storage-file-roots', {'native_sim/native': 5, 'native_sim/native/64': 5}),
     ('twister-storage-credential', {'native_sim/native': 2, 'native_sim/native/64': 2}),
     # Two scenarios: the default pools and CONFIG_CRUX_FILE_POOL_SIZE=8 (crux.file.littlefs_blk.pool8).

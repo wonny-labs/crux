@@ -32,6 +32,7 @@ Start with the [Tutorial](../docs/tutorial.md). Threads and synchronization have
 | `networking/echo_client/linux/` | Runnable Linux Host program | One TCP and one UDP echo with a peer; CTest starts a local peer. See the [sample's README](networking/echo_client/README.md) |
 | `networking/echo_client/zephyr/` | Board-only application | The same exchange as an EVKB image; it needs an isolated network with a peer. See its [README](networking/echo_client/README.md) |
 | `networking/echo_client/common/` | Building block | The echo client (`client.c`, `client.h`) that both networking programs and the tests `tests/networking` and `tests/networking_zephyr` compile |
+| `networking/mqtt_publisher/zephyr/` | Board-only application | One MQTT message over TLS to a broker whose certificate it verifies; its test runs the publisher on `native_sim`. See its [README](networking/mqtt_publisher/README.md) |
 | `boards/nxp/mimxrt1060_evk/web_management/` | Board-only application | The RT1060-EVKB management image on the Mbed TLS profile. See [the image page](../docs/rt1060-mbed-management-image.md) |
 | `boards/nxp/mimxrt1060_evk/emmc_file/` | Board-only application | Files on an eMMC through the Crux File API, with Reliance Edge (optional `crux-reliance` west group). Link only. See its [README](boards/nxp/mimxrt1060_evk/emmc_file/README.md) |
 | `boards/nxp/mimxrt1060_evk/sd_card_file/` | Board-only application | Files on the board's microSD card through the Crux File API, with FatFs. Link only. See its [README](boards/nxp/mimxrt1060_evk/sd_card_file/README.md) |

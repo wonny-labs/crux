@@ -37,6 +37,9 @@ The cost is that a recovery session has to name the slot: [below](#what-the-patc
 
 The readers lose no protection through the plain `return`: the check of the call could never pass, and a wrong value other than `FIH_NEGATIVE_VALUE` still selects the RAM, which is what runs.
 
+**Status:** adopted for development builds only ([decision](../../docs/boot-emmc-backend-prototype.md#adopted-workarounds)). Reported upstream as [mcu-tools/mcuboot#3071](https://github.com/mcu-tools/mcuboot/issues/3071), which is open without an answer. It asks which initial value upstream wants.
+**Remove it** when the pinned MCUboot corrects both places. If upstream chooses `FIH_NEGATIVE_VALUE`, keep a patch for the initial value, for the reason above.
+
 **Label:** *project-specific workaround* for an upstream defect; MCUboot's main branch has it too.
 The rule that `FIH_CALL` and `FIH_RET` belong together is *standard* (`bootutil/fault_injection_hardening.h`), and `west patch` is *documented but optional* in Zephyr.
 The initial value is a *project-specific workaround* too: upstream's code starts from `FIH_FAILURE`.
@@ -44,6 +47,7 @@ Rejected: upstream's value, for the reason above; and `FIH_CALL` at the readers,
 
 ## What the patch does not cover
 
+- **GHSA-jchr-4hhc-j9gj, a stack overflow through deeply nested recovery commands, without a login.** MCUboot 2.5.2 does not fix it in a Zephyr build ([why](../../docs/boot-emmc-backend-prototype.md#erase-in-a-serial-recovery-session)). **Use a bootloader with serial recovery for development only until the zcbor pin in `west.yml` moves.**
 - **A recovery session that `boot_serial_start()` does not open.** Only that function calls `boot_set_image_data_in_nvm()`. Without the call these sessions check images in RAM instead of the slot, whether `boot_go()` ran before them or not:
   - `CONFIG_BOOT_SERIAL_WAIT_FOR_DFU`, with or without `CONFIG_BOOT_SERIAL_INACTIVITY_TIMEOUT`;
   - `CONFIG_BOOT_SERIAL_BOOT_MODE` with `CONFIG_BOOT_SERIAL_INACTIVITY_TIMEOUT`.

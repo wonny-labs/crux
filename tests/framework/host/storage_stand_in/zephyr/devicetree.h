@@ -27,7 +27,12 @@
 #define DT_FOREACH_STATUS_OKAY(compatible, call) call(crux_framework_storage)
 #endif
 
-#if defined(STAND_IN_FATFS)
+#ifdef STAND_IN_LITTLEFS_DISK
+#define STAND_IN_IS_crux_fstab_littlefs_disk 1
+#else
+#define STAND_IN_IS_crux_fstab_littlefs_disk 0
+#endif
+#if defined(STAND_IN_FATFS) || defined(STAND_IN_LITTLEFS_DISK)
 #define STAND_IN_IS_zephyr_fstab_littlefs 0
 #define STAND_IN_IS_crux_fstab_reliance_edge 0
 #elif defined(STAND_IN_RELIANCE_EDGE)

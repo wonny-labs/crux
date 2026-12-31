@@ -1020,11 +1020,15 @@ class StoredCases:
 
     KEY_GENERATED = r"^STORE event=credential\.key_generated record=4 "
 
-    def __init__(self, binary, client, directory):
+    def __init__(self, binary, client, directory, profile="wolf"):
         self.binary = binary
         self.client = client
         self.directory = Path(directory)
         self.keys = [f"key={client.blob_hex('ed25519')}"]
+        # What a first start asks for, as wolf_ssh_settings.cmake sets it for CONFIG_CRUX_SSH: Mbed TLS makes no
+        # Ed25519 key. The other type is what a later start asks for, and a stored key does not follow it.
+        self.first, self.other = (("ecdsa", "ed25519") if profile == "mbed" else ("ed25519", "ecdsa"))
+        self.ask = {"ecdsa": ["host=ecdsa"], "ed25519": []}
 
     def boot(self, flash, *arguments, ready=True, seed=None):
         options = [f"--flash={flash}"] + ([f"-seed={seed}"] if seed is not None else [])
@@ -1048,20 +1052,22 @@ class StoredCases:
         return subprocess.run(command, capture_output=True, timeout=60, check=False)
 
     def case_generated_once_then_kept(self):
-        flash = self.fresh("ed25519")
+        flash = self.fresh("kept")
+        ask = self.ask[self.first]
+        name = {"ecdsa": "ecdsa-sha2-nistp256", "ed25519": "ssh-ed25519"}[self.first]
         known_hosts = self.directory / "known_hosts"
         known_hosts.unlink(missing_ok=True)
-        with self.boot(flash, "format") as image:
+        with self.boot(flash, "format", *ask) as image:
             first = image.wait_for(r"^HOST-KEY SHA256:").split()[1]
             check(image.count(self.KEY_GENERATED) == 1, image.snapshot())
-            seen = self.scan("ed25519")
+            seen = self.scan(self.first)
             check(first in seen, f"printed {first}, OpenSSH saw {seen}")
             result = self.login(known_hosts, "accept-new")
             check(result.returncode == 0, result.stderr)
-        check(known_hosts.read_text().count("ssh-ed25519") == 1, known_hosts.read_text())
+        check(known_hosts.read_text().count(name) == 1, known_hosts.read_text())
         # A restart on the same disk: the same key, no generation, and a strict client trusts it.
         for _ in range(2):
-            with self.boot(flash) as image:
+            with self.boot(flash, *ask) as image:
                 again = image.wait_for(r"^HOST-KEY SHA256:").split()[1]
                 check(again == first, f"first boot {first}, later boot {again}")
                 check(image.count(self.KEY_GENERATED) == 0, image.snapshot())
@@ -1069,14 +1075,14 @@ class StoredCases:
                 check(result.returncode == 0, result.stderr)
                 check(result.stdout == b"operator administrator\n", result.stdout)
         # Asking for another type does not replace the stored key.
-        with self.boot(flash, "host=ecdsa") as image:
+        with self.boot(flash, *self.ask[self.other]) as image:
             check(image.wait_for(r"^HOST-KEY SHA256:").split()[1] == first, image.snapshot())
             check(image.count(self.KEY_GENERATED) == 0, image.snapshot())
-            check(first in self.scan("ed25519"), "the stored Ed25519 key was not offered")
+            check(first in self.scan(self.first), f"the stored {name} key was not offered")
         # Control: a blank disk gives another key, which the strict client refuses. So the checks
         # above would see a key generated again at boot. The test generator repeats its numbers for
         # one seed, so every blank disk would get the same key without another seed.
-        with self.boot(self.fresh("other"), "format", seed=192) as image:
+        with self.boot(self.fresh("other"), "format", *ask, seed=192) as image:
             other = image.wait_for(r"^HOST-KEY SHA256:").split()[1]
             check(other != first, f"two blank disks gave one key, {first}")
             result = self.login(known_hosts, "yes")
@@ -1107,6 +1113,63 @@ class StoredCases:
             check(probe.connect_ex((HOST, PORT)) != 0, "something listens with no host key")
 
 
+class ProfileChange:
+    """A device that changes from the Wolf profile to Mbed TLS with wolfCrypt for SSH keeps its credential store."""
+
+    def __init__(self, wolf_binary, stored):
+        self.stored = stored
+        self.wolf = StoredCases(wolf_binary, stored.client, stored.directory)
+
+    def case_the_ed25519_key_of_the_wolf_profile_is_kept(self):
+        flash = self.stored.fresh("profile-change")
+        known_hosts = self.stored.directory / "known_hosts_profile"
+        known_hosts.unlink(missing_ok=True)
+        with self.wolf.boot(flash, "format") as image:
+            first = image.wait_for(r"^HOST-KEY SHA256:").split()[1]
+            check(image.count(StoredCases.KEY_GENERATED) == 1, image.snapshot())
+            check(self.wolf.login(known_hosts, "accept-new").returncode == 0, "no login on the wolf profile")
+        with self.stored.boot(flash, "host=ecdsa") as image:
+            check(image.wait_for(r"^HOST-KEY SHA256:").split()[1] == first, image.snapshot())
+            check(image.count(StoredCases.KEY_GENERATED) == 0, image.snapshot())
+            check(first in self.stored.scan("ed25519"), "OpenSSH saw another host key")
+            result = self.stored.login(known_hosts, "yes")
+            check(result.returncode == 0, result.stderr)
+
+
+class EntropyCases:
+    """An image built with CRUX_SSH_TEST_ENTROPY_DEVICE: PSA takes its seed from a device that a test can fail."""
+
+    def __init__(self, binary, client, directory):
+        self.stored = StoredCases(binary, client, directory, "mbed")
+
+    def case_a_reseed_from_a_failed_device_stops_signatures_and_keys(self):
+        flash = self.stored.fresh("entropy")
+        client = self.stored.client
+        with self.stored.boot(flash, "format", "host=ecdsa") as image:
+            check(image.count(StoredCases.KEY_GENERATED) == 1, image.snapshot())
+            options = client.key_options("ed25519")
+            check(client.run("whoami", options).returncode == 0, "no login while the device works")
+            client.run("entropy-fails", options)
+            image.wait_for(r"^ENTROPY device=failing reseed=1 key=")
+            for line in ("ENTROPY device=good key=1 reseed=1 sign=1", "ENTROPY device=failing reseed=0 sign=1",
+                         "ENTROPY device=failing reseed=1 sign=0", "ENTROPY device=failing reseed=1 key=0"):
+                check(line in image.snapshot(), f"no {line!r} in {image.snapshot()[-10:]}")
+            # A new connection needs random numbers for its key exchange, so it ends before the host signs.
+            refused = client.run("whoami", options, verbose=["-v"])
+            check(refused.returncode == 255, (refused.returncode, refused.stderr))
+            check(b"Server host key" not in refused.stderr, refused.stderr)
+            check(image.process.poll() is None, image.snapshot())
+
+    def case_a_device_that_never_starts_means_no_key_and_no_server(self):
+        """For an image built with CONFIG_CRUX_TEST_ENTROPY_INIT_FAILS=y."""
+        flash = self.stored.fresh("entropy-start")
+        with self.stored.boot(flash, "format", "host=ecdsa", ready=False) as image:
+            image.wait_for(r"^EXIT 2$", SERVER_TIMEOUT)
+            check(image.count(StoredCases.KEY_GENERATED) == 0, image.snapshot())
+            check(image.count(r"^HOST-KEY unavailable") == 1, image.snapshot())
+            check(image.count(r"^READY ") == 0, image.snapshot())
+
+
 def run_cases(cases, only):
     failed = []
     names = [name for name in dir(cases) if name.startswith("case_")]
@@ -1132,6 +1195,12 @@ def main():
     parser.add_argument("--small-arena", action="store_true")
     parser.add_argument("--stored-host-key", action="store_true",
                         help="the image was built with CRUX_SSH_TEST_STORED_HOST_KEY")
+    parser.add_argument("--profile", choices=("wolf", "mbed"), default="wolf",
+                        help="the CRUX_SSH_TEST_PROFILE that the image was built with")
+    parser.add_argument("--entropy", choices=("reseed", "start"),
+                        help="the image was built with CRUX_SSH_TEST_ENTROPY_DEVICE; start: its device never starts")
+    parser.add_argument("--wolf-image", type=Path,
+                        help="with --stored-host-key: an image of the wolf profile, whose store this image must read")
     arguments = parser.parse_args()
     # A hang must end the run and say where it was, since one run stopped silently under emulation.
     faulthandler.dump_traceback_later(600, exit=True)
@@ -1139,9 +1208,17 @@ def main():
     print(f"Client: {version}")
     failed = []
     with tempfile.TemporaryDirectory() as directory:
+        if arguments.entropy:
+            case = {"reseed": "a_reseed_from_a_failed_device_stops_signatures_and_keys",
+                    "start": "a_device_that_never_starts_means_no_key_and_no_server"}[arguments.entropy]
+            failed = run_cases(EntropyCases(arguments.binary.resolve(), Client(directory), directory), [case])
+            print(f"{len(failed)} failed: {failed}" if failed else "All cases passed.")
+            return 1 if failed else 0
         if arguments.stored_host_key:
-            stored = StoredCases(arguments.binary.resolve(), Client(directory), directory)
+            stored = StoredCases(arguments.binary.resolve(), Client(directory), directory, arguments.profile)
             failed = run_cases(stored, arguments.only)
+            if arguments.wolf_image:
+                failed += run_cases(ProfileChange(arguments.wolf_image.resolve(), stored), [])
             print(f"{len(failed)} failed: {failed}" if failed else "All cases passed.")
             return 1 if failed else 0
         cases = Cases(arguments.binary.resolve(), Client(directory))

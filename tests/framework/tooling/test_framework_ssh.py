@@ -3,8 +3,7 @@
 
 The framework symbol CRUX_FRAMEWORK_SSH of framework/Kconfig starts the Crux SSH server through the
 composition interface <crux/ssh_zephyr.h>, after the serial command line, and with SFTP the file
-area first (test_framework_file_area.py). Crux's CONFIG_CRUX_SSH needs wolfSSH, so only the Wolf
-profile can carry it. The native_sim scenario tests/framework/ssh shows a login, a command and an
+area first (test_framework_file_area.py). The native_sim scenario tests/framework/ssh shows a login, a command and an
 SFTP transfer with OpenSSH; it runs on Linux only.
 """
 

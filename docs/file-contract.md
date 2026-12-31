@@ -288,6 +288,8 @@ It needs an enabled `zephyr,sdmmc-disk` node with the SD card disk driver, or an
 On `native_sim` a RAM disk is accepted too, for tests.
 It excludes the other File selections, and the build refuses FatFs in the same image.
 It mounts and formats nothing by itself: see [Mounting a LittleFS volume](#mounting-a-littlefs-volume).
+An enabled `crux,fstab,littlefs-disk` entry (Experimental, [binding](../zephyr/dts/bindings/fs/crux,fstab,littlefs-disk.yaml)) names the disk in the devicetree and defines the mount object, whose mount never formats.
+The framework mounts the entry with the label `crux_framework_storage`. When that mount fails, Access does not start and the disk is left as it is; only an image with `CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP=n` (on by default with this selection) and `CONFIG_FILE_SYSTEM_MKFS=y` formats the disk, also after a read error.
 
 Every statement of the contract above holds. What differs is the mapping:
 
@@ -468,7 +470,7 @@ Appending is the three existing calls in this order, on a handle that the caller
    position where it was.
 3. `crux_file_seek(file, size)`. EOF itself is a valid offset (`tests/native/file_fatfs/main.c:534`).
    A larger offset gives `CRUX_FILE_ERR_OUT_OF_RANGE` and a sparse extension is not supported
-   (`components/file/ports/linux/file_linux.c:183-199`, `components/file/ports/zephyr/file_native.c:458-488`).
+   (`components/file/ports/linux/file_linux.c:183-199`, `components/file/ports/zephyr/file_native.c:470-500`).
 4. `crux_file_write(file, data, length, &transferred)`, then `crux_file_sync(file)` where the data
    must reach the medium.
 
@@ -477,7 +479,7 @@ returns `CRUX_FILE_PARTIAL`, and an explicit no-space error returns `CRUX_FILE_E
 Accepted bytes are not rolled back, and after an error `transferred` may be lower than what
 reached the file. On the Zephyr FatFs path Zephyr's `fatfs_write` discards the count of `f_write`
 when it fails (`subsys/fs/fat_fs.c:225-232`, Zephyr v4.4.0), and
-`components/file/ports/zephyr/file_native.c:444-447` then reports zero transferred. For errors
+`components/file/ports/zephyr/file_native.c:456-459` then reports zero transferred. For errors
 from other providers the count is not verified. Read the size again and seek again before
 retrying, and do not retry the whole record blindly.
 `crux_file_sync()` returning OK acknowledges the provider's flush and not power-loss safety, and no

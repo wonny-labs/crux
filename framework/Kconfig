@@ -33,7 +33,7 @@ config CRUX_FRAMEWORK_ACCESS
 
 config CRUX_FRAMEWORK_STORAGE_KEEP
 	bool "Keep a volume that does not mount"
-	default y if CRUX_FILE_LITTLEFS_FLASH_DISK || CRUX_FILE_RELIANCE_EDGE
+	default y if CRUX_FILE_LITTLEFS_FLASH_DISK || CRUX_FILE_LITTLEFS_BLK_DEV || CRUX_FILE_RELIANCE_EDGE
 	depends on CRUX_FRAMEWORK_ACCESS
 	help
 	  For a volume on a persistent medium, with any file system: the framework never formats it. A
@@ -89,9 +89,9 @@ config CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY
 	  first start, as in a development image. With SSH (CRUX_FRAMEWORK_SSH), a boot that
 	  enters safe mode for the identity also leaves SSH off, because the first SSH start
 	  saves a new host key in the credential store. On a boot with the identity, SSH starts
-	  and makes its host key if the store has none. No image can have both options at the
-	  pinned Zephyr: this one needs web management, whose HTTPS needs the Mbed profile
-	  there, and SSH refuses the Mbed profile (zephyr/CMakeLists.txt).
+	  and makes its host key if the store has none. An image with both options is on Mbed TLS
+	  with wolfCrypt for SSH, which is Experimental (ADR-0034), because this one needs web
+	  management.
 
 config CRUX_FRAMEWORK_CLI_SERIAL
 	bool "Serial command line"
@@ -140,19 +140,19 @@ config CRUX_FRAMEWORK_SSH
 	help
 	  Start the Crux SSH server after the serial command line, through Crux's composition
 	  interface <crux/ssh_zephyr.h> (framework/compose/ssh_start.c). Crux's CONFIG_CRUX_SSH
-	  needs wolfSSH, so only the Wolf profile can carry it; the server's own settings (port,
-	  listen address, limits) are the CONFIG_CRUX_SSH_* symbols. The host key is the
-	  device's, from the credential store, made at the first start; the log shows its
-	  public fingerprint. With CONFIG_CRUX_SSH_CLI an SSH session has the commands of the
-	  serial console that allow the SSH channel, so that console must be on. Of the
-	  framework's own commands, "log status", "log file", "crash list" and "crash clear"
-	  allow it. With CONFIG_CRUX_SSH_SFTP the step
-	  first starts the file area (CRUX_FRAMEWORK_FILE_AREA), and SFTP serves it. A factory
-	  reset stops SSH, which ends every session, before it empties the area. A refused
-	  start leaves the device running without SSH. A server or a connection that makes no
-	  progress for 60 s raises an alarm, and the device does not reset. Licence: wolfSSL,
-	  wolfSSH and wolfPSA are GPL-3.0-or-later or commercial, so an image with SSH links
-	  them under one of those licences.
+	  needs wolfSSH, on the Wolf profile or, with web management in the same image, beside Mbed
+	  TLS (ADR-0034, Experimental); the server's own settings (port, listen address, limits) are
+	  the CONFIG_CRUX_SSH_* symbols. The host key is the device's, from the credential store,
+	  made at the first start; the log shows its public fingerprint. With CONFIG_CRUX_SSH_CLI an
+	  SSH session has the commands of the serial console that allow the SSH channel, so that
+	  console must be on. Of the framework's own commands, "log status", "log file", "crash
+	  list" and "crash clear" allow it. With CONFIG_CRUX_SSH_SFTP the step first starts the file
+	  area (CRUX_FRAMEWORK_FILE_AREA), and SFTP serves it. A factory reset stops SSH, which ends
+	  every session, before it empties the area. A refused start leaves the device running
+	  without SSH. A server or a connection that makes no progress for 60 s raises an alarm, and
+	  the device does not reset. Licence: wolfSSL, wolfSSH and wolfPSA (Wolf profile only) are
+	  GPL-3.0-or-later or commercial, so an image with SSH links them under one of those
+	  licences.
 
 config CRUX_FRAMEWORK_FILE_AREA
 	bool "File area for uploaded files" if !(CRUX_FRAMEWORK_SSH && CRUX_SSH_SFTP) && !CRUX_FRAMEWORK_UPDATE
@@ -476,6 +476,40 @@ config CRUX_FRAMEWORK_APP_RESTART_LIMIT
 	  safe mode. In a row means that in between nothing cleared the boot counter, as a
 	  successful boot does (CRUX_FRAMEWORK_STABLE_PERIOD_S), and no other fault reset
 	  came. With 0 every such restart counts. There is no value for unlimited.
+
+config CRUX_FRAMEWORK_ALARM_RESET
+	bool "Reset the device when the alarm of a service lasts"
+	depends on CRUX_FRAMEWORK_REBOOT
+	depends on CRUX_FRAMEWORK_TIME_SYNC || CRUX_FRAMEWORK_SSH
+	help
+	  A hang of time synchronisation or of SSH raises an alarm and does not reset the
+	  device. Turn this on for a product that must get the service back without a
+	  person: when an alarm has lasted for CRUX_FRAMEWORK_ALARM_RESET_DELAY_S, the
+	  application is stopped as for an operator's restart and the device resets. The
+	  next start reports the restart "alarm time" or "alarm ssh". It does not count
+	  towards safe mode, and a start that follows a reset of the device's own waits
+	  until it has run for a day, so a hang that comes back causes about one reset a
+	  day. The reset waits while the startup of the application has not ended. It
+	  waits while an operator has stopped the application, or while a stop runs or
+	  waits. The application also stays stopped after a planned reset that did not
+	  happen. It waits while a fault is latched or the network settings are being
+	  saved. It waits while an update runs (unless it hangs), while a new image is on
+	  trial and while an installed image waits for its restart. It also waits while
+	  the state of the image or of the update is not known or cannot be read. The
+	  device never resets after an alarm while that lasts. The application cannot
+	  refuse the reset. Leave this off when a restart at any time is not safe for the
+	  process that the device controls.
+
+config CRUX_FRAMEWORK_ALARM_RESET_DELAY_S
+	int "Seconds that an alarm lasts before the device resets"
+	default 3600
+	range 600 86400
+	depends on CRUX_FRAMEWORK_ALARM_RESET
+	help
+	  The time counts from the alarm, not from the start of the hang. The least value
+	  is ten times the time after which SSH raises its alarm, so that a slow
+	  connection that goes on in the end does not restart a device that works. A
+	  starting value, not measured.
 
 config CRUX_FRAMEWORK_FATAL_RESET
 	bool "Reset at once after a fatal error"

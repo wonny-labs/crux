@@ -20,6 +20,7 @@ a provider. [#242](https://github.com/wonny-labs/crux/issues/242) supplied the p
 | A consumer calling a real provider | Run on `native_sim`, on both providers, in [the composition](native-management-composition.md#composition-results) |
 | TLS over PSA on the Mbed profile | **Not qualified.** Mbed TLS calls PSA itself, beyond this subset, in the same provider. It ran beside the Crux providers in the composition, which qualifies nothing beyond that run. See below. |
 | TLS and SSH on the Wolf profile | Not through PSA. They call wolfCrypt directly. |
+| SSH beside Mbed TLS ([ADR-0034](decisions/0034-mbed-tls-with-wolfcrypt-for-ssh.md)) | wolfCrypt directly, except random numbers, which come from PSA |
 | RT1060-EVKB | Compile only in this work. [The qualification record](psa-crypto-qualification.md#provider-declarations) holds one later board run of the TF-PSA-Crypto conformance image. |
 
 ## How a consumer reaches a provider
@@ -110,7 +111,7 @@ Each row uses only the [qualified subset](native-interface-policy.md#qualified-p
 | Call `psa_crypto_init` before first use | It is idempotent on both providers, and neither provider's boot call is relied on. |
 | Destroy a key and zero its exported bytes once they are copied | Volatile key slots are limited. TF-PSA-Crypto has 16 static slots in the `native_sim` configuration, and on the Mbed profile TLS handshakes take slots from the same table. Nobody has measured how many, so 16 is not a figure for the Crux providers alone. |
 | Do not treat a successful import of a public key as validated | wolfPSA imports an off-curve point and only refuses it at use. See [deviations](psa-crypto-qualification.md#provider-deviations). |
-| On the Mbed profile, do not ask for an Ed25519 key | TF-PSA-Crypto has no Ed25519, and the port reports any key generation failure as `ERR_ENTROPY`. So the request surfaces as an entropy error, which is misleading, and `crux_credential_key_ensure` fails. The design already refuses CLI and SFTP on that profile. |
+| On the Mbed profile, do not ask for an Ed25519 key | TF-PSA-Crypto has no Ed25519, and the port reports any key generation failure as `ERR_ENTROPY`. So the request surfaces as an entropy error, which is misleading, and `crux_credential_key_ensure` fails. SSH on that profile asks for a P-256 key ([ADR-0034](decisions/0034-mbed-tls-with-wolfcrypt-for-ssh.md)). |
 | On the Mbed profile, a lock in a Crux provider is not enough | Zephyr's module offers no `MBEDTLS_THREADING_C` at this pin, so the PSA core has no lock. TLS threads call the same core, and a lock in a Crux provider cannot cover them. |
 
 ## What the next issue must supply

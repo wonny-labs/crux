@@ -16,11 +16,13 @@
  * Zephyr, wolfSSL, wolfSSH, vendor, adapter or private header, and names no SSH library type.
  *
  * A product reaches it by linking the CMake target crux::ssh_zephyr, which adds this include root
- * and crux::base. CONFIG_CRUX_SSH builds the server, and only the Wolf profile can carry it. Every
- * setting is a Kconfig symbol: the port, the listen address, the connection and attempt limits,
- * the time limits (CONFIG_CRUX_SSH_*), and CONFIG_CRUX_SSH_CLI and CONFIG_CRUX_SSH_SFTP, which
- * select the command line over SSH and SFTP. The host key is the device's, from the credential
- * store: the store generates an Ed25519 key on the first start, and a stored key keeps its type.
+ * and crux::base. CONFIG_CRUX_SSH builds the server, on the Wolf profile or, Experimental, on Mbed
+ * TLS with wolfCrypt for SSH (ADR-0034). Every setting is a Kconfig symbol: the port, the listen
+ * address, the connection and attempt limits, the time limits (CONFIG_CRUX_SSH_*), and
+ * CONFIG_CRUX_SSH_CLI and CONFIG_CRUX_SSH_SFTP, which select the command line over SSH and SFTP.
+ * The host key is the device's, from the credential store. On the first start the store generates a
+ * key: Ed25519 on the Wolf profile and ECDSA P-256 beside Mbed TLS, whose PSA core has no Ed25519.
+ * A stored key keeps its type on either.
  *
  * Order, for a product's start code: the credential store has started, crux_access_init() has
  * returned, and, with CONFIG_CRUX_SSH_CLI, the command tables have been passed to crux_cli_init()

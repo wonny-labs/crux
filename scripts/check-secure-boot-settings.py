@@ -20,15 +20,17 @@ It reads the resolved `.config` of the two images of a sysbuild product build, M
    also refused with CONFIG_BOOT_HW_KEY, CONFIG_BOOT_BUILTIN_KEY or CONFIG_BOOT_BYPASS_KEY_MATCH, which MCUboot
    says it does not work with.
 
---allow-serial-recovery is for development and qualification builds. A session then opens on a UART only, when no
+--allow-serial-recovery is for development builds only until Crux pins a zcbor module with a nesting limit
+(GHSA-jchr-4hhc-j9gj), and then for development and qualification builds. A session then opens on a UART only, when no
 image starts or when the application requests it (CONFIG_BOOT_SERIAL_NO_APPLICATION, CONFIG_BOOT_SERIAL_BOOT_MODE),
 and, if the boot mode can be stored, it ends after at most 15 minutes without a command (CONFIG_CRUX_BOOT_RESTART_WITHOUT_IMAGE,
 CONFIG_BOOT_SERIAL_INACTIVITY_TIMEOUT). An uploaded image can be marked (CONFIG_BOOT_SERIAL_IMG_GRP_IMAGE_STATE).
 Every other way in, USB DFU, an upload to a chosen slot and the extra commands are refused, and a bootloader on the
 flash-disk driver may erase in a session only. A pass does not clear a unit for shipping: recovery is off there by
 default. To switch it on, a product needs MCUboot 2.5.2 or later with its security counter check on
-(CONFIG_MCUBOOT_HW_DOWNGRADE_PREVENTION) and a written risk assessment that accepts the open port. The check names the
-counter check when it is off. It cannot see the version of MCUboot or the risk assessment.
+(CONFIG_MCUBOOT_HW_DOWNGRADE_PREVENTION), a zcbor module with a nesting limit and a written risk assessment that
+accepts the open port. The check names the counter check when it is off. It cannot see the version of MCUboot, the
+zcbor module or the risk assessment.
 
 Sysbuild sets MCUboot's CONFIG_BOOT_SIGNATURE_KEY_FILE from SB_CONFIG_BOOT_SIGNATURE_KEY_FILE, so the MCUboot
 .config names the keys that the bootloader embeds. The option names and their sources are listed in

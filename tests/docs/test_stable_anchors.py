@@ -121,7 +121,7 @@ TARGETS = (
      "scripts/test-boot-composition.sh, tests/build/test_boot_composition.py"),
     ("docs/secure-boot-board-test-procedure.md", "prefix", "5.", "tests/target/boot-bench/_jlink-common.sh"),
     ("docs/plans/secure-management-design.md", "anchor", "provider-profiles",
-     "components/ssh/ports/zephyr/provider_sources.cmake, tests/native/management_composition/composition/ssh.cmake"),
+     "components/ssh/ports/zephyr/crypto_profile.cmake"),
     ("docs/ssh-wolf-provider.md", "anchor", "resource-use",
      "tests/native/management_composition/composition/crux_native_management_ssh.h"),
     ("docs/ssh-wolf-provider.md", "anchor", "room-for-a-new-client", "components/ssh/src/crux_ssh_admission.h"),

@@ -8,6 +8,7 @@
 
 #include <crux/access.h>
 #include <crux/file.h>
+#include <crux/logging.h>
 #include <crux/security_event.h>
 
 #include <stdbool.h>
@@ -15,6 +16,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#define LOG_TAG "framework"
 #define LINE_SIZE 96u
 
 static crux_cli_result_t say(crux_cli_call_t *call, const char *text)
@@ -199,8 +201,26 @@ static crux_cli_result_t changed(crux_cli_call_t *call, log_file_result_t result
     return CRUX_CLI_ERR_FAILED;
 }
 
+/* The last line of the files before they stop. The security event comes too late for them, because
+ * its result is known only then. */
+static void announce_off(crux_cli_call_t *call)
+{
+    char user[CRUX_ACCESS_NAME_SIZE] = "";
+    char text[LINE_SIZE];
+
+    if (crux_access_session_user(crux_cli_session(call), user, sizeof user) == CRUX_ACCESS_OK) {
+        (void)snprintf(text, sizeof text, "file log off requested user=%s", user);
+    } else {
+        (void)snprintf(text, sizeof text, "file log off requested");
+    }
+    (void)crux_log_write(CRUX_LOG_WARN, LOG_TAG, text);
+}
+
 static crux_cli_result_t enable(crux_cli_call_t *call, bool enabled)
 {
+    if (!enabled) {
+        announce_off(call);
+    }
     const log_file_result_t result = crux_framework_log_file_enable(enabled);
     char done[LINE_SIZE] = "file log off\n";
     log_file_state_t state;

@@ -359,6 +359,19 @@ app_state_t crux_framework_contract_state(const app_contract_t *contract)
     return contract != NULL ? state_of(contract) : APP_ABSENT;
 }
 
+bool crux_framework_contract_stopped(const app_contract_t *contract)
+{
+    if (contract == NULL) {
+        return false;
+    }
+    /* In this order: a stop that ends in between is then seen as one of the two. After a fault the
+     * mark stays, but the state is fault. */
+    const bool stopping = atomic_load(&contract->stopping);
+    const app_state_t state = state_of(contract);
+
+    return state == APP_STOPPED || (state == APP_RUNNING && stopping);
+}
+
 unsigned crux_framework_contract_starts(const app_contract_t *contract)
 {
     return contract != NULL ? atomic_load(&contract->starts) : 0u;

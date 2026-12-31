@@ -49,7 +49,8 @@ Each tag that Crux's own code writes prints as its own native source, `crux.<tag
 with `crux.`: for example `<inf> crux.framework: text`. Crux's tags are `framework`, `time`, `cli`,
 `mgmt`, `network`, `recovery`, `supervisor`, `ssh`, `update` and `crux.security`; each has its
 own source. A line that a product writes with one of these tags, such as `network` or
-`ssh`, prints under that Crux source. Any other tag prints under the source
+`ssh`, prints under that Crux source. A product can
+[declare its own tags](#product-log-sources). Any other tag prints under the source
 `crux_logging` as `tag: text`. An explicit single enabled chosen log UART is
 required. On `native_sim` it is a UART emulator or Zephyr's native PTY UART
 (`zephyr,native-pty-uart`), such as `uart0`, the board's Console. For `uart0` the
@@ -71,6 +72,33 @@ Build checks reject other Console-sharing configurations. A second shape: with
 console's line redraw; see [the command line contract](cli-contract.md#console-and-logging-on-one-uart).
 See validation evidence
 before adopting a board composition. No physical verification is implied.
+
+## Product log sources
+
+A product on Zephyr can give a tag a log source of its own, `app.<tag>`.
+Its lines then print as `<inf> app.valve: opened` instead of `<inf> crux_logging: valve: opened`.
+The code that calls `crux_log_write()` does not change.
+The interface is `crux::logging_zephyr` with `<crux/logging_zephyr.h>`, a [composition interface](composition-interfaces.md#the-log-sources-of-a-product) (Experimental).
+
+Declare each tag once, at file scope, in the product's composition code, and link `crux::logging_zephyr` to it:
+
+```c
+#include <crux/logging_zephyr.h>
+
+CRUX_LOG_SOURCE_DEFINE(valve);
+```
+
+| What | Rule |
+| --- | --- |
+| Tag | Written without quotes: 1 to 24 letters, digits or `_`. A tag with `-` or `.` cannot be declared and keeps printing under `crux_logging` |
+| Refused by the build | A tag that is declared twice, in C or C++; a tag that is too long or is the name of a macro; and a word that follows `crux.` in one of [Crux's own sources](#portable-logging), such as `network` or `security` |
+| Tags that Crux adds later | They break the build of a product that already declares the same tag. The product then renames its own |
+| Where | A source of the target `app`, or of a library that a Zephyr module declares. In another library the linker can leave the declaration out: then the build passes and the tag prints as if it were not declared |
+| Level | All levels. The filter is `crux_log_set_level()`, as for every tag |
+| Outputs | The source name is the same on the UART, on the console, in the [file log](#file-log) and in [remote syslog](#remote-syslog). The longest one has 28 characters and fits all of them |
+| Without `CONFIG_CRUX_LOGGING` | The target `crux::logging_zephyr` does not exist, and CMake stops |
+
+The Linux provider has no sources and always writes `LEVEL tag: text`.
 
 ## File log
 
@@ -230,7 +258,7 @@ server. There is no connection without that check, and never one in clear text.
 | Trust | The server is accepted when | Not checked |
 | --- | --- | --- |
 | One or two fingerprints: the current certificate and the next one | The SHA-256 of its whole certificate is one of them, and it proves that it has the key | Name, dates and issuer |
-| One or two authorities, with the server name | Its certificate leads to one of them, is valid now and has the name | Whether the certificate was revoked. An authority's SHA-1 signature on a certificate is accepted, which [RFC 9325](https://www.rfc-editor.org/rfc/rfc9325) section 4.5 forbids ([review](dependency-review-wolfssl-5.9.6.md#7-the-client-role)) |
+| One or two authorities, with the server name | Its certificate leads to one of them, is valid now and has the name | Whether the certificate was revoked |
 
 Authorities need a set clock ([Crux Time](time-contract.md)). Until then the state is `WAITING` with the error
 `NO_CLOCK`. Fingerprints work without a clock. The two kinds cannot be combined.
@@ -251,6 +279,10 @@ A certificate whose key is marked for RSA-PSS only is refused.
 With authorities, an authority with a shorter RSA key is refused too. That limit is
 [less exact](dependency-review-wolfssl-5.9.6.md#7-the-client-role) in an image whose wolfSSL has other sizes. With
 fingerprints, the authorities and their keys do not count.
+
+With authorities, a server is refused when its certificate, or an authority that it sends along, has a SHA-1 signature
+([RFC 9325](https://www.rfc-editor.org/rfc/rfc9325) section 4.5). The signature on a configured authority itself does
+not count, because the configuration makes it trusted. With fingerprints, no authority's signature counts.
 
 The connection is TLS 1.3 or 1.2 with AES-GCM. Each connection checks the server again: no session is kept or resumed.
 
@@ -316,7 +348,9 @@ Logging never waits for the network.
 
 - Deferred logging, a cryptographically secure random number generator and [Crux Time](time-contract.md).
 - wolfSSL, from the `crux-secure-management` west group: its
-  [licence and review](dependency-review-wolfssl-5.9.6.md#7-the-client-role) count for the image.
+  [licence and review](dependency-review-wolfssl-5.9.6.md#7-the-client-role) count for the image. An image without
+  wolfSSL's TLS layer (`CONFIG_WOLFSSL_CRYPTO_ONLY=y`), such as one with
+  [SSH beside Mbed TLS](decisions/0034-mbed-tls-with-wolfcrypt-for-ssh.md), cannot have this output: the build refuses it.
 - One socket, heap for one TLS session, and a stack that fits the handshake (`CONFIG_CRUX_SYSLOG_STACK_BYTES`). The
   [review](dependency-review-wolfssl-5.9.6.md#7-the-client-role) has heap figures from `native_sim`; measure both on
   the target.
