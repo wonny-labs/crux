@@ -325,7 +325,7 @@ Without the security events, an error line of the Zephyr log source `crux_update
 
 - The state is the one at the init of the driver. A later change is not seen.
 - Zephyr's card init asks the host controller to turn the card power off and on, and then sends CMD0. Where either ends a power-on protection, the report says `off` at every start, and rightly so: the boot partitions are then open while the application runs. The behaviour of a real device here is not verified.
-- A card that does not answer the read can delay the boot by one data timeout more (`CONFIG_SD_DATA_TIMEOUT`, 10 s by default).
+- A card that does not answer the read can delay the boot by one data timeout more (`CONFIG_SD_DATA_TIMEOUT`, 10 s by default). Nothing feeds a watchdog that the bootloader started (`CONFIG_CRUX_BOOT_WATCHDOG`) during that time, so the bootloader's time must cover it.
 - In an image with the security events, a report made before they are initialised is lost: it is only counted as dropped, no log line takes its place, and the agent does not repeat it in that boot. This can happen in a framework image whose services did not start.
 - The report sets no protection, and tells nothing about who removed it. An attacker who controls the application can also suppress the report.
 - Turn the option on only when a bootloader sets the protection. Otherwise every start reports.
