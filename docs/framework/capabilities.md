@@ -485,7 +485,9 @@ places for the parameters that an application registers (`<crux/app_management.h
 - The files end with the line `file log off requested user=<name>` when it can be written. Before it stops the file
   log, the framework waits up to 500 ms for that. When the volume takes longer, a write that already runs can still
   bring it. Otherwise the line waits in RAM like the lines below. That is also so when a reader holds the newest file
-  open, or when the write fails. With the level `error` for the files it is not written at all.
+  open, or when a write to the file fails. When the sync or the close after the write fails, the line is counted as
+  dropped and the next `log file on` does not write it, although it can be in the file. With the level `error` for the
+  files it is not written at all.
 - Messages logged while the file log is off wait in RAM, as far as the queue holds them
   (`CONFIG_CRUX_LOG_FILE_QUEUE_BYTES`); when it is full, new ones are dropped and counted. The next `log file on` writes
   them, also after `log file clear`. A restart loses them, except

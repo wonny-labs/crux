@@ -435,6 +435,10 @@ static void boot_2(void)
     scenario_say("log scenario: turning it off survived the restart");
 
     admin = session_of(USER, SECOND_PASSWORD);
+    /* Read before the file log is on again, so the line reached the files before the stop. */
+    read_files();
+    require(holds_text("file log off requested user=" USER),
+            "who turned the file log off, in the files");
     command("log file on", "file log on");
     require(crux_file_service_dir_open(admin, AREA, &dir) == CRUX_FILE_SERVICE_OK &&
                 crux_file_service_dir_read(admin, dir, name, sizeof name, &info, &end) ==
@@ -443,8 +447,6 @@ static void boot_2(void)
             "a log file of the first boot");
     (void)crux_file_service_dir_close(&dir);
     write_and_read();
-    require(holds_text("file log off requested user=" USER),
-            "who turned the file log off, in the files");
     require(crux_file_service_open(admin, AREA, name, CRUX_FILE_SERVICE_OPEN_READ, 0u, &file) ==
                 CRUX_FILE_SERVICE_OK,
             "the reader's file");
