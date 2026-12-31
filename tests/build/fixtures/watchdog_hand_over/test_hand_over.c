@@ -81,13 +81,28 @@ bool crux_is_in_isr(void)
     return false;
 }
 
-/* test <WCR of the bootloader, or 0> <WICR of the bootloader> <timeout in ms> [stuck] */
+/* mcuboot_watchdog_setup() in boot/zephyr/watchdog.c of MCUboot, with a time of 60 s. The
+ * bootloader is another image, so the application's driver starts with its own data. */
+static void mcuboot_starts_it(void)
+{
+    const struct wdt_timeout_cfg config = {.window = {.min = 0, .max = 60000},
+                                           .flags = WDT_FLAG_RESET_SOC};
+
+    assert(wdt_install_timeout(&watchdog, &config) == 0);
+    assert(wdt_setup(&watchdog, 0) == 0);
+    data = (struct mcux_wdog_data){0};
+    printf("boot=%04x ", registers.WCR);
+}
+
+/* test <WCR of the bootloader, 0, or mcuboot> <WICR of the bootloader> <timeout in ms> [stuck] */
 int main(int argc, char **argv)
 {
     assert(argc >= 4);
     registers.WCR = control;
     registers.WICR = interrupt;
-    if (strtoul(argv[1], NULL, 16) != 0) {
+    if (strcmp(argv[1], "mcuboot") == 0) {
+        mcuboot_starts_it();
+    } else if (strtoul(argv[1], NULL, 16) != 0) {
         registers.WCR = (uint16_t)strtoul(argv[1], NULL, 16);
         registers.WICR = (uint16_t)strtoul(argv[2], NULL, 16);
         hardware_takes_writes();

@@ -232,8 +232,14 @@ second record that can be lost or wrong.
 **An application with Crux System needs** `CONFIG_CRUX_SYSTEM_WATCHDOG_HAND_OVER=y`
 ([System health](design/system-health-design.md#watchdog-lifecycle-and-ownership)), the devicetree aliases `watchdog0`
 and `crux-watchdog0` on the same node, and its `crux_watchdog_start()` before the bootloader's time ends. Every image
-that MCUboot can start, including the one it reverts to, must do that. Without it, the call returns `CRUX_ERR_IO`, the
-unit restarts for ever and a good new image goes back to the old one.
+that MCUboot can start, including the one it reverts to, must do that. If one of the three is missing, the unit restarts
+for ever and a good new image goes back to the old one. The result of the call does not always show it:
+
+- Without the option it is `CRUX_ERR_IO`, or `CRUX_ERR_INVALID_STATE` after a call of `crux_system_status_get()`.
+- With the aliases on different nodes it is `CRUX_OK`: the call starts the other watchdog, and nothing feeds the
+  bootloader's.
+
+Details of the option:
 
 - **Why MCUboot's own setup is not enough:** Zephyr's driver for `nxp,imx-wdog` refuses more than 64.5 s
   (`mcux_wdog_install_timeout()` in `drivers/watchdog/wdt_mcux_imx_wdog.c` compares the time in half seconds with 128).

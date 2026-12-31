@@ -561,12 +561,16 @@ config CRUX_SYSTEM_WATCHDOG_HAND_OVER
 
 	  Set it only where the bootloader starts the watchdog that crux-watchdog0 selects, and
 	  nothing else in the image does: the start cannot tell who started it. Set the same modes in
-	  the bootloader: on in the wait and stop modes, paused by a debugger, no signal on the pin
-	  and no interrupt before the reset. In MCUboot, the bootloader option CRUX_BOOT_WATCHDOG
-	  sets these modes. They can be written once after a reset, so the start returns CRUX_ERR_IO
-	  when they differ. The bootloader's time then runs on and resets the device, unless the
-	  bootloader set it to pause in a low-power mode. MCUboot's own setup sets one of them
-	  differently: it does not pause for a debugger.
+	  the bootloader: on in the wait and stop modes, no signal on the pin and no interrupt before
+	  the reset. In MCUboot, its own setup and the bootloader option CRUX_BOOT_WATCHDOG both set
+	  these modes. They can be written once after a reset, so the start returns CRUX_ERR_IO when
+	  they differ. The bootloader's time then runs on and resets the device, unless the
+	  bootloader set it to pause in a low-power mode.
+
+	  The pause for a debugger can be written once too, but the start accepts both values and
+	  the bootloader's value stays. CRUX_BOOT_WATCHDOG sets the pause. MCUboot's own setup does
+	  not: the watchdog then runs on while a debugger stops the processor, and a stop that is
+	  longer than the application's time resets the device.
 
 	  The bootloader's time runs until the start. Call it before each wait that can take longer.
 
