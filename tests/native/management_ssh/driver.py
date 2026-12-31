@@ -65,6 +65,8 @@ SESSIONS_PER_ACCOUNT = 3
 # The type of the host key that a first start creates, by crypto profile (docs/ssh-integrated-image.md).
 HOST_KEY_TYPE = {"wolf": "ed25519", "mbed": "ecdsa"}
 PROFILE = "wolf"
+# --tap: the image has Zephyr's own TCP, and only the packet pools are measured.
+TAP = False
 
 results = {"checks": {}, "measurements": {}}
 failures = []
@@ -789,7 +791,7 @@ def case_resource_use(run, clients):
     measure("threads_at_rest_after_load", thread_count(run.pid))
 
 
-def run_cases(binary, directory, output, tap=False):
+def run_cases(binary, directory, output):
     clients = Clients(directory)
     key = clients.ssh.blob_hex("ed25519")
     disk = pathlib.Path(directory) / "disk.bin"
@@ -801,7 +803,7 @@ def run_cases(binary, directory, output, tap=False):
     if PROFILE == "mbed":
         cases.append(case_handshakes_and_logins_at_once)
     cases.append(case_resource_use)
-    if tap:
+    if TAP:
         cases = [case_boot, case_pools]
     try:
         for case in cases:
@@ -813,7 +815,7 @@ def run_cases(binary, directory, output, tap=False):
         (output / "integrated-first.log").write_text("\n".join(run.lines()) + "\n")
     finally:
         run.close()
-    if tap:
+    if TAP:
         return
     # The host key and the accounts' keys live on the disk, so a second process finds the same ones.
     print("--- case_restart", flush=True)
@@ -837,7 +839,7 @@ def revision():
 
 
 def main():
-    global CERTIFICATE, PROFILE
+    global CERTIFICATE, PROFILE, TAP
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("executable", type=pathlib.Path)
     parser.add_argument("--output", type=pathlib.Path, default=pathlib.Path("."))
@@ -847,7 +849,8 @@ def main():
                         help="an image with CRUX_SSH_TEST_ZEPHYR_TCP: only the packet pools, over a TAP interface")
     args = parser.parse_args()
     PROFILE = args.profile
-    if args.tap:
+    TAP = args.tap
+    if TAP:
         make_tap()
         provider.HOST = "192.0.2.1"
     results["profile"] = PROFILE
@@ -855,7 +858,7 @@ def main():
     results.update(revision())
     CERTIFICATE = services.tls_test_credentials.certificate_for(args.executable)
     with tempfile.TemporaryDirectory() as temporary:
-        run_cases(args.executable.resolve(), temporary, args.output, args.tap)
+        run_cases(args.executable.resolve(), temporary, args.output)
     results["failures"] = failures
     (args.output / "integrated-results.json").write_text(json.dumps(results, indent=1) + "\n")
     print(f"integrated image: {len(failures)} failures, {len(results['checks'])} checks, "

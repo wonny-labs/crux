@@ -272,7 +272,6 @@ scripts/test-ssh-mbedtls.sh
 
 **Limits.**
 
-- Nothing ran on a board.
 - The packet figures come from the part `pools`, which is not in the default run: Zephyr's own TCP with a window of 5,840 B on a TAP interface, with three HTTPS clients, one SSH client and two SFTP clients. Simulated CPU work takes no time, so a board can hold packets longer and use more.
 - `native_sim` switches threads only where one waits. The load shows that the calls work interleaved, not that a race inside a call is absent.
 - AES in HTTPS and in the credential store is table-based, so its timing can depend on the key. That is accepted only while the profile is Experimental ([X4](decisions/0034-mbed-tls-with-wolfcrypt-for-ssh.md#decision)).
