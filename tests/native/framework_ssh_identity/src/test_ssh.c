@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
-/* SSH beside web management on a blank volume (CRUX_IDENTITY_SCENARIO, ADR-0034). With
+/* SSH beside web management on a blank volume (ADR-0034). With
  * CONFIG_CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY the boot leaves both off and writes no key to the
  * credential store. Without the option, the control, both start, so the first case does not pass
  * only because one of them never starts in this image. */

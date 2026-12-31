@@ -13,7 +13,7 @@
 #   stored:   the host key from the credential store: made once and kept, and one that the Wolf profile stored.
 #   entropy:  a PSA seed from a device that fails, at the start and at a later reseed: no key and no signature. The
 #             control builds Zephyr's own entropy source, which falls back, and must show a signature and a key.
-#   identity: tests/framework/identity_required with SSH: no device identity leaves HTTPS and SSH off.
+#   identity: tests/native/framework_ssh_identity: with the framework, no device identity leaves HTTPS and SSH off.
 #   pools:    the image on Zephyr's own TCP, to read the peaks of its packet pools under load. It makes the network
 #             interface zeth, so it needs CAP_NET_ADMIN and /dev/net/tun, which the Dev Container does not have.
 #
@@ -205,8 +205,9 @@ part_identity() {
     # The framework's image runs on picolibc: the web adapter refuses the host's C library.
     [[ -e "$picolibc/.git" ]] || fail 'identity needs the picolibc module: west update picolibc'
     local modules="$modules;$picolibc"
-    for scenario in ssh ssh_first_start; do
-        configure "identity-$scenario" "$repo/tests/framework/identity_required" "-DCRUX_IDENTITY_SCENARIO=$scenario"
+    for scenario in required first-start; do
+        configure "identity-$scenario" "$repo/tests/native/framework_ssh_identity" \
+            "-DCRUX_IDENTITY_FIRST_START=$([[ "$scenario" == first-start ]] && echo ON || echo OFF)"
         compile "identity-$scenario"
         check_config "identity-$scenario"
         timeout 300 "$out/identity-$scenario/zephyr/zephyr.exe" 2>&1 | tee "$out/identity-$scenario.log" ||
