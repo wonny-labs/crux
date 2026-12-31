@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 #include "interrupt.h"
 #include "system_port.h"
 #include <limits.h>
@@ -75,6 +76,11 @@ crux_status_t crux_watchdog_probe(system_watchdog_probe_t *out)
     }
     *out = (system_watchdog_probe_t){started && !expired, expired};
     return CRUX_OK;
+}
+
+bool crux_watchdog_hand_over_allowed(void)
+{
+    return false; /* no bootloader runs before a Host process */
 }
 
 crux_status_t crux_watchdog_impl_start(uint32_t ms)

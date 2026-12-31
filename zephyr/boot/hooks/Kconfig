@@ -43,10 +43,14 @@ config CRUX_BOOT_WATCHDOG
 	  while a debugger stops the processor.
 
 	  Nothing can stop the watchdog before the next reset. Do not set this option before every
-	  image that MCUboot can start feeds it, from its start and through each of its waits. An
-	  application with Crux System does not do that yet: crux_watchdog_start() returns
-	  CRUX_ERR_IO when the watchdog runs already. The unit would restart for ever, and a good
-	  new image would go back to the old one.
+	  image that MCUboot can start feeds it, from its start and through each of its waits.
+
+	  An application with Crux System needs CRUX_SYSTEM_WATCHDOG_HAND_OVER=y, the devicetree
+	  aliases watchdog0 and crux-watchdog0 on the same node, and its crux_watchdog_start()
+	  before the bootloader's time ends. Every image that MCUboot can start, including the one
+	  it reverts to, must do that. Without it, the call returns CRUX_ERR_IO, the unit restarts
+	  for ever and a good new image goes back to the old one. The hand-over has not run on a
+	  board.
 
 	  It needs IS_BOOTLOADER, WATCHDOG and BOOT_WATCHDOG_INSTALL_TIMEOUT_AT_BOOT, and a time of
 	  10000 to 128000 ms in steps of 500. The build stops otherwise, also with the 300000 ms that
