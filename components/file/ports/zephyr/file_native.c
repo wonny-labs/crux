@@ -299,6 +299,15 @@ static crux_file_result_t ready(crux_file_root_t index)
     return st.type == FS_DIR_ENTRY_DIR ? CRUX_FILE_OK : CRUX_FILE_ERR_NOT_READY;
 }
 
+/* The VFS logs an error when a native open or unlink finds no file, which is an ordinary result
+ * here. Its fs_stat logs none for that, so it is asked first. Any other fs_stat result is left to
+ * the native call, which reports it. Not inlined, so that the entry is off the stack by then. */
+static __noinline bool is_absent(const char *path)
+{
+    struct fs_dirent st;
+    return fs_stat(path, &st) == -ENOENT;
+}
+
 static crux_file_result_t make_path(char *path, size_t capacity, crux_file_root_t index,
                                     const char *name)
 {
@@ -387,6 +396,9 @@ crux_file_result_t crux_file_impl_open(crux_file_root_t index, size_t s, const c
     handle_errors[s] = CRUX_FILE_OK;
     handle_writable[s] = mode != CRUX_FILE_READ;
 #endif
+    if ((flags & FS_O_CREATE) == 0 && is_absent(paths[s])) {
+        return CRUX_FILE_ERR_NOT_FOUND;
+    }
     int fs_rc = fs_open(&handles[s], paths[s], flags);
 #if defined(CRUX_FILE_NATIVE_FATFS)
     if (fs_rc == -EACCES && (flags & FS_O_CREATE) != 0) {
@@ -513,6 +525,9 @@ crux_file_result_t crux_file_impl_remove(crux_file_root_t index, const char *nam
     rc = make_path(path, sizeof(path), index, name);
     if (rc != CRUX_FILE_OK) {
         return rc;
+    }
+    if (is_absent(path)) {
+        return CRUX_FILE_ERR_NOT_FOUND;
     }
     return result(fs_unlink(path));
 }

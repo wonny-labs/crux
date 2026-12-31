@@ -59,6 +59,9 @@ app_request_result_t crux_framework_requests_post(app_requests_t *requests, app_
  * is under way, so a request stored across the start of that reset never runs. */
 app_request_t crux_framework_requests_take(app_requests_t *requests);
 
+/* True while an operator's stop waits for the application thread. A planned reset would drop it. */
+bool crux_framework_requests_stop_waits(const app_requests_t *requests);
+
 /* True when a planned reset may go ahead: the step table has returned. */
 bool crux_framework_requests_reset_allowed(const app_requests_t *requests);
 

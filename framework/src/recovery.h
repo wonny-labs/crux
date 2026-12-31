@@ -53,9 +53,9 @@ void crux_framework_recovery_fault(boot_fault_reason_t reason, const char *name,
                                    uint32_t detail);
 
 /*
- * Write the record of a restart that the application asks for, just before the reset. False, with
- * nothing written, before step 1 has read the region. The record of a fault of this boot stays and
- * then counts; a fault that comes after the restart record replaces it. One restart at a time
+ * Write the record of a restart by the application or after an alarm, just before the reset. False,
+ * with nothing written, before step 1 has read the region. The record of a fault of this boot stays
+ * and then counts; a fault that comes after the restart record replaces it. One restart at a time
  * (crux_framework_app_port_lock_restart()).
  */
 bool crux_framework_recovery_restart(const char *name, uint32_t uptime_ms);

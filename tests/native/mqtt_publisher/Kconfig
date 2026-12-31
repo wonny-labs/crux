@@ -1,0 +1,3 @@
+rsource "../../../samples/networking/mqtt_publisher/zephyr/Kconfig.publisher"
+
+source "Kconfig.zephyr"

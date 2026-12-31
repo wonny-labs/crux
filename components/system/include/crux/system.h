@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /**
  * @file
  * @brief Device service observations, reset diagnostics and watchdog access.
@@ -33,7 +34,11 @@ typedef enum {
     CRUX_WATCHDOG_EXPIRED
 } crux_watchdog_state_t;
 
-/** Per-service status; a successful snapshot is not application readiness. */
+/**
+ * Per-service status; a successful snapshot is not application readiness.
+ * CRUX_WATCHDOG_IDLE can mean a watchdog that already runs, when a provider option allows
+ * crux_watchdog_start() to take it over.
+ */
 typedef struct {
     crux_status_t watchdog_status;
     crux_watchdog_state_t watchdog_state;
@@ -104,6 +109,17 @@ crux_status_t crux_system_reset(void);
  * returns CRUX_ERR_INVALID_STATE, so this error alone does not show that another owner started it.
  * A second caller is found only at run time. crux_system_status_get() shows the watchdog state but
  * not its owner, and reserves nothing.
+ *
+ * A watchdog that runs before this call, for example because the bootloader started it, is
+ * refused by default with CRUX_ERR_IO, or CRUX_ERR_INVALID_STATE when a status call has already
+ * seen it. A provider option can allow the start to take it over
+ * (Zephyr: CONFIG_CRUX_SYSTEM_WATCHDOG_HAND_OVER). The start then sets timeout_ms and feeds at
+ * once, and never stops the watchdog. It returns CRUX_ERR_IO, and no start is possible until the
+ * next reset, when the running watchdog has settings that differ from the provider's and cannot be
+ * changed, or when it does not take timeout_ms. The watchdog then runs on and resets the device,
+ * unless the bootloader set it to pause in a low-power mode.
+ * The time that the bootloader set runs until this call: call it before any wait that can be
+ * longer.
  * @param timeout_ms Requested interval; the supported range and step are provider-specific.
  * @param[out] out Caller-owned writable storage; assigned only on success and unchanged
  * on every returned error. Its previous value is not read; NULL is INVALID_ARGUMENT.

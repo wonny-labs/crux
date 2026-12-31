@@ -397,16 +397,16 @@ class Counts(NativePage):
         self.assertEqual(7, ztest_count(self.FRAMEWORK / "identity_required"))
         self.assertEqual(10, ztest_count(self.FRAMEWORK / "persistent_volume"))
 
-    def test_the_framework_directory_has_38_configurations_and_111_test_cases(self):
+    def test_the_framework_directory_has_40_configurations_and_113_test_cases(self):
         # Twister counts each ZTEST case and one case for each console or pytest configuration.
-        self.assertEqual(38, len(self.twister_ids()))
+        self.assertEqual(40, len(self.twister_ids()))
         folders = self.scenario_folders()
-        self.assertEqual(38, sum(len(testcase_ids(d)) for d in folders))
-        self.assertEqual(111, sum(ztest_count(d) + len(harness_configurations(d)) for d in folders))
-        self.assertIn("38 of 38 executed test configurations passed", self.text)
-        self.assertIn("111 of 111 executed test cases passed", self.text)
+        self.assertEqual(40, sum(len(testcase_ids(d)) for d in folders))
+        self.assertEqual(113, sum(ztest_count(d) + len(harness_configurations(d)) for d in folders))
+        self.assertIn("40 of 40 executed test configurations passed", self.text)
+        self.assertIn("113 of 113 executed test cases passed", self.text)
         for page in ("tutorial.md", "native-setup.md"):
-            self.assertIn("All 38 Twister ids", read(ROOT / "docs" / "framework" / page), page)
+            self.assertIn("All 40 Twister ids", read(ROOT / "docs" / "framework" / page), page)
 
     def test_the_page_lists_every_twister_id_of_the_framework_directory(self):
         for identifier in self.twister_ids():

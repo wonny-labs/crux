@@ -47,6 +47,7 @@ Rejected: upstream's value, for the reason above; and `FIH_CALL` at the readers,
 
 ## What the patch does not cover
 
+- **GHSA-jchr-4hhc-j9gj, a stack overflow through deeply nested recovery commands, without a login.** MCUboot 2.5.2 does not fix it in a Zephyr build ([why](../../docs/boot-emmc-backend-prototype.md#erase-in-a-serial-recovery-session)). **Use a bootloader with serial recovery for development only until the zcbor pin in `west.yml` moves.**
 - **A recovery session that `boot_serial_start()` does not open.** Only that function calls `boot_set_image_data_in_nvm()`. Without the call these sessions check images in RAM instead of the slot, whether `boot_go()` ran before them or not:
   - `CONFIG_BOOT_SERIAL_WAIT_FOR_DFU`, with or without `CONFIG_BOOT_SERIAL_INACTIVITY_TIMEOUT`;
   - `CONFIG_BOOT_SERIAL_BOOT_MODE` with `CONFIG_BOOT_SERIAL_INACTIVITY_TIMEOUT`.

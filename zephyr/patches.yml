@@ -9,4 +9,4 @@ patches:
     email: 127380194+wonny-labs@users.noreply.github.com
     date: 2026-12-28
     upstreamable: true
-    comments: MCUboot 2.5.2 (d7a6b3d9) and its main branch on 2026-12-28 have the defect. Reported as https://github.com/mcu-tools/mcuboot/issues/3071.
+    comments: MCUboot 2.5.2 (d7a6b3d9) and its main branch on 2026-12-28 have the defect. Reported as mcu-tools/mcuboot#3071; no pull request sent.

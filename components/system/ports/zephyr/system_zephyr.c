@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 #include "system_zephyr.h"
 #include "interrupt.h"
 #include "system_port.h"
@@ -56,12 +57,22 @@ crux_status_t crux_watchdog_probe(system_watchdog_probe_t *out)
     return result;
 }
 
+bool crux_watchdog_hand_over_allowed(void)
+{
+    return IS_ENABLED(CONFIG_CRUX_SYSTEM_WATCHDOG_HAND_OVER);
+}
+
 crux_status_t crux_watchdog_impl_start(uint32_t timeout_ms)
 {
     const struct device *device = crux_watchdog_zephyr_device();
     crux_status_t result = watchdog_ready(device);
     if (result != CRUX_OK) {
         return result;
+    }
+    const bool take_over = crux_watchdog_hand_over_allowed() && crux_watchdog_zephyr_running();
+    uint32_t set_ms;
+    if (take_over && !crux_watchdog_zephyr_settings(&set_ms)) {
+        return CRUX_ERR_IO;
     }
     const struct wdt_timeout_cfg cfg = {
         .window = {.min = 0, .max = timeout_ms}, .callback = NULL, .flags = WDT_FLAG_RESET_SOC};
@@ -70,7 +81,17 @@ crux_status_t crux_watchdog_impl_start(uint32_t timeout_ms)
     if (wdt_install_timeout(device, &cfg) != 0) {
         return CRUX_ERR_IO;
     }
-    return wdt_setup(device, WDT_OPT_PAUSE_HALTED_BY_DBG) == 0 ? CRUX_OK : CRUX_ERR_IO;
+    if (wdt_setup(device, WDT_OPT_PAUSE_HALTED_BY_DBG) != 0) {
+        return CRUX_ERR_IO;
+    }
+    if (!take_over) {
+        return CRUX_OK;
+    }
+    /* A running counter keeps the bootloader's time until it is fed. */
+    if (wdt_feed(device, 0) != 0) {
+        return CRUX_ERR_IO;
+    }
+    return crux_watchdog_zephyr_settings(&set_ms) && set_ms == timeout_ms ? CRUX_OK : CRUX_ERR_IO;
 }
 
 crux_status_t crux_watchdog_impl_feed(void)
