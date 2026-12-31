@@ -225,6 +225,20 @@ crux_access_result_t crux_access_account_set_role(crux_access_session_t session,
     return cli_fake_access.role_result;
 }
 
+// NOLINTBEGIN(bugprone-easily-swappable-parameters): the contract fixes this signature.
+crux_access_result_t crux_access_account_reset_password(crux_access_session_t session,
+                                                        const char *user, const char *password,
+                                                        size_t length)
+// NOLINTEND(bugprone-easily-swappable-parameters)
+{
+    cli_fake_access.reset_calls += 1;
+    cli_fake_access.last_session = session;
+    copy_text(cli_fake_access.last_user, user);
+    copy_bytes(cli_fake_access.last_password, password, length);
+    cli_fake_access.last_length = length;
+    return cli_fake_access.reset_result;
+}
+
 static void copy_key(const uint8_t *key, size_t key_length)
 {
     size_t length = key_length < CLI_FAKE_ACCESS_TEXT_MAX ? key_length : CLI_FAKE_ACCESS_TEXT_MAX;
