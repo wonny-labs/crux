@@ -52,7 +52,7 @@ static uint32_t checksum(const uint8_t data[RESET_RECORD_SIZE])
     return crc32_end(crc32_add(CRC32_START, data, AT_CHECKSUM));
 }
 
-void crux_framework_reset_encode(const reset_record_t *record, unsigned copy, uint32_t sequence,
+void crux_framework_reset_encode(unsigned copy, const reset_record_t *record, uint32_t sequence,
                                  uint8_t out[RESET_RECORD_SIZE])
 {
     memset(out, 0, RESET_RECORD_SIZE);
@@ -126,7 +126,7 @@ static bool write_copy(unsigned copy, const reset_record_t *record, uint32_t seq
     uint8_t data[RESET_RECORD_SIZE];
     uint8_t back[RESET_RECORD_SIZE];
 
-    crux_framework_reset_encode(record, copy, sequence, data);
+    crux_framework_reset_encode(copy, record, sequence, data);
     return crux_framework_reset_port_write(copy, data, sizeof data) &&
            crux_framework_reset_port_read(copy, back, sizeof back) &&
            memcmp(data, back, sizeof data) == 0;

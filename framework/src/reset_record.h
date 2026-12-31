@@ -82,7 +82,7 @@ typedef enum {
 } reset_verdict_t;
 
 /* The bytes of one copy. */
-void crux_framework_reset_encode(const reset_record_t *record, unsigned copy, uint32_t sequence,
+void crux_framework_reset_encode(unsigned copy, const reset_record_t *record, uint32_t sequence,
                                  uint8_t out[RESET_RECORD_SIZE]);
 
 /* False for bytes that are not a valid record of this copy: another format, a state that this image

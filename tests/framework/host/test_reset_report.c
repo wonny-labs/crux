@@ -59,6 +59,7 @@ uint32_t crux_framework_reset_port_uptime(void)
 
 static char log_text[1000];
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the contract fixes this signature.
 crux_status_t crux_log_write(crux_log_level_t level, const char *tag, const char *text)
 {
     (void)level;
@@ -143,7 +144,7 @@ storage_port_status_t crux_framework_storage_port_mount(storage_port_policy_t po
 
 static void place(unsigned copy, const reset_record_t *record, uint32_t sequence)
 {
-    crux_framework_reset_encode(record, copy, sequence, medium[copy]);
+    crux_framework_reset_encode(copy, record, sequence, medium[copy]);
 }
 
 static void place_both(const reset_record_t *record)
@@ -292,11 +293,10 @@ static void test_not_repaired(void)
 }
 
 /* S5 to S7: said, and neither mounted nor formatted, whatever the image. */
-static void refused(const char *line, const char *status)
+static void refused(const char *line)
 {
     CHECK(crux_framework_reset_record_step() == -1);
     CHECK(logged(line));
-    CHECK(status_is(status));
     volume_mounts = false;
     CHECK(crux_framework_reset_mount(STORAGE_PORT_KEEP_VOLUME) == STORAGE_PORT_ERR_RECORD);
     CHECK(crux_framework_reset_mount(STORAGE_PORT_FORMAT_ON_FAILED_MOUNT) ==
@@ -322,7 +322,8 @@ static void test_refused(void)
     (void)start();
     place_both(&requested);
     log_text[0] = '\0';
-    refused("a full erase is open", "erase 4 by command open");
+    refused("a full erase is open");
+    CHECK(status_is("erase 4 by command open"));
 
     place_both(&erased);
     (void)start();
@@ -330,7 +331,8 @@ static void test_refused(void)
     log_text[0] = '\0';
     events = 0u;
     record_writes = 0u;
-    refused("reset record damaged, service needed", "damaged");
+    refused("reset record damaged, service needed");
+    CHECK(status_is("damaged"));
 
     place_both(&erased);
     (void)start();
@@ -338,8 +340,8 @@ static void test_refused(void)
     place(1u, &requested, 8u);
     log_text[0] = '\0';
     write_fails[1] = true;
-    refused("the older copy of the reset record cannot be replaced, service needed",
-            "older copy not replaced");
+    refused("the older copy of the reset record cannot be replaced, service needed");
+    CHECK(status_is("older copy not replaced"));
 }
 
 /* The guard in an image that keeps its volume, and in one that prepares a device. */

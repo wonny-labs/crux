@@ -95,6 +95,10 @@ target_include_directories(crux_framework_reset_input_test PRIVATE ../../../fram
 target_compile_definitions(crux_framework_reset_input_test PRIVATE _DEFAULT_SOURCE
     CONFIG_CRUX_FRAMEWORK_RESET_INPUT_HOLD_S=10)
 target_compile_options(crux_framework_reset_input_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+if(APPLE)
+    # child_exit.h names a function that only a coverage build has. Apple's linker needs to be told.
+    target_link_options(crux_framework_reset_input_test PRIVATE -Wl,-U,___gcov_dump)
+endif()
 add_test(NAME reset_input COMMAND crux_framework_reset_input_test)
 
 # The check of the record at a start, its report and its guard of the volume.

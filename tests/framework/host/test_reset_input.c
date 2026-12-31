@@ -15,6 +15,7 @@
 #include <crux/framework.h>
 #include <crux/logging.h>
 
+#include "../../support/child_exit/child_exit.h"
 #include "reset_input.h"
 #include "reset_port.h"
 #include "reset_record.h"
@@ -66,6 +67,7 @@ void crux_framework_reset_port_msleep(uint32_t ms)
 /* The log: the text of every line. */
 static char log_text[2000];
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the contract fixes this signature.
 crux_status_t crux_log_write(crux_log_level_t level, const char *tag, const char *text)
 {
     (void)level;
@@ -198,11 +200,17 @@ static void start(uint32_t until)
     CHECK(crux_framework_reset_input_step() == 0);
 }
 
-static void place(unsigned copy, reset_state_t state, uint32_t sequence)
-{
-    const reset_record_t record = {.state = state, .reported = true, .number = 3u};
+/* What a copy holds. */
+typedef struct {
+    reset_state_t state;
+    uint32_t sequence;
+} slot_t;
 
-    crux_framework_reset_encode(&record, copy, sequence, medium[copy]);
+static void place(unsigned copy, slot_t slot)
+{
+    const reset_record_t record = {.state = slot.state, .reported = true, .number = 3u};
+
+    crux_framework_reset_encode(copy, &record, slot.sequence, medium[copy]);
 }
 
 static void case_set(void)
@@ -396,8 +404,8 @@ static void ignored(void)
 
 static void case_open_erase(void)
 {
-    place(0u, RESET_STATE_REQUESTED, 4u);
-    place(1u, RESET_STATE_REQUESTED, 4u);
+    place(0u, (slot_t){RESET_STATE_REQUESTED, 4u});
+    place(1u, (slot_t){RESET_STATE_REQUESTED, 4u});
     ignored();
 }
 
@@ -409,8 +417,8 @@ static void case_damaged_record(void)
 
 static void case_unsettled_record(void)
 {
-    place(0u, RESET_STATE_ERASED, 5u);
-    place(1u, RESET_STATE_REQUESTED, 4u);
+    place(0u, (slot_t){RESET_STATE_ERASED, 5u});
+    place(1u, (slot_t){RESET_STATE_REQUESTED, 4u});
     record_works = false;
     ignored();
 }
@@ -426,8 +434,8 @@ static void case_unread_record(void)
 /* The input works with every closed record. */
 static void case_other_closed_records(void)
 {
-    place(0u, RESET_STATE_ERASED, 5u);
-    place(1u, RESET_STATE_ERASED, 5u);
+    place(0u, (slot_t){RESET_STATE_ERASED, 5u});
+    place(1u, (slot_t){RESET_STATE_ERASED, 5u});
     start(GOOD);
     CHECK(!crux_framework_reset_input_store(&port, true));
     CHECK(strcmp(order, "mvr") == 0);
@@ -442,7 +450,7 @@ static int run(void (*test)(void), const char *name)
     if (child == 0) {
         test();
         (void)fflush(stdout);
-        _exit(failures == 0 ? 0 : 1);
+        crux_test_child_exit(failures == 0 ? 0 : 1);
     }
     int status = 1;
 

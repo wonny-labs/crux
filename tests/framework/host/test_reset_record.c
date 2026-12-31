@@ -130,10 +130,16 @@ static reset_record_t record_of(copy_t what)
     }
 }
 
-static void place(unsigned copy, copy_t what, uint32_t sequence)
+/* What a copy holds. */
+typedef struct {
+    copy_t what;
+    uint32_t sequence;
+} slot_t;
+
+static void place(unsigned copy, slot_t slot)
 {
-    read_fails[copy] = what == COPY_UNREADABLE;
-    switch (what) {
+    read_fails[copy] = slot.what == COPY_UNREADABLE;
+    switch (slot.what) {
     case COPY_BLANK_FF:
         memset(medium[copy], 0xff, RESET_RECORD_SIZE);
         break;
@@ -142,10 +148,10 @@ static void place(unsigned copy, copy_t what, uint32_t sequence)
         memset(medium[copy], 0, RESET_RECORD_SIZE);
         break;
     default: {
-        const reset_record_t record = record_of(what);
+        const reset_record_t record = record_of(slot.what);
 
-        crux_framework_reset_encode(&record, copy, sequence, medium[copy]);
-        if (what == COPY_DAMAGED) {
+        crux_framework_reset_encode(copy, &record, slot.sequence, medium[copy]);
+        if (slot.what == COPY_DAMAGED) {
             medium[copy][9] ^= 0x10u;
         }
         break;
@@ -163,12 +169,12 @@ static void medium_works(void)
     powered = true;
 }
 
-/* The two copies of a start, the newer one in newer. */
-static void start_with(unsigned newer, copy_t newest, copy_t other)
+/* The two copies of a start: the first of the pair is the newer one, in the copy newer. */
+static void start_with(unsigned newer, const copy_t pair[2])
 {
     medium_works();
-    place(newer, newest, 21u);
-    place(newer ^ 1u, other, 20u);
+    place(newer, (slot_t){pair[0], 21u});
+    place(newer ^ 1u, (slot_t){pair[1], 20u});
 }
 
 static bool copies_equal(void)
@@ -191,7 +197,7 @@ static bool copies_equal(void)
 /* What both copies hold. */
 static reset_record_t stored(void)
 {
-    reset_record_t record = {0};
+    reset_record_t record = {.state = RESET_STATE_NONE};
     uint32_t sequence;
 
     CHECK(copies_equal());
@@ -236,10 +242,10 @@ static void test_codec(void)
                                .reported = true,
                                .number = 0x01020304u};
     uint8_t data[RESET_RECORD_SIZE];
-    reset_record_t out = {0};
+    reset_record_t out = {.state = RESET_STATE_NONE};
     uint32_t sequence = 0u;
 
-    crux_framework_reset_encode(&in, 1u, 0xa1b2c3d4u, data);
+    crux_framework_reset_encode(1u, &in, 0xa1b2c3d4u, data);
     CHECK(crux_framework_reset_decode(data, 1u, &out, &sequence));
     CHECK(sequence == 0xa1b2c3d4u);
     CHECK(out.state == in.state && out.operation == in.operation && out.source == in.source);
@@ -248,7 +254,7 @@ static void test_codec(void)
     /* The bytes of the other copy are not a record of this one. */
     CHECK(!crux_framework_reset_decode(data, 0u, &out, &sequence));
     /* Any one flipped bit is found. */
-    for (size_t bit = 0; bit < RESET_RECORD_SIZE * 8u; bit++) {
+    for (size_t bit = 0; bit < (size_t)RESET_RECORD_SIZE * 8u; bit++) {
         data[bit / 8u] ^= (uint8_t)(1u << (bit % 8u));
         CHECK(!crux_framework_reset_decode(data, 1u, &out, &sequence));
         data[bit / 8u] ^= (uint8_t)(1u << (bit % 8u));
@@ -268,11 +274,13 @@ static void test_unknown_state(void)
     uint8_t data[RESET_RECORD_SIZE];
     uint32_t sequence;
 
+    // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange): deliberate out-of-range value
     record.state = (reset_state_t)8;
-    crux_framework_reset_encode(&record, 0u, 1u, data);
+    crux_framework_reset_encode(0u, &record, 1u, data);
     CHECK(!crux_framework_reset_decode(data, 0u, &record, &sequence));
+    // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange): deliberate out-of-range value
     record.state = (reset_state_t)0;
-    crux_framework_reset_encode(&record, 0u, 1u, data);
+    crux_framework_reset_encode(0u, &record, 1u, data);
     CHECK(!crux_framework_reset_decode(data, 0u, &record, &sequence));
 }
 
@@ -287,7 +295,7 @@ static void test_blank(void)
     bool repaired;
 
     for (size_t pair = 0; pair < sizeof pairs / sizeof pairs[0]; pair++) {
-        start_with(0u, pairs[pair][0], pairs[pair][1]);
+        start_with(0u, pairs[pair]);
         CHECK(check(&repaired) == RESET_VERDICT_CLOSED);
         CHECK(repaired);
         CHECK(copies_equal());
@@ -302,8 +310,8 @@ static void test_both_closed(void)
 
     for (copy_t what = COPY_NONE; what <= COPY_ERASED; what++) {
         medium_works();
-        place(0u, what, 9u);
-        place(1u, what, 9u);
+        place(0u, (slot_t){what, 9u});
+        place(1u, (slot_t){what, 9u});
         CHECK(check(&repaired) == RESET_VERDICT_CLOSED);
         CHECK(repaired);
         CHECK(writes_total == 0u);
@@ -319,7 +327,7 @@ static void test_closed_beside_older(void)
     for (copy_t newest = COPY_NONE; newest < COPY_ERASED; newest++) {
         for (copy_t other = COPY_BLANK_FF; other <= COPY_ERASED; other++) {
             for (unsigned newer = 0; newer < RESET_RECORD_COPIES; newer++) {
-                start_with(newer, newest, other);
+                start_with(newer, (const copy_t[]){newest, other});
                 CHECK(check(&repaired) == RESET_VERDICT_CLOSED);
                 CHECK(state_now() == record_of(newest).state);
                 CHECK(writes[newer] == 0u && writes[newer ^ 1u] == 1u);
@@ -327,7 +335,7 @@ static void test_closed_beside_older(void)
                 CHECK(repaired == (other != COPY_UNREADABLE));
                 CHECK(copies_equal() || other == COPY_UNREADABLE);
 
-                start_with(newer, newest, other);
+                start_with(newer, (const copy_t[]){newest, other});
                 write_fails[newer ^ 1u] = true;
                 CHECK(check(&repaired) == RESET_VERDICT_CLOSED);
                 CHECK(!repaired);
@@ -344,12 +352,12 @@ static void test_erased_beside_erased(void)
     bool repaired;
 
     for (unsigned newer = 0; newer < RESET_RECORD_COPIES; newer++) {
-        start_with(newer, COPY_ERASED, COPY_ERASED);
+        start_with(newer, (const copy_t[]){COPY_ERASED, COPY_ERASED});
         CHECK(check(&repaired) == RESET_VERDICT_CLOSED);
         CHECK(repaired && copies_equal());
         CHECK(writes[newer] == 0u);
 
-        start_with(newer, COPY_ERASED, COPY_ERASED);
+        start_with(newer, (const copy_t[]){COPY_ERASED, COPY_ERASED});
         write_fails[newer ^ 1u] = true;
         CHECK(check(&repaired) == RESET_VERDICT_CLOSED);
         CHECK(!repaired);
@@ -370,7 +378,7 @@ static void test_other_copy_first(void)
                 continue;
             }
             for (unsigned newer = 0; newer < RESET_RECORD_COPIES; newer++) {
-                start_with(newer, newest, other);
+                start_with(newer, (const copy_t[]){newest, other});
                 if (other != COPY_UNREADABLE) {
                     CHECK(check(&repaired) == RESET_VERDICT_CLOSED);
                     CHECK(repaired && copies_equal());
@@ -380,7 +388,7 @@ static void test_other_copy_first(void)
                 }
                 CHECK(writes[newer] == 0u);
 
-                start_with(newer, newest, other);
+                start_with(newer, (const copy_t[]){newest, other});
                 write_fails[newer ^ 1u] = true;
                 CHECK(check(&repaired) == RESET_VERDICT_UNSETTLED);
                 CHECK(!repaired);
@@ -401,7 +409,7 @@ static void test_open(void)
     for (copy_t newest = COPY_REQUESTED; newest <= COPY_FAILED; newest++) {
         for (copy_t other = COPY_BLANK_FF; other <= COPY_FAILED; other++) {
             for (unsigned newer = 0; newer < RESET_RECORD_COPIES; newer++) {
-                start_with(newer, newest, other);
+                start_with(newer, (const copy_t[]){newest, other});
                 CHECK(check(&repaired) == RESET_VERDICT_OPEN);
                 CHECK(state_now() == record_of(newest).state);
                 CHECK(!crux_framework_reset_begin(RESET_SOURCE_INPUT));
@@ -425,7 +433,7 @@ static void test_damaged(void)
     bool repaired;
 
     for (size_t pair = 0; pair < sizeof pairs / sizeof pairs[0]; pair++) {
-        start_with(0u, pairs[pair][0], pairs[pair][1]);
+        start_with(0u, pairs[pair]);
         CHECK(check(&repaired) == RESET_VERDICT_DAMAGED);
         CHECK((int)state_now() == 0);
         CHECK(!crux_framework_reset_begin(RESET_SOURCE_INPUT));
@@ -433,8 +441,8 @@ static void test_damaged(void)
         CHECK(writes_total == 0u);
     }
     medium_works();
-    place(0u, COPY_ENDED, 3u);
-    place(1u, COPY_ENDED, 3u);
+    place(0u, (slot_t){COPY_ENDED, 3u});
+    place(1u, (slot_t){COPY_ENDED, 3u});
     read_fails[0] = true;
     read_fails[1] = true;
     CHECK(check(&repaired) == RESET_VERDICT_DAMAGED);
@@ -449,11 +457,11 @@ static void test_no_order(void)
     bool repaired;
 
     medium_works();
-    place(0u, COPY_ENDED, 9u);
-    place(1u, COPY_REQUESTED, 9u);
+    place(0u, (slot_t){COPY_ENDED, 9u});
+    place(1u, (slot_t){COPY_REQUESTED, 9u});
     CHECK(check(&repaired) == RESET_VERDICT_DAMAGED);
-    place(0u, COPY_ENDED, 9u);
-    place(1u, COPY_REQUESTED, 9u + 0x80000000u);
+    place(0u, (slot_t){COPY_ENDED, 9u});
+    place(1u, (slot_t){COPY_REQUESTED, 9u + 0x80000000u});
     CHECK(check(&repaired) == RESET_VERDICT_DAMAGED);
     CHECK(writes_total == 0u);
 }
@@ -463,8 +471,8 @@ static void test_sequence_wraps(void)
     bool repaired;
 
     medium_works();
-    place(0u, COPY_STARTED, 0u);
-    place(1u, COPY_REQUESTED, 0xffffffffu);
+    place(0u, (slot_t){COPY_STARTED, 0u});
+    place(1u, (slot_t){COPY_REQUESTED, 0xffffffffu});
     CHECK(check(&repaired) == RESET_VERDICT_CLOSED);
     CHECK(state_now() == RESET_STATE_STARTED);
     CHECK(copies_equal());
@@ -476,7 +484,7 @@ static void test_life(void)
     reset_record_t record;
     bool repaired;
 
-    start_with(0u, COPY_BLANK_FF, COPY_BLANK_FF);
+    start_with(0u, (const copy_t[]){COPY_BLANK_FF, COPY_BLANK_FF});
     CHECK(check(&repaired) == RESET_VERDICT_CLOSED);
     crux_framework_reset_get(&record);
     CHECK(record.number == 0u && record.reported);
@@ -514,8 +522,8 @@ static void test_prepare(void)
     bool repaired;
 
     medium_works();
-    place(0u, COPY_ERASED, 9u);
-    place(1u, COPY_ERASED, 9u);
+    place(0u, (slot_t){COPY_ERASED, 9u});
+    place(1u, (slot_t){COPY_ERASED, 9u});
     CHECK(check(&repaired) == RESET_VERDICT_CLOSED);
     CHECK(crux_framework_reset_prepare());
     CHECK(copies_equal());
@@ -529,7 +537,7 @@ static void test_prepare(void)
     CHECK(writes_total == before);
 
     /* A copy that is behind is no preparation in both. */
-    start_with(0u, COPY_PREPARED, COPY_ENDED);
+    start_with(0u, (const copy_t[]){COPY_PREPARED, COPY_ENDED});
     write_fails[1] = true;
     CHECK(check(&repaired) == RESET_VERDICT_CLOSED);
     CHECK(!crux_framework_reset_prepare());
@@ -543,7 +551,7 @@ static void test_failed_write_stops(void)
     bool repaired;
 
     for (unsigned newer = 0; newer < RESET_RECORD_COPIES; newer++) {
-        start_with(newer, COPY_ENDED, COPY_STARTED);
+        start_with(newer, (const copy_t[]){COPY_ENDED, COPY_STARTED});
         CHECK(check(&repaired) == RESET_VERDICT_CLOSED);
         /* Both copies are equal now; the change starts with the one written before the other. */
         medium_works();
@@ -568,7 +576,7 @@ static void test_end_names_its_own_reset(void)
     reset_record_t record;
     bool repaired;
 
-    start_with(0u, COPY_ENDED, COPY_ENDED);
+    start_with(0u, (const copy_t[]){COPY_ENDED, COPY_ENDED});
     CHECK(check(&repaired) == RESET_VERDICT_CLOSED);
     CHECK(!crux_framework_reset_end(RESET_RESULT_DONE, RESET_METHOD_ACCOUNTS));
     write_fails[1] = true;
@@ -591,8 +599,8 @@ static void test_read_back(void)
     bool repaired;
 
     medium_works();
-    place(0u, COPY_ENDED, 9u);
-    place(1u, COPY_ENDED, 9u);
+    place(0u, (slot_t){COPY_ENDED, 9u});
+    place(1u, (slot_t){COPY_ENDED, 9u});
     CHECK(check(&repaired) == RESET_VERDICT_CLOSED);
     read_fails[0] = true;
     read_fails[1] = true;
@@ -612,7 +620,7 @@ static void test_power_cuts(void)
         for (size_t bytes = 0; bytes < sizeof arrived / sizeof arrived[0]; bytes++) {
             reset_record_t record;
 
-            start_with(0u, COPY_BLANK_FF, COPY_BLANK_FF);
+            start_with(0u, (const copy_t[]){COPY_BLANK_FF, COPY_BLANK_FF});
             cut_at = cut;
             cut_bytes = arrived[bytes];
             (void)crux_framework_reset_check(&repaired);
@@ -659,7 +667,7 @@ static void test_cut_in_repair(void)
     for (size_t pair = 0; pair < sizeof pairs / sizeof pairs[0]; pair++) {
         for (unsigned newer = 0; newer < RESET_RECORD_COPIES; newer++) {
             for (unsigned cut = 1; cut <= 2u; cut++) {
-                start_with(newer, pairs[pair][0], pairs[pair][1]);
+                start_with(newer, pairs[pair]);
                 cut_at = cut;
                 cut_bytes = 7u;
                 (void)crux_framework_reset_check(&repaired);
