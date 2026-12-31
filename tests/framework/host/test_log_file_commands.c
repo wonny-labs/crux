@@ -62,6 +62,7 @@ log_file_result_t crux_framework_log_file_enable(bool enabled)
     return fake.result;
 }
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the contract fixes this signature.
 crux_status_t crux_log_write(crux_log_level_t level, const char *tag, const char *text)
 {
     CHECK(strcmp(tag, "framework") == 0);
