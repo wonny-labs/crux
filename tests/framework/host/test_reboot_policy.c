@@ -459,6 +459,114 @@ static void test_a_refused_trial_reset_stops_nothing(void)
     CHECK(reset_answers(&port, "The restart policy is not complete")); /* no update agent */
 }
 
+/* --- the reset after an alarm that lasts (alarm_reset.h) --- */
+
+static const char *held; /* what holds the reset back */
+static bool held_after_the_settle;
+static bool marker_at_reset;
+
+static const char *hold(void)
+{
+    called("hold");
+    return held;
+}
+
+static void settle_the_device(void)
+{
+    called("settle");
+    if (held_after_the_settle) {
+        held = "the alarm has ended";
+    }
+}
+
+static void begin(void)
+{
+    called("begin");
+}
+
+static void reset_with_the_record(void)
+{
+    called("reset");
+    marker_at_reset = fake.marker;
+}
+
+static const reboot_alarm_reset_t alarm_reset = {hold, settle_the_device, begin,
+                                                 reset_with_the_record};
+
+static void planned_reset_noted(void)
+{
+    called("planned");
+    fake.marker_at_planned_reset = fake.marker;
+}
+
+static bool alarm_answers(const reboot_policy_port_t *used, const char *expected)
+{
+    const char *reason = crux_framework_reboot_alarm_reset(used, &alarm_reset);
+
+    return reason != NULL && strcmp(reason, expected) == 0;
+}
+
+static void reset_alarm(const char *refusal)
+{
+    reset_update(refusal);
+    held = NULL;
+    held_after_the_settle = false;
+    marker_at_reset = false;
+}
+
+/* The steps of an operator's restart, with its marker, so that it leads to no safe mode. */
+static void test_an_alarm_reset_has_the_steps_and_the_marker_of_a_restart(void)
+{
+    reset_alarm(NULL);
+    CHECK(alarm_answers(&update_port, "The reset did not happen"));
+    CHECK(strcmp(update.calls, "hold first settle last hold begin planned reset release ") == 0);
+    CHECK(marker_at_reset);
+    /* The reset came back, so the marker must not mark a later one. */
+    CHECK(!fake.marker && fake.marker_writes == 2);
+}
+
+/* An image without an update agent has the same reset. */
+static void test_an_alarm_reset_needs_no_update_agent(void)
+{
+    reboot_policy_port_t plain = port;
+
+    reset_alarm(NULL);
+    plain.planned_reset = planned_reset_noted;
+    CHECK(alarm_answers(&plain, "The reset did not happen"));
+    CHECK(strcmp(update.calls, "hold settle hold begin planned reset ") == 0);
+    CHECK(marker_at_reset && !fake.marker_at_planned_reset && !fake.marker);
+}
+
+static void test_a_held_alarm_reset_stops_nothing(void)
+{
+    /* Held at once: the update agent is not even reserved. */
+    reset_alarm(NULL);
+    held = "a new image is on trial";
+    CHECK(alarm_answers(&update_port, "a new image is on trial"));
+    CHECK(strcmp(update.calls, "hold ") == 0);
+
+    /* Held after the wait: the agent is given back. */
+    reset_alarm(NULL);
+    held_after_the_settle = true;
+    CHECK(alarm_answers(&update_port, "the alarm has ended"));
+    CHECK(strcmp(update.calls, "hold first settle last hold release ") == 0);
+    CHECK(fake.marker_writes == 0);
+}
+
+static void test_a_refused_alarm_reset_stops_nothing(void)
+{
+    reset_alarm("an update is running");
+    CHECK(alarm_answers(&update_port, "an update is running"));
+    CHECK(strcmp(update.calls, "hold first ") == 0);
+
+    reset_alarm(NULL);
+    fake.allowed = false;
+    CHECK(alarm_answers(&update_port, "Application startup has not ended"));
+    CHECK(strcmp(update.calls, "hold ") == 0);
+    CHECK(alarm_answers(NULL, "The restart policy is not complete"));
+    CHECK(fake.marker_writes == 0);
+}
+
 int main(void)
 {
     test_the_last_check_plans_the_reset_and_then_writes_the_marker();
@@ -480,6 +588,10 @@ int main(void)
     test_a_trial_reset_that_is_no_longer_wanted_stops_nothing();
     test_a_confirmation_during_the_planned_stop_is_seen();
     test_a_refused_trial_reset_stops_nothing();
+    test_an_alarm_reset_has_the_steps_and_the_marker_of_a_restart();
+    test_an_alarm_reset_needs_no_update_agent();
+    test_a_held_alarm_reset_stops_nothing();
+    test_a_refused_alarm_reset_stops_nothing();
     printf("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

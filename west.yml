@@ -35,8 +35,9 @@ manifest:
           - fatfs
     # MCUboot follows the revision in Zephyr's own west.yml at the tag above, with one
     # exception: it is at the 2.5.2 release commit (no tag exists for it), the revision in
-    # Zephyr's west.yml on v4.5-branch, ahead of v4.5.0's 2.5.0, for the fixes of
-    # GHSA-cr9j-p626-pwcc and GHSA-jchr-4hhc-j9gj. Return to the revision at the Zephyr tag
+    # Zephyr's west.yml on v4.5-branch, ahead of v4.5.0's 2.5.0, for the fix of
+    # GHSA-cr9j-p626-pwcc. Its fix of GHSA-jchr-4hhc-j9gj is in MCUboot's own copy of zcbor, which
+    # a Zephyr build does not use: see zcbor below. Return to the revision at the Zephyr tag
     # when the baseline moves to a tag that holds 2.5.2 or later.
     # Zephyr puts mcuboot in its own bootloader group, which its group-filter keeps
     # active, so a name-allowlist entry would fetch it unless Crux also filtered that
@@ -48,7 +49,9 @@ manifest:
       groups:
         - crux-boot
     # MCUboot's serial recovery needs zcbor (Apache-2.0); no other Crux image does. The revision is the
-    # one in Zephyr's own west.yml at the tag above.
+    # one in Zephyr's own west.yml at the tag above. This revision has no nesting limit, so MCUboot with
+    # serial recovery stays exposed to GHSA-jchr-4hhc-j9gj although MCUboot is at 2.5.2. Development
+    # builds only, until this pin moves.
     - name: zcbor
       remote: zephyrproject-rtos
       revision: 9164bd18dcd88ff9d9ef98279501fc1093571017

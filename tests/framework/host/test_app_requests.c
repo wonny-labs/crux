@@ -84,6 +84,23 @@ static void test_a_newer_start_supersedes_an_older_stop(void)
     CHECK(crux_framework_requests_take(&requests) == APP_REQUEST_NONE);
 }
 
+/* A planned reset drops a stop that waits, so a reset that no operator asked for looks first. */
+static void test_a_stop_waits_until_it_is_taken_or_replaced(void)
+{
+    app_requests_t requests;
+
+    after_startup(&requests);
+    CHECK(!crux_framework_requests_stop_waits(&requests));
+    CHECK(crux_framework_requests_post(&requests, APP_REQUEST_STOP) == APP_REQUEST_ACCEPTED);
+    CHECK(crux_framework_requests_stop_waits(&requests));
+    CHECK(crux_framework_requests_take(&requests) == APP_REQUEST_STOP);
+    CHECK(!crux_framework_requests_stop_waits(&requests));
+    CHECK(crux_framework_requests_post(&requests, APP_REQUEST_STOP) == APP_REQUEST_ACCEPTED);
+    CHECK(crux_framework_requests_post(&requests, APP_REQUEST_START) == APP_REQUEST_ACCEPTED);
+    CHECK(!crux_framework_requests_stop_waits(&requests));
+    CHECK(!crux_framework_requests_stop_waits(NULL));
+}
+
 /* A planned reset is refused while the step table runs, because step 12 may still call start. */
 static void test_a_planned_reset_waits_for_the_step_table(void)
 {
@@ -195,6 +212,7 @@ int main(void)
     test_a_request_that_is_not_stop_or_start_is_invalid();
     test_a_newer_stop_supersedes_an_older_start();
     test_a_newer_start_supersedes_an_older_stop();
+    test_a_stop_waits_until_it_is_taken_or_replaced();
     test_a_planned_reset_waits_for_the_step_table();
     test_a_planned_reset_drops_a_pending_start();
     test_a_planned_reset_refuses_later_requests();

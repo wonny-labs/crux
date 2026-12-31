@@ -219,6 +219,41 @@ static void test_a_lost_attempt_record_and_an_unread_status_are_logged(void)
     CHECK(strstr(fake.logged, "outcome") != NULL && fake.level == CRUX_LOG_ERROR);
 }
 
+/* What a restart that nobody asked for must not decide: the end of a trial, and when an installed
+ * image starts. */
+static void test_what_an_update_keeps_from_an_unasked_restart(void)
+{
+    static const struct {
+        crux_update_state_t state;
+        const char *reason;
+    } cases[] = {
+        /* The running image can be on trial, and nobody knows. */
+        {CRUX_UPDATE_STATE_NOT_STARTED, "the state of the running image is not known"},
+        {CRUX_UPDATE_STATE_UNAVAILABLE, "the state of the running image is not known"},
+        {CRUX_UPDATE_STATE_IDLE, NULL},
+        {CRUX_UPDATE_STATE_OUTCOME, NULL},
+        {CRUX_UPDATE_STATE_FAILED, NULL},
+        /* An operation that runs is for the interlock, which knows when it hangs. */
+        {CRUX_UPDATE_STATE_BODY_WRITTEN, NULL},
+        {CRUX_UPDATE_STATE_TESTING, "a new image is on trial"},
+        {CRUX_UPDATE_STATE_WAITING_RESET, "an installed update waits for a restart"},
+    };
+
+    reset();
+    for (size_t index = 0; index < sizeof cases / sizeof cases[0]; index++) {
+        fake.status.state = cases[index].state;
+        const char *reason = crux_framework_update_holds_reset();
+
+        CHECK((reason == NULL) == (cases[index].reason == NULL));
+        CHECK(reason == NULL || cases[index].reason == NULL ||
+              strcmp(reason, cases[index].reason) == 0);
+    }
+    /* A state that cannot be read now: ask again later. */
+    reset();
+    fake.read = CRUX_UPDATE_ERR_BUSY;
+    CHECK(crux_framework_update_holds_reset() != NULL);
+}
+
 int main(void)
 {
     test_the_permissions_are_those_of_the_commands();
@@ -227,6 +262,7 @@ int main(void)
     test_a_failed_start_is_logged();
     test_the_outcome_is_recorded();
     test_a_lost_attempt_record_and_an_unread_status_are_logged();
+    test_what_an_update_keeps_from_an_unasked_restart();
     printf("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

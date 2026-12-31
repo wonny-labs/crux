@@ -1,6 +1,8 @@
-# Fail-closed entropy for Zephyr's Mbed TLS glue. Include this after find_package(Zephyr) and call
-# crux_mbedtls_fail_closed_entropy() in an image whose PSA random source is the legacy RNG over an
-# entropy driver (CONFIG_MBEDTLS_PSA_DRIVER_GET_ENTROPY), as on RT1060-EVKB.
+# SPDX-License-Identifier: Apache-2.0
+# Fail-closed entropy for Zephyr's Mbed TLS glue, in an image whose PSA random source is the legacy RNG
+# over an entropy driver (CONFIG_MBEDTLS_PSA_DRIVER_GET_ENTROPY), as on RT1060-EVKB. The Crux module
+# (zephyr/CMakeLists.txt) calls crux_mbedtls_fail_closed_entropy() for every such image. An image without the
+# module includes this file after find_package(Zephyr) and calls the function itself.
 #
 # Zephyr's modules/mbedtls/zephyr_entropy.c answers a failed entropy read with sys_rand_get() and still
 # reports full entropy, and on RT1060-EVKB sys_rand_get() is not cryptographically secure. This
@@ -9,7 +11,6 @@
 # and a Zephyr change to the file fails configuration. A later call in the same configuration, from
 # any directory, finds the correction recorded in a global property and changes nothing, so a module
 # and the application that includes it may both call it. See patches/zephyr/README.md.
-get_filename_component(CRUX_MBEDTLS_ENTROPY_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 
 function(crux_mbedtls_fail_closed_entropy)
     if(NOT CONFIG_MBEDTLS_PSA_DRIVER_GET_ENTROPY)
@@ -20,7 +21,7 @@ function(crux_mbedtls_fail_closed_entropy)
     if(applied)
         return()
     endif()
-    set(root "${CRUX_MBEDTLS_ENTROPY_ROOT}")
+    get_filename_component(root "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/.." ABSOLUTE)
     set(original "${ZEPHYR_BASE}/modules/mbedtls/zephyr_entropy.c")
     set(generated "${CMAKE_CURRENT_BINARY_DIR}/crux-mbedtls/zephyr_entropy.c")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS

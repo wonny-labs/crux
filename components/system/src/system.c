@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 #include "system_port.h"
 #include <stddef.h>
 
@@ -75,7 +76,7 @@ static crux_status_t refresh(void)
         }
         lifecycle = CRUX_WATCHDOG_ACTIVE;
     } else {
-        if (value.running || value.expired) {
+        if (value.expired || (value.running && !crux_watchdog_hand_over_allowed())) {
             return fault();
         }
         lifecycle = CRUX_WATCHDOG_IDLE;

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 #include "system_zephyr.h"
 #include <zephyr/devicetree.h>
 #include <zephyr/sys/util.h>
@@ -7,6 +8,13 @@
 #endif
 
 #if defined(CONFIG_BOARD_NATIVE_SIM)
+/* No bootloader runs before a simulated process, so there is nothing to take over. */
+bool crux_watchdog_zephyr_settings(uint32_t *timeout_ms)
+{
+    (void)timeout_ms;
+    return false;
+}
+
 #if defined(CONFIG_CRUX_SYSTEM_NATIVE_SIM_WATCHDOG)
 #include "system_sim_watchdog.h"
 /* Test-only: the private simulated watchdog of system_sim_watchdog.c. */
@@ -61,6 +69,21 @@ const struct device *crux_watchdog_zephyr_device(void)
 bool crux_watchdog_zephyr_running(void)
 {
     return (WDOG_GetStatusFlags((WDOG_Type *)DT_REG_ADDR(SYSTEM_WDOG)) & kWDOG_RunningFlag) != 0;
+}
+
+bool crux_watchdog_zephyr_settings(uint32_t *timeout_ms)
+{
+    /* Written once after a reset, and what the driver sets for wdt_setup() in system_zephyr.c: on
+     * in the wait and stop modes, paused by a debugger, no signal on the pin and no interrupt. */
+    const uint32_t once = WDOG_WCR_WDW_MASK | WDOG_WCR_WDT_MASK | WDOG_WCR_WDE_MASK |
+                          WDOG_WCR_WDBG_MASK | WDOG_WCR_WDZST_MASK;
+    const WDOG_Type *wdog = (const WDOG_Type *)DT_REG_ADDR(SYSTEM_WDOG);
+    const uint32_t control = wdog->WCR;
+
+    /* In half seconds, and 0 is the first of them */
+    *timeout_ms = (((control & WDOG_WCR_WT_MASK) >> WDOG_WCR_WT_SHIFT) + 1U) * 500U;
+    return (control & once) == (WDOG_WCR_WDE_MASK | WDOG_WCR_WDBG_MASK) &&
+           (wdog->WICR & WDOG_WICR_WIE_MASK) == 0U;
 }
 #else
 #error "Crux System unsupported watchdog driver: crux-watchdog0 must be an nxp,imx-wdog node"
