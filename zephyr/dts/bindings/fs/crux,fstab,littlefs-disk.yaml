@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: Apache-2.0
+
+description: |
+  A LittleFS volume that is a whole disk, such as an SD card. Experimental: this binding may change in any
+  release, and the release notes list the change.
+
+  Zephyr's own zephyr,fstab,littlefs entry takes a flash partition only. This one defines a mount object in the
+  same way, so that code declares it with FS_FSTAB_DECLARE_ENTRY() and mounts it with fs_mount(). The Crux
+  framework does this for the entry with the node label crux_framework_storage. It needs
+  CONFIG_CRUX_FILE_LITTLEFS_BLK_DEV=y, and the sizes of the file system are those of CONFIG_FS_LITTLEFS_*.
+
+  The volume takes every sector of the disk: a partition table or a file system of a PC on it is lost when the
+  volume is made. A mount never formats, with or without the property no-format, and it always uses the disk,
+  with or without disk-access.
+
+  The build refuses a second enabled entry, a disk that is not enabled, the property automount, and the disk of
+  an enabled crux,flash-disk device, whose partitions the volume would cover.
+
+  Example:
+
+    crux_framework_storage: crux-framework-storage {
+            compatible = "crux,fstab,littlefs-disk";
+            mount-point = "/lfs";
+            disk = <&sd_card>;
+    };
+
+compatible: "crux,fstab,littlefs-disk"
+
+include: "zephyr,fstab-common.yaml"
+
+properties:
+  disk:
+    type: phandle
+    required: true
+    description: |
+      The disk of the volume: an enabled node with the property disk-name, such as a zephyr,sdmmc-disk node.

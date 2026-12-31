@@ -1,0 +1,30 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* The volume of app.overlay as a whole disk: LittleFS through the entry crux,fstab,littlefs-disk, on a disk
+ * over the same part of the flash simulator, so its content also survives the restarts. */
+/delete-node/ &crux_framework_storage;
+
+/ {
+    crux_framework_disk: crux-framework-disk {
+        compatible = "zephyr,flash-disk";
+        partition = <&crux_framework_partition>;
+        disk-name = "SD";
+        cache-size = <4096>;
+        status = "okay";
+    };
+
+    /* Nothing uses it: on native_sim the File provider asks for a RAM disk node. */
+    ramdisk0 {
+        compatible = "zephyr,ram-disk";
+        disk-name = "RAM";
+        sector-size = <512>;
+        sector-count = <8>;
+    };
+
+    fstab {
+        crux_framework_storage: crux-framework-storage {
+            compatible = "crux,fstab,littlefs-disk";
+            mount-point = "/lfs";
+            disk = <&crux_framework_disk>;
+        };
+    };
+};

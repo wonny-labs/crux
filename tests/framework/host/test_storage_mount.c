@@ -4,9 +4,10 @@
  * system. CMakeLists.txt builds one program per image: "keep" has
  * CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP, "format" is an image without it, and "format_fatfs" the same
  * with a FAT volume, and "format_reliance_edge" with a Reliance Edge volume, whose device is the
- * name of a disk and which takes no configuration. The question of every case is whether a volume
- * that does not mount is formatted. What a real file system does with the calls is for the
- * native_sim scenario tests/framework/persistent_volume. */
+ * name of a disk and which takes no configuration. "keep_littlefs_disk" and "format_littlefs_disk"
+ * have LittleFS on a whole disk, which the format has to name as a disk. The question of every case
+ * is whether a volume that does not mount is formatted. What a real file system does with the calls
+ * is for the native_sim scenario tests/framework/persistent_volume. */
 
 #include <errno.h>
 #include <stdbool.h>
@@ -34,7 +35,14 @@ static int checks;
 static int file_system_data;
 static int device;
 struct fs_mount_t stand_in_entry_crux_framework_storage = {
-    .type = 7, .mnt_point = "/VOL:", .fs_data = &file_system_data, .storage_dev = &device};
+    .type = 7,
+    .mnt_point = "/VOL:",
+    .fs_data = &file_system_data,
+    .storage_dev = &device,
+#ifdef STAND_IN_LITTLEFS_DISK
+    .flags = FS_MOUNT_FLAG_USE_DISK_ACCESS | 1,
+#endif
+};
 
 /* What the volume answers to a mount until it is formatted, and what was called. */
 static int mount_result;
@@ -54,7 +62,13 @@ int fs_mount(struct fs_mount_t *mount)
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters): Zephyr fixes this signature.
 int fs_mkfs(int type, uintptr_t device, void *config, int flags)
 {
-    CHECK(type == 7 && flags == 0);
+    CHECK(type == 7);
+#ifdef STAND_IN_LITTLEFS_DISK
+    /* Without the flag Zephyr takes the name of the disk for the number of a flash area. */
+    CHECK(flags == FS_MOUNT_FLAG_USE_DISK_ACCESS);
+#else
+    CHECK(flags == 0);
+#endif
 #if defined(STAND_IN_FATFS) || defined(STAND_IN_RELIANCE_EDGE)
     CHECK(config == NULL);
 #else

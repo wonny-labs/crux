@@ -940,7 +940,8 @@ config CRUX_FILE_LITTLEFS_BLK_DEV
 	  (an enabled zephyr,sdmmc-disk or zephyr,mmc-disk node), on any board. On native_sim a RAM
 	  disk (zephyr,ram-disk) is accepted too, for tests. Off by default. Names are stored as they
 	  are. It mounts and formats nothing by itself: the composition mounts the volume with
-	  FS_MOUNT_FLAG_USE_DISK_ACCESS and FS_MOUNT_FLAG_NO_FORMAT, and never formats on the path of a
+	  FS_MOUNT_FLAG_USE_DISK_ACCESS and FS_MOUNT_FLAG_NO_FORMAT, as the mount object of a
+	  crux,fstab,littlefs-disk devicetree entry has them, and never formats on the path of a
 	  failed mount, because Zephyr's mount otherwise formats a volume it cannot read. The build
 	  refuses FatFs in the same image, and an eMMC disk without CONFIG_CRUX_MMC_CACHE_FLUSH.
 	  CONFIG_FS_LITTLEFS_NUM_FILES must cover CONFIG_CRUX_FILE_POOL_SIZE and the files that other

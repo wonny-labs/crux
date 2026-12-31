@@ -286,6 +286,7 @@ The run on `native_sim` is a software result, and no physical-board result exist
 `CONFIG_CRUX_FILE_LITTLEFS_BLK_DEV` selects the same provider over the LittleFS file system of the Zephyr VFS on a disk (`CONFIG_FS_LITTLEFS_BLK_DEV`).
 It needs an enabled `zephyr,sdmmc-disk` node with the SD card disk driver, or an enabled `zephyr,mmc-disk` node with the eMMC disk driver, on any board.
 On `native_sim` a RAM disk is accepted too, for tests.
+An enabled `crux,fstab,littlefs-disk` entry (Experimental, [binding](../zephyr/dts/bindings/fs/crux,fstab,littlefs-disk.yaml)) names the disk in the devicetree and defines the mount object, which never formats; the framework mounts the entry with the label `crux_framework_storage`.
 It excludes the other File selections, and the build refuses FatFs in the same image.
 It mounts and formats nothing by itself: see [Mounting a LittleFS volume](#mounting-a-littlefs-volume).
 
