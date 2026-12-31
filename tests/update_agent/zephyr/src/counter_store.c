@@ -9,6 +9,8 @@
 #include "suite.h"
 #include "update_agent_port.h"
 
+#include <zephyr/ztest.h>
+
 static counter_store_state_t state[CRUX_UPDATE_PORT_COUNTER_COPIES];
 static uint32_t value[CRUX_UPDATE_PORT_COUNTER_COPIES];
 static size_t store_calls;
@@ -86,4 +88,9 @@ void crux_update_port_counter_corrupt(bool recovered, uint32_t fallback)
     (void)fallback;
     corrupt_calls++;
     corrupt_recovered = recovered;
+}
+
+void crux_update_port_counter_unreadable(void)
+{
+    zassert_unreachable("no case of this suite has a copy that cannot be read");
 }

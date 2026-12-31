@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+config TEST_BOOT_WP_STATUS
+	hex "BOOT_WP_STATUS that the bootloader left in the eMMC model"
+	range 0x00 0xff
+	default 0x05
+
+rsource "../../support/emmc_sim/Kconfig"
+source "Kconfig.zephyr"

@@ -173,3 +173,8 @@ void crux_update_port_counter_corrupt(bool recovered, uint32_t fallback)
     corrupt_calls++;
     corrupt_recovered = recovered;
 }
+
+void crux_update_port_counter_unreadable(void)
+{
+    zassert_unreachable("no case of this suite has a copy that cannot be read");
+}

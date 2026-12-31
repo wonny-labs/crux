@@ -1,0 +1,14 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* The flash-disk device on a disk that is no eMMC, with the eMMC model beside it. */
+/ {
+    ramdisk {
+        compatible = "zephyr,ram-disk";
+        disk-name = "RAM";
+        sector-size = <512>;
+        sector-count = <128>;
+    };
+};
+
+&mmcflash {
+    disk-name = "RAM";
+};

@@ -3,10 +3,12 @@
 (docs/update-agent-contract.md, "What a composition provides").
 
 The real port definitions run over stand-ins for the targets that Zephyr supplies, and the tests read
-which sources they build: one progress port, with or without the update commands, and one report of a
-damaged security counter store, over the security events or the Zephyr log. The command that requests
+which sources they build: one progress port, with or without the update commands, one report of a
+damaged security counter store, over the security events or the Zephyr log, and the read and the report
+of the boot protection only with their option. The command that requests
 serial recovery is there only with its own option. A second definition of a port would not link,
-because Zephyr's link takes every object of these libraries. The log report, the request for serial
+because Zephyr's link takes every object of these libraries. The log reports, the read of the boot
+protection, the request for serial
 recovery and the module records of the update commands are also compiled against stand-ins for
 Zephyr's headers. No Zephyr build runs here.
 """
@@ -51,14 +53,20 @@ foreach(library IN LISTS libraries)
     get_target_property(sources ${{library}} SOURCES)
     get_target_property(links ${{library}} LINK_LIBRARIES)
     message(STATUS "sources of ${{library}}: ${{sources}}")
+    get_target_property(definitions ${{library}} COMPILE_DEFINITIONS)
     message(STATUS "links of ${{library}}: ${{links}}")
+    message(STATUS "definitions of ${{library}}: ${{definitions}}")
 endforeach()
 """
 PROGRESS = "update_agent_progress.c"
 COMMANDS_PROGRESS = "update_agent_management_progress.c"
 EVENT_REPORT = "update_agent_security_events.c"
 LOG_REPORT = "update_agent_counter_log.c"
+BOOT_READ = "update_agent_boot_protection.c"
+BOOT_EVENT = "update_agent_boot_protection_event.c"
+BOOT_LOG = "update_agent_boot_protection_log.c"
 COUNTER = "CRUX_UPDATE_AGENT_COUNTER"
+BOOT_PROTECTION = "CRUX_UPDATE_AGENT_BOOT_PROTECTION"
 REPORT = "CRUX_UPDATE_AGENT_COUNTER_REPORT"
 COMMANDS = "CRUX_UPDATE_AGENT_MANAGEMENT"
 EVENTS = "CRUX_SECURITY_EVENT"
@@ -114,6 +122,22 @@ class Selection(unittest.TestCase):
                 self.assertEqual("crux::security_event" in links["crux_update_agent_zephyr"],
                                  expected == {EVENT_REPORT})
 
+    def test_the_boot_protection_is_read_and_reported_only_with_its_option(self):
+        for symbols, expected in (((), set()), ((EVENTS,), set()), ((COUNTER, REPORT, EVENTS), set()),
+                                  ((BOOT_PROTECTION,), {BOOT_READ, BOOT_LOG}),
+                                  ((BOOT_PROTECTION, EVENTS), {BOOT_READ, BOOT_EVENT}),
+                                  ((BOOT_PROTECTION, COUNTER, REPORT, EVENTS), {BOOT_READ, BOOT_EVENT})):
+            with self.subTest(symbols=symbols):
+                result = self.run_cmake(*symbols)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                definitions = re.search(r"definitions of crux_update_agent_zephyr: (.*)", result.stdout).group(1)
+                self.assertEqual(f"{BOOT_PROTECTION}=1" in definitions.split(";"), bool(expected))
+                sources, links = self.configure(*symbols)
+                self.assertEqual(sources["crux_update_agent_zephyr"] & {BOOT_READ, BOOT_EVENT, BOOT_LOG},
+                                 expected)
+                if BOOT_EVENT in expected:
+                    self.assertIn("crux::security_event", links["crux_update_agent_zephyr"])
+
     def test_the_commands_bring_their_module_record(self):
         sources, links = self.configure(COMMANDS, EVENTS)
         self.assertIn("update_agent_cli_record.c", sources["crux_update_agent_management_zephyr"])
@@ -140,6 +164,16 @@ class RecoveryOption(unittest.TestCase):
         self.assertNotRegex(KCONFIG, rf"(select|imply) {RECOVERY}\b")
 
 
+class BootProtectionOption(unittest.TestCase):
+    def test_it_is_off_unless_the_image_selects_it(self):
+        attributes = kconfig_entry(BOOT_PROTECTION).split("\thelp\n")[0]
+        self.assertRegex(attributes, r"\tbool \"[^\"]+\"\n")
+        self.assertNotIn("default", attributes)
+        self.assertEqual(re.findall(r"depends on (.*)", attributes), ["CRUX_UPDATE_AGENT && CRUX_FLASH_DISK"])
+        self.assertEqual(re.findall(r"select (.*)", attributes), ["CRUX_FLASH_DISK_BOOT_PROTECTION"])
+        self.assertNotRegex(KCONFIG, rf"(select|imply) {BOOT_PROTECTION}\b")
+
+
 class ReportOption(unittest.TestCase):
     def test_a_product_cannot_turn_the_report_off(self):
         """On by default, and with a prompt only in a ztest application."""
@@ -161,33 +195,117 @@ int main(void)
 {
     crux_update_port_counter_corrupt(true, 7u);
     crux_update_port_counter_corrupt(false, 0u);
+    crux_update_port_counter_unreadable();
     return 0;
 }
 """
 
 
-class LogReport(unittest.TestCase):
-    def test_each_case_is_one_error_line_that_says_what_happened(self):
-        with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder)
-            (path / "zephyr/logging").mkdir(parents=True)
-            (path / "zephyr/logging/log.h").write_text(LOG_HEADER)
-            (path / "main.c").write_text(LOG_MAIN)
-            result = subprocess.run(
-                [CC, "-std=c17", "-Wall", "-Wextra", "-Wpedantic", "-Werror", "-I", folder,
-                 *[arg for name in ("components/update_agent/src", "components/update_agent/include",
-                                    "components/image_state/include") for arg in ("-I", str(ROOT / name))],
-                 str(path / "main.c"), str(AGENT / "ports/zephyr" / LOG_REPORT), "-o", str(path / "run")],
-                capture_output=True, text=True)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            output = subprocess.run([str(path / "run")], capture_output=True, text=True, check=True).stdout
+BOOT_LOG_MAIN = """
+#include "update_agent_port.h"
+int main(void)
+{
+    crux_update_port_boot_protection_missing(true);
+    crux_update_port_boot_protection_missing(false);
+    return 0;
+}
+"""
+# The slot's device, and the compatible that the build demands of it.
+BOOT_DEVICETREE = """
+#pragma once
+#define DT_NODELABEL(label) label
+#define MTD(node) mtd_of_##node
+#define DT_MTD_FROM_PARTITION(node) MTD(node)
+#define DT_NODE_HAS_COMPAT(node, compatible) (@COMPATIBLE@)
+#define DEVICE_DT_GET(node) (&node)
+struct device { int state; };
+extern const struct device mtd_of_slot0_partition;
+"""
+BOOT_READ_MAIN = """
+#include "update_agent_port.h"
+#include "flash_disk_boot_protection.h"
+#include <stdio.h>
+#include <zephyr/devicetree.h>
+const struct device mtd_of_slot0_partition;
+static int answer;
+enum crux_flash_disk_boot_protection crux_flash_disk_boot_protection(const struct device *dev)
+{
+    return dev == &mtd_of_slot0_partition ? (enum crux_flash_disk_boot_protection)answer
+                                          : CRUX_FLASH_DISK_BOOT_PROTECTION_UNREADABLE;
+}
+int main(void)
+{
+    for (answer = 0; answer < 4; answer++) {
+        printf("%d ", (int)crux_update_port_boot_protection_read());
+    }
+    return 0;
+}
+"""
+
+
+def compile_and_run(files, *sources, include=()):
+    """Compiles main.c and the sources over stand-in headers. The output, or the failed compiler run."""
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder)
+        for name, text in files.items():
+            (path / name).parent.mkdir(parents=True, exist_ok=True)
+            (path / name).write_text(text)
+        result = subprocess.run(
+            [CC, "-std=c17", "-Wall", "-Wextra", "-Wpedantic", "-Werror", "-I", folder,
+             *[arg for name in ("components/update_agent/src", "components/update_agent/include",
+                                "components/image_state/include", *include) for arg in ("-I", str(ROOT / name))],
+             str(path / "main.c"), *[str(source) for source in sources], "-o", str(path / "run")],
+            capture_output=True, text=True)
+        if result.returncode != 0:
+            return None, result.stderr
+        return subprocess.run([str(path / "run")], capture_output=True, text=True, check=True).stdout, ""
+
+
+class BootProtection(unittest.TestCase):
+    def read(self, compatible):
+        devicetree = BOOT_DEVICETREE.replace("@COMPATIBLE@", str(compatible))
+        return compile_and_run({"main.c": BOOT_READ_MAIN, "zephyr/devicetree.h": devicetree,
+                                      "zephyr/device.h": "#include <zephyr/devicetree.h>\n",
+                                      "zephyr/toolchain.h":
+                                          "#define BUILD_ASSERT(test, message) _Static_assert(test, message)\n"},
+                               AGENT / "ports/zephyr" / BOOT_READ, include=("zephyr/drivers/flash",))
+
+    def test_every_answer_but_the_two_known_states_is_unreadable(self):
+        """The driver's unreadable, off, on and a value it does not define, as the port's values."""
+        output, error = self.read(1)
+        self.assertIsNotNone(output, error)
+        self.assertEqual(output, "0 1 2 0 ")
+
+    def test_slots_on_another_device_stop_the_build(self):
+        output, error = self.read(0)
+        self.assertIsNone(output)
+        self.assertIn("crux,flash-disk", error)
+
+    def test_each_log_report_is_one_error_line_that_says_what_happened(self):
+        output, error = compile_and_run({"main.c": BOOT_LOG_MAIN, "zephyr/logging/log.h": LOG_HEADER},
+                                        AGENT / "ports/zephyr" / BOOT_LOG)
+        self.assertIsNotNone(output, error)
         lines = output.splitlines()
         self.assertEqual(len(lines), 2, output)
+        for line in lines:
+            self.assertTrue(line.startswith("<err> crux_update_agent_boot: "), line)
+        self.assertIn("not protected", lines[0])
+        self.assertIn("cannot be read", lines[1])
+
+
+class LogReport(unittest.TestCase):
+    def test_each_case_is_one_error_line_that_says_what_happened(self):
+        output, error = compile_and_run({"main.c": LOG_MAIN, "zephyr/logging/log.h": LOG_HEADER},
+                                        AGENT / "ports/zephyr" / LOG_REPORT)
+        self.assertIsNotNone(output, error)
+        lines = output.splitlines()
+        self.assertEqual(len(lines), 3, output)
         for line in lines:
             self.assertTrue(line.startswith("<err> crux_update_agent: "), line)
             self.assertIn("security counter store", line)
         self.assertIn("running image's counter is used", lines[0])
         self.assertIn("update refused", lines[1])
+        self.assertIn("cannot be read", lines[2])
 
 
 RECORD_HEADER = """
