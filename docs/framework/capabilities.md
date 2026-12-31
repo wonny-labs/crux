@@ -212,7 +212,7 @@ connects [Crux's network settings service](../network-settings-service.md). It i
 - a static address through `CONFIG_NET_CONFIG_SETTINGS`, with no IPv4 autoconfiguration, and with no DHCP client unless
   [DHCP is a choice](#dhcp).
 
-The base image and the template's reference board files have no Settings File selection, so they do not have the feature.
+The base image and the template's reference board files have no Settings File selection, so they do not have the feature. The board image [`tests/board_images/network_settings`](../../tests/board_images/network_settings/README.md) adds it to the base image, with the volume on the microSD card.
 
 | Command | What it does | Permission | Channels |
 |---|---|---|---|

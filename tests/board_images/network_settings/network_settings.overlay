@@ -1,0 +1,22 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* The framework's volume on the microSD card in place of the RAM disk of boards/management.overlay: LittleFS
+ * on the whole card. Applied after the overlays of the base image (README.md). */
+/delete-node/ &crux_framework_storage;
+
+/ {
+    /delete-node/ ramdisk0;
+
+    fstab {
+        crux_framework_storage: crux-framework-storage {
+            compatible = "crux,fstab,littlefs-disk";
+            mount-point = "/lfs";
+            disk = <&crux_sd_card>;
+        };
+    };
+};
+
+&usdhc1 {
+    crux_sd_card: sdmmc {
+        status = "okay";
+    };
+};
