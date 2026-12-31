@@ -6,7 +6,8 @@
  * that Crux publishes for this (<crux/file_zephyr.h>) and the Zephyr headers on the zone's
  * allow-list in docs/framework/composition-zone.md. The volume is the devicetree entry labelled
  * crux_framework_storage: a "zephyr,fstab,fatfs" node, a "zephyr,fstab,littlefs" node on a flash
- * partition, or a "crux,fstab,reliance-edge" node on a partition of a crux,flash-disk device. The
+ * partition, a "crux,fstab,littlefs-disk" node on a whole disk such as an SD card, or a
+ * "crux,fstab,reliance-edge" node on a partition of a crux,flash-disk device. The
  * file system's own binding declares the file system object, so this file needs no vendor or file
  * system library header.
  */
@@ -79,6 +80,12 @@ static storage_port_status_t format_and_prepare(void)
     /* LittleFS on a flash partition: the device is the flash area, and the volume's own
      * configuration from the devicetree. */
     if (fs_mkfs(volume()->type, (uintptr_t)volume()->storage_dev, volume()->fs_data, 0) != 0) {
+        return STORAGE_PORT_ERR_FORMAT;
+    }
+#elif DT_NODE_HAS_COMPAT(STORAGE_NODE, crux_fstab_littlefs_disk)
+    /* LittleFS on a whole disk: the device is the name of the disk, which the flag says. */
+    if (fs_mkfs(volume()->type, (uintptr_t)volume()->storage_dev, volume()->fs_data,
+                FS_MOUNT_FLAG_USE_DISK_ACCESS) != 0) {
         return STORAGE_PORT_ERR_FORMAT;
     }
 #elif DT_NODE_HAS_COMPAT(STORAGE_NODE, crux_fstab_reliance_edge)

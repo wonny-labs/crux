@@ -216,6 +216,11 @@ if(CONFIG_MBEDTLS_PSA_DRIVER_GET_ENTROPY)
     endif()
 endif()
 
+if(CONFIG_DT_HAS_CRUX_FSTAB_LITTLEFS_DISK_ENABLED)
+    add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/fs/littlefs_disk"
+        "${CMAKE_CURRENT_BINARY_DIR}/fs_littlefs_disk")
+endif()
+
 if(CONFIG_CRUX_FS_RELIANCE_EDGE)
     add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/fs/reliance_edge"
         "${CMAKE_CURRENT_BINARY_DIR}/fs_reliance_edge")

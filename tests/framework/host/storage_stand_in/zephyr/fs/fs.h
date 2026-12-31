@@ -12,7 +12,10 @@ struct fs_mount_t {
     const char *mnt_point;
     void *fs_data;
     void *storage_dev;
+    uint8_t flags;
 };
+/* The bit is not the one of Zephyr: the sources use the name only. */
+#define FS_MOUNT_FLAG_USE_DISK_ACCESS 0x40
 struct fs_statvfs {
     unsigned long f_frsize;
     unsigned long f_blocks;

@@ -22,6 +22,7 @@ from test_board_neutral_zephyr import KCONFIGLIB  # noqa: E402
 KEEP = "CRUX_FRAMEWORK_STORAGE_KEEP"
 PROVIDER = "CRUX_FILE_LITTLEFS_FLASH_DISK"
 RELIANCE_EDGE = "CRUX_FILE_RELIANCE_EDGE"
+BLOCK_DEVICE = "CRUX_FILE_LITTLEFS_BLK_DEV"
 FACTS = ("CRUX_TIME", "CRUX_LOGGING", "MULTITHREADING", "CRUX_ACCESS", "CRUX_CONFIG_SERVICE",
          "CRUX_MGMT_STATUS", "CRUX_SYSTEM", "FILE_SYSTEM")
 SCENARIO = "tests/framework/persistent_volume"
@@ -35,7 +36,7 @@ class KconfigEvaluation(unittest.TestCase):
     def value(self, **settings):
         with tempfile.TemporaryDirectory() as directory:
             stub = pathlib.Path(directory) / "Kconfig"
-            stub.write_text("".join(f'config {name}\n\tbool "{name}"\n' for name in FACTS + (PROVIDER, RELIANCE_EDGE)) +
+            stub.write_text("".join(f'config {name}\n\tbool "{name}"\n' for name in FACTS + (PROVIDER, RELIANCE_EDGE, BLOCK_DEVICE)) +
                             f'source "{ROOT / "framework/Kconfig"}"\n')
             kconf = KCONFIGLIB.Kconfig(str(stub), warn=False)
         for name in FACTS + ("CRUX_FRAMEWORK",):
@@ -48,7 +49,7 @@ class KconfigEvaluation(unittest.TestCase):
         self.assertEqual("n", self.value())
 
     def test_a_persistent_provider_keeps_the_volume_unless_the_image_says_otherwise(self):
-        for provider in (PROVIDER, RELIANCE_EDGE):
+        for provider in (PROVIDER, RELIANCE_EDGE, BLOCK_DEVICE):
             with self.subTest(provider):
                 self.assertEqual("y", self.value(**{provider: "y"}))
                 # The image that prepares a device.

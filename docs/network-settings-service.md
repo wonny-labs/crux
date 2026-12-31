@@ -30,7 +30,7 @@ The routes are in `components/web/management/web_management_network.c` and are d
 | A second interface, selected by `CONFIG_CRUX_NETWORK_SETTINGS_SECOND` | **Built, optional** | Host with fake ports, and Zephyr's IPv4 code and DHCP client on two dummy interfaces of `native_sim` (`tests/framework/network_second`). No board. |
 | A composition that serves the routes, links the service or owns the table | **Not in #213.** [The services image](native-management-services.md) of #242 does, with a no-op apply port, and so does the framework, without the routes and with the Zephyr port. | `native_sim` |
 | `native_sim` | **Not run by #213.** Run later in [the services image](native-management-services.md): the read, and a change that answers `501 not_supported` because nothing can be saved. | `native_sim` |
-| RT1060 compile | **Not run.** | |
+| RT1060 compile | **Built by hand** in `tests/board_images/network_settings`; CI does not build it | |
 | Saving on the target | Only with the Settings File provider: [Saving on the target](#saving-on-the-target) | |
 | Applying saved values on RT1060-EVKB | **Not run.** It needs separately approved physical evidence. | |
 

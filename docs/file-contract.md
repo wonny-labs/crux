@@ -288,6 +288,8 @@ It needs an enabled `zephyr,sdmmc-disk` node with the SD card disk driver, or an
 On `native_sim` a RAM disk is accepted too, for tests.
 It excludes the other File selections, and the build refuses FatFs in the same image.
 It mounts and formats nothing by itself: see [Mounting a LittleFS volume](#mounting-a-littlefs-volume).
+An enabled `crux,fstab,littlefs-disk` entry (Experimental, [binding](../zephyr/dts/bindings/fs/crux,fstab,littlefs-disk.yaml)) names the disk in the devicetree and defines the mount object, whose mount never formats.
+The framework mounts the entry with the label `crux_framework_storage`. When that mount fails, Access does not start and the disk is left as it is; only an image with `CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP=n` (on by default with this selection) and `CONFIG_FILE_SYSTEM_MKFS=y` formats the disk, also after a read error.
 
 Every statement of the contract above holds. What differs is the mapping:
 
