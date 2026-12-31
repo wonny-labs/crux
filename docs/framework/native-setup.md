@@ -120,11 +120,11 @@ ordinary Twister usage and was not run for this page.
 A pass ends with lines like these, in the form of the log of the `base` job of the `ci` run:
 
 ```text
-INFO    - 39 of 39 executed test configurations passed (100.00%), 0 built (not run), 0 ...
-INFO    - 112 of 112 executed test cases passed (100.00%) on 1 out of total ... platforms ...
+INFO    - 40 of 40 executed test configurations passed (100.00%), 0 built (not run), 0 ...
+INFO    - 113 of 113 executed test cases passed (100.00%) on 1 out of total ... platforms ...
 ```
 
-Counts change when a scenario is added, so read them as an example. All 39 Twister ids of the table below must be
+Counts change when a scenario is added, so read them as an example. All 40 Twister ids of the table below must be
 present and passed; a lower count means that a scenario did not run. The scenario `interactive` runs a pytest file,
 which needs the run-test requirements installed above.
 
@@ -134,6 +134,7 @@ which needs the run-test requirements installed above.
 | `application` | `crux.framework.native_sim.application`, `crux.framework.native_sim.commands`, `crux.framework.native_sim.alarm_reset` |
 | `application_held` | `crux.framework.native_sim.application_held` |
 | `crash_files` | `crux.framework.native_sim.crash_files` |
+| `factory_reset_boot_data` | `crux.framework.native_sim.factory_reset_boot_data` |
 | `fatal_reset` | `crux.framework.native_sim.fatal_reset` |
 | `identity_required` | `crux.framework.native_sim.identity_required`, `.identity_required.store_unusable`, `.identity_required.certificate_unread` |
 | `interactive` | `crux.framework.native_sim.interactive` |
