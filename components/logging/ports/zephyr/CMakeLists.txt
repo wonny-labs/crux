@@ -55,7 +55,7 @@ endif()
 target_compile_options(crux_logging_zephyr PRIVATE -Wall -Wextra -Werror)
 
 # The section of the log sources, Crux's and the product's, in both of Zephyr's linker script pipelines:
-# only the selected one reads its declaration.
+# only the selected one reads its declaration. Only the default one, the template linker script, is tested.
 zephyr_linker_sources(SECTIONS log_source.ld)
 zephyr_iterable_section(NAME crux_log_source GROUP RODATA_REGION)
 

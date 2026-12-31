@@ -23,7 +23,8 @@ LOG_MODULE_REGISTER(crux_logging, LOG_LEVEL_DBG);
     SOURCE("update", update)                                                                       \
     SOURCE("crux.security", security)
 
-#define CRUX_LOG_SOURCE_REGISTER(tag, area) CRUX_LOG_SOURCE_RECORD(tag, crux, area);
+#define CRUX_LOG_SOURCE_REGISTER(tag, area)                                                        \
+    CRUX_LOG_SOURCE_RECORD(crux_log_source_##area, tag, crux, area);
 CRUX_LOG_SOURCES(CRUX_LOG_SOURCE_REGISTER)
 
 /* Crux's sources and those that a product declares are in one section (log_source.ld), and the

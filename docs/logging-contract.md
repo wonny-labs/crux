@@ -92,6 +92,7 @@ CRUX_LOG_SOURCE_DEFINE(valve);
 | --- | --- |
 | Tag | Written without quotes: 1 to 24 letters, digits or `_`. A tag with `-` or `.` cannot be declared and keeps printing under `crux_logging` |
 | Refused by the build | A tag that is declared twice, in C or C++; a tag that is too long or is the name of a macro; and a word that follows `crux.` in one of [Crux's own sources](#portable-logging), such as `network` or `security` |
+| Tags that Crux adds later | They break the build of a product that already declares the same tag. The product then renames its own |
 | Where | A source of the target `app`, or of a library that a Zephyr module declares. In another library the linker can leave the declaration out: then the build passes and the tag prints as if it were not declared |
 | Level | All levels. The filter is `crux_log_set_level()`, as for every tag |
 | Outputs | The source name is the same on the UART, on the console, in the [file log](#file-log) and in [remote syslog](#remote-syslog). The longest one has 28 characters and fits all of them |

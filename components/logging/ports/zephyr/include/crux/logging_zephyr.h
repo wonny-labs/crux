@@ -33,12 +33,13 @@ typedef struct {
 #else
 #define CRUX_LOG_SOURCE_EXTERN extern
 #endif
-/* The record of one tag. Its external linkage lets the linker refuse a second one with its name. */
-#define CRUX_LOG_SOURCE_RECORD(text, module, name)                                                 \
+/* The record of one tag. Its external linkage lets the linker refuse a second one with its symbol,
+ * which the caller pastes from the name before a macro can change it. */
+#define CRUX_LOG_SOURCE_RECORD(symbol, text, module, name)                                         \
     LOG_INSTANCE_REGISTER(module, name, LOG_LEVEL_DBG);                                            \
-    CRUX_LOG_SOURCE_EXTERN const crux_log_source_t crux_log_source_##name;                         \
-    const TYPE_SECTION_ITERABLE(crux_log_source_t, crux_log_source_##name, crux_log_source,        \
-                                name) = {text, LOG_INSTANCE_PTR(module, name)}
+    CRUX_LOG_SOURCE_EXTERN const crux_log_source_t symbol;                                         \
+    const TYPE_SECTION_ITERABLE(crux_log_source_t, symbol, crux_log_source,                        \
+                                symbol) = {text, LOG_INSTANCE_PTR(module, name)}
 /** @endcond */
 
 /**
@@ -55,8 +56,8 @@ typedef struct {
 #define CRUX_LOG_SOURCE_DEFINE(name)                                                               \
     BUILD_ASSERT(sizeof(#name) > 1 && sizeof(#name) <= CRUX_LOG_TAG_MAX + 1,                       \
                  "a log tag has 1 to 24 characters");                                              \
-    BUILD_ASSERT(sizeof("app." #name) == sizeof(STRINGIFY(app.name)),                              \
+    BUILD_ASSERT(__builtin_strcmp("app." #name, STRINGIFY(app.name)) == 0,                         \
                  "a log tag must not be the name of a macro");                                     \
-    CRUX_LOG_SOURCE_RECORD(#name, app, name)
+    CRUX_LOG_SOURCE_RECORD(crux_log_source_##name, #name, app, name)
 
 #endif /* CRUX_LOGGING_ZEPHYR_H */

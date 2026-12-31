@@ -149,6 +149,9 @@ class LoggingCompositionTest(unittest.TestCase):
             'crux_tag.c': r'multiple definition of .crux_log_source_network',
             'too_long.c': r'a log tag has 1 to 24 characters',
             'macro.c': r'a log tag must not be the name of a macro',
+            'macro_duplicate.c': r'a log tag must not be the name of a macro',
+            'macro_duplicate_cpp.cpp': r'a log tag must not be the name of a macro',
+            'macro_crux_tag.c': r'a log tag must not be the name of a macro',
         }
         for name, diagnostic in cases.items():
             with self.subTest(case=name or 'none'):

@@ -5,6 +5,8 @@ proposal commit `ed6f3bd`. Approval includes the completed-text contract and
 TDD outline; hardware, merge and issue closure remain excluded. The
 [file log amendment](#file-log-amendment) is approved too, and so is the
 [remote syslog amendment](#remote-syslog-amendment) (owner, 29 December 2026).
+The feature of the [product log sources amendment](#product-log-sources-amendment)
+is approved (owner, 30 December 2026, chat).
 
 ## Intent, baseline and scope
 
@@ -308,6 +310,9 @@ the Host. The backend and the thread are in `ports/zephyr/`. The TLS connection 
 A line that a product writes with `crux_log_write()` prints under `crux_logging` with its tag in the text, so a reader
 cannot tell the parts of a product apart by their source. A product can declare its tags as Zephyr log sources. The
 [contract](../logging-contract.md#product-log-sources) says how; this section gives the reasons.
+
+The build departs from the first proposal in two points: the macro takes only the tag, not a name and a tag text, and
+Crux's own tags are records of the same section, not a table that is searched first.
 
 | Choice | Reason | Main alternative rejected | Label and source |
 | --- | --- | --- | --- |
