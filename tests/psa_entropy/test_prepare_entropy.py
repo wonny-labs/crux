@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Check the generated Mbed TLS entropy source against the pinned Zephyr source, the CMake
 function that puts it in place of the original, and the images that the Crux module applies it to."""
 import importlib.util

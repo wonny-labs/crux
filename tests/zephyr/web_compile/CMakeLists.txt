@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # Compile and link check of the web adapter for a target on each TLS profile. Never flashed or run.
 cmake_minimum_required(VERSION 3.20.0)
 find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
@@ -9,15 +10,14 @@ target_link_libraries(app PRIVATE crux_web_adapter)
 target_compile_options(app PRIVATE -Wall -Wextra -Werror)
 crux_web_routes(app SOURCES src/routes.c ZEPHYR_RESOURCES REVIEWED reviewed-routes.txt)
 
-# This image selects the web adapter and no Access. The Crux module replaces Zephyr's Mbed TLS entropy source in it
-# all the same, at the end of this directory, so the check runs after that call.
+# Check that the Crux module replaced the Mbed TLS entropy source in this image.
 function(web_compile_check_entropy_source)
   get_property(source GLOBAL PROPERTY CRUX_MBEDTLS_FAIL_CLOSED_ENTROPY_SOURCE)
   if(NOT source)
     message(FATAL_ERROR "The image compiles Zephyr's own Mbed TLS entropy source")
   endif()
 endfunction()
-if(CONFIG_MBEDTLS)
+if(CONFIG_MBEDTLS_PSA_DRIVER_GET_ENTROPY)
   cmake_language(DEFER CALL web_compile_check_entropy_source)
 endif()
 

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # Fail-closed entropy for Zephyr's Mbed TLS glue, in an image whose PSA random source is the legacy RNG
 # over an entropy driver (CONFIG_MBEDTLS_PSA_DRIVER_GET_ENTROPY), as on RT1060-EVKB. The Crux module
 # (zephyr/CMakeLists.txt) calls crux_mbedtls_fail_closed_entropy() for every such image. An image without the
