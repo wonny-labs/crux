@@ -15,7 +15,7 @@ find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 project(crux_log_file_tests LANGUAGES C)
 target_sources(app PRIVATE src/main.c)
 # crux::log_file alone gives what a composition needs; crux::file_zephyr binds the root.
-target_link_libraries(app PRIVATE crux::log_file crux::file_zephyr crux::time)
+target_link_libraries(app PRIVATE crux::log_file crux::logging_zephyr crux::file_zephyr crux::time)
 target_compile_options(app PRIVATE -Wall -Wextra -Werror)
 # Holds or fails the storage below the file system, counts the File calls of the file log, and makes
 # Zephyr's count of waiting messages too low.

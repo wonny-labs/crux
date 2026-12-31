@@ -132,6 +132,35 @@ ZTEST(logging, test_crux_tags_print_as_their_own_source)
     zassert_false(contains("crux_logging: time:"));
     zassert_false(contains("yyyyyyyy"));
 }
+/* Tags that src/sources.c and src/sources.cpp declare print as app.<tag>, without the tag in the
+ * text. A tag that only starts or ends like a declared one does not. */
+ZTEST(logging, test_declared_tags_print_as_their_own_source)
+{
+    zassert_equal(crux_log_set_level(CRUX_LOG_DEBUG), CRUX_OK);
+    k_thread_suspend(worker);
+    char tag[] = "valve";
+    char text[] = "declared-copy 100% %s";
+    zassert_equal(crux_log_write(CRUX_LOG_INFO, tag, text), CRUX_OK);
+    memset(tag, 'z', sizeof(tag) - 1);
+    memset(text, 'z', sizeof(text) - 1);
+    zassert_equal(crux_log_write(CRUX_LOG_WARN, "pump", "declared-in-cpp"), CRUX_OK);
+    zassert_equal(crux_log_write(CRUX_LOG_ERROR, "abcdefghijklmnopqrstuvwx", "declared-longest"),
+                  CRUX_OK);
+    zassert_equal(crux_log_write(CRUX_LOG_DEBUG, "valve", "declared-debug"), CRUX_OK);
+    zassert_equal(crux_log_write(CRUX_LOG_INFO, "valves", "undeclared-longer"), CRUX_OK);
+    zassert_equal(crux_log_write(CRUX_LOG_INFO, "app.valve", "undeclared-source"), CRUX_OK);
+    k_thread_resume(worker);
+    wait_for("<inf> app.valve: declared-copy 100% %s");
+    wait_for("<wrn> app.pump: declared-in-cpp");
+    wait_for("<err> app.abcdefghijklmnopqrstuvwx: declared-longest");
+    wait_for("declared-debug");
+    zassert_true(line_has("<dbg> app.valve.", "declared-debug"));
+    wait_for("<inf> crux_logging: valves: undeclared-longer");
+    wait_for("<inf> crux_logging: app.valve: undeclared-source");
+    zassert_false(contains("crux_logging: valve:"));
+    zassert_false(contains("crux_logging: pump:"));
+    zassert_false(contains("zzzzzzzz"));
+}
 ZTEST_SUITE(logging, NULL, setup, NULL, NULL, NULL);
 
 static void producer(void *index, void *unused1, void *unused2)
