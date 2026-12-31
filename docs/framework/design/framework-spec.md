@@ -761,7 +761,7 @@ The last column names the decision or constraint that defines the option.
 
 | Option | Values | Default | Rule | Defined by |
 |---|---|---|---|---|
-| Command line transport | serial, SSH, both | serial | SSH only with Crux's Wolf TLS profile, which needs a commercial or GPL-3.0-or-later licence, and then without web management: `CONFIG_CRUX_FRAMEWORK_SSH`, on by default when Crux's `CONFIG_CRUX_SSH` is on | D6, [C7](framework-platform-gaps.md#c7-ssh-and-tls-profiles) |
+| Command line transport | serial, SSH, both | serial | SSH needs wolfSSH, under a commercial or GPL-3.0-or-later licence: on Crux's Wolf TLS profile without web management or, Experimental, beside Mbed TLS with web management ([ADR-0034](../../decisions/0034-mbed-tls-with-wolfcrypt-for-ssh.md)): `CONFIG_CRUX_FRAMEWORK_SSH`, on by default when Crux's `CONFIG_CRUX_SSH` is on | D6, [C7](framework-platform-gaps.md#c7-ssh-and-tls-profiles) |
 | HTTPS TLS profile | Crux Mbed profile, Crux Wolf profile | Mbed | One profile per image; the Wolf value needs Crux Access on the Wolf profile | C7 |
 | Console and logging UART | separate, shared | separate | Shared only with Crux's shared console mode (at the pin; the framework has no option for it yet, so the build refuses the shared value, criterion 27) | D5, [C6](framework-platform-gaps.md#c6-console-and-logging-uart) |
 | Start prerequisites | Any of network, storage, Access, configuration, time, web management, command line | none | Checked before every application start (section 4.7); the product selects them explicitly; a start prerequisite on a service that the build leaves out fails the build; the reference configuration selects network, storage, Access and configuration | D4 |
@@ -1044,7 +1044,7 @@ The interim state of C17 waits for the framework to adopt a Crux change that is 
 |---|---|---|
 | FatFs serves files and the credential store, with no configuration save | C4 | No |
 | The serial console uses a second UART | C6 | Yes; the shared UART is a build option |
-| SSH only on the Wolf profile, without web management in the same image | C7 | Yes; both are build options |
+| SSH on the Wolf profile has no web management in the same image; the profile that has both is Experimental | C7 | Yes; both are build options |
 | Crux makes a missing device identity at boot in a build without the option that requires an existing identity | C9 | Yes; refusing a missing identity in a product build belongs to Product Ready (RDY4) |
 | The images are prepared for MCUboot; only an image with the update commands has the health-gated confirmation | C10 | Yes; confirmation on the board belongs to Product Ready |
 | Security events reach the log only | [C17](framework-platform-gaps.md#c17-security-event-persistence) | No |

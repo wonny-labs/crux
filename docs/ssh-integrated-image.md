@@ -1,11 +1,11 @@
 # One `native_sim` image with HTTPS, the command line over SSH and SFTP
 
 Reader: a developer who composes SSH beside HTTPS, or who wants to try the management channels.
-Purpose: the reference for `tests/native/management_ssh`, the one image that runs the wolfSSH provider beside the TLS socket backend and wolfPSA.
+Purpose: the reference for `tests/native/management_ssh`, the image that runs the wolfSSH provider beside HTTPS, on the Wolf profile or [on Mbed TLS](#the-image-on-mbed-tls).
 
 In short:
 
-- `CONFIG_CRUX_SSH` and a call to `crux_ssh_wolf_settings()` select SSH. Wolf profile only.
+- `CONFIG_CRUX_SSH` and a call to `crux_ssh_wolf_settings()` select SSH, on the Wolf profile or, Experimental, on Mbed TLS with wolfCrypt for SSH ([ADR-0034](decisions/0034-mbed-tls-with-wolfcrypt-for-ssh.md)). The sections below describe the Wolf profile unless they say otherwise.
 - Web and SSH share one session table: with SSH at four connections, three network slots are left for the web.
 - It is a test composition: test entropy, a test certificate and a host key in test form. This image is not a product composition. For a product, the framework starts SSH and SFTP, only in the Wolf profile variant of the [application template](../templates/product/README.md#serve-ssh-and-sftp).
 - Every result on this page is from `native_sim`. The SSH and SFTP code also ran in the [template board run](component-readiness.md#template-board-run), which this page does not cover. This page authorises no hardware operation.
@@ -103,7 +103,7 @@ SSH has one composition interface, `crux::ssh_zephyr` with `<crux/ssh_zephyr.h>`
 
 | Symbol | Default | What it does |
 | --- | --- | --- |
-| `CONFIG_CRUX_SSH` | off | Depends on `CRUX_MODULE`, `NETWORKING`, `NET_IPV4`, `NET_SOCKETS`, `MULTITHREADING` and `WOLFSSH`. The module then refuses the Mbed profile and a missing `crux_wolfssh_settings.h` at configuration. |
+| `CONFIG_CRUX_SSH` | off | Depends on `CRUX_MODULE`, `NETWORKING`, `NET_IPV4`, `NET_SOCKETS`, `MULTITHREADING` and `WOLFSSH`. The module then refuses a missing `crux_wolfssh_settings.h`, and Mbed TLS unless the image meets [ADR-0034](decisions/0034-mbed-tls-with-wolfcrypt-for-ssh.md), at configuration. |
 | `CONFIG_CRUX_SSH_CLI` | on, with SSH | Links the real CLI entry points. The composition then links the CLI core. Off: every shell and `exec` is refused with 255. |
 | `CONFIG_CRUX_SSH_SFTP` | on, with SSH | Links the real SFTP entry points and the wolfSSH file port. The composition then links the file service. Off: SFTP is refused. |
 | `CONFIG_CRUX_SSH_PORT` | 22 | Read by `crux_ssh_start()`. This image sets 2222. |
@@ -115,7 +115,7 @@ SSH has one composition interface, `crux::ssh_zephyr` with `<crux/ssh_zephyr.h>`
 flowchart LR
     prj["prj.conf: CONFIG_CRUX_SSH=y<br/>+ wolf-ssh.conf"]
     kconfig["zephyr/Kconfig"]
-    module["zephyr/CMakeLists.txt<br/>refuses Mbed, no wolfSSH, wrong settings file"]
+    module["zephyr/CMakeLists.txt<br/>refuses two TLS stacks, no wolfSSH, wrong settings file"]
     compose["ssh.cmake: crux_native_management_compose_ssh()<br/>refuses a build that is not a declared test image"]
     settings["wolf_ssh_settings.cmake<br/>crux_ssh_wolf_settings()"]
     objects["crux_ssh_entries, crux_ssh_sftp_port, crux_ssh_wolf_provider<br/>-Werror, Crux code only"]
@@ -155,9 +155,9 @@ the form in any other build, at three levels:
 
 | Level | Refuses | Where | Shown by |
 | --- | --- | --- | --- |
-| CMake | A board; native_sim that is not a declared test image; a test random generator; the Mbed profile; no `CONFIG_CRUX_SSH`; CLI or SFTP not selected | `composition/ssh.cmake` | `check_ssh_guard.py`, in CMake script mode |
+| CMake | A board; native_sim that is not a declared test image; a test random generator; Mbed TLS outside ADR-0034; no `CONFIG_CRUX_SSH`; CLI or SFTP not selected | `composition/ssh.cmake` | `check_ssh_guard.py`, in CMake script mode |
 | C | The same two conditions at compilation: not `native_sim` and test image, and a test random generator | `composition/ssh_test_host_key_guard.h`, which `crux_native_management_ssh.c` includes before anything of Zephyr's or the stack's | `check_ssh_guard.py` compiles the header, and the source, with each setting |
-| Configuration | The Mbed profile, and an image that does not select SSH | `zephyr/CMakeLists.txt`, `ssh.cmake` | `scripts/test-ssh-integrated.sh build` configures with each |
+| Configuration | Mbed TLS beside wolfSSL's TLS, and an image that does not select SSH | `zephyr/CMakeLists.txt`, `ssh.cmake` | `scripts/test-ssh-integrated.sh build` configures with each |
 
 `check_ssh_guard.py` needs only `cmake` and `cc`, so it runs on any host.
 
@@ -241,6 +241,41 @@ ready, so a client finds the slots that a deployment would have. Sizing `CRUX_AC
 | Failed SSH logins, then a web login from the same address | The web login succeeds, though both use one delay table |
 | A web login when the session table is full | `503 busy`: the slots are shared |
 | A web login when the account has three SSH shells | The oldest SSH shell ends: the account cap is shared |
+
+## The image on Mbed TLS
+
+**Experimental** ([ADR-0034](decisions/0034-mbed-tls-with-wolfcrypt-for-ssh.md)). The same image on an unmodified Zephyr v4.5.0: Mbed TLS provides HTTPS and PSA Crypto, and wolfSSH uses wolfCrypt. It needs the west group `crux-secure-management`, and no workflow runs it.
+
+```bash
+scripts/test-ssh-mbedtls.sh
+```
+
+| Part | What it shows on `native_sim` |
+| --- | --- |
+| `image` | One TLS stack, no wolfPSA symbol, constant-time AES for SSH in the final `.config`, and Mbed TLS, TF-PSA-Crypto, wolfSSL and wolfSSH in the software bill of materials |
+| `run` | The cases of [the table above](#what-the-tests-run), and TLS handshakes, web logins, SSH key logins and SSH password logins at once |
+| `provider` | The conformance and OpenSSH cases of [the wolfSSH provider](ssh-wolf-provider.md) |
+| `stored` | A P-256 host key is created once and kept over a restart. An Ed25519 host key that the Wolf profile stored still serves. |
+| `entropy` | An entropy device that fails at the start leaves no host key and no server. One that fails later stops a new key and a signature at the next reseed. The control, with Zephyr's own entropy source, signs and makes a key after the failed reseed. |
+| `identity` | With the framework, a missing device identity leaves HTTPS and SSH off |
+
+**Sizes.** These are `native_sim` 64-bit figures. A product measures its own.
+
+| Resource | Peak | Configured |
+| --- | --- | --- |
+| Key slots of the PSA core, `CONFIG_MBEDTLS_PSA_KEY_SLOT_COUNT` | 16, with three TLS connections | 24. Zephyr's default of 16 leaves none free, so raise it. |
+| Heap of Mbed TLS, `CONFIG_MBEDTLS_HEAP_SIZE` | 108,128 B | 120,000 B |
+| Heap of wolfSSH and wolfCrypt | 92,272 B | 1 MiB arena |
+| Stack of an SSH worker | 5,192 B | 16,384 B |
+| Packets for receiving and sending | 23 and 1 | 192 and 32 |
+| Packet buffers of 128 B for receiving and sending | 121 and 135 | 1,024 and 768 |
+
+**Limits.**
+
+- The packet figures come from the part `pools`, which is not in the default run: Zephyr's own TCP with a window of 5,840 B on a TAP interface, with three HTTPS clients, one SSH client and two SFTP clients. Simulated CPU work takes no time, so a board can hold packets longer and use more.
+- `native_sim` switches threads only where one waits. The load shows that the calls work interleaved, not that a race inside a call is absent.
+- AES in HTTPS and in the credential store is table-based, so its timing can depend on the key. That is accepted only while the profile is Experimental ([X4](decisions/0034-mbed-tls-with-wolfcrypt-for-ssh.md#decision)).
+- Remote syslog cannot be in this image: the build refuses it.
 
 ## Try it yourself
 
@@ -337,7 +372,7 @@ Their reasons are in the [record](ssh-validation.md).
 | 5 | The shared Access table keeps its default of 7 network slots. **Open owner decision**: `CRUX_ACCESS_SESSION_MAX`, `CONFIG_CRUX_SSH_MAX_CONNECTIONS`, the idle limit, and whether an abandoned web session should end sooner than 15 minutes |
 | 6 | The file service's area in this image (`CRUX_NATIVE_MANAGEMENT_SSH`) allows managed and direct writes, 64 KiB a file, 256 KiB an area, 16 entries and `.filepart` |
 | 7 | The image ends the cases' three test sessions before it reports ready |
-| 8 | **The Wolf profile only.** The Mbed profile cannot carry SSH. |
+| 8 | **This table is about the Wolf profile.** [The image on Mbed TLS](#the-image-on-mbed-tls) has limits of its own. |
 | 9 | No workflow runs `scripts/test-ssh-integrated.sh`, because `check-ssh-boundaries.py` keeps wolfSSH out of default CI. **Open owner decision**: whether and how to wire it into a workflow with the secure management group |
 
 **Other open owner decisions:**
@@ -357,8 +392,8 @@ Their reasons are in the [record](ssh-validation.md).
 | Time slicing between SSH workers, the web thread and Crux threads | No CPU time is simulated. `CONFIG_TIMESLICING` and `CONFIG_TIMESLICE_SIZE` are as the provider requires. |
 | A browser against this image, and the Preact and Angular examples against it | The one-page folder was fetched with `curl`. No browser was used, and `web/e2e` was not run against this image: it needs Node.js 24.24.0 and Chrome. |
 | WinSCP, PuTTY, any client but OpenSSH 9.6 | OpenSSH is what the harnesses use |
-| Real TAP networking, IPv6 | The offload reaches the host through loopback |
+| Real TAP networking in the Wolf profile, IPv6 | The offload reaches the host through loopback |
 | Concurrent large transfers with CPU contention, a full file area, a full arena | Not walked in this image. The arena is walked only on [the provider's image](ssh-wolf-provider.md#resource-use). |
 | `ssh-audit` and the algorithm audit | Not part of this image |
-| The Mbed profile with SSH | Refused by design |
+| The plain Mbed profile with SSH | Refused by design |
 | Product composition, product host key, board support | Not built |

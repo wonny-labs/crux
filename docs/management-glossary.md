@@ -52,7 +52,7 @@ The terms of the HTTPS web, SSH command line and SFTP documents, with the one me
 
 | Term | Means |
 | --- | --- |
-| **Mbed profile**, **Wolf profile** | The two sets of TLS and PSA libraries a composition can select: Mbed TLS with TF-PSA-Crypto, or wolfSSL with wolfPSA. SSH is available on the Wolf profile only. |
+| **Mbed profile**, **Wolf profile** | The two sets of TLS and PSA libraries a composition can select: Mbed TLS with TF-PSA-Crypto, or wolfSSL with wolfPSA. SSH needs the Wolf profile, or the Experimental pairing of Mbed TLS with wolfCrypt for SSH ([ADR-0034](decisions/0034-mbed-tls-with-wolfcrypt-for-ssh.md)). |
 | **Declared TLS configuration** | TLS 1.3 only, with `TLS_AES_128_GCM_SHA256` |
 | **Device certificate**, **test certificate** | The certificate the TLS certificate model makes for a device, and the declared certificate of the `native_sim` test images under `tests/native/`, whose key is unprotected and which must never ship |
 | **Trust on first use** | The procedure of comparing a fingerprint by hand at the first connection: [TLS certificate](tls-certificate.md#the-first-connection) |

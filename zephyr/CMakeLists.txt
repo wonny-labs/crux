@@ -436,11 +436,9 @@ endif()
 # CONFIG_CRUX_SSH_CLI, CONFIG_CRUX_SSH_SFTP and the sizes of the provider from the Kconfig symbols. Without
 # CONFIG_CRUX_SSH the module builds nothing for SSH.
 if(CONFIG_CRUX_SSH)
-    # The design gives the Mbed profile no SSH provider, and two TLS stacks are not a supported image.
-    if(CONFIG_MBEDTLS OR CONFIG_PSA_CRYPTO_PROVIDER_MBEDTLS)
-        message(FATAL_ERROR "CONFIG_CRUX_SSH needs the Wolf profile. The Mbed profile has no SSH provider: "
-                            "see docs/plans/secure-management-design.md#provider-profiles")
-    endif()
+    # The Wolf profile, or Mbed TLS as the only TLS stack with wolfCrypt for SSH. Any other image is refused.
+    include("${CMAKE_CURRENT_LIST_DIR}/../components/ssh/ports/zephyr/crypto_profile.cmake")
+    crux_ssh_crypto_profile(crux_ssh_profile)
     if(NOT CONFIG_WOLFSSL OR NOT CONFIG_WOLFSSH)
         message(FATAL_ERROR "CONFIG_CRUX_SSH needs CONFIG_WOLFSSL and CONFIG_WOLFSSH, from the "
                             "crux-secure-management west group")

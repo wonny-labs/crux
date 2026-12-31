@@ -8,8 +8,8 @@
  *
  * The server's settings are Crux's CONFIG_CRUX_SSH_* symbols, and its host key is the device's,
  * from the credential store, which Crux generates at the first start. Crux's CONFIG_CRUX_SSH needs
- * wolfSSH, so only the Wolf profile builds this file; it includes no wolfSSL, wolfSSH or Zephyr
- * header.
+ * wolfSSH, on the Wolf profile or beside Mbed TLS (ADR-0034); this file includes no wolfSSL,
+ * wolfSSH or Zephyr header.
  */
 
 #include "../src/ssh_port.h"

@@ -10,8 +10,7 @@ set(CRUX_SSH_PROVIDER_SOURCES "${CMAKE_CURRENT_LIST_DIR}/crux_ssh_wolf_provider.
     "${CMAKE_CURRENT_LIST_DIR}/../../src/crux_ssh_wire.c")
 set(CRUX_SSH_PROVIDER_INCLUDES "${CMAKE_CURRENT_LIST_DIR}")
 
-# The design gives the Mbed profile no SSH provider, and two TLS stacks are not a supported image.
-if(CONFIG_MBEDTLS OR CONFIG_PSA_CRYPTO_PROVIDER_MBEDTLS)
-    message(FATAL_ERROR "CLI and SFTP need the Wolf profile. The Mbed profile has no SSH provider: "
-                        "see docs/plans/secure-management-design.md#provider-profiles")
-endif()
+# The Wolf profile, or Mbed TLS as the only TLS stack with wolfCrypt for SSH. An image without CONFIG_CRUX_SSH does
+# not reach the same check in zephyr/CMakeLists.txt.
+include("${CMAKE_CURRENT_LIST_DIR}/crypto_profile.cmake")
+crux_ssh_crypto_profile(crux_ssh_profile)

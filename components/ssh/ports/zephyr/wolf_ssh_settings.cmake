@@ -69,6 +69,28 @@ function(crux_ssh_wolf_settings)
         WOLFSSL_KEY_GEN                  # Host key generation
         WOLFSSL_ED25519_STREAMING_VERIFY # wolfSSH disables ssh-ed25519 without it
     )
+    crux_ssh_crypto_profile(profile)
+    # The type of a host key that the first start creates. A stored key keeps its type. TF-PSA-Crypto generates no
+    # Ed25519 key (docs/psa-crypto-qualification.md).
+    set(host_key_type CRUX_SSH_KEY_ED25519)
+    if(profile STREQUAL "mbed")
+        set(host_key_type CRUX_SSH_KEY_ECDSA_P256)
+        # The wolfSSL module's user_settings.h sees Mbed TLS's PSA core and turns wolfCrypt's own generator off, but
+        # its random.h does not see the replacement, which only wolfcrypt/port/psa/psa.h names. A source that misses
+        # the definition does not compile. SSH keeps wolfCrypt's AES and hashes, as in the Wolf profile: through PSA
+        # it would lose the constant-time AES core.
+        target_compile_definitions(wolfSSL INTERFACE
+            CUSTOM_RAND_GENERATE_BLOCK=wc_psa_get_random
+            WOLFSSL_PSA_NO_AES
+            WOLFSSL_PSA_NO_HASH
+        )
+        # An entropy device that fails must fail PSA, and so SSH. The module does this for every image that has it,
+        # and a second call changes nothing.
+        if(CONFIG_MBEDTLS_PSA_DRIVER_GET_ENTROPY AND NOT CRUX_MBEDTLS_ENTROPY_CONTROL)
+            include("${CRUX_REPOSITORY_DIR}/cmake/CruxMbedtlsEntropy.cmake")
+            crux_mbedtls_fail_closed_entropy()
+        endif()
+    endif()
     # The wolfSSH sources are in the app target, as its module adds them there.
     target_include_directories(app PRIVATE
         "${CRUX_SSH_WOLF_SETTINGS_DIR}"
@@ -143,6 +165,7 @@ function(crux_ssh_wolf_settings)
             "${CRUX_REPOSITORY_DIR}/components/base/include"
             "${CRUX_REPOSITORY_DIR}/components/file/include"
             ${CRUX_SSH_HOST_KEY_INCLUDES})
+        target_compile_definitions(crux_ssh_start PRIVATE CRUX_SSH_START_HOST_KEY_TYPE=${host_key_type})
         target_link_libraries(app PRIVATE crux::ssh_zephyr)
 
         # The wolfSSH module adds its sources to `app`. They are upstream code at a pin, and unedited, so they

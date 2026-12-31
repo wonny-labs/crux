@@ -192,8 +192,8 @@ disk, so nothing persists across a reset.
   no framework, no external URL and no inline script or style.
 - The first account is made on the serial command line. Configuration is not saved, because the FatFs RAM disk has no
   save provider (gap C4); an image with a Settings File selection saves it (gap C22). There is no
-  reboot, network or file route on the web. SSH and SFTP are in images on the Wolf profile only, which have no
-  web management ([SSH and SFTP](#ssh-and-sftp)).
+  reboot, network or file route on the web. SSH and SFTP need an image of their own on the Wolf profile, or the
+  Experimental profile that has both ([SSH and SFTP](#ssh-and-sftp)).
 - The resolved configuration offers TLS 1.2 and TLS 1.3 with ECDHE and authenticated encryption only; the
   `base-tls-policy` check of CI checks it (criterion 39).
 - No fragment of this repository names a Crux Thread, Sync or Queue symbol; the Crux services select them.
@@ -499,9 +499,10 @@ They are not the audit record.
 
 ## SSH and SFTP
 
-`CONFIG_CRUX_FRAMEWORK_SSH` (on by default when Crux's `CONFIG_CRUX_SSH` is on) adds SSH and SFTP. Only the Wolf
-profile can carry it, so an image with SSH has no web management, and wolfSSL, wolfPSA and wolfSSH are
-GPL-3.0-or-later or commercial. A product builds it as [the template says](../../templates/product/README.md#serve-ssh-and-sftp).
+`CONFIG_CRUX_FRAMEWORK_SSH` (on by default when Crux's `CONFIG_CRUX_SSH` is on) adds SSH and SFTP. On the Wolf
+profile an image with SSH has no web management. Beside Mbed TLS it has web management too (Experimental, see the
+last point below). wolfSSL and wolfSSH are GPL-3.0-or-later or commercial, and so is wolfPSA, which is linked on the
+Wolf profile only. A product builds it as [the template says](../../templates/product/README.md#serve-ssh-and-sftp).
 
 - **Start.** The `ssh` step follows the command line step: with SFTP it starts the [file area](#file-area), unless an
   earlier step did, and then the server on `CONFIG_CRUX_SSH_PORT` (default 22); the other settings are the `CONFIG_CRUX_SSH_*` symbols
@@ -512,8 +513,11 @@ GPL-3.0-or-later or commercial. A product builds it as [the template says](../..
 - **Host key.** The device's, from the credential store, made at the first start; the log shows its public
   fingerprint. A factory reset keeps it.
 - **Device identity.** A boot that enters safe mode because a required identity is missing or not established also
-  leaves SSH off. That option (`CONFIG_CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY`) needs web management, so at the
-  pinned Zephyr no image has both.
+  leaves SSH off. That option (`CONFIG_CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY`) needs web management, so an image
+  with both is on the profile of the next point.
+- **SSH beside web management.** Experimental, on Mbed TLS with wolfCrypt for SSH ([ADR-0034](../decisions/0034-mbed-tls-with-wolfcrypt-for-ssh.md)).
+  Its first start makes an ECDSA P-256 host key, where the Wolf profile makes Ed25519. The application template has no
+  variant for it yet.
 - **Commands.** An SSH session has the built-in commands of Crux and, with [network settings](#network-address), `network show` and `network set`. Of the framework's own commands, only
   those of the [log files](#log-files) and of the [stored crash records](crash-dump.md#store-the-record-as-files)
   (`crash list`, `crash clear`) run over SSH. A product command runs over SSH only with `CONFIG_CRUX_FRAMEWORK_APP_COMMANDS_SSH`.

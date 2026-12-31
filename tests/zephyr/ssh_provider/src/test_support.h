@@ -33,6 +33,10 @@ void test_key_print_fingerprint(const test_key_t *key);
  * credential store on its PSA ports. format makes a file system on a disk that does not mount. */
 bool test_stored_host_key_load(crux_ssh_key_type_t type, bool format, test_key_t *key);
 
+/* entropy_cases.c, in an image built with CRUX_SSH_TEST_ENTROPY_DEVICE: makes the entropy device
+ * fail for the rest of the run, and prints what a signature and a new key then do. */
+void test_entropy_fails_now(void);
+
 /* test_sessions.c: stand-ins for the CLI and the SFTP adapter. */
 void test_sessions_fill(crux_ssh_callbacks_t *callbacks);
 void test_sessions_wait_for_stop(void);

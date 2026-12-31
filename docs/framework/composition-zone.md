@@ -159,8 +159,8 @@ to the zone's library. Two record files need it outside that library, because a 
 
 SSH is composed in `framework/compose`, by `ssh_start.c`, under `CONFIG_CRUX_FRAMEWORK_SSH`. Crux publishes the start
 of its SSH server as a composition interface: `<crux/ssh_zephyr.h>` with the CMake target `crux::ssh_zephyr`
-([ADR-0033](../decisions/0033-ssh-start-as-a-composition-interface.md), built under `CONFIG_CRUX_SSH`, Wolf profile
-only). It declares `crux_ssh_start()`, which binds the Crux SSH entry points to the wolfSSH provider and the Zephyr
+([ADR-0033](../decisions/0033-ssh-start-as-a-composition-interface.md), built under `CONFIG_CRUX_SSH`, on the Wolf
+profile or, Experimental, on [Mbed TLS with wolfCrypt for SSH](../decisions/0034-mbed-tls-with-wolfcrypt-for-ssh.md)). It declares `crux_ssh_start()`, which binds the Crux SSH entry points to the wolfSSH provider and the Zephyr
 sockets, so only the platform composition of a product calls it; the same rule as for `<crux/cli_zephyr.h>` follows.
 With SFTP it first starts the file area, unless an image with the update commands has started it in a step of its own. `file_area_start.c` composes the area under `CONFIG_CRUX_FRAMEWORK_FILE_AREA`
 through the ordinary public headers `<crux/file_service.h>`, `<crux/file.h>` and `<crux/logging.h>`, with or without SSH. The zone
