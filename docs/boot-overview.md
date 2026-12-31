@@ -53,6 +53,7 @@ Limits of a shipping profile:
 - **MCUboot's counter check needs the same store in both images.** The place and size of the partition, the native unit and the erase page must be equal ([contract](update-agent-contract.md#mcuboots-own-check)). No check compares them. If they differ, MCUboot can use a lower minimum or none.
 - **An erased counter store is accepted unless the product provisions it.** The profiles do not require `CONFIG_CRUX_UPDATE_AGENT_COUNTER_PROVISIONED`. With it off, the counter of the running image, if that image verifies, replaces a minimum that is lost ([contract](update-agent-contract.md#security-counter-check-g8)).
 - **Code that a product adds to MCUboot is not judged.** With `CONFIG_BOOT_IMAGE_ACCESS_HOOKS` or `CONFIG_BOOT_GO_HOOKS`, such code can replace MCUboot's check of an image. Review it.
+- **Other update clients are not judged.** A shipping profile does not refuse Zephyr's hawkBit or UpdateHub clients, which can write an image too.
 - **Test-only options are not judged.** Examples are the test entropy and plain HTTP. The product template [lists them](../templates/product/README.md#make-a-product-build).
 - **Keys of the application are not checked.** The scan reads MCUboot's keys, not those that the application gives to the update agent. MCUboot still refuses an image signed with a key that it does not hold.
 

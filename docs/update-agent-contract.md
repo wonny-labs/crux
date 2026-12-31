@@ -201,9 +201,9 @@ Three cases leave the floor lower than the highest confirmed counter. The suite 
 
 Experimental, `CONFIG_CRUX_BOOT_COUNTER_FROM_AGENT_STORE` in the MCUboot image, off by default. G8 covers the update path only: an older signed image that arrives another way, by serial recovery or a debug probe, starts. With this option MCUboot itself refuses to start an image whose security counter is below the stored minimum.
 
-**When to turn it on.** A product that ships MCUboot serial recovery must turn it on, because serial recovery writes an image without the agent's checks. For any other product it is a choice, with this cost: after an update that raises the stored minimum, MCUboot refuses the previous image, so it is no reserve if the new image is damaged later.
+**When to turn it on.** A product that ships MCUboot serial recovery must turn it on, because serial recovery writes an image without the agent's checks. For any other product it is a choice, but a build with it cannot pass the `shipping` boot profile. The other cost: after an update that raises the stored minimum, MCUboot refuses the previous image, so it is no reserve if the new image is damaged later.
 
-The boot profiles `bench` and `qualification` refuse a build with this option; `with-serial-recovery` allows it on or off.
+The boot profiles `bench`, `qualification` and `shipping` refuse a build with this option. `with-serial-recovery` allows it on or off. `shipping-with-serial-recovery` requires it, but the check [refuses that profile for now](boot-overview.md#boot-profiles).
 
 **What the MCUboot image needs.** The build stops when one of these options is wrong:
 
