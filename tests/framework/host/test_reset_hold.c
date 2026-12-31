@@ -91,8 +91,7 @@ static bool bounce(uint32_t ms)
     if (ms < 100u) {
         return (ms / 20u) % 2u == 1u;
     }
-    return ms < HOLD_MS + 1000u ||
-           (ms < HOLD_MS + 1200u && (ms / 20u) % 2u == 0u);
+    return ms < HOLD_MS + 1000u || (ms < HOLD_MS + 1200u && (ms / 20u) % 2u == 0u);
 }
 
 /* Never active for the hold time and never released for long. */

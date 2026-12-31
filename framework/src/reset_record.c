@@ -115,8 +115,8 @@ static copy_t read_copy(unsigned copy)
     if (crux_framework_reset_decode(data, copy, &read.record, &read.sequence)) {
         read.kind = COPY_VALID;
     } else {
-        read.kind = filled_with(data, 0x00u) || filled_with(data, 0xffu) ? COPY_BLANK
-                                                                         : COPY_DAMAGED;
+        read.kind =
+            filled_with(data, 0x00u) || filled_with(data, 0xffu) ? COPY_BLANK : COPY_DAMAGED;
     }
     return read;
 }

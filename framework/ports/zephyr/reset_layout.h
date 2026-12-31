@@ -23,10 +23,10 @@
 #define RESET_LAYOUT_VOLUME DT_NODELABEL(crux_framework_storage)
 
 #define RESET_LAYOUT_OTHER(other)                                                                  \
-    RESET_LAYOUT_CHECK_OTHER(                                                                      \
-        DT_SAME_NODE(other, RESET_LAYOUT_RECORD), PARTITION_NODE_OFFSET(RESET_LAYOUT_RECORD),      \
-        PARTITION_NODE_SIZE(RESET_LAYOUT_RECORD), PARTITION_NODE_OFFSET(other),                    \
-        PARTITION_NODE_SIZE(other))
+    RESET_LAYOUT_CHECK_OTHER(DT_SAME_NODE(other, RESET_LAYOUT_RECORD),                             \
+                             PARTITION_NODE_OFFSET(RESET_LAYOUT_RECORD),                           \
+                             PARTITION_NODE_SIZE(RESET_LAYOUT_RECORD),                             \
+                             PARTITION_NODE_OFFSET(other), PARTITION_NODE_SIZE(other))
 
 #define RESET_LAYOUT_SIBLING(other)                                                                \
     COND_CODE_1(DT_NODE_HAS_PROP(other, reg), (RESET_LAYOUT_OTHER(other)), ())

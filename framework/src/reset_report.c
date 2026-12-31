@@ -65,8 +65,8 @@ void crux_framework_status_reset(char *text, size_t size)
     } else if (found.state == RESET_STATE_NONE) {
         (void)snprintf(text, size, "none");
     } else {
-        (void)snprintf(text, size, "%s %lu by %s %s", operation_name(),
-                       (unsigned long)found.number, source_name(), result_name());
+        (void)snprintf(text, size, "%s %lu by %s %s", operation_name(), (unsigned long)found.number,
+                       source_name(), result_name());
     }
 }
 
@@ -151,8 +151,8 @@ void crux_framework_reset_report(void)
                    result_name());
     const crux_security_event_t event = {
         .id = (crux_security_event_id_t)FRAMEWORK_EVENT_RESET_REPORTED,
-        .result = found.result == RESET_RESULT_DONE ? CRUX_SECURITY_EVENT_OK
-                                                    : CRUX_SECURITY_EVENT_FAILED,
+        .result =
+            found.result == RESET_RESULT_DONE ? CRUX_SECURITY_EVENT_OK : CRUX_SECURITY_EVENT_FAILED,
         .subject = subject,
     };
 

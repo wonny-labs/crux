@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
-/* The reset input scenario of the framework on native_sim. One run, eight boots, on the volume and
+/* The reset input scenario of the framework on native_sim. One run, ten boots, on the volume and
  * the reset record of the flash simulator, whose file on the host keeps both across the restarts.
  * main() is the application and the product: it gives the input and the indicator. testcase.yaml
  * says what each boot shows. The rules themselves run on the host (test_reset_*.c), and the hold
@@ -89,10 +89,13 @@ static bool input_active(void *user_data)
     (void)user_data;
     switch (boot) {
     case 2: /* stuck */
-    case 8:
+    case 10:
         return true;
+    case 4: /* released too early */
+        return !shown;
     case 3:
-    case 5: /* a person who follows the indicator */
+    case 5:
+    case 7: /* a person who follows the indicator */
         return !shown || stage == CRUX_FRAMEWORK_RESET_INPUT_HOLDING;
     default:
         return false;
@@ -111,7 +114,7 @@ static void input_show(crux_framework_reset_input_stage_t now, void *user_data)
     printk("\nreset scenario stage: %s\n", names[now]);
 }
 
-/* --- the power cut of boot 3 --- */
+/* --- the power cut of boot 3 and the erase of boot 5 that never ends --- */
 
 crux_credential_result_t __real_crux_credential_erase_accounts(void);
 crux_credential_result_t __wrap_crux_credential_erase_accounts(void);
@@ -121,6 +124,10 @@ crux_credential_result_t __wrap_crux_credential_erase_accounts(void)
     if (boot == 3) {
         scenario_say("reset scenario: power cut before the account erase");
         sys_reboot(SYS_REBOOT_COLD);
+    }
+    if (boot == 5) {
+        scenario_say("reset scenario: the account erase never ends");
+        k_sleep(K_FOREVER);
     }
     return __real_crux_credential_erase_accounts();
 }
@@ -193,9 +200,8 @@ static bool file_written(void)
 static bool file_there(void)
 {
     crux_file_t *file = NULL;
-    const crux_file_result_t result =
-        crux_file_open_at((crux_file_root_t)crux_app_data_root(app_context), FILE_NAME,
-                          CRUX_FILE_READ, &file);
+    const crux_file_result_t result = crux_file_open_at(
+        (crux_file_root_t)crux_app_data_root(app_context), FILE_NAME, CRUX_FILE_READ, &file);
 
     if (result == CRUX_FILE_OK) {
         (void)crux_file_close(&file);
@@ -221,10 +227,10 @@ static bool record_damaged(void)
     if (flash_area_open(PARTITION_ID(crux_framework_reset_record), &area) != 0) {
         return false;
     }
-    const bool written = flash_area_flatten(area, 0, area->fa_size) == 0 &&
-                         flash_area_write(area, 0, other, sizeof other) == 0 &&
-                         flash_area_write(area, (off_t)(area->fa_size / 2u), other,
-                                          sizeof other) == 0;
+    const bool written =
+        flash_area_flatten(area, 0, area->fa_size) == 0 &&
+        flash_area_write(area, 0, other, sizeof other) == 0 &&
+        flash_area_write(area, (off_t)(area->fa_size / 2u), other, sizeof other) == 0;
 
     flash_area_close(area);
     return written;
@@ -235,7 +241,7 @@ static void restart(void)
     sys_reboot(SYS_REBOOT_COLD);
 }
 
-/* --- the boots; boots 3 and 5 end inside the start function --- */
+/* --- the boots; boots 3, 5 and 7 end inside the start function --- */
 
 static void boot_1(void)
 {
@@ -278,7 +284,16 @@ static void boot_4(void)
 
 static void boot_6(void)
 {
-    if (!setup_first_account() || !status_shows("device.reset", "reset 2 by input done") ||
+    if (!login() || !status_shows("device.reset", "reset 2 by input not-finished")) {
+        return;
+    }
+    scenario_say("reset scenario: the account is still there after the deadline");
+    restart();
+}
+
+static void boot_8(void)
+{
+    if (!setup_first_account() || !status_shows("device.reset", "reset 3 by input done") ||
         !status_shows("device.certificate", "stored")) {
         return;
     }
@@ -289,9 +304,9 @@ static void boot_6(void)
     }
 }
 
-static void boot_7(void)
+static void boot_9(void)
 {
-    if (!setup_first_account() || !status_shows("device.reset", "reset 3 by command done")) {
+    if (!setup_first_account() || !status_shows("device.reset", "reset 4 by command done")) {
         return;
     }
     scenario_say("reset scenario: first-account setup is open after the command");
@@ -302,7 +317,7 @@ static void boot_7(void)
     restart();
 }
 
-static void boot_8(void)
+static void boot_10(void)
 {
     struct fs_dirent entry;
 
@@ -346,11 +361,14 @@ int main(void)
     case 6:
         boot_6();
         break;
-    case 7:
-        boot_7();
-        break;
     case 8:
         boot_8();
+        break;
+    case 9:
+        boot_9();
+        break;
+    case 10:
+        boot_10();
         break;
     default:
         fail("a boot that should have ended in the start function");

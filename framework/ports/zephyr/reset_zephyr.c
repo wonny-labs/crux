@@ -55,8 +55,7 @@ static size_t uniform_page(const struct flash_area *area)
 /* Open the partition and find a copy in it. */
 static bool open_copy(unsigned copy, const struct flash_area **area, off_t *offset, size_t *page)
 {
-    if (copy >= COPIES ||
-        flash_area_open(PARTITION_ID(crux_framework_reset_record), area) != 0) {
+    if (copy >= COPIES || flash_area_open(PARTITION_ID(crux_framework_reset_record), area) != 0) {
         return false;
     }
     *page = uniform_page(*area);

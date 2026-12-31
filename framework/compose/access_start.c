@@ -411,8 +411,7 @@ management_port_status_t crux_framework_mgmt_port_core_start(const management_po
     if (crux_realtime_init() != CRUX_OK) {
         return failed("time");
     }
-    const storage_port_status_t mounted =
-        crux_framework_reset_mount(STORAGE_PORT_IMAGE_POLICY);
+    const storage_port_status_t mounted = crux_framework_reset_mount(STORAGE_PORT_IMAGE_POLICY);
 
     if (mounted != STORAGE_PORT_OK) {
         if (STORAGE_PORT_IMAGE_POLICY == STORAGE_PORT_KEEP_VOLUME &&

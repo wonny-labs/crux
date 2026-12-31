@@ -78,8 +78,8 @@ static reset_hold_state_t read_input(void)
     reset_hold_t hold;
     reset_hold_state_t state = RESET_HOLD_WAITING;
 
-    crux_framework_reset_hold_init(&hold, (uint32_t)CONFIG_CRUX_FRAMEWORK_RESET_INPUT_HOLD_S *
-                                              1000u);
+    crux_framework_reset_hold_init(&hold,
+                                   (uint32_t)CONFIG_CRUX_FRAMEWORK_RESET_INPUT_HOLD_S * 1000u);
     while (state < RESET_HOLD_IDLE) {
         const bool active = input.active(input.user_data);
         const reset_hold_state_t next =

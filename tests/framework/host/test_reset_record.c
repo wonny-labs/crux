@@ -255,8 +255,8 @@ static void test_codec(void)
     }
     /* The stored layout: a change of it needs a new format and a migration. */
     static const uint8_t stored[RESET_RECORD_SIZE] = {
-        'C',  'R',  'S',  'T',  1,    1,    4,    1,    1,    2,    2,    1,    4,    3,    2,   1,
-        0xd4, 0xc3, 0xb2, 0xa1, 0,    0,    0,    0,    0,    0,    0,    0};
+        'C', 'R', 'S',  'T',  1,    1,    4, 1, 1, 2, 2, 1, 4, 3,
+        2,   1,   0xd4, 0xc3, 0xb2, 0xa1, 0, 0, 0, 0, 0, 0, 0, 0};
 
     CHECK(memcmp(data, stored, RESET_RECORD_SIZE - 4u) == 0);
 }
@@ -418,8 +418,8 @@ static void test_open(void)
 static void test_damaged(void)
 {
     static const copy_t pairs[][2] = {
-        {COPY_DAMAGED, COPY_DAMAGED},    {COPY_UNREADABLE, COPY_UNREADABLE},
-        {COPY_UNREADABLE, COPY_DAMAGED}, {COPY_DAMAGED, COPY_UNREADABLE},
+        {COPY_DAMAGED, COPY_DAMAGED},     {COPY_UNREADABLE, COPY_UNREADABLE},
+        {COPY_UNREADABLE, COPY_DAMAGED},  {COPY_DAMAGED, COPY_UNREADABLE},
         {COPY_UNREADABLE, COPY_BLANK_FF}, {COPY_BLANK_00, COPY_UNREADABLE},
     };
     bool repaired;

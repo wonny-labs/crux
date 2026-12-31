@@ -39,9 +39,9 @@ typedef enum {
 typedef struct {
     reset_hold_state_t state;
     uint32_t hold_ms;
-    bool sampled;         /* last_ms holds a sample */
-    bool released;        /* released_ms holds the first sample of a row that is not active */
-    bool interrupted;     /* the last sample was not active: the hold time starts again */
+    bool sampled;     /* last_ms holds a sample */
+    bool released;    /* released_ms holds the first sample of a row that is not active */
+    bool interrupted; /* the last sample was not active: the hold time starts again */
     uint32_t last_ms;
     uint32_t released_ms;
     uint32_t pressed_ms;  /* the first active sample */

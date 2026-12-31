@@ -45,7 +45,7 @@ static reset_hold_state_t holding(reset_hold_t *hold, uint32_t now_ms, bool acti
         return RESET_HOLD_RELEASE;
     }
     return now_ms - hold->pressed_ms >= hold->hold_ms + RESET_HOLD_GRACE_MS ? RESET_HOLD_CANCELLED
-                                                                           : RESET_HOLD_HOLDING;
+                                                                            : RESET_HOLD_HOLDING;
 }
 
 static reset_hold_state_t releasing(const reset_hold_t *hold, uint32_t now_ms, bool inactive)
