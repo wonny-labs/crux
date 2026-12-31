@@ -348,7 +348,9 @@ Logging never waits for the network.
 
 - Deferred logging, a cryptographically secure random number generator and [Crux Time](time-contract.md).
 - wolfSSL, from the `crux-secure-management` west group: its
-  [licence and review](dependency-review-wolfssl-5.9.6.md#7-the-client-role) count for the image.
+  [licence and review](dependency-review-wolfssl-5.9.6.md#7-the-client-role) count for the image. An image without
+  wolfSSL's TLS layer (`CONFIG_WOLFSSL_CRYPTO_ONLY=y`), such as one with
+  [SSH beside Mbed TLS](decisions/0034-mbed-tls-with-wolfcrypt-for-ssh.md), cannot have this output: the build refuses it.
 - One socket, heap for one TLS session, and a stack that fits the handshake (`CONFIG_CRUX_SYSLOG_STACK_BYTES`). The
   [review](dependency-review-wolfssl-5.9.6.md#7-the-client-role) has heap figures from `native_sim`; measure both on
   the target.

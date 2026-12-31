@@ -45,7 +45,7 @@ The product assesses what its uploaded files hold.
 |---|---|---|---|
 | HTTPS web management | Inbound | The network | TLS (SEC7); an Access session on every route except the login, its attempt result and static sign-in assets (SEC4) |
 | Serial command line | Inbound | Physical access to the console UART | An Access login on every command except the login and first-account setup (SEC4) |
-| SSH command line and SFTP (build option) | Inbound | The network | Crux Access and SSH on the Wolf profile (C7); SFTP serves the file area `files`, on its own root, with read and write permissions by role, with log files the read-only area `logs`, with `log.read`, and with stored crash records the read-only area `crashes`, with `access.manage` |
+| SSH command line and SFTP (build option) | Inbound | The network | Crux Access and SSH on the Wolf profile, or beside Mbed TLS (C7); SFTP serves the file area `files`, on its own root, with read and write permissions by role, with log files the read-only area `logs`, with `log.read`, and with stored crash records the read-only area `crashes`, with `access.manage` |
 | SNTP client | Outbound | The configured time servers | None: SNTP is unauthenticated |
 | Address resolution (ARP) | Both | The local network | None |
 | DHCP client (off in the reference configuration) | Both | The local network | None. With Crux's network settings a lease sets only the address, netmask and gateway; the build refuses time, name and log servers from it. On a second interface it sets no gateway, and a lease in the network of the other interface is given up |

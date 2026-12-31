@@ -1044,7 +1044,7 @@ The interim state of C17 waits for the framework to adopt a Crux change that is 
 |---|---|---|
 | FatFs serves files and the credential store, with no configuration save | C4 | No |
 | The serial console uses a second UART | C6 | Yes; the shared UART is a build option |
-| SSH only on the Wolf profile, without web management in the same image | C7 | Yes; both are build options |
+| SSH on the Wolf profile has no web management in the same image; the profile that has both is Experimental | C7 | Yes; both are build options |
 | Crux makes a missing device identity at boot in a build without the option that requires an existing identity | C9 | Yes; refusing a missing identity in a product build belongs to Product Ready (RDY4) |
 | The images are prepared for MCUboot; only an image with the update commands has the health-gated confirmation | C10 | Yes; confirmation on the board belongs to Product Ready |
 | Security events reach the log only | [C17](framework-platform-gaps.md#c17-security-event-persistence) | No |

@@ -138,14 +138,14 @@ flowchart TD
     decode -->|"anything else"| unusable["Record malformed: UNUSABLE<br/>init returns NOT_READY"]
 ```
 
-**Which profile can verify which type.** Access never verifies a key signature. It compares the blob byte for byte (`crux_access_key_is_authorised`), and its PSA ports (`components/access/ports/psa/access_psa.c`) hold only derivation, random and HMAC, so the choice of TLS/PSA profile does not change what `crux_access_account_add_key` accepts. The signature is verified by the SSH provider, which exists on the Wolf profile only.
+**Which profile can verify which type.** Access never verifies a key signature. It compares the blob byte for byte (`crux_access_key_is_authorised`), and its PSA ports (`components/access/ports/psa/access_psa.c`) hold only derivation, random and HMAC, so the choice of TLS/PSA profile does not change what `crux_access_account_add_key` accepts. The signature is verified by the SSH provider, which uses wolfCrypt on every profile that has SSH.
 
 | Profile | SSH provider | `ssh-ed25519` user key | `ecdsa-sha2-nistp256` user key | What the documents and code show |
 | --- | --- | --- | --- | --- |
 | Wolf (wolfSSL, wolfSSH, wolfPSA) | Yes | Verified by wolfSSH, built with `CONFIG_WOLFSSL_CURVE25519` and `WOLFSSL_ED25519_STREAMING_VERIFY` | Verified by wolfSSH | [`wolf_ssh_settings.cmake`](../components/ssh/ports/zephyr/wolf_ssh_settings.cmake), [`wolf-ssh.conf`](../components/ssh/ports/zephyr/wolf-ssh.conf). The Zephyr conformance client fails to compile unless Ed25519 and P-256 are present and P-384 and P-521 are absent (`tests/zephyr/ssh_provider/src/conformance_client.c`). Key logins ran on `native_sim` ([provider record](ssh-wolf-provider.md#results)). |
 | Mbed (Mbed TLS, TF-PSA-Crypto) | **No.** [A build that enables CLI or SFTP with it fails at configuration time.](plans/secure-management-design.md#provider-profiles) | No SSH to verify with. TF-PSA-Crypto also declares Ed25519 unsupported ([qualification](psa-crypto-qualification.md)), which concerns the credential store's key generation, not user key verification | No SSH to verify with. TF-PSA-Crypto supports P-256 | No Access path verifies a key on this profile. A stored user key is inert there, whatever its type. |
 
-So the accepted set is the SSH provider's set, not a per-profile set. Access does not ask a provider which types it can verify: that would be a new port in `access_port.h`, and nothing in this change needs one. On an image without SSH, such as the Mbed profile, the added key is stored and no login can use it. That is the same situation as before for a key of any type, and this change does not address it. It is listed as a decision for review below.
+So the accepted set is the SSH provider's set, not a per-profile set. Access does not ask a provider which types it can verify: that would be a new port in `access_port.h`, and nothing in this change needs one. On an image without SSH, the added key is stored and no login can use it. That is the same situation as before for a key of any type, and this change does not address it. It is listed as a decision for review below.
 
 **The size bound.** `CRUX_ACCESS_KEY_SIZE_MAX` stays 192. The largest accepted blob is now P-256 at 104 bytes, so the bound has room to spare, and the build refuses a value below 104. Lowering it is not needed for this change. A record can also hold [skipped keys](#stored-keys-of-an-unsupported-type), such as a P-384 key (136 bytes) or a P-521 key (172 bytes) from an earlier revision, and a stored key longer than the bound makes the record malformed. A lower bound would therefore lock out every account on a store that holds one. It would also change `CRUX_ACCESS_RECORD_SIZE_MAX` (4,060 bytes at the default bounds, see the [credential store](credential-store.md) limits table) and the RAM of every account, and a product that sets the macro is unaffected by the default. A lower default is left to a separate change.
 
@@ -184,7 +184,7 @@ The record version stays 1: a record that holds a skipped key is still a valid v
 | --- | --- | --- | --- |
 | 1 | A stored P-384 or P-521 key | Decided 2026-11-26: [skipped and kept](#stored-keys-of-an-unsupported-type) | |
 | 2 | `CRUX_ACCESS_KEY_SIZE_MAX` stays 192 | Keep. A default below 172 bytes would make a store holding a skipped P-521 key unusable, although it would lower `CRUX_ACCESS_RECORD_SIZE_MAX` and per-account RAM | A separate change to the default, with the RAM saving measured and old stores considered |
-| 3 | Access does not depend on the profile: Ed25519 and P-256 blobs are accepted on the Mbed profile too, where no SSH provider exists to use them | Keep. A capability port would be a new private interface for no consumer | A provider declaration read by `crux_access_key_acceptable` |
+| 3 | Access does not depend on the profile: Ed25519 and P-256 blobs are accepted in an image without SSH too, where no SSH provider exists to use them | Keep. A capability port would be a new private interface for no consumer | A provider declaration read by `crux_access_key_acceptable` |
 
 ## Declared limits
 

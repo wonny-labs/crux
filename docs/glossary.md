@@ -66,7 +66,7 @@ The Mbed TLS profile selects Mbed TLS for HTTPS.
 The Mbed profile and the Wolf profile are the two TLS and PSA profiles; the framework's `native_sim` scenarios use the Mbed TLS modules.
 
 **Mbed profile, Wolf profile.** The two sets of TLS and PSA libraries a composition can select: Mbed TLS with TF-PSA-Crypto, or wolfSSL with wolfPSA.
-SSH is available on the Wolf profile only.
+SSH needs the Wolf profile, or the Experimental pairing of Mbed TLS with wolfCrypt for SSH ([ADR-0034](decisions/0034-mbed-tls-with-wolfcrypt-for-ssh.md)).
 See the [management glossary](management-glossary.md) and [Secure management in a product](management-in-a-product.md).
 
 ## Framework and build configurations
