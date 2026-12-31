@@ -96,7 +96,7 @@ The framework has two, each with a CI build job named after it, its own row in t
 `tests/framework/fixture/image/budgets/limits.json`, and a row in the [capabilities](framework/capabilities.md#build-configurations) table:
 
 - `base`: the image with web management, the serial command line, time synchronisation and health supervision, and no
-  application. It has no SSH, which cannot share an image with web management at the pinned Zephyr. Products build on it
+  application. It has no SSH. Products build on it
   and testers run it.
 - `minimal`: a build check of Crux and Zephyr alone, with no framework service, and the first build a new board must pass (specification 8.1, D13).
 

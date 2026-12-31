@@ -499,9 +499,10 @@ They are not the audit record.
 
 ## SSH and SFTP
 
-`CONFIG_CRUX_FRAMEWORK_SSH` (on by default when Crux's `CONFIG_CRUX_SSH` is on) adds SSH and SFTP. Only the Wolf
-profile can carry it, so an image with SSH has no web management, and wolfSSL, wolfPSA and wolfSSH are
-GPL-3.0-or-later or commercial. A product builds it as [the template says](../../templates/product/README.md#serve-ssh-and-sftp).
+`CONFIG_CRUX_FRAMEWORK_SSH` (on by default when Crux's `CONFIG_CRUX_SSH` is on) adds SSH and SFTP. On the Wolf
+profile an image with SSH has no web management. Beside Mbed TLS it has web management too (Experimental, see the
+last point below). wolfSSL and wolfSSH are GPL-3.0-or-later or commercial, and so is wolfPSA, which is linked on the
+Wolf profile only. A product builds it as [the template says](../../templates/product/README.md#serve-ssh-and-sftp).
 
 - **Start.** The `ssh` step follows the command line step: with SFTP it starts the [file area](#file-area), unless an
   earlier step did, and then the server on `CONFIG_CRUX_SSH_PORT` (default 22); the other settings are the `CONFIG_CRUX_SSH_*` symbols

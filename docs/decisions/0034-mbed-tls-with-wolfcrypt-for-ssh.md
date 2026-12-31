@@ -1,6 +1,6 @@
 # ADR-0034: Mbed TLS with wolfCrypt for SSH in one image
 
-Status: **Accepted** by the owner on 31 December 2026, as recommended (X1 to X5), **Experimental**. It amends decision D5 of the [secure management design](../plans/secure-management-design.md#decisions) and the scope of [ADR-0033](0033-ssh-start-as-a-composition-interface.md). Both keep their text; this record says what changes.
+Status: **Accepted** by the owner on 31 December 2026, as recommended (X1 to X5), **Experimental**. It amends decision D5 of the [secure management design](../plans/secure-management-design.md#decisions) and the scope of [ADR-0033](0033-ssh-start-as-a-composition-interface.md). D5 keeps its wording and gets one added sentence (X1). ADR-0033 keeps its text. This record says what changes.
 
 **Reader:** Crux maintainers and anyone who builds a product with HTTPS and SSH. **Decision:** one image may have HTTPS, SSH and SFTP on Zephyr v4.5.0. Mbed TLS provides TLS and the PSA Crypto API, and wolfSSH uses wolfCrypt, the cryptography part of wolfSSL, without wolfSSL's TLS layer. **Main risk:** AES outside SSH stays table-based, which X4 accepts only while the profile is Experimental.
 
@@ -26,7 +26,7 @@ Status: **Accepted** by the owner on 31 December 2026, as recommended (X1 to X5)
 
 | Code | Decision | Reason |
 | --- | --- | --- |
-| X1 | D5 of the secure management design gets this addition: "One profile may pair Mbed TLS, as the only TLS stack, with wolfCrypt for SSH." The profile is still chosen at build time, and SSH in an image with two TLS stacks stays refused. | Of the evaluated options for v4.5.0, only B has SFTP and needs no Zephyr patch. |
+| X1 | D5 of the secure management design gets this addition: "One profile may pair Mbed TLS, as the only TLS stack, with wolfCrypt for SSH." The profile is still chosen at build time, and SSH in an image with two TLS stacks stays refused. | Of the evaluated options for v4.5.0, B and E have SFTP and need no Zephyr patch. E is rejected, because it has two TLS stacks. |
 | X2 | A first start creates an ECDSA P-256 host key in this profile. A stored key keeps its type. | TF-PSA-Crypto cannot generate Ed25519. The rejected alternative, generating it in wolfCrypt, would put a wolfSSL call behind the credential store, which uses PSA only. |
 | X3 | The build refuses remote syslog in this profile until it has a transport on Zephyr's TLS sockets. | Its only transport uses wolfSSL's TLS layer, which this profile removes. |
 | X4 | Table-based AES in HTTPS and in the credential store is accepted **only while this profile is Experimental**. Exit condition: before it becomes Supported, both use hardware AES or a cipher that is not table-based, or the owner decides again. | Every Mbed TLS image has this exposure today, and a client that is not logged in cannot choose what the store encrypts. This is a judgement, not a measurement. |
@@ -54,7 +54,7 @@ Status: **Accepted** by the owner on 31 December 2026, as recommended (X1 to X5)
 - An SSH image that moves from the Wolf profile to this one loses constant-time AES for its credential store (X4).
 - A factory reset does not change the key type of a stored host key. A new credential store gets a P-256 key, so SSH clients that knew an Ed25519 key of the device warn.
 - wolfSSL and wolfSSH stay GPL-3.0-or-later or commercial ([product dependencies](../product-dependencies.md)). This record decides nothing about the licence, and no default CI job fetches or builds this profile.
-- [`scripts/test-ssh-mbedtls.sh`](../../scripts/test-ssh-mbedtls.sh) tests the profile on `native_sim` ([results and limits](../ssh-integrated-image.md#the-image-on-mbed-tls)). Nothing has run on a board.
+- [`scripts/test-ssh-mbedtls.sh`](../../scripts/test-ssh-mbedtls.sh) tests the profile on `native_sim` ([results and limits](../ssh-integrated-image.md#the-image-on-mbed-tls)). It was not built for or run on a board.
 - Decide again if issue #815 is met, or if the maintenance of Mbed TLS's TLS code ends.
 
 ## Decisions taken
