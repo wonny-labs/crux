@@ -1575,7 +1575,8 @@ class FrameworkAdapterSupervision(unittest.TestCase):
         # Changing this set changes what the boundary lets through: it is a reviewed change of
         # this test, of docs/framework/composition-zone.md and of the pull request that justifies it.
         self.assertEqual(
-            {"zephyr/kernel.h", "zephyr/net/sntp.h"} | self.SUPERVISION,
+            {"zephyr/kernel.h", "zephyr/net/sntp.h", "zephyr/drivers/flash.h", "zephyr/storage/flash_map.h"}
+            | self.SUPERVISION,
             set(check_boundary.FRAMEWORK_OS_ZEPHYR_HEADERS),
         )
         self.assertIsInstance(check_boundary.FRAMEWORK_OS_ZEPHYR_HEADERS, frozenset)
