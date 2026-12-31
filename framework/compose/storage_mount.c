@@ -46,12 +46,19 @@ static int files_path(char *path, size_t capacity)
     return (length > 0 && (size_t)length < capacity) ? 0 : -1;
 }
 
-#ifdef CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP
+/* Two images may mount the volume only through the framework: one that keeps it, and one with the
+ * reset record, whose check comes before every mount and format (reset_report.h). */
+#if defined(CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP)
+#define ONLY_MOUNT "CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP"
+#elif defined(CONFIG_CRUX_FRAMEWORK_RESET_RECORD)
+#define ONLY_MOUNT "CONFIG_CRUX_FRAMEWORK_RESET_RECORD"
+#endif
+#ifdef ONLY_MOUNT
 #if DT_NODE_HAS_COMPAT(STORAGE_NODE, zephyr_fstab_littlefs)
 /* Zephyr's LittleFS mount formats a volume that it cannot read, unless the entry says no-format. */
 _Static_assert(DT_PROP(STORAGE_NODE, no_format),
-               "CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP needs the property no-format in the devicetree "
-               "entry crux_framework_storage");
+               ONLY_MOUNT " needs the property no-format in the devicetree entry "
+                          "crux_framework_storage");
 /* Another entry on the same partition is a second file system object over the same blocks. Its
  * mount, which may be Zephyr's automount before the framework starts, could format or damage the
  * volume. */
@@ -59,14 +66,24 @@ _Static_assert(DT_PROP(STORAGE_NODE, no_format),
     _Static_assert(                                                                                \
         DT_SAME_NODE(node, STORAGE_NODE) ||                                                        \
             !DT_SAME_NODE(DT_PHANDLE(node, partition), DT_PHANDLE(STORAGE_NODE, partition)),       \
-        DT_NODE_PATH(node) " is on the partition of the volume that "                              \
-                           "CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP keeps");
+        DT_NODE_PATH(node) " is on the partition of the volume that " ONLY_MOUNT " protects");
 DT_FOREACH_STATUS_OKAY(zephyr_fstab_littlefs, NOT_ON_THE_VOLUME)
 #elif !DT_NODE_HAS_COMPAT(STORAGE_NODE, crux_fstab_reliance_edge) &&                               \
     defined(CONFIG_FS_FATFS_MOUNT_MKFS)
 /* The FAT mount formats a disk without a file system, and the devicetree entry cannot forbid it. */
+#ifdef CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP
 #error "CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP excludes CONFIG_FS_FATFS_MOUNT_MKFS for a FAT volume"
+#else
+#error "CONFIG_CRUX_FRAMEWORK_RESET_RECORD excludes CONFIG_FS_FATFS_MOUNT_MKFS for a FAT volume"
 #endif
+#endif
+#endif
+
+#ifdef CONFIG_CRUX_FRAMEWORK_RESET_RECORD
+/* Zephyr mounts such an entry before the framework starts, so before the check of the record. */
+_Static_assert(!DT_PROP(STORAGE_NODE, automount),
+               "CONFIG_CRUX_FRAMEWORK_RESET_RECORD excludes the property automount in the "
+               "devicetree entry crux_framework_storage");
 #endif
 
 /* The framework of an image that keeps the volume has no call that could format it. */

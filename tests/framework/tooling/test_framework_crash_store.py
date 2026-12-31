@@ -147,14 +147,13 @@ class Wiring(unittest.TestCase):
         self.assertLess(reset.index("return MANAGEMENT_PORT_ERR_STEP_FAILED;", close),
                         reset.index("erase_kept_ram()"))
         # In every image with Access, as the other roots.
-        removal = function_body(self.access,
-                                "management_port_status_t crux_framework_mgmt_port_factory_reset(")
-        crashes = removal.index("!crux_framework_root_reset(STORAGE_PORT_CRASHES_ROOT)")
+        removal = function_body(c_code(read("framework/src/reset_erase.c")),
+                                "reset_erase_stop_t crux_framework_reset_erase(")
+        crashes = removal.index("STORAGE_PORT_CRASHES_ROOT")
         self.assertGreater(crashes, removal.index("STORAGE_PORT_LOGS_ROOT"))
-        self.assertLess(crashes, removal.index("crux_credential_erase_accounts()"))
-        self.assertLess(crashes, removal.index("CONFIG_SETTINGS_FILE"))
-        opening = removal.rfind("#if", 0, crashes)
-        self.assertTrue(opening < 0 or "#endif" in removal[opening:crashes])
+        self.assertLess(crashes, removal.index("port->remove_settings("))
+        self.assertLess(crashes, removal.index("port->erase_store("))
+        self.assertNotIn("#if", removal)
 
     def test_a_planned_reset_ends_the_store_so_that_it_is_no_attempt(self):
         planned = function_body(self.code, "void crux_framework_control_planned_reset(void)")

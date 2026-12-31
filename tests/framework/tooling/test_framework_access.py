@@ -395,8 +395,8 @@ STORAGE_SCENARIO = "tests/framework/storage"
 class ConfigurationSaving(unittest.TestCase):
     """Gap C22: with a Settings File selection of Crux Configuration, the composition zone calls
     crux_config_zephyr_init() from <crux/configuration_zephyr.h> after the volume is mounted and its
-    roots are bound, before the application's init loads a parameter and before the configuration
-    service starts. FatFs images have no Settings File selection and keep the interim state of C4."""
+    roots are bound and after the credential store, where a reset by the input ends the start, before the
+    application's init loads a parameter and before the configuration service starts. FatFs images have no Settings File selection and keep the interim state of C4."""
 
     def test_the_zone_initialises_saving_only_with_a_settings_file_selection(self):
         code = c_code(read("framework/compose/access_start.c"))
@@ -408,7 +408,9 @@ class ConfigurationSaving(unittest.TestCase):
         init = core.index("crux_config_zephyr_init()")
         self.assertGreater(init, core.index("crux_framework_storage_port_store_bind()"))
         self.assertGreater(init, core.index("crux_framework_storage_port_app_bind("))
-        self.assertLess(init, core.index("crux_credential_start("))
+        self.assertGreater(init, core.index("crux_credential_start("))
+        # An unusable store ends the core part only after saving has started, as before.
+        self.assertLess(init, core.index('failed("credential store")'))
         guard = core.rfind("#ifdef CONFIG_CRUX_CONFIGURATION_SETTINGS_PROVIDER", 0, init)
         self.assertGreater(guard, core.rfind("#endif", 0, init))
 

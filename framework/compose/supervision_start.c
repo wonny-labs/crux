@@ -105,6 +105,10 @@ static const text_source_t sources[] = {
 static const text_source_t ssh_source = crux_framework_status_ssh;
 #endif
 
+#ifdef CONFIG_CRUX_FRAMEWORK_RESET_RECORD
+static const text_source_t reset_source = crux_framework_status_reset;
+#endif
+
 static crux_status_t read_text(void *context, crux_mgmt_status_value_t *out)
 {
     const text_source_t *source = (const text_source_t *)context;
@@ -174,6 +178,10 @@ static const crux_mgmt_status_item_t framework_items[] = {
     /* How the TLS certificate started: stored, made at boot, refused or not started (section 5.5).
      */
     TEXT_ITEM("device.certificate", 6),
+#endif
+#ifdef CONFIG_CRUX_FRAMEWORK_RESET_RECORD
+    /* The last factory reset or full erase (section 5.7). */
+    {"device.reset", CRUX_MGMT_STATUS_PERMISSION_READ, read_text, (void *)&reset_source},
 #endif
 };
 

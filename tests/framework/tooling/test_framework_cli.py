@@ -135,7 +135,10 @@ class PortAndZone(unittest.TestCase):
         # SSH, in an image on the Wolf profile, comes right after the command line, whose registry
         # it needs (test_framework_ssh.py). The file area, in an image whose SSH step does not start
         # it, comes before the command line, whose commands may use it (test_framework_file_area.py).
-        self.assertEqual(["clock", "supervisor", "storage access", "app init", "web management",
+        # The check of the reset record and the reset input, in an image that has them, come before the
+        # volume is mounted (test_framework_reset_input.py).
+        self.assertEqual(["clock", "supervisor", "reset record", "reset input", "storage access",
+                          "app init", "web management",
                           "file area", "command line", "ssh", "time synchronisation", "start prerequisites",
                           "application"],
                          names)

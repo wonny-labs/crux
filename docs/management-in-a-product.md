@@ -345,6 +345,7 @@ The example is the function `crux_native_management_ssh_add_keys` in [`tests/nat
 
 A factory reset returns a device to first-account setup, for example after a lost administrator password.
 Crux gives the erase, and the product gives the trigger and the code that uses it.
+A product on the framework needs no code of its own for the erase: it uses the command or the [reset input](framework/capabilities.md#factory-reset-by-a-physical-input) of the framework.
 
 **Before you start:** the image has `CONFIG_CRUX_ACCESS` and `CONFIG_REBOOT`, and the composition code links `crux::credential_store_zephyr`.
 

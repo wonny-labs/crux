@@ -107,8 +107,11 @@ name and result of each:
 1. clock: the Crux monotonic clock answers; a failure stops startup. With health supervision, the reset cause is read
    once and cleared, the retained region is read, and the boot counter decides normal boot or safe mode.
 2. supervisor: the supervisor thread arms the Crux System watchdog with one timeout and supervises every later step.
+   With the [reset record](design/framework-spec.md#57-reset-record), a step `reset record` follows and decides
+   whether the volume may be mounted; with `CONFIG_CRUX_FRAMEWORK_RESET_INPUT`, the step `reset input` then reads the
+   input of the product.
 3. storage access: the storage mount, the roots of the credential store and of the application's data,
-   configuration saving, the credential store and Access, then, with web management, the TLS certificate (the
+   the credential store, configuration saving and Access, then, with web management, the TLS certificate (the
    core part of `framework/src/management_port.h`). With `CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS`, the step then
    applies the saved or the default IPv4 address, or starts the DHCP client when DHCP is saved. After a failed core
    part, an image with DHCP applies the default address, which stops the client that Zephyr started, and so does an

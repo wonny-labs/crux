@@ -101,6 +101,10 @@ typedef struct {
      * returned success, so that the framework gives the thread its task watchdog channel (gap C8).
      * NULL for none. */
     void (*thread_started)(management_port_thread_t thread);
+    /* Called in the core part once the credential store has started or refused to, before
+     * configuration saving and Access, with whether the store is usable. False ends the core part
+     * there: the volume was erased (reset_input.h). NULL for none. */
+    bool (*store_started)(bool usable);
     /* True: the core part also binds the application data root
      * (crux_framework_storage_port_app_bind()), with the byte limit app_root_max_bytes (gap C15).
      */
@@ -221,6 +225,16 @@ bool crux_framework_mgmt_port_presence_known(void);
  * erase failed, or MANAGEMENT_PORT_ERR_NOT_READY before the core part.
  */
 management_port_status_t crux_framework_mgmt_port_factory_reset(void);
+
+/*
+ * The erase alone (reset_erase.h), which the call above runs once saving has ended, and which the
+ * reset input runs in the core part, where nothing has started yet that could write. With
+ * whole_store the whole credential store goes with the device identity, for a store whose accounts
+ * cannot be erased apart because it is unusable. The device must restart afterwards, whatever the
+ * result: MANAGEMENT_PORT_OK, MANAGEMENT_PORT_ERR_STORAGE when an entry could not be removed (the
+ * accounts are as they were), or MANAGEMENT_PORT_ERR_STEP_FAILED when the store's erase failed.
+ */
+management_port_status_t crux_framework_mgmt_port_reset_erase(bool whole_store);
 
 /*
  * Withdraw the parameters of a table that the services part gave to the configuration service, once

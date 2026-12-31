@@ -219,16 +219,19 @@ class Zone(unittest.TestCase):
 
     def test_a_factory_reset_removes_the_transferred_files_before_the_account_erase(self):
         code = c_code(read("framework/compose/access_start.c"))
-        reset = function_body(code,
-                              "management_port_status_t crux_framework_mgmt_port_factory_reset(")
         # Both roots in every image with Access, not only in an image with SFTP: an earlier image on
-        # the same volume can have left files (the host test test_root_clear.c runs the rule).
-        app = reset.index("!crux_framework_root_reset(STORAGE_PORT_APP_ROOT)")
-        files = reset.index("!crux_framework_root_reset(STORAGE_PORT_FILES_ROOT)")
+        # the same volume can have left files (the host tests test_root_clear.c and test_reset_erase.c
+        # run the rules).
+        reset = function_body(c_code(read("framework/src/reset_erase.c")),
+                              "reset_erase_stop_t crux_framework_reset_erase(")
+        app = reset.index("STORAGE_PORT_APP_ROOT")
+        files = reset.index("STORAGE_PORT_FILES_ROOT")
         self.assertLess(app, files)
-        self.assertLess(files, reset.index("crux_credential_erase_accounts()"))
-        self.assertFalse(guarded(reset, files, "CONFIG_CRUX_SSH_SFTP"))
+        self.assertLess(files, reset.index("port->erase_store("))
+        self.assertNotIn("#if", reset)
         self.assertNotIn("file_area", reset)
+        self.assertRegex(code, r"reset_erase_port_t reset_erase = \{crux_framework_root_reset, remove_settings,\s*"
+                               r"erase_store\};")
         # The removal itself is the portable root_clear.c, tested on the host (test_root_clear.c).
         self.assertNotIn("crux_file_remove_at(", code)
         self.assertIn('"../src/root_clear.h"', code)

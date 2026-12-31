@@ -30,6 +30,8 @@
 #include "../src/file_area_port.h"
 #include "../src/framework_events.h"
 #include "../src/management_port.h"
+#include "../src/reset_erase.h"
+#include "../src/reset_report.h"
 #include "../src/root_clear.h"
 #include "../src/storage_port.h"
 
@@ -103,6 +105,7 @@ static const crux_security_event_project_id_t framework_events[] = {
     {FRAMEWORK_EVENT_LOG_CHANGED, "log.setting_changed", CRUX_SECURITY_EVENT_CHANGE},
     {FRAMEWORK_EVENT_LOG_CLEARED, "log.files_cleared", CRUX_SECURITY_EVENT_CHANGE},
     {FRAMEWORK_EVENT_CRASH_CLEARED, "crash.files_cleared", CRUX_SECURITY_EVENT_CHANGE},
+    {FRAMEWORK_EVENT_RESET_REPORTED, "device.reset_reported", CRUX_SECURITY_EVENT_CHANGE},
 };
 
 static void note(crux_log_level_t level, const char *text)
@@ -240,15 +243,74 @@ static management_port_status_t failed_storage(const char *step)
     return MANAGEMENT_PORT_ERR_STORAGE;
 }
 
-#ifdef CONFIG_SETTINGS_FILE
-/* A settings file that is gone afterwards: removed, or never there. */
-static bool unlinked(const char *path)
+/* The calls of the erase (reset_erase.h). */
+static bool remove_settings(bool temporary)
 {
-    const int result = fs_unlink(path);
+#ifdef CONFIG_SETTINGS_FILE
+    const int result =
+        fs_unlink(temporary ? CONFIG_SETTINGS_FILE_PATH ".cmp" : CONFIG_SETTINGS_FILE_PATH);
 
     return result == 0 || result == -ENOENT;
-}
+#else
+    (void)temporary;
+    return true;
 #endif
+}
+
+static bool erase_store(bool whole)
+{
+    const crux_credential_result_t erase =
+        whole ? crux_credential_erase() : crux_credential_erase_accounts();
+
+    if (erase != CRUX_CREDENTIAL_OK) {
+        char text[CRUX_LOG_TEXT_MAX];
+
+        (void)snprintf(text, sizeof text, "factory reset: account erase failed result=%d",
+                       (int)erase);
+        note(CRUX_LOG_ERROR, text);
+        return false;
+    }
+    return true;
+}
+
+/* The four directories are emptied with the file system's own calls in every image with Access,
+ * also when this image did not bind them (no application, file area, file log or crash records): an
+ * earlier image on the same volume can have left entries there, of any type. A directory that is
+ * not on the volume is not created; one that cannot be read or emptied fails the reset before the
+ * accounts are erased. At most ROOT_CLEAR_ENTRIES_MAX entries go from each directory
+ * (root_clear.h). */
+static const reset_erase_port_t reset_erase = {crux_framework_root_reset, remove_settings,
+                                               erase_store};
+
+management_port_status_t crux_framework_mgmt_port_reset_erase(bool whole_store)
+{
+    switch (crux_framework_reset_erase(&reset_erase, whole_store)) {
+    case RESET_ERASE_DONE:
+        note(CRUX_LOG_WARN,
+             whole_store
+                 ? "factory reset: application data and the whole credential store removed"
+                 : "factory reset: application data removed, accounts erased, identity kept");
+        return MANAGEMENT_PORT_OK;
+    case RESET_ERASE_APPLICATION:
+        note(CRUX_LOG_ERROR, "factory reset: the application data could not be removed");
+        break;
+    case RESET_ERASE_FILE_AREA:
+        note(CRUX_LOG_ERROR, FILE_AREA_NOT_REMOVED);
+        break;
+    case RESET_ERASE_LOGS:
+        note(CRUX_LOG_ERROR, "factory reset: the log files could not be removed");
+        break;
+    case RESET_ERASE_CRASHES:
+        note(CRUX_LOG_ERROR, "factory reset: the crash records could not be removed");
+        break;
+    case RESET_ERASE_SETTINGS:
+        note(CRUX_LOG_ERROR, "factory reset: the settings file could not be removed");
+        break;
+    default:
+        return MANAGEMENT_PORT_ERR_STEP_FAILED;
+    }
+    return MANAGEMENT_PORT_ERR_STORAGE;
+}
 
 management_port_status_t crux_framework_mgmt_port_factory_reset(void)
 {
@@ -262,57 +324,14 @@ management_port_status_t crux_framework_mgmt_port_factory_reset(void)
                                             !saving_never_ready)) {
         return MANAGEMENT_PORT_ERR_STEP_FAILED;
     }
-    /* In an image with SSH the framework has stopped the server before this call, so no SFTP
-     * session holds or writes a file here (framework.c, factory_reset()). A console session stays
-     * open: a product command that writes the file area meanwhile can leave a file there or fail
-     * the reset. The four directories are emptied with the file system's own calls in every
-     * image with Access, also when this image did not bind them (no application, file area, file
-     * log or crash records): an earlier image on the same volume can have left entries there, of
-     * any type. A directory that is not on the volume is not created; one that cannot be read or
-     * emptied fails the reset before the accounts are erased. At most ROOT_CLEAR_ENTRIES_MAX
-     * entries go from each directory (root_clear.h). The storage worker may still list the data
-     * root meanwhile; it only reads, each LittleFS or FatFs call takes the file system's lock (Crux
-     * File requires CONFIG_FS_FATFS_REENTRANT), and the directory itself stays, so the worst is one
-     * wrong fullness reading before the device resets. */
-    if (!crux_framework_root_reset(STORAGE_PORT_APP_ROOT)) {
-        note(CRUX_LOG_ERROR, "factory reset: the application data could not be removed");
-        return MANAGEMENT_PORT_ERR_STORAGE;
-    }
-    /* The files of the file area, such as those sent over SFTP, go with the application data. */
-    if (!crux_framework_root_reset(STORAGE_PORT_FILES_ROOT)) {
-        note(CRUX_LOG_ERROR, FILE_AREA_NOT_REMOVED);
-        return MANAGEMENT_PORT_ERR_STORAGE;
-    }
-    /* The framework has stopped the file log before this call (framework.c, factory_reset()). */
-    if (!crux_framework_root_reset(STORAGE_PORT_LOGS_ROOT)) {
-        note(CRUX_LOG_ERROR, "factory reset: the log files could not be removed");
-        return MANAGEMENT_PORT_ERR_STORAGE;
-    }
-    /* A crash record can hold a password or a key. The framework has ended the store too. */
-    if (!crux_framework_root_reset(STORAGE_PORT_CRASHES_ROOT)) {
-        note(CRUX_LOG_ERROR, "factory reset: the crash records could not be removed");
-        return MANAGEMENT_PORT_ERR_STORAGE;
-    }
-#ifdef CONFIG_SETTINGS_FILE
-    /* The temporary first: a reset in between leaves the settings file, never a temporary alone
-     * (Crux docs/management-in-a-product.md, "Factory reset"). */
-    if (!unlinked(CONFIG_SETTINGS_FILE_PATH ".cmp") || !unlinked(CONFIG_SETTINGS_FILE_PATH)) {
-        note(CRUX_LOG_ERROR, "factory reset: the settings file could not be removed");
-        return MANAGEMENT_PORT_ERR_STORAGE;
-    }
-#endif
-    const crux_credential_result_t erase = crux_credential_erase_accounts();
-
-    if (erase != CRUX_CREDENTIAL_OK) {
-        char text[CRUX_LOG_TEXT_MAX];
-
-        (void)snprintf(text, sizeof text, "factory reset: account erase failed result=%d",
-                       (int)erase);
-        note(CRUX_LOG_ERROR, text);
-        return MANAGEMENT_PORT_ERR_STEP_FAILED;
-    }
-    note(CRUX_LOG_WARN, "factory reset: application data removed, accounts erased, identity kept");
-    return MANAGEMENT_PORT_OK;
+    /* The framework has stopped SSH, the file log and the crash record store before this call
+     * (framework.c, factory_reset()), so no SFTP session holds or writes a file. A console session
+     * stays open: a product command that writes the file area meanwhile can leave a file there or
+     * fail the reset. The storage worker may still list the data root; it only reads, each LittleFS
+     * or FatFs call takes the file system's lock (Crux File requires CONFIG_FS_FATFS_REENTRANT),
+     * and the directory itself stays, so the worst is one wrong fullness reading before the device
+     * resets. */
+    return crux_framework_mgmt_port_reset_erase(false);
 }
 
 management_port_status_t crux_framework_mgmt_port_withdraw(const void *parameters,
@@ -393,7 +412,7 @@ management_port_status_t crux_framework_mgmt_port_core_start(const management_po
         return failed("time");
     }
     const storage_port_status_t mounted =
-        crux_framework_storage_port_mount(STORAGE_PORT_IMAGE_POLICY);
+        crux_framework_reset_mount(STORAGE_PORT_IMAGE_POLICY);
 
     if (mounted != STORAGE_PORT_OK) {
         if (STORAGE_PORT_IMAGE_POLICY == STORAGE_PORT_KEEP_VOLUME &&
@@ -434,6 +453,16 @@ management_port_status_t crux_framework_mgmt_port_core_start(const management_po
                                                  config->crash_text_bytes) != STORAGE_PORT_OK) {
         note(CRUX_LOG_ERROR, "crash record root not bound: no crash record is stored");
     }
+
+    /* 2. The credential store. The reset by the input comes right after it, because the accounts go
+     * through the store, and before saving, Access and everything else that reads the volume. */
+    const crux_credential_result_t store =
+        crux_credential_start(STORAGE_PORT_STORE_ROOT_A, STORAGE_PORT_STORE_ROOT_B);
+    const bool store_usable = store == CRUX_CREDENTIAL_OK;
+
+    if (config->store_started != NULL && !config->store_started(store_usable)) {
+        return failed("factory reset");
+    }
 #ifdef CONFIG_CRUX_CONFIGURATION_SETTINGS_PROVIDER
     /* With a Settings File selection, configuration saving, once the volume is mounted and its
      * roots are bound, before the application's init loads a parameter and before the
@@ -450,10 +479,9 @@ management_port_status_t crux_framework_mgmt_port_core_start(const management_po
     }
 #endif
 
-    /* 2. The credential store, then Access with the product's roles. A store that is unusable
-     * ends here: nothing after it could keep a key or an account. */
-    if (crux_credential_start(STORAGE_PORT_STORE_ROOT_A, STORAGE_PORT_STORE_ROOT_B) !=
-        CRUX_CREDENTIAL_OK) {
+    /* Access with the product's roles. A store that is unusable ends here: nothing after it could
+     * keep a key or an account. */
+    if (!store_usable) {
         return failed("credential store");
     }
     copy_policy(config);

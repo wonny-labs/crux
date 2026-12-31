@@ -240,6 +240,11 @@ Known deviation (project-specific workaround; no external source), which no deli
 With `CONFIG_CRUX_FRAMEWORK_SSH`, the SSH transport of step 9 is a separate step, `ssh`, with the deadline `CONFIG_CRUX_FRAMEWORK_DEADLINE_SSH_MS`.
 With `CONFIG_CRUX_FRAMEWORK_FILE_AREA`, a separate step, `file area`, starts the [file area](../capabilities.md#file-area) before the command line; in an image with SFTP and without `CONFIG_CRUX_FRAMEWORK_UPDATE`, the `ssh` step starts it instead. The step `file area` runs with the deadline `CONFIG_CRUX_FRAMEWORK_DEADLINE_MANAGEMENT_MS`.
 
+With the partition of the [reset record](#57-reset-record), the step `reset record` runs between steps 2 and 3, and step 3 mounts nothing unless that check allows it.
+With `CONFIG_CRUX_FRAMEWORK_RESET_INPUT`, the step `reset input` follows it, with a deadline 12 s longer than the hold time, and step 4 carries out the reset that the input asked for, before Access starts (section 5.3).
+Both steps run in safe mode too.
+In every image the credential store starts before the saved settings are read, so that the reset removes the settings file before anything uses it.
+
 ```mermaid
 sequenceDiagram
     participant M as main()
@@ -520,7 +525,17 @@ Comparable mechanisms: U-Boot's boot count limit (`CONFIG_BOOTCOUNT_LIMIT`, `boo
   While a restart is being carried out the request is not taken: the command gives up after 3 s, the request is taken back, and the operator reads that this request erases nothing and that a factory reset accepted before it still runs. The security event carries the outcome of the request. A request typed during a restart that resets the device before the answer erases nothing and leaves no event.
   Practice label: project-specific, on Crux's documented rule that a composition can call `crux_reboot_work_once()` on a thread of its own.
   Removing a file frees its blocks on LittleFS and on an SD card without erasing them (assumption), so the erase method (file removal, block erase or discard, or erasure of an encryption key) is a product decision recorded at product readiness (RDY4).
-  A product may add a physical-presence input, such as a button held at boot; no unauthenticated serial command erases the device.
+  No unauthenticated serial command erases the device.
+- **Factory reset by a physical input** (Experimental, `CONFIG_CRUX_FRAMEWORK_RESET_INPUT`, off by default): the way back for a device whose last administrator password is lost.
+  The product gives the input and an indicator with `crux_framework_reset_input_set()`; the framework reads the input only while the device starts, before it mounts the volume and before any service or console runs.
+  - **Rule.** The input is held for `CONFIG_CRUX_FRAMEWORK_RESET_INPUT_HOLD_S` and released within 5 s of the signal to release it. Anything else changes nothing. The release keeps an input that is stuck from erasing the device at every start; an input that is only read at power-on was rejected for that reason.
+  - **Scope.** It removes what the command removes, in the same order and with the same code (`framework/src/reset_erase.h`), and keeps the device identity. It needs no stop of the application, of SSH or of the file log, because none of them runs yet.
+  - **Unusable credential store.** An image that may make its own identity erases the whole store, identity included. With `CONFIG_CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY` the reset removes nothing and ends as failed, because the device could not work without its identity; recovery is device preparation (section 5.5).
+  - **Volume not mounted.** Nothing is removed, and the reset ends as failed.
+  - **Power cut.** The accounts go last, so a cut leaves the old accounts in place, and the operator repeats the reset.
+  - **Limits.** Whoever reaches the input and the power supply can erase the device, so its place is a product decision. The erase has the deadline of the storage step.
+
+  Practice labels: a button held at power-on, with a signal for the moment to release it, is documented but optional (PLCnext "Resetting with reset type 2"; WAGO 750-8207 manual); an input read before any service, with the accounts erased after the settings, is documented but optional (Crux `docs/management-in-a-product.md`, "Factory reset"); the release within a time limit is project-specific.
 
 ### 5.4 Storage and configuration
 
@@ -531,6 +546,7 @@ Comparable mechanisms: U-Boot's boot count limit (`CONFIG_BOOTCOUNT_LIMIT`, `boo
 | Credentials on removable media | Whether the credential store may sit on a removable card is a product security decision | Product decision |
 | One mount, never format | The composition mounts the volume once with the keep policy and binds the roots; no service mounts on its own; the framework never formats, so a blank or foreign medium does not mount and its data stays untouched | D11 |
 | Network address | The framework applies the saved address, or the default of `CONFIG_NET_CONFIG_MY_IPV4_ADDR`, once at each boot and before anything opens a connection, and never while the device runs; HTTPS management listens on that address only, and an unusable saved set never stops the start. When DHCP is saved, in an image that offers it, the start does not wait for a lease, the lease sets the address while the device runs, and HTTPS management listens on every address ([behaviour](../capabilities.md#network-address)). A second interface has an address of its own, no gateway and, unless the product allows it, no management ([behaviour](../capabilities.md#second-network-port)) | Documented but optional (Crux [network settings service](../../network-settings-service.md) and its Zephyr apply port) |
+| Reset record | With the partition of section 5.7, nothing mounts or formats the volume before the check of the record, and nothing does when the check refuses it | Project-specific workaround |
 | Configuration saving | Crux's Settings File provider for any power-cut-safe file system (`CRUX_CONFIGURATION_SETTINGS_FILE_ANY_FS`) on the LittleFS volume of Crux's LittleFS File provider (`CRUX_FILE_LITTLEFS_BLK_DEV`, at the pin, [C4](framework-platform-gaps.md#c4-configuration-saving-needs-a-power-cut-safe-file-system)) | Established mechanism |
 
 The option `CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP` makes an image follow D11, with any file system: the framework contains no call that formats, and a volume that does not mount keeps every byte.
@@ -565,6 +581,7 @@ FatFs stays a selectable Crux File provider for other products, and a build with
 - A preparation image or a host tool (littlefs-python, littlefs-fuse) writes the volume and its layout, and the device makes and stores its TLS key and certificate (its device identity) during preparation.
 - Until such an image or tool exists, an image with `CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP=n` and `CONFIG_FILE_SYSTEM_MKFS=y` makes the volume at its first start; with Reliance Edge it also needs `CONFIG_CRUX_FS_RELIANCE_EDGE_FORMAT=y`.
   It formats the volume whenever its first mount fails, also after a temporary read error, so it must not stay on a device that leaves the preparation.
+  On a device with the reset record, this image needs the partition in its devicetree too: it then checks the record and writes "prepared" to both copies before it formats (section 5.7).
 - A normal boot makes no key, except in a development or reference build with the TLS identity option (section 7.1).
 - In any other build, a prepared volume without a device identity, or one whose identity's presence the boot cannot establish, puts the boot into safe mode, the status service and the serial log report the missing identity, and the recovery is device preparation again.
 - These two rules need a Crux setting that makes the TLS certificate start refuse a missing key or certificate and write nothing to the credential store: `require_existing_identity` of `crux_tls_certificate_options_t`, which is at the pin and which the framework sets with the option `CONFIG_CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY` (off by default; a product build sets it in the Product readiness stage, RDY4): on `CRUX_TLS_CERTIFICATE_ERR_NO_IDENTITY` the framework enters safe mode for this boot, logs "device identity missing: safe mode for this boot", and the status item `device.certificate` reads `identity missing` ([C9](framework-platform-gaps.md#c9-access-and-an-unusable-store)).
@@ -589,6 +606,48 @@ A board check early in the Reliability stage shows them, in a run that needs its
 One board has shown part of this, outside that check ([finding](../../evidence/framework/base-reset-buttons.md)):
 a reset by the SW1 button and one by the SW7 power-on reset button both read PIN, and the region survived SW1 and not SW7.
 It shows nothing about a WDOG1 reset, a software reset or a removal of the supply.
+
+### 5.7 Reset record
+
+A flash partition of its own, with the devicetree label `crux_framework_reset_record`, holds what the last factory reset or full erase of the device was, what started it and how it ended.
+It lies outside the volume, because a reset removes the volume's files and a full erase removes the volume.
+It holds no account, address, setting, file name or time.
+A product that wants it reserves the partition; `CONFIG_CRUX_FRAMEWORK_RESET_RECORD` then follows from the devicetree and has no switch, because one image without the check could mount or format a volume that the record protects.
+
+There are two copies, each with a sequence number and a CRC-32, in the first and the last erase page of the partition, which needs at least two pages of one size.
+A change goes to the older copy first and is read back before the other copy is touched; after a failed write the other copy stays as it is, so one good copy always remains.
+A record is **open** while a full erase is requested or has failed, and **closed** otherwise.
+This version of the framework carries out no full erase: it writes closed records only, and refuses the volume when it finds an open one that another image wrote.
+
+The check at each start decides from the two copies:
+
+| Case | Copies | Decision |
+|---|---|---|
+| S1 | Both blank: all `0x00` or all `0xFF` | Normal start; both are written as "none" |
+| S2 | One blank, one damaged | As S1: the first write was cut |
+| S3 | Both closed and equal | Normal start |
+| S4 | The newest is closed and is not "erase done"; the other is an older closed one, blank, damaged or unreadable | Normal start; the other copy is written again, and a failure of that write is only logged |
+| S5 | The newest is closed and the other is open, or the newest is "erase done" and the other is not | The other copy is written first; until that works, no mount and no format |
+| S6 | The newest is open | No mount, no format, the reset input is ignored |
+| S7 | No valid copy and not S1 or S2, or two valid copies that differ and have no order | No mount, no format, the reset input is ignored |
+
+In S6, in S7, and in S5 while the write fails, the volume stays unmounted: no login, no web management, no file area.
+**S7, and an S5 whose copy can never be written again, last until service repairs the partition**, although the data on the volume can be intact.
+A restart reads the partition again, because a read error can be temporary.
+This price is accepted because the record cannot tell then whether a full erase was requested, and mounting the volume could bring back data that the operator was told is gone.
+
+At the next start the serial log tells of an operation once, and when the services run, the security event `device.reset_reported` does.
+The record is marked as reported only after that event reached the log, so a power cut can repeat the report and never loses it.
+The status item `device.reset` shows the last operation, such as `reset 3 by input done`.
+
+Limits:
+
+- Only the last operation is kept, and there is no option that turns the record off.
+- The CRC finds damage, not forgery: a person who writes the partition can change the record.
+- Other content in the partition reads as damage (S7), so a device in the field can take this feature only when the partition is blank.
+- An image without the partition in its devicetree does not check it, and can still mount or format the volume.
+
+Practice labels: two copies with a sequence number and a CRC-32 are documented but optional ([update agent contract](../../update-agent-contract.md#zephyr-providers), the stores on a flash area); the case table, the content of the record and the missing switch are project-specific.
 
 ## 6. Update and security items
 
@@ -631,7 +690,7 @@ The [Access controls at the pin](framework-platform-gaps.md#access-controls-at-t
 | Failed logins (SEC5) | Crux Access delays further logins per source and per name after the free attempts and records each failure and delay as a security event; the framework keeps Crux's values unless the product sets its own, and adds no account lockout | Mandatory | Established mechanism (Crux Access contract) |
 | Production configuration (SEC6) | A product build refuses the development and test options of criterion 38 and has stack canaries and, where the SoC supports it, hardware stack protection | Mandatory | Established mechanism (Zephyr Kconfig) |
 | TLS policy (SEC7) | At least TLS 1.2, and only ECDHE or TLS 1.3 suites with authenticated encryption; at the pin the Crux web listener asks for TLS 1.3 alone with `TLS_AES_128_GCM_SHA256`, and the reference configuration's device key is ECDSA P-256; a product states its key type | Mandatory | Established mechanism (Crux web contract) |
-| Security event list (L1) | Login, logout and session expiry, account and role changes, configuration changes, changes of the file log's settings and the removal of the log files, the removal of the crash records, factory reset, update request and confirmation, safe-mode entry and a step of the wall time; Crux emits the Access, configuration, credential and reboot events, and the framework declares its own identifiers for the rest | Mandatory | Established mechanism (Crux security event contract) |
+| Security event list (L1) | Login, logout and session expiry, account and role changes, configuration changes, changes of the file log's settings and the removal of the log files, the removal of the crash records, factory reset and how the last one ended, update request and confirmation, safe-mode entry and a step of the wall time; Crux emits the Access, configuration, credential and reboot events, and the framework declares its own identifiers for the rest | Mandatory | Established mechanism (Crux security event contract) |
 | Audit persistence | With persistence on (section 7.1), the product chooses when events reach storage (for example at once for authentication failures and account changes, batched for others), weighing loss at a power cut against medium wear; persisted events have a size limit and rotate at it, both set by the product, so that they cannot fill the volume (section 5.4); persistence needs the Crux file store, which is at the pin (Experimental) and not yet adopted by the framework ([C17](framework-platform-gaps.md#c17-security-event-persistence)); timestamps come from unauthenticated SNTP ([threat model](framework-threat-model.md#4-threats), threat 10) | Product choice | Product decision (D16) |
 | Log files | `CONFIG_CRUX_FRAMEWORK_LOG_FILE` keeps the image's log on the volume (Experimental). Only a role with `log.read` reads the files, and the framework gives it to a role with `access.manage` alone; only `access.manage` changes the settings or removes the files; a size limit bounds them, and a factory reset removes them. The same holds for the last lines that `CONFIG_CRUX_LOG_FILE_KEEP` keeps in RAM over a reset: they reach a reader only through the files. They are neither encrypted nor protected against a change, and they do not replace the security events. The product reviews what its own code logs | Mandatory when the image has log files | Project-specific workaround (no external source) |
 | Network limits (A1) | Connections, backlog, sessions, request body and request deadline are build options with Crux's and Zephyr's defaults; a request rate limit needs a Crux change ([C18](framework-platform-gaps.md#c18-request-rate-limit)); device management runs in a lower priority band than the supervisor (section 7.4), so overload does not starve supervision | Mandatory | Established mechanism (Zephyr HTTP server; Crux Web and Access bounds) |
@@ -781,6 +840,8 @@ The last column names the decision or constraint that defines the option.
 | Application commands over SSH | allowed, refused | refused | `CONFIG_CRUX_FRAMEWORK_APP_COMMANDS_SSH`, only with the command line over SSH (section 3.2) | [C23](framework-platform-gaps.md#c23-module-commands-on-the-command-line) |
 | File area | on, off | off; always on with SFTP or the update commands | `CONFIG_CRUX_FRAMEWORK_FILE_AREA` ([file area](../capabilities.md#file-area)) | — |
 | Keep a volume that does not mount | on, off | on with a File provider on LittleFS over a whole disk or a partition of a flash disk, or on Reliance Edge; off otherwise | `CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP` (section 5.4) | D11 |
+| Reset record | on with the partition, else off | from the devicetree | `CONFIG_CRUX_FRAMEWORK_RESET_RECORD` (section 5.7) | D15 |
+| Factory reset by a physical input (Experimental) | on, off; hold time 5 to 30 s | off; 10 s, not measured | `CONFIG_CRUX_FRAMEWORK_RESET_INPUT` and `CONFIG_CRUX_FRAMEWORK_RESET_INPUT_HOLD_S`; the build needs the reset record, a volume that is kept and health supervision (section 5.3) | D15 |
 | Update commands (Experimental) | on, off | off | `CONFIG_CRUX_FRAMEWORK_UPDATE` ([update commands](../capabilities.md#update-commands)); a restart may cut an update that reports no progress for `CONFIG_CRUX_FRAMEWORK_UPDATE_STALL_S`, 10 to 3600 s, default 60 | [C10](framework-platform-gaps.md#c10-image-state) |
 | Most command modules | 1 to 64 | 16 | `CONFIG_CRUX_FRAMEWORK_CLI_MODULES_MAX`; the framework's own module counts | C23 |
 | Log files (Experimental) | on, off | on with a volume that is kept, settings in storage and deferred logging; off otherwise | `CONFIG_CRUX_LOG_FILE` builds the file log and `CONFIG_CRUX_FRAMEWORK_LOG_FILE` lets the framework run it ([log files](../capabilities.md#log-files)); an administrator can turn it off at runtime. The start leaves it off when the volume is smaller than all limits and `CONFIG_CRUX_FRAMEWORK_STORAGE_RESERVE_BYTES` together | — |

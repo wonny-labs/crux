@@ -14,9 +14,15 @@
  *                   and decides normal boot or safe mode (sections 5.1 and 5.2).
  *   supervisor (2)  with health supervision: the supervisor thread, which arms the hardware
  *                   watchdog with the one timeout T (gap C3) and supervises the steps after it.
+ *   reset record    with the partition crux_framework_reset_record: the check of the record, before
+ *                   anything mounts or formats the volume (reset_report.h).
+ *   reset input     with CONFIG_CRUX_FRAMEWORK_RESET_INPUT: whether a person asks for a factory
+ *                   reset (reset_input.h). Not skipped in safe mode, because it is the way back
+ *                   for a device whose passwords are lost.
  *   storage access (3, 4)  security events, the realtime clock, the storage mount and the two
  *                   roots of the credential store, the application data root when there is an
- *                   application, configuration saving, the credential store and Access, then,
+ *                   application, the credential store, the factory reset that the reset input
+ *                   asked for, which ends in a restart, configuration saving and Access, then,
  *                   with web management, the TLS certificate (management_port.h, core part).
  *                   With network settings the framework then applies the saved or the default
  *                   address to the interface (network_settings_start.h).
@@ -55,7 +61,7 @@
  *   application (12)  with health supervision: unless held, the activation of the application's
  *                   channels and its start, on the application thread; startup supervision ends
  *                   when start returns, or when the step decides not to call it.
- * Each step from storage access on has a software deadline (Kconfig), which the supervisor
+ * Each step after the supervisor has a software deadline (Kconfig), which the supervisor
  * enforces. Without an application the two management steps run one after the other. The network
  * interface has its static address before main() (the Zephyr network configuration library, which
  * does not wait for the link); with network settings that is the default address, which the storage
@@ -89,6 +95,14 @@
 #include "management_port.h"
 #include "service_progress.h"
 
+#ifdef CONFIG_CRUX_FRAMEWORK_RESET_RECORD
+#include "reset_record.h"
+#include "reset_report.h"
+#endif
+#ifdef CONFIG_CRUX_FRAMEWORK_RESET_INPUT
+#include "reset_hold.h"
+#include "reset_input.h"
+#endif
 #include "storage_port.h"
 #include <crux/app_management.h>
 #include <crux/security_event.h>
@@ -220,6 +234,12 @@ _Static_assert((int)CRUX_APP_STOP_FAULT == (int)APP_STOP_FAULT &&
  * connection, such as a password check, a key exchange or a command that waits for the volume. A
  * starting value, not measured. */
 #define ALARM_SSH_MS 60000u
+#endif
+#ifdef CONFIG_CRUX_FRAMEWORK_RESET_INPUT
+/* The longest that the hold rule takes, and 5 s for a slow input and the write of the record. */
+#define DEADLINE_RESET_INPUT_MS                                                                    \
+    ((uint32_t)CONFIG_CRUX_FRAMEWORK_RESET_INPUT_HOLD_S * 1000u + RESET_HOLD_GRACE_MS +            \
+     RESET_HOLD_RELEASE_MS + 5000u)
 #endif
 #define DEADLINE_INIT_MS ((uint32_t)CONFIG_CRUX_FRAMEWORK_DEADLINE_INIT_MS)
 #define DEADLINE_APPLICATION_MS ((uint32_t)CONFIG_CRUX_FRAMEWORK_DEADLINE_APP_MS)
@@ -1246,6 +1266,59 @@ static int start_after_events(void)
 #define start_after_events crux_framework_compose_reboot_start
 #endif
 
+#if defined(CONFIG_CRUX_FRAMEWORK_REBOOT) || defined(CONFIG_CRUX_FRAMEWORK_RESET_INPUT)
+/* What a password or a key can still be in: the RAM that a reset keeps. False when a part of it was
+ * not erased. The factory reset then goes on, because a memory that fails for good must not block
+ * it, and ends as failed. */
+static bool erase_kept_ram(void)
+{
+    bool erased = true;
+
+#ifdef CONFIG_CRUX_FRAMEWORK_LOG_FILE
+    if (crux_log_file_erase_kept() != CRUX_OK) {
+        say(CRUX_LOG_ERROR, "factory reset: log lines in RAM not erased, cut the power");
+        erased = false;
+    }
+#endif
+#ifdef CONFIG_CRUX_FRAMEWORK_CRASH_RECORD
+    if (!crux_framework_crash_port_erase()) {
+        say(CRUX_LOG_ERROR, "factory reset: crash record in RAM not erased, cut the power");
+        erased = false;
+    }
+#endif
+    return erased;
+}
+#endif
+
+#ifdef CONFIG_CRUX_FRAMEWORK_RESET_INPUT
+static bool reset_input_erase(bool whole_store)
+{
+    return crux_framework_mgmt_port_reset_erase(whole_store) == MANAGEMENT_PORT_OK;
+}
+
+/* The marker makes it an operator's restart, which does not count as a fault reset. */
+static void reset_input_restart(void)
+{
+    crux_framework_recovery_marker(true);
+    (void)crux_system_reset();
+    crux_framework_recovery_marker(false);
+}
+
+static bool reset_input_store_started(bool usable)
+{
+    static const reset_input_port_t port = {
+#ifdef CONFIG_CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY
+        .prepared_identity = true,
+#endif
+        .erase_ram = erase_kept_ram,
+        .erase_volume = reset_input_erase,
+        .restart = reset_input_restart,
+    };
+
+    return crux_framework_reset_input_store(&port, usable);
+}
+#endif
+
 static management_port_config_t management_config(void)
 {
     management_port_config_t config = {
@@ -1296,6 +1369,9 @@ static management_port_config_t management_config(void)
 #endif
 #ifdef SERVICE_PROGRESS_ON
     config.thread_started = management_thread_started;
+#endif
+#ifdef CONFIG_CRUX_FRAMEWORK_RESET_INPUT
+    config.store_started = reset_input_store_started;
 #endif
     return config;
 }
@@ -1394,6 +1470,9 @@ static int phase_storage_and_access(void)
     const management_port_status_t status = crux_framework_mgmt_port_core_start(&config);
 
     core_started = status == MANAGEMENT_PORT_OK;
+#ifdef CONFIG_CRUX_FRAMEWORK_RESET_INPUT
+    crux_framework_reset_input_close();
+#endif
 #ifdef CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS
     /* The volume and configuration saving are ready, and nothing listens or connects yet. In safe
      * mode too: the operator reaches the device at the address that it had. After a failed core
@@ -1518,6 +1597,12 @@ static int phase_management(void)
 #ifdef CONFIG_CRUX_FRAMEWORK_MANAGEMENT
     set_health(SERVICE_WEB, status == MANAGEMENT_PORT_OK ? SERVICE_HEALTHY : SERVICE_FAILED);
 #endif
+#endif
+#ifdef CONFIG_CRUX_FRAMEWORK_RESET_RECORD
+    /* The events run, and the reboot thread, which also writes the record, does not yet. */
+    if (management_services_started) {
+        crux_framework_reset_report();
+    }
 #endif
 #ifdef CONFIG_CRUX_FRAMEWORK_UPDATE_HEALTH_CONFIRM
     /* When the services did not start, neither did the agent. It tells whether the image is on
@@ -1663,6 +1748,12 @@ static const startup_step_t steps[] = {
     {{"clock", phase_clock, true}, 0u, NULL},
 #ifdef CONFIG_CRUX_FRAMEWORK_SUPERVISION
     {{"supervisor", phase_supervisor, false}, 0u, NULL},
+#endif
+#ifdef CONFIG_CRUX_FRAMEWORK_RESET_RECORD
+    {{"reset record", crux_framework_reset_record_step, false}, DEADLINE_MANAGEMENT_MS, NULL},
+#endif
+#ifdef CONFIG_CRUX_FRAMEWORK_RESET_INPUT
+    {{"reset input", crux_framework_reset_input_step, false}, DEADLINE_RESET_INPUT_MS, NULL},
 #endif
 #ifdef CONFIG_CRUX_FRAMEWORK_ACCESS
     {{"storage access", phase_storage_and_access, false}, DEADLINE_MANAGEMENT_MS, NULL},
@@ -1965,28 +2056,6 @@ void crux_framework_control_image_health(image_health_inputs_t *inputs)
 }
 #endif
 
-/* What a password or a key can still be in: the RAM that a reset keeps. False when a part of it was
- * not erased. The factory reset then goes on, because a memory that fails for good must not block
- * it, and ends as failed. */
-static bool erase_kept_ram(void)
-{
-    bool erased = true;
-
-#ifdef CONFIG_CRUX_FRAMEWORK_LOG_FILE
-    if (crux_log_file_erase_kept() != CRUX_OK) {
-        say(CRUX_LOG_ERROR, "factory reset: log lines in RAM not erased, cut the power");
-        erased = false;
-    }
-#endif
-#ifdef CONFIG_CRUX_FRAMEWORK_CRASH_RECORD
-    if (!crux_framework_crash_port_erase()) {
-        say(CRUX_LOG_ERROR, "factory reset: crash record in RAM not erased, cut the power");
-        erased = false;
-    }
-#endif
-    return erased;
-}
-
 /* The factory reset on the reboot thread. An application that is still running fails it before
  * anything is removed: its stop returned an error, which the supervisor handles as a hang
  * (run_stop()), or the reset could not be planned, so nothing stopped it, and one of its threads
@@ -2034,9 +2103,21 @@ static management_port_status_t factory_reset(void)
         return MANAGEMENT_PORT_ERR_STEP_FAILED;
     }
 #endif
+#ifdef CONFIG_CRUX_FRAMEWORK_RESET_RECORD
+    if (!crux_framework_reset_begin(RESET_SOURCE_COMMAND)) {
+        say(CRUX_LOG_ERROR, "factory reset: its start is not recorded, it goes on");
+    }
+#endif
     const bool erased = erase_kept_ram();
     const management_port_status_t result = crux_framework_mgmt_port_factory_reset();
 
+#ifdef CONFIG_CRUX_FRAMEWORK_RESET_RECORD
+    if (!crux_framework_reset_end(result == MANAGEMENT_PORT_OK && erased ? RESET_RESULT_DONE
+                                                                         : RESET_RESULT_FAILED,
+                                  RESET_METHOD_ACCOUNTS)) {
+        say(CRUX_LOG_ERROR, "factory reset: its result is not recorded");
+    }
+#endif
     return result == MANAGEMENT_PORT_OK && !erased ? MANAGEMENT_PORT_ERR_STEP_FAILED : result;
 }
 

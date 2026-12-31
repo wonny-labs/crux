@@ -55,6 +55,39 @@ config CRUX_FRAMEWORK_STORAGE_KEEP
 	  is mounted already. With both options off the framework does not format, and only a mount of
 	  Zephyr can, as above. See docs/framework/design/framework-spec.md, section 5.4.
 
+config CRUX_FRAMEWORK_RESET_RECORD
+	def_bool y
+	depends on CRUX_FRAMEWORK_ACCESS
+	depends on $(dt_nodelabel_enabled,crux_framework_reset_record)
+	help
+	  The flash partition with the devicetree label crux_framework_reset_record holds which
+	  factory reset or full erase of the device ran last. Each start checks it before anything
+	  mounts or formats the volume, so there is no switch: every image of a device with this
+	  partition needs the check, also the one that prepares the device.
+	  See docs/framework/design/framework-spec.md, section 5.7.
+
+config CRUX_FRAMEWORK_RESET_INPUT
+	bool "Factory reset by a physical input at the start [EXPERIMENTAL]"
+	help
+	  A button or key switch, which the product gives with crux_framework_reset_input_set(),
+	  starts a factory reset when a person holds it during the start and releases it when told.
+	  It removes what the command "factory reset" removes and needs no login, so it recovers a
+	  device whose passwords are lost. Whoever reaches the input and the power can erase the
+	  device.
+
+	  The build needs CRUX_FRAMEWORK_ACCESS, CRUX_FRAMEWORK_SUPERVISION,
+	  CRUX_FRAMEWORK_STORAGE_KEEP and the partition crux_framework_reset_record, and names what is
+	  missing. The start fails when the product gives no input.
+
+config CRUX_FRAMEWORK_RESET_INPUT_HOLD_S
+	int "Seconds that the reset input must be held"
+	default 10
+	range 5 30
+	depends on CRUX_FRAMEWORK_RESET_INPUT
+	help
+	  After this time the product shows that the input must be released, and only a release within
+	  5 seconds starts the reset. So an input that is stuck never erases the device.
+
 config CRUX_FRAMEWORK_MANAGEMENT
 	bool "Web management over HTTPS"
 	default y
@@ -661,11 +694,12 @@ config CRUX_FRAMEWORK_APP_THREAD_STACK
 config CRUX_FRAMEWORK_APP_STATUS_ITEMS
 	int "Most status items of the application"
 	default 8
-	range 0 14 if CRUX_FRAMEWORK_SSH && CRUX_FRAMEWORK_MANAGEMENT
+	range 0 13 if CRUX_FRAMEWORK_SSH && CRUX_FRAMEWORK_MANAGEMENT && CRUX_FRAMEWORK_RESET_RECORD
+	range 0 14 if (CRUX_FRAMEWORK_SSH && CRUX_FRAMEWORK_MANAGEMENT) || CRUX_FRAMEWORK_RESET_RECORD
 	range 0 15
 	help
 	  The status service holds at most 32 project items. The framework uses 17 with SSH or
-	  web management, and 18 in an image with both.
+	  web management, 18 in an image with both, and one more with the reset record.
 
 menu "Start prerequisites of the application"
 

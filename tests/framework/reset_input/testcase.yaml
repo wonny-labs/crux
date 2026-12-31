@@ -1,0 +1,59 @@
+common:
+  platform_allow:
+    - native_sim/native/64
+  integration_platforms:
+    - native_sim/native/64
+  tags:
+    - framework
+tests:
+  crux.framework.native_sim.reset_input:
+    timeout: 600
+    harness: console
+    harness_config:
+      type: multi_line
+      ordered: true
+      # Only lines whose order the code fixes: a scenario line follows the log lines before it, and the
+      # log lines just before a restart can be lost.
+      regex:
+        # Boot 1: a prepared volume, an account and a file; the input is not active.
+        - "reset scenario boot 1"
+        - "reset scenario: account and file made"
+        # Boot 2: an input that is stuck changes nothing.
+        - "reset scenario boot 2"
+        - "reset scenario stage: holding"
+        - "reset scenario stage: release"
+        - "reset scenario stage: cancelled"
+        - "reset input released too early or too late: nothing changed"
+        - "reset scenario: the account and the file are still there"
+        # Boot 3: the power goes before the account erase, which comes last.
+        - "reset scenario boot 3"
+        - "reset scenario stage: holding"
+        - "reset scenario stage: release"
+        - "reset scenario stage: erasing"
+        - "reset scenario: power cut before the account erase"
+        # Boot 4: the old password still works, and the cut is reported once.
+        - "reset scenario boot 4"
+        - "last operation: reset 1 by input not-finished"
+        - "device.reset_reported"
+        - "reset scenario: the account is still there and the file is gone"
+        # Boot 5: the reset ends.
+        - "reset scenario boot 5"
+        - "reset scenario stage: erasing"
+        - "reset scenario stage: done"
+        # Boot 6: first-account setup is open, the identity is kept; then the command.
+        - "reset scenario boot 6"
+        - "last operation: reset 2 by input done"
+        - "device.reset_reported"
+        - "reset scenario: first-account setup is open and the identity is kept"
+        - "reset scenario: factory reset requested"
+        # Boot 7: the command wrote the same record.
+        - "reset scenario boot 7"
+        - "last operation: reset 3 by command done"
+        - "reset scenario: first-account setup is open after the command"
+        # Boot 8: a damaged record keeps the volume unmounted, and the input is not read.
+        - "reset scenario boot 8"
+        - "reset record damaged, service needed: volume not mounted"
+        - "reset input ignored"
+        - "management start refused at medium"
+        - "reset scenario: neither mounted nor erased"
+        - "reset scenario done"

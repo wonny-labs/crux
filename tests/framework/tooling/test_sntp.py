@@ -161,8 +161,8 @@ class SntpBuildFiles(unittest.TestCase):
         # The sntp adapter in the zone of the module, beside the adapters of the framework's health
         # supervision and its application thread.
         self.assertEqual(["app_zephyr.c", "crash_area_zephyr.c", "crash_zephyr.c", "fatal_zephyr.c",
-                          "reboot_zephyr.c", "retained_zephyr.c", "storage_worker_zephyr.c", "supervisor_zephyr.c",
-                          "time_sync_zephyr.c"], sorted(p.name for p in FRAMEWORK_OS.iterdir()))
+                          "reboot_zephyr.c", "reset_layout.h", "reset_zephyr.c", "retained_zephyr.c",
+                          "storage_worker_zephyr.c", "supervisor_zephyr.c", "time_sync_zephyr.c"], sorted(p.name for p in FRAMEWORK_OS.iterdir()))
 
 class SntpPort(unittest.TestCase):
     PORT = FRAMEWORK_SRC / "time_sync_port.h"

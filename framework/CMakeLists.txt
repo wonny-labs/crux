@@ -42,6 +42,8 @@ if(CONFIG_CRUX_FRAMEWORK)
 
     include("${crux_framework_root}/framework/cmake/update.cmake")
     crux_framework_update_check()
+    include("${crux_framework_root}/framework/cmake/reset_input.cmake")
+    crux_framework_reset_input_check()
     if(CONFIG_CRUX_UPDATE_AGENT)
         include("${crux_framework_root}/framework/cmake/update_callers.cmake")
     endif()
@@ -77,6 +79,7 @@ if(CONFIG_CRUX_FRAMEWORK)
         zephyr_library_sources(
             "${crux_framework_root}/framework/src/configuration_close.c"
             "${crux_framework_root}/framework/src/management_policy.c"
+            "${crux_framework_root}/framework/src/reset_erase.c"
             "${crux_framework_root}/framework/src/root_clear.c"
             "${crux_framework_root}/framework/src/service_progress.c")
         zephyr_library_compile_definitions(
@@ -89,6 +92,19 @@ if(CONFIG_CRUX_FRAMEWORK)
 
     # The choice of the command modules, over the public command table of Crux (<crux/cli.h>), and the same
     # rules for the build check of the commands.
+    # The reset record, in every image that mounts the volume of a device with its partition, and the
+    # reset input.
+    if(CONFIG_CRUX_FRAMEWORK_RESET_RECORD)
+        zephyr_library_sources(
+            "${crux_framework_root}/framework/src/reset_record.c"
+            "${crux_framework_root}/framework/src/reset_report.c"
+            "${crux_framework_root}/framework/ports/zephyr/reset_zephyr.c")
+    endif()
+    if(CONFIG_CRUX_FRAMEWORK_RESET_INPUT)
+        zephyr_library_sources(
+            "${crux_framework_root}/framework/src/reset_hold.c"
+            "${crux_framework_root}/framework/src/reset_input.c")
+    endif()
     if(CONFIG_CRUX_FRAMEWORK_CLI_SERIAL)
         zephyr_library_sources("${crux_framework_root}/framework/src/cli_modules.c")
         zephyr_library_link_libraries(crux::cli)
