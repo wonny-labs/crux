@@ -723,7 +723,7 @@ Holder: Framework (requirements and criteria of these pages), Product (a product
 | Part I (2)(i) impact on other networks | MIN1 (46) | Framework |
 | Part I (2)(j) limit attack surfaces | SEC6 (38), service removal (section 7.1), D16; debug port H2 (RDY9) | Framework, Product |
 | Part I (2)(k) reduce the impact of an incident | SEC6 (38) | Framework; GAP: no memory partition between application and framework (section 7.4) |
-| Part I (2)(l) record internal activity, with an opt-out | L1 (44) | Framework; opt-out Product |
+| Part I (2)(l) record internal activity, with an opt-out | L1 (44) | Framework; opt-out of the file record Framework, of other outputs Product |
 | Part I (2)(m) remove all data and settings | SEC8 (42, RDY4) | Framework; erase method Product |
 | Part II (1) identify components, SBOM | V1 (35) | Framework; retention Organisational |
 | Part II (2) remediate without delay, separate security updates | V2, V3 (36, 40) | Framework; separate security releases Organisational |

@@ -469,7 +469,7 @@ says what a file holds, when lines are written and what can be lost. This sectio
 | `log status` | Shows the state, the last error, the level, the messages written and dropped, how full the queue is, and the limits of the files. It never waits for the volume, so it does not show what the files take now | the status read permission | serial, SSH |
 | `log file on`, `log file off` | Turns the file log on or off, and saves it | `access.manage` | serial, SSH |
 | `log file level <error\|warn\|info\|debug>` | Sets the least severe level for the files (default `info`), and saves it. The console keeps its own | `access.manage` | serial, SSH |
-| `log file clear` | Removes the log files, and the lines kept in RAM. One that a reader holds open stays, and the answer counts it. One command removes 64 files at most and says when more are left | `access.manage` | serial, SSH |
+| `log file clear` | Removes the log files, and the [lines that a reset keeps](../logging-contract.md#lines-that-a-reset-keeps) in RAM. Lines that still wait to be written stay, and go into the next files. A file that a reader holds open stays, and the answer counts it. One command removes 64 files at most and says when more are left | `access.manage` | serial, SSH |
 
 `log file on`, `off`, `level` and `clear` use the volume and wait for as long as it hangs.
 
@@ -477,6 +477,39 @@ Each change leaves a security event, `log.setting_changed` or `log.files_cleared
 `changed, but not saved`, the change lasts until the restart. The image must save settings for a change to survive;
 otherwise the file log starts with its defaults. The two settings, `log.file.enabled` and `log.file.level`, take two of the
 places for the parameters that an application registers (`<crux/app_management.h>`).
+
+**Turning the record off.** `log file off` is the opt-out from the record in files:
+
+- Only a role with `access.manage` can do it. For any other user the command is unknown, and the configuration commands
+  do not show the setting.
+- The files end with the line `file log off requested user=<name>` when it can be written. Before it stops the file
+  log, the framework waits up to 500 ms for that. When the volume takes longer, a write that already runs can still
+  bring it. Otherwise the line waits in RAM like the lines below. That is also so when a reader holds the newest file
+  open, or when a write to the file fails. When the sync or the close after the write fails, the line is counted as
+  dropped and the next `log file on` does not write it, although it can be in the file. With the level `error` for the
+  files it is not written at all.
+- Messages logged while the file log is off wait in RAM, as far as the queue holds them
+  (`CONFIG_CRUX_LOG_FILE_QUEUE_BYTES`); when it is full, new ones are dropped and counted. The next `log file on` writes
+  them, also after `log file clear`. A restart loses them, except
+  [lines that a reset keeps](../logging-contract.md#lines-that-a-reset-keeps). `log status` shows how full the queue is. After `log file
+  clear` with the file log off, no line is kept over a reset until the next `log file on` or restart. A restart then
+  loses them all, and only the outputs outside the files, below, can still show who turned the file log off.
+- Every start with the setting off logs `file log off: turned off`. When the file log could not run anyway, the start
+  logs that reason instead: `storage not available` or `volume too small`.
+- It covers the files only. Security events still go to the RAM ring, to the console log, and to a
+  [remote syslog server](../logging-contract.md#remote-syslog) or an
+  [event store](../security-event-contract.md#file-store) that the product adds. The framework starts neither, so an
+  opt-out from them is the product's.
+- `log file level` takes security events out of the files too: `warn` those that succeeded, `error` all of them.
+
+**How long lines are kept.** The limit is a size and not a time: a new file replaces the oldest one. `log file off`
+removes nothing. `log file clear` and a factory reset remove the files.
+
+*Label:* a record of the stop, written before the stop, is *standard* practice: Linux's audit daemon ends its log with
+`AUDIT_DAEMON_END` ([event description](https://people.redhat.com/sgrubb/audit/system-lifecycle.txt)). The name in the
+line, the time limit and the level are *project-specific*. The opt-out supports point (2)(l) of Annex I Part I of the EU
+Cyber Resilience Act ([mapping](design/framework-spec.md#65-cra-annex-i-traceability)), an engineering mapping and not a
+legal conclusion.
 
 **Who may read the files.** In an image with the [file area](#file-area), the area `logs` serves them, over SFTP and to
 the product's commands, to a role with `log.read`. The framework gives `log.read` only to a role with

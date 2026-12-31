@@ -89,8 +89,8 @@ void crux_framework_log_file_state(log_file_state_t *state);
 #define LOG_FILE_CLOSE_MS 5000u
 bool crux_framework_log_file_close(void);
 
-/* Before a planned reset: write what waits, for at most this long. After a close it does nothing.
- */
+/* Before a planned reset, and before an operator's off: write what waits, for at most this long.
+ * After a close it does nothing. */
 #define LOG_FILE_SYNC_MS 500u
 void crux_framework_log_file_sync(void);
 

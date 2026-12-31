@@ -274,6 +274,11 @@ log_file_result_t crux_framework_log_file_enable(bool wanted)
 
     if (result == LOG_FILE_DONE) {
         atomic_store(&enabled, wanted);
+        if (!wanted) {
+            /* The line that says who asked for it. When the volume takes longer, a write that runs
+             * can still bring it, or it waits in RAM for the next start of the file log. */
+            crux_framework_log_file_sync();
+        }
 
         const crux_status_t applied = wanted ? run() : crux_log_file_stop();
 

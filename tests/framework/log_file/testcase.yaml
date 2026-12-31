@@ -25,6 +25,7 @@ tests:
         - "log scenario: a write to the medium takes 5 s"
         - "log scenario marker: logged during the write"
         - "log scenario: the write still runs, and the console and the watchdog go on"
+        - "file log off requested user=operator"
         - "log.setting_changed"
         - "log scenario: the file log is off, restart requested"
         # Boot 2: it is still off; then on again, and the files are removed.

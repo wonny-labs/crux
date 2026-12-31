@@ -17,6 +17,7 @@
 
 #include <crux/access.h>
 #include <crux/cli.h>
+#include <crux/logging.h>
 #include <crux/security_event.h>
 
 static int failures;
@@ -46,13 +47,29 @@ static struct {
     crux_security_event_t event;
     char event_user[CRUX_ACCESS_NAME_SIZE];
     char event_subject[64];
+    int lines;
+    int lines_at_enable;
+    crux_log_level_t line_level;
+    char line[CRUX_LOG_TEXT_MAX + 1];
+    bool no_user;
 } fake;
 
 log_file_result_t crux_framework_log_file_enable(bool enabled)
 {
     fake.enables++;
+    fake.lines_at_enable = fake.lines;
     fake.enabled = enabled;
     return fake.result;
+}
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the contract fixes this signature.
+crux_status_t crux_log_write(crux_log_level_t level, const char *tag, const char *text)
+{
+    CHECK(strcmp(tag, "framework") == 0);
+    fake.lines++;
+    fake.line_level = level;
+    (void)snprintf(fake.line, sizeof fake.line, "%s", text);
+    return CRUX_OK;
 }
 
 log_file_result_t crux_framework_log_file_level(crux_log_level_t level)
@@ -106,6 +123,9 @@ crux_access_result_t crux_access_session_user(crux_access_session_t session, cha
                                               size_t size)
 {
     CHECK(session.value == 7u);
+    if (fake.no_user) {
+        return CRUX_ACCESS_ERR_SESSION_INVALID;
+    }
     (void)snprintf(name, size, "operator");
     return CRUX_ACCESS_OK;
 }
@@ -177,6 +197,19 @@ static void on_and_off_answer_and_leave_an_event(void)
     CHECK(log_file("on", NULL) == CRUX_CLI_OK && fake.enables == 2 && fake.enabled);
     CHECK(strcmp(fake.output, "file log on\n") == 0);
     CHECK(event_was(FRAMEWORK_EVENT_LOG_CHANGED, CRUX_SECURITY_EVENT_OK, "log.file.enabled:on"));
+}
+
+/* The event comes when the file log has stopped, so the files need a line of their own before. */
+static void the_log_says_who_asked_for_off_before_it_stops(void)
+{
+    memset(&fake, 0, sizeof fake);
+    CHECK(log_file("off", NULL) == CRUX_CLI_OK && fake.lines_at_enable == 1 && fake.lines == 1);
+    CHECK(fake.line_level == CRUX_LOG_WARN);
+    CHECK(strcmp(fake.line, "file log off requested user=operator") == 0);
+    CHECK(log_file("on", NULL) == CRUX_CLI_OK && fake.lines == 1);
+    fake.no_user = true;
+    CHECK(log_file("off", NULL) == CRUX_CLI_OK && fake.lines == 2);
+    CHECK(strcmp(fake.line, "file log off requested") == 0);
 }
 
 static void on_says_what_is_in_its_way(void)
@@ -326,6 +359,7 @@ int main(void)
 {
     each_command_has_its_permission_on_both_command_lines();
     on_and_off_answer_and_leave_an_event();
+    the_log_says_who_asked_for_off_before_it_stops();
     on_says_what_is_in_its_way();
     a_level_is_one_of_four_words();
     anything_else_is_a_usage_error_and_changes_nothing();

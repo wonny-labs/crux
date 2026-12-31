@@ -17,7 +17,7 @@ or DCD break the rules of the design page, and changes nothing else. It also ref
 whose .config names one of MCUboot's published test keys; --allow-test-key is for CI builds only.
 
 confirm pads a signed RAM-load application image to its slot and writes a confirmed MCUboot trailer
-for a write block larger than the 32 bytes that the pinned imgtool accepts, as imgtool's
+for a write block larger than the 128 bytes that the pinned imgtool accepts, as imgtool's
 --pad --confirm does for smaller ones.
 
 It checks structure and layout only. It does not sign, add a CSF or say what a boot ROM accepts.

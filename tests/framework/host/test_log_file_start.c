@@ -58,6 +58,7 @@ static struct {
     crux_file_root_t root;
     crux_log_level_t level;
     uint32_t sync_ms;
+    int syncs_at_stop;
     void (*during_stop)(void);
     /* the root */
     crux_file_result_t open;
@@ -161,6 +162,7 @@ crux_status_t crux_log_file_stop(void)
 {
     CHECK(!fake.write_hangs);
     fake.stops++;
+    fake.syncs_at_stop = fake.syncs;
     fake.running = false;
     if (fake.during_stop != NULL) {
         fake.during_stop();
@@ -439,6 +441,19 @@ static void off_stops_at_once_and_is_saved(void)
     CHECK(crux_framework_log_file_enable(true) == LOG_FILE_DONE && fake.running);
 }
 
+/* So that the files end with the line that says who asked for it. */
+static void off_first_writes_what_waits_for_half_a_second_at_most(void)
+{
+    blank();
+    start();
+    CHECK(crux_framework_log_file_enable(false) == LOG_FILE_DONE);
+    CHECK(fake.stops == 1 && fake.syncs_at_stop == 1 && fake.sync_ms == 500u);
+    CHECK(crux_framework_log_file_enable(true) == LOG_FILE_DONE);
+    CHECK(fake.syncs == 1);
+    fake.update = CRUX_CONFIG_SERVICE_ERR_BUSY;
+    CHECK(crux_framework_log_file_enable(false) == LOG_FILE_BUSY && fake.syncs == 1);
+}
+
 static void a_level_applies_at_once_and_is_saved(void)
 {
     log_file_state_t state;
@@ -641,6 +656,7 @@ int main(void)
     without_its_storage_it_stays_off();
     the_settings_come_first_in_the_table_and_no_role_reaches_them();
     off_stops_at_once_and_is_saved();
+    off_first_writes_what_waits_for_half_a_second_at_most();
     a_level_applies_at_once_and_is_saved();
     a_change_that_the_configuration_refuses_has_no_effect();
     a_change_that_is_not_saved_applies_and_says_so();
