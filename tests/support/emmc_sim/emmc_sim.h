@@ -60,8 +60,16 @@ bool emmc_sim_power_is_off(void);
 void emmc_sim_power_on(void);
 void emmc_sim_set_cache_kb(uint32_t kb); /* takes effect at the next card init */
 
+/* Sets one byte of the EXT_CSD register. The next card init gives the register its start values
+ * again, except BOOT_WP_STATUS (byte 174), which stands for what a bootloader left there. */
+void emmc_sim_set_ext_csd(uint32_t index, uint8_t value);
+/* The next read of the EXT_CSD register reports success and transfers nothing. */
+void emmc_sim_drop_next_ext_csd(void);
+
 /* Each counter is requests received, one per sdhc_request whatever its outcome. */
 struct emmc_sim_stats {
+    uint32_t requests; /* every command, those without a counter of their own as well */
+    uint32_t ext_csd_reads;
     uint32_t reads, writes, flush_commands, status_reads;
     uint32_t misaligned_transfers; /* data buffers not aligned to CONFIG_SDHC_BUFFER_ALIGNMENT */
     bool cache_on;

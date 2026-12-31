@@ -90,7 +90,8 @@ typedef struct {
     bool stored_minimum_behind; /* status: a raise was due at the last load */
     bool stored_minimum_reset;  /* status: the store fell back to the running counter this boot */
 #if defined(CRUX_UPDATE_AGENT_COUNTER)
-    bool counter_corrupt_reported; /* the corrupt-store event of this boot was raised */
+    bool counter_corrupt_reported;    /* the corrupt-store event of this boot was raised */
+    bool counter_unreadable_reported; /* the unreadable-store event of this boot was raised */
 #endif
 } agent_t;
 
@@ -308,10 +309,27 @@ void crux_update_core_reset(void)
 
 /* ---- start: TR1 to TR5 ---- */
 
+#if defined(CRUX_UPDATE_AGENT_BOOT_PROTECTION)
+/*
+ * Whether the boot partitions are protected against writes. Read once per boot, and only reported:
+ * the start does not depend on it.
+ */
+static void check_boot_protection(void)
+{
+    const crux_update_port_boot_protection_t state = crux_update_port_boot_protection_read();
+    if (state != CRUX_UPDATE_PORT_BOOT_PROTECTION_ON) {
+        crux_update_port_boot_protection_missing(state == CRUX_UPDATE_PORT_BOOT_PROTECTION_OFF);
+    }
+}
+#endif
+
 static void start_locked(const crux_update_config_t *config)
 {
     agent.start_ran = true;
     agent.config = *config;
+#if defined(CRUX_UPDATE_AGENT_BOOT_PROTECTION)
+    check_boot_protection(); /* first, so that a failed start reports it too */
+#endif
     if (crux_image_start() != CRUX_IMAGE_OK ||
         crux_image_boot_record_get(&agent.boot) != CRUX_IMAGE_OK) {
         agent.start_result = CRUX_UPDATE_ERR_NOT_READY; /* TR1: fail closed */
@@ -752,6 +770,15 @@ static void report_corrupt(bool recovered, uint32_t value)
     }
 }
 
+/* The unreadable-store event, at most once per boot. */
+static void report_unreadable(void)
+{
+    if (!agent.counter_unreadable_reported) {
+        agent.counter_unreadable_reported = true;
+        crux_update_port_counter_unreadable();
+    }
+}
+
 /*
  * Loads both copies of the stored minimum, combines them (counter_view_t) and verifies the running
  * image. A copy that cannot be read, or an unknown result, makes the whole load IO (fail closed),
@@ -890,6 +917,7 @@ static crux_update_result_t counter_prepare(counter_view_t *v)
         v->minimum = v->running;
         return CRUX_UPDATE_OK;
     default:
+        report_unreadable();
         return CRUX_UPDATE_ERR_COUNTER_IO;
     }
 }
@@ -900,6 +928,10 @@ static void counter_raise_at_confirm(void)
     counter_view_t v;
     counter_read(&v);
     counter_note(&v);
+    if (v.load == CRUX_UPDATE_PORT_COUNTER_IO) {
+        report_unreadable();
+        return;
+    }
     if (PROVISIONED &&
         (v.load == CRUX_UPDATE_PORT_COUNTER_EMPTY || v.load == CRUX_UPDATE_PORT_COUNTER_CORRUPT)) {
         /* No rebuild from the running image: only the service recovery writes this store. */

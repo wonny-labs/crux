@@ -5,9 +5,9 @@
  * provider of each port. The Host fakes of the tests implement them over memory; the Zephyr
  * providers (flash areas, NVS, PSA Crypto) are in ports/zephyr.
  *
- * Every port function returns true on success, except crux_update_port_counter_load(), which
- * returns one of four results. A provider carries no Zephyr or bootloader type
- * across this seam.
+ * Every port function returns true on success, except crux_update_port_counter_load() and
+ * crux_update_port_boot_protection_read(), which return one of several results. A provider carries
+ * no Zephyr or bootloader type across this seam.
  */
 #ifndef CRUX_UPDATE_AGENT_PORT_H
 #define CRUX_UPDATE_AGENT_PORT_H
@@ -128,6 +128,40 @@ bool crux_update_port_running_read(uint32_t offset, void *data, uint32_t length)
  * an image without the security events.
  */
 void crux_update_port_counter_corrupt(bool recovered, uint32_t value);
+
+/*
+ * Called at most once per boot, when a copy of the store cannot be read
+ * (CRUX_UPDATE_PORT_COUNTER_IO) during an update or after a confirm. The update was refused, or the
+ * raise after the confirm did not happen; what the store holds is not known. The rules and the
+ * providers are those of crux_update_port_counter_corrupt().
+ */
+void crux_update_port_counter_unreadable(void);
+
+/*
+ * Boot protection ports, used only when the core is built with CRUX_UPDATE_AGENT_BOOT_PROTECTION
+ * (CONFIG_CRUX_UPDATE_AGENT_BOOT_PROTECTION on Zephyr). They tell whether the medium that holds the
+ * image slots protects its boot partitions, where the bootloader is, against writes. The first
+ * crux_update_start() of a boot that takes the agent's lock reads the state once, before anything
+ * else, and goes on whatever the state is.
+ *
+ * The read must not change the medium or its settings. UNREADABLE is every state that the provider
+ * could not establish: a failed or implausible read, a reserved value, an unknown medium. It is the
+ * zero value, so that a provider that forgets to answer does not report a protection.
+ */
+typedef enum {
+    CRUX_UPDATE_PORT_BOOT_PROTECTION_UNREADABLE = 0,
+    CRUX_UPDATE_PORT_BOOT_PROTECTION_OFF = 1, /**< Read; not every boot partition is protected. */
+    CRUX_UPDATE_PORT_BOOT_PROTECTION_ON = 2   /**< Read; every boot partition is protected. */
+} crux_update_port_boot_protection_t;
+
+crux_update_port_boot_protection_t crux_update_port_boot_protection_read(void);
+
+/*
+ * The report of a state other than ON, at most once per boot: @p readable is true for OFF, and
+ * false for UNREADABLE or a value outside the enumeration. It must not call any function of the
+ * agent.
+ */
+void crux_update_port_boot_protection_missing(bool readable);
 
 /*
  * Progress port: shows that the call that holds the agent's lock goes on, so that a supervisor can

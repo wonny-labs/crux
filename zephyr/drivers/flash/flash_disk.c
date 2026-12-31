@@ -29,6 +29,9 @@
  *  - CONFIG_CRUX_FLASH_DISK_ERASE_IN_RECOVERY adds one exception to that: after
  *    crux_flash_disk_allow_erase() the device erases until the next restart. MCUboot's status hook
  *    calls it when a serial recovery session starts (zephyr/boot/hooks/boot_status.c).
+ *  - CONFIG_CRUX_FLASH_DISK_BOOT_PROTECTION reads the write protection of the eMMC boot partitions
+ *    once at init, with one read command, and keeps it. A failed read is kept as unreadable
+ *    and does not fail init.
  *
  * Nothing here is evidence about an eMMC device: the tests run it on native_sim against a model.
  */
@@ -47,6 +50,14 @@
 #include <zephyr/logging/log.h>
 #include <zephyr/storage/disk_access.h>
 #include <zephyr/sys/util.h>
+
+#if defined(CONFIG_CRUX_FLASH_DISK_BOOT_PROTECTION)
+#include "flash_disk_boot_protection.h"
+
+#include <zephyr/drivers/sdhc.h>
+#include <zephyr/sd/sd_spec.h>
+#include <zephyr/sys/byteorder.h>
+#endif
 
 #if defined(CONFIG_CRUX_FLASH_DISK_REFUSE_ERASE) &&                                                \
     (defined(CONFIG_BOOT_RAM_LOAD_REVERT) || defined(CONFIG_BOOT_DIRECT_XIP_REVERT))
@@ -81,6 +92,9 @@ struct flash_disk_data {
     uint32_t sector_count;
 #if defined(CONFIG_CRUX_FLASH_DISK_ERASE_IN_RECOVERY)
     bool erase_allowed; /* false at every start; only crux_flash_disk_allow_erase() sets it */
+#endif
+#if defined(CONFIG_CRUX_FLASH_DISK_BOOT_PROTECTION)
+    enum crux_flash_disk_boot_protection boot_protection;
 #endif
 #if defined(CONFIG_FLASH_PAGE_LAYOUT)
     struct flash_pages_layout layout;
@@ -248,6 +262,104 @@ void crux_flash_disk_allow_erase(const struct device *dev)
 }
 #endif
 
+#if defined(CONFIG_CRUX_FLASH_DISK_BOOT_PROTECTION)
+/* Bytes of the extended CSD register, and the first revision that has BOOT_WP_STATUS. */
+#define EXT_CSD_BOOT_WP_STATUS 174U /* bits 1:0 boot partition 1, bits 3:2 boot partition 2 */
+#define EXT_CSD_REVISION 192U
+#define EXT_CSD_SECTOR_COUNT 212U
+#define REVISION_WITH_BOOT_WP_STATUS 5U
+/* The values of one partition's field. 1 is protected until the next power cycle or reset, 2 for
+ * good. */
+#define BOOT_WP_FIELD 0x03U
+#define BOOT_WP_NONE 0U
+#define BOOT_WP_RESERVED 3U
+
+BUILD_ASSERT(BUFFER_BYTES >= MMC_EXT_CSD_BYTES, "the buffer holds the register");
+
+struct mmc_host {
+    const char *disk_name;
+    const struct device *sdhc;
+};
+
+#define MMC_HOST(node_id)                                                                          \
+    {.disk_name = DT_PROP(node_id, disk_name), .sdhc = DEVICE_DT_GET(DT_PARENT(node_id))},
+
+/* The last entry ends the table, which would otherwise be empty without an MMC disk. */
+static const struct mmc_host mmc_hosts[] = {DT_FOREACH_STATUS_OKAY(zephyr_mmc_disk, MMC_HOST){0}};
+
+static const struct device *mmc_host_of(const char *disk_name)
+{
+    for (const struct mmc_host *host = mmc_hosts; host->disk_name != NULL; host++) {
+        if (strcmp(host->disk_name, disk_name) == 0) {
+            return host->sdhc;
+        }
+    }
+    return NULL;
+}
+
+/* Reads the register into the buffer. The request is the one of mmc_read_ext_csd() in Zephyr's
+ * subsys/sd/mmc.c, which is static. It goes to the host controller past the lock of the card, so
+ * only init may call this, where neither main() nor a static thread has started. A thread that
+ * another driver starts during init must not use the disk. After a failed read, the driver of the
+ * host controller may recover the bus, which writes nothing to the card. */
+static int read_ext_csd(const struct device *sdhc, uint8_t *buffer)
+{
+    struct sdhc_command cmd = {
+        .opcode = MMC_SEND_EXT_CSD,
+        .response_type = SD_RSP_TYPE_R1,
+        .timeout_ms = CONFIG_SD_CMD_TIMEOUT,
+    };
+    struct sdhc_data transfer = {
+        .block_size = MMC_EXT_CSD_BYTES,
+        .blocks = 1,
+        .data = buffer,
+        .timeout_ms = CONFIG_SD_DATA_TIMEOUT,
+    };
+
+    memset(buffer, 0, MMC_EXT_CSD_BYTES); /* a read that moves no data must not leave old bytes */
+    return sdhc_request(sdhc, &cmd, &transfer);
+}
+
+static enum crux_flash_disk_boot_protection read_protection(const char *disk_name, uint8_t *buffer,
+                                                            uint32_t sector_count)
+{
+    const struct device *sdhc = mmc_host_of(disk_name);
+
+    if (sdhc == NULL) {
+        LOG_ERR("boot protection not read: no MMC disk disk=%s", disk_name);
+        return CRUX_FLASH_DISK_BOOT_PROTECTION_UNREADABLE;
+    }
+
+    int rc = read_ext_csd(sdhc, buffer);
+
+    if (rc != 0) {
+        LOG_ERR("boot protection read failed disk=%s err=%d", disk_name, rc);
+        return CRUX_FLASH_DISK_BOOT_PROTECTION_UNREADABLE;
+    }
+
+    uint8_t status = buffer[EXT_CSD_BOOT_WP_STATUS];
+    uint8_t area_1 = status & BOOT_WP_FIELD;
+    uint8_t area_2 = (status >> 2) & BOOT_WP_FIELD;
+
+    if (sys_get_le32(&buffer[EXT_CSD_SECTOR_COUNT]) != sector_count ||
+        buffer[EXT_CSD_REVISION] < REVISION_WITH_BOOT_WP_STATUS || area_1 == BOOT_WP_RESERVED ||
+        area_2 == BOOT_WP_RESERVED) {
+        LOG_ERR("boot protection not understood disk=%s revision=%u status=0x%02x", disk_name,
+                buffer[EXT_CSD_REVISION], status);
+        return CRUX_FLASH_DISK_BOOT_PROTECTION_UNREADABLE;
+    }
+    return area_1 != BOOT_WP_NONE && area_2 != BOOT_WP_NONE ? CRUX_FLASH_DISK_BOOT_PROTECTION_ON
+                                                            : CRUX_FLASH_DISK_BOOT_PROTECTION_OFF;
+}
+
+enum crux_flash_disk_boot_protection crux_flash_disk_boot_protection(const struct device *dev)
+{
+    const struct flash_disk_data *data = dev->data;
+
+    return data->boot_protection;
+}
+#endif
+
 static bool erase_refused(const struct flash_disk_data *data)
 {
 #if defined(CONFIG_CRUX_FLASH_DISK_ERASE_IN_RECOVERY)
@@ -318,6 +430,9 @@ static int flash_disk_init(const struct device *dev)
 
     k_mutex_init(&data->lock);
     data->sector_count = 0; /* every failure below leaves a device that refuses all access */
+#if defined(CONFIG_CRUX_FLASH_DISK_BOOT_PROTECTION)
+    data->boot_protection = CRUX_FLASH_DISK_BOOT_PROTECTION_UNREADABLE;
+#endif
 
     rc = disk_access_init(config->disk_name);
     if (rc != 0) {
@@ -344,6 +459,9 @@ static int flash_disk_init(const struct device *dev)
 #if defined(CONFIG_FLASH_PAGE_LAYOUT)
     data->layout.pages_size = config->page_size;
     data->layout.pages_count = (size_t)(device_size(data) / config->page_size);
+#endif
+#if defined(CONFIG_CRUX_FLASH_DISK_BOOT_PROTECTION)
+    data->boot_protection = read_protection(config->disk_name, data->buffer, sector_count);
 #endif
     return 0;
 }

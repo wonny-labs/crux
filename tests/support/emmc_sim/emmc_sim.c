@@ -43,6 +43,7 @@ BUILD_ASSERT(DT_NUM_INST_STATUS_OKAY(DT_DRV_COMPAT) == 1, "the state below is fo
 /* EXT_CSD byte offsets. */
 #define EXT_CSD_FLUSH_CACHE 32U
 #define EXT_CSD_CACHE_CTRL 33U
+#define EXT_CSD_BOOT_WP_STATUS 174U
 #define EXT_CSD_BUS_WIDTH 183U
 #define EXT_CSD_HS_TIMING 185U
 #define EXT_CSD_POWER_CLASS 187U
@@ -66,6 +67,7 @@ static uint8_t shadow[SECTORS * SECTOR_SIZE];
 static ATOMIC_DEFINE(dirty, SECTORS);
 
 static uint8_t ext_csd[MMC_EXT_CSD_BYTES];
+static bool drop_next_ext_csd;
 static uint32_t cache_kb = CONFIG_CRUX_EMMC_SIM_CACHE_KB;
 static bool cache_on;
 static bool switch_error;
@@ -150,7 +152,11 @@ static void power_off(void)
     memset(dirty, 0, sizeof(dirty));
     cache_on = false;
     switch_error = false;
+
+    const uint8_t boot_wp_status = ext_csd[EXT_CSD_BOOT_WP_STATUS];
+
     memset(ext_csd, 0, sizeof(ext_csd));
+    ext_csd[EXT_CSD_BOOT_WP_STATUS] = boot_wp_status;
     sys_put_le32(SECTORS, &ext_csd[EXT_CSD_SEC_COUNT]);
     ext_csd[EXT_CSD_DEVICE_TYPE] = EXT_CSD_DEVICE_TYPE_HS;
     ext_csd[EXT_CSD_REV] = EXT_CSD_REV_VALUE;
@@ -278,7 +284,10 @@ static int execute(struct sdhc_command *cmd, struct sdhc_data *data)
         if (data == NULL) {
             return -ETIMEDOUT;
         }
-        memcpy(data->data, ext_csd, sizeof(ext_csd));
+        if (!drop_next_ext_csd) {
+            memcpy(data->data, ext_csd, sizeof(ext_csd));
+        }
+        drop_next_ext_csd = false;
         cmd->response[0] = STATUS_TRAN;
         return 0;
     case SD_SEND_CSD:
@@ -314,8 +323,12 @@ static struct fault *count_request(const struct sdhc_command *cmd, const struct 
     if (data != NULL && ((uintptr_t)data->data & (CONFIG_SDHC_BUFFER_ALIGNMENT - 1)) != 0U) {
         stats.misaligned_transfers++;
     }
+    stats.requests++;
 
     switch (cmd->opcode) {
+    case MMC_SEND_EXT_CSD:
+        stats.ext_csd_reads += data != NULL ? 1U : 0U;
+        return NULL;
     case SD_READ_SINGLE_BLOCK:
     case SD_READ_MULTIPLE_BLOCK:
         stats.reads++;
@@ -543,6 +556,7 @@ void emmc_sim_clear_faults(void)
     command_fault = (struct fault){0};
     range_fault = (struct emmc_sim_range_fault){0};
     range_failures = 0;
+    drop_next_ext_csd = false;
     reject_next_switch = false;
     busy_held = false;
     busy_polls = 0;
@@ -574,6 +588,17 @@ void emmc_sim_power_on(void)
 void emmc_sim_set_cache_kb(uint32_t kb)
 {
     cache_kb = kb;
+}
+
+void emmc_sim_set_ext_csd(uint32_t index, uint8_t value)
+{
+    __ASSERT(index < sizeof(ext_csd), "a byte of the register");
+    ext_csd[index] = value;
+}
+
+void emmc_sim_drop_next_ext_csd(void)
+{
+    drop_next_ext_csd = true;
 }
 
 void emmc_sim_get_stats(struct emmc_sim_stats *out)

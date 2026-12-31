@@ -46,8 +46,8 @@ endif()
 if(NOT CONFIG_CRUX_UPDATE_AGENT_MANAGEMENT)
     target_sources(crux_update_agent_zephyr PRIVATE update_agent_progress.c)
 endif()
-# The report of a damaged counter store. Only a test application can turn the option off, to supply
-# its own.
+# The reports of a counter store that is damaged or cannot be read. Only a test application can turn
+# the option off, to supply its own.
 if(CONFIG_CRUX_UPDATE_AGENT_COUNTER_REPORT)
     if(CONFIG_CRUX_SECURITY_EVENT)
         target_sources(crux_update_agent_zephyr PRIVATE
@@ -55,6 +55,22 @@ if(CONFIG_CRUX_UPDATE_AGENT_COUNTER_REPORT)
         target_link_libraries(crux_update_agent_zephyr PRIVATE crux::security_event)
     else()
         target_sources(crux_update_agent_zephyr PRIVATE update_agent_counter_log.c)
+    endif()
+endif()
+# The write protection of the eMMC boot partitions, read by the crux,flash-disk driver at its init and
+# reported at the start of the agent: as a security event in an image that has them, and otherwise as a
+# line in the Zephyr log.
+if(CONFIG_CRUX_UPDATE_AGENT_BOOT_PROTECTION)
+    target_sources(crux_update_agent_zephyr PRIVATE update_agent_boot_protection.c)
+    target_include_directories(crux_update_agent_zephyr PRIVATE
+        "${CRUX_UPDATE_AGENT_COMPONENT_DIR}/../../zephyr/drivers/flash")
+    target_compile_definitions(crux_update_agent_zephyr PRIVATE CRUX_UPDATE_AGENT_BOOT_PROTECTION=1)
+    if(CONFIG_CRUX_SECURITY_EVENT)
+        target_sources(crux_update_agent_zephyr PRIVATE
+            ${CRUX_UPDATE_AGENT_COMPONENT_DIR}/src/update_agent_boot_protection_event.c)
+        target_link_libraries(crux_update_agent_zephyr PRIVATE crux::security_event)
+    else()
+        target_sources(crux_update_agent_zephyr PRIVATE update_agent_boot_protection_log.c)
     endif()
 endif()
 # The private ports and update_agent_zephyr.h stay private: a test names these directories.
