@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The check on a management image must fail on one that links a fake or the wrong provider.
 
 The services image adds mutations of its wiring: a missing service, a port from a fake, the

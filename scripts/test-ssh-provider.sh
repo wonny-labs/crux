@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 # The wolfSSH provider (Issue #192), on native_sim against a real OpenSSH client and with the conformance
 # cases of tests/ssh. --target compiles for RT1060-EVKB, and never flashes, resets or runs an image. It
 # needs a workspace that enabled the optional stacks:

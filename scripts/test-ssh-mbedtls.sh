@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 # SSH on wolfCrypt beside HTTPS and PSA Crypto on Mbed TLS, in one image (ADR-0034, Experimental). It is native_sim
 # only, and it never flashes, resets or runs anything on a board.
 #
@@ -194,9 +195,12 @@ part_entropy() {
         > "$out/entropy-control.log" 2>&1; then
         fail 'control: the reseed case passed on the source that falls back'
     fi
-    grep -q 'ENTROPY device=failing reseed=1 sign=1' "$out/entropy-control.log" ||
-        fail "control: the case failed for another reason: $out/entropy-control.log"
-    printf 'control ok: with the source that falls back, a signature follows a failed reseed\n'
+    local line
+    for line in 'ENTROPY device=failing reseed=1 sign=1' 'ENTROPY device=failing reseed=1 key=1'; do
+        grep -q "$line" "$out/entropy-control.log" ||
+            fail "control: the case failed for another reason: $out/entropy-control.log"
+    done
+    printf 'control ok: with the source that falls back, a signature and a key follow a failed reseed\n'
     drop entropy-control
 }
 

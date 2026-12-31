@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 # One native_sim image with HTTPS web management, the command line over SSH and SFTP (Issue #197), driven from
 # outside by OpenSSH and curl. It is native_sim only, and it never flashes, resets or runs anything on a board.
 #

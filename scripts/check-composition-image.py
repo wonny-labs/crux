@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Check on a built management image that each listed port has its real provider and no fake is linked.
 
 It reads the symbols of the image with their source files, from `nm --defined-only -l`, so it sees what

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """The SSH composition's test host key must be refused outside a declared native_sim test image.
 
 The composition holds the host key in test form, as the services composition holds test entropy, and its

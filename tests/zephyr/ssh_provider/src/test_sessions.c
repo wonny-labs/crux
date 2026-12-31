@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /*
  * Stand-ins for the CLI and the SFTP adapter, so that OpenSSH can exercise the
  * channel functions, the exit status and the close. TEST ONLY: none of these commands exists in
