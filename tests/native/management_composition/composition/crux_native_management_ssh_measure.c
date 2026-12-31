@@ -5,9 +5,10 @@
  * that exists only with CRUX_SSH_WOLF_TESTING, so it sits apart from the start, which uses the
  * public <crux/ssh_zephyr.h> only. Test only: ssh.cmake adds it to a declared test image.
  *
- * With Mbed TLS it also reports the peak of Mbed TLS's own heap and of the PSA core's key slots, which
- * TLS handshakes, Access and SSH share. A slot fills only when a key is made, so ssh.cmake wraps the
- * functions that make one and the peak is exact. On Zephyr's own TCP it reports the packet pools.
+ * With Mbed TLS it also reports the peak of Mbed TLS's own heap and of the PSA core's key slots,
+ * which TLS handshakes, Access and SSH share. A slot fills only when a key is made, so ssh.cmake
+ * wraps the functions that make one and the peak is exact. On Zephyr's own TCP it reports the
+ * packet pools.
  */
 #include "crux_native_management_ssh.h"
 
@@ -61,7 +62,8 @@ psa_status_t __wrap_psa_import_key(const psa_key_attributes_t *attributes, const
     return count_slots(__real_psa_import_key(attributes, data, length, key));
 }
 
-psa_status_t __wrap_psa_generate_key(const psa_key_attributes_t *attributes, mbedtls_svc_key_id_t *key)
+psa_status_t __wrap_psa_generate_key(const psa_key_attributes_t *attributes,
+                                     mbedtls_svc_key_id_t *key)
 {
     return count_slots(__real_psa_generate_key(attributes, key));
 }

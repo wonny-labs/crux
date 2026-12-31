@@ -39,8 +39,7 @@ static bool listens(uint16_t port)
 
     zassert_true(fd >= 0, "no socket for the check");
     zassert_equal(zsock_inet_pton(NET_AF_INET, "127.0.0.1", &address.sin_addr), 1);
-    const bool connected =
-        zsock_connect(fd, (struct net_sockaddr *)&address, sizeof address) == 0;
+    const bool connected = zsock_connect(fd, (struct net_sockaddr *)&address, sizeof address) == 0;
 
     (void)zsock_close(fd);
     return connected;
