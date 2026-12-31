@@ -17,8 +17,8 @@ crux_status_t crux_watchdog_probe(system_watchdog_probe_t *out);
 bool crux_watchdog_hand_over_allowed(void);
 /* Called once after ownership admission; failure may have irreversible effects. The watchdog runs
  * already only where hand-over is allowed. The port then refuses settings that differ from its own
- * and that it cannot change, sets the time and feeds at once, because the time counts from there.
- */
+ * and that it cannot change, except the pause for a debugger, sets the time and feeds at once,
+ * because the time counts from there. */
 crux_status_t crux_watchdog_impl_start(uint32_t timeout_ms);
 crux_status_t crux_watchdog_impl_feed(void);
 crux_status_t crux_system_reset_status(void);

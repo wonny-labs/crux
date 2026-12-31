@@ -74,11 +74,12 @@ class RegisterTest(unittest.TestCase):
         return program
 
     def start(self, enabled, boot_wcr, timeout_ms, *more, wicr="0000"):
-        """The results of a start after a bootloader that left this WCR (0: it did not start the watchdog)."""
+        """The results of a start after a bootloader that left this WCR (0: it did not start the watchdog; mcuboot: it
+        ran MCUboot's own setup)."""
         run = subprocess.run([str(self.programs[enabled]), boot_wcr, wicr, str(timeout_ms), *more],
                              capture_output=True, text=True, check=True, timeout=60)
         values = dict(field.split("=") for field in run.stdout.split())
-        return {name: value if name == "WCR" else int(value) for name, value in values.items()}
+        return {name: value if name in ("boot", "WCR") else int(value) for name, value in values.items()}
 
     def test_a_running_watchdog_gets_the_new_time_and_a_feed_at_once(self):
         for boot, timeout, wcr, counter in ((BOOT_120_S, 2000, "0336", 3), (BOOT_120_S, 64000, "7f36", 127),
@@ -87,22 +88,39 @@ class RegisterTest(unittest.TestCase):
                 self.assertEqual({"before": IDLE, "start": OK, "state": ACTIVE, "timeout": timeout, "token": 1,
                                   "WCR": wcr, "counter": counter, "services": 1}, self.start(1, boot, timeout))
 
+    def test_a_watchdog_that_runs_on_under_a_debugger_is_taken_over_and_keeps_that_mode(self):
+        """Only WDBG differs (0x34), and it cannot change: it is still 0 after the start asked for the pause."""
+        for boot, timeout, wcr, counter in (("ef34", 2000, "0334", 3), ("7734", 64000, "7f34", 127)):
+            with self.subTest(boot=boot, timeout=timeout):
+                self.assertEqual({"before": IDLE, "start": OK, "state": ACTIVE, "timeout": timeout, "token": 1,
+                                  "WCR": wcr, "counter": counter, "services": 1}, self.start(1, boot, timeout))
+
+    def test_the_setup_that_mcuboot_does_by_itself_is_taken_over(self):
+        """The bootloader is Zephyr's driver, called as MCUboot calls it: 60 s and wdt_setup(device, 0)."""
+        self.assertEqual({"boot": "7734", "before": IDLE, "start": OK, "state": ACTIVE, "timeout": 2000, "token": 1,
+                          "WCR": "0334", "counter": 3, "services": 1}, self.start(1, "mcuboot", 2000))
+
     def test_settings_that_cannot_change_are_refused_and_left_alone(self):
-        """MCUboot's own setup does not pause for a debugger (0x34). Then: paused in wait (0x80), paused in stop (0x01),
-        the pin at a timeout (0x08). The bootloader's time goes on: no new time and no feed."""
-        for boot in ("ef34", "efb6", "ef37", "ef3e"):
+        """Paused in wait (0x80), paused in stop (0x01), the pin at a timeout (0x08), each with the pause for a debugger
+        and without it. The bootloader's time goes on: no new time and no feed."""
+        for boot in ("efb6", "ef37", "ef3e", "efb4", "ef35", "ef3c"):
             with self.subTest(boot=boot):
                 self.assertEqual({"before": IDLE, "start": IO, "state": FAULTED, "timeout": 0, "token": 42,
                                   "WCR": boot, "counter": 0xef, "services": 0}, self.start(1, boot, 2000))
 
     def test_an_interrupt_before_the_timeout_is_refused(self):
-        result = self.start(1, BOOT_120_S, 2000, wicr="8004")
-        self.assertEqual((IO, FAULTED, BOOT_120_S, 0),
-                         tuple(result[name] for name in ("start", "state", "WCR", "services")))
+        for boot in (BOOT_120_S, "ef34"):
+            with self.subTest(boot=boot):
+                result = self.start(1, boot, 2000, wicr="8004")
+                self.assertEqual((IO, FAULTED, boot, 0),
+                                 tuple(result[name] for name in ("start", "state", "WCR", "services")))
 
     def test_a_time_that_the_hardware_did_not_take_is_an_error(self):
-        result = self.start(1, BOOT_120_S, 2000, "stuck")
-        self.assertEqual((IO, FAULTED, 0, 42), tuple(result[name] for name in ("start", "state", "timeout", "token")))
+        for boot in (BOOT_120_S, "ef34"):
+            with self.subTest(boot=boot):
+                result = self.start(1, boot, 2000, "stuck")
+                self.assertEqual((IO, FAULTED, 0, 42),
+                                 tuple(result[name] for name in ("start", "state", "timeout", "token")))
 
     def test_without_the_option_a_running_watchdog_is_refused_and_left_alone(self):
         self.assertEqual({"before": FAULTED, "start": INVALID_STATE, "state": FAULTED, "timeout": 0, "token": 42,

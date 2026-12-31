@@ -7,7 +7,8 @@
 /* Composition-owned binding, not a public device or watchdog interface. */
 const struct device *crux_watchdog_zephyr_device(void);
 bool crux_watchdog_zephyr_running(void);
-/* Of a running watchdog: the time it is set to, and whether the settings that software cannot
- * change until the next reset are those that the provider's start uses. */
+/* Of a running watchdog: the time it is set to, and whether the provider's start accepts the
+ * settings that software cannot change until the next reset. They are those that it uses itself,
+ * but the watchdog may also run on while a debugger stops the processor. */
 bool crux_watchdog_zephyr_settings(uint32_t *timeout_ms);
 #endif

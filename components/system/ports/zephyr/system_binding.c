@@ -74,16 +74,17 @@ bool crux_watchdog_zephyr_running(void)
 bool crux_watchdog_zephyr_settings(uint32_t *timeout_ms)
 {
     /* Written once after a reset, and what the driver sets for wdt_setup() in system_zephyr.c: on
-     * in the wait and stop modes, paused by a debugger, no signal on the pin and no interrupt. */
-    const uint32_t once = WDOG_WCR_WDW_MASK | WDOG_WCR_WDT_MASK | WDOG_WCR_WDE_MASK |
-                          WDOG_WCR_WDBG_MASK | WDOG_WCR_WDZST_MASK;
+     * in the wait and stop modes, no signal on the pin and no interrupt. WDBG, the pause for a
+     * debugger, is written once too, but either value is accepted: 0, as wdt_setup(device, 0) in
+     * MCUboot leaves it, only makes the watchdog run on while a debugger stops the processor. */
+    const uint32_t once =
+        WDOG_WCR_WDW_MASK | WDOG_WCR_WDT_MASK | WDOG_WCR_WDE_MASK | WDOG_WCR_WDZST_MASK;
     const WDOG_Type *wdog = (const WDOG_Type *)DT_REG_ADDR(SYSTEM_WDOG);
     const uint32_t control = wdog->WCR;
 
     /* In half seconds, and 0 is the first of them */
     *timeout_ms = (((control & WDOG_WCR_WT_MASK) >> WDOG_WCR_WT_SHIFT) + 1U) * 500U;
-    return (control & once) == (WDOG_WCR_WDE_MASK | WDOG_WCR_WDBG_MASK) &&
-           (wdog->WICR & WDOG_WICR_WIE_MASK) == 0U;
+    return (control & once) == WDOG_WCR_WDE_MASK && (wdog->WICR & WDOG_WICR_WIE_MASK) == 0U;
 }
 #else
 #error "Crux System unsupported watchdog driver: crux-watchdog0 must be an nxp,imx-wdog node"

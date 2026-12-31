@@ -118,6 +118,10 @@ crux_status_t crux_system_reset(void);
  * next reset, when the running watchdog has settings that differ from the provider's and cannot be
  * changed, or when it does not take timeout_ms. The watchdog then runs on and resets the device,
  * unless the bootloader set it to pause in a low-power mode.
+ * One such difference is accepted: a watchdog that the bootloader did not set to pause for a
+ * debugger. It is taken over and keeps that mode until the next reset, so a debugger that stops
+ * the processor for longer than timeout_ms after a feed causes a reset. A watchdog that this call
+ * starts itself on Zephyr pauses while a debugger stops the processor.
  * The time that the bootloader set runs until this call: call it before any wait that can be
  * longer.
  * @param timeout_ms Requested interval; the supported range and step are provider-specific.
