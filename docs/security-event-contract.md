@@ -480,7 +480,7 @@ Neither record has a subject, and none carries a header, a token or any text fro
 
 ### From the update agent port
 
-Added as recommended, on the owner's decision of 2026-12-09, with the update agent's experimental security counter check (gate G8). The provider is `components/update_agent/src/update_agent_security_events.c`, a thin translation as for the ports above, over the private ports `crux_update_port_counter_corrupt()` and `crux_update_port_counter_unreadable()`. The agent calls each port at most once per boot, during an update or after a confirm: the first when no copy of the stored minimum is valid and one failed its integrity check, the second when a copy cannot be read ([update agent contract](update-agent-contract.md#security-counter-check-g8)).
+`update.counter_corrupt` was added as recommended, on the owner's decision of 2026-12-09, with the update agent's experimental security counter check (gate G8). `update.counter_io_error` and `update.boot_protection` were added later. The provider is `components/update_agent/src/update_agent_security_events.c`, a thin translation as for the ports above, over the private ports `crux_update_port_counter_corrupt()` and `crux_update_port_counter_unreadable()`. The agent calls each port at most once per boot, during an update or after a confirm: the first when no copy of the stored minimum is valid and one failed its integrity check, the second when a copy cannot be read ([update agent contract](update-agent-contract.md#security-counter-check-g8)).
 
 | Report | Identifier | Result | `user` | `channel`, `source` | `subject` | When |
 | --- | --- | --- | --- | --- | --- | --- |
