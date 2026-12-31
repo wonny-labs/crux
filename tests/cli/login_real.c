@@ -762,11 +762,9 @@ static void account_changes(void)
 static void account_refused_without_permission(void)
 {
     static const char *const lines[] = {
-        "account create bob viewer",
-        ("account remove " ADMIN),
-        ("account role " ADMIN " viewer"),
-        ("account key add " USER " " KEY_ONE),
-        ("account key remove " USER " " KEY_ONE),
+        "account create bob viewer",           ("account remove " ADMIN),
+        ("account role " ADMIN " viewer"),     ("account password " ADMIN),
+        ("account key add " USER " " KEY_ONE), ("account key remove " USER " " KEY_ONE),
     };
     const crux_access_channel_t channels[] = {CRUX_ACCESS_CHANNEL_SERIAL, CRUX_ACCESS_CHANNEL_SSH};
     for (size_t channel = 0; channel < 2; ++channel) {
@@ -792,10 +790,11 @@ static void account_refused_without_permission(void)
                    "> unknown command\n> unknown command\n> unknown command\n> ");
         CHECK_TEXT(account_list(admin), before);
         /* Access recorded one denial for each, and no change or refusal of a change. */
-        CHECK(access_fake_event_count_of(CRUX_ACCESS_EVENT_PERMISSION_DENIED) == 6);
+        CHECK(access_fake_event_count_of(CRUX_ACCESS_EVENT_PERMISSION_DENIED) == 7);
         CHECK(access_fake_event_count_of(CRUX_ACCESS_EVENT_ACCOUNT_CREATED) == 0);
         CHECK(access_fake_event_count_of(CRUX_ACCESS_EVENT_ACCOUNT_REMOVED) == 0);
         CHECK(access_fake_event_count_of(CRUX_ACCESS_EVENT_ACCOUNT_ROLE_CHANGED) == 0);
+        CHECK(access_fake_event_count_of(CRUX_ACCESS_EVENT_ACCOUNT_PASSWORD_RESET) == 0);
         CHECK(access_fake_event_count_of(CRUX_ACCESS_EVENT_ACCOUNT_KEY_ADDED) == 0);
         CHECK(access_fake_event_count_of(CRUX_ACCESS_EVENT_ACCOUNT_KEY_REMOVED) == 0);
         CHECK(access_fake_event_count_of(CRUX_ACCESS_EVENT_CHANGE_REJECTED) == 0);
@@ -897,6 +896,156 @@ static void account_removing_own(void)
     crux_access_logout(&admin);
 }
 
+/* Types the command and the same password twice, and requires this output. */
+// NOLINTBEGIN(bugprone-easily-swappable-parameters): a test's own helper.
+static void expect_account_password(crux_access_session_t session, crux_access_channel_t channel,
+                                    const char *user, const char *password, const char *output)
+// NOLINTEND(bugprone-easily-swappable-parameters)
+{
+    static char input[256];
+    static char expected[256];
+    snprintf(input, sizeof(input), "account password %s\n%s\n%s\n", user, password, password);
+    snprintf(expected, sizeof(expected), "> new password: repeat: %s", output);
+    crux_cli_result_t result = CRUX_CLI_OK;
+    CHECK_TEXT(account_serve(session, channel, input, &result), expected);
+}
+
+static void account_password_on_channel(crux_access_channel_t channel,
+                                        const crux_access_origin_t *origin)
+{
+    static const uint8_t blob[] = ACCESS_TEST_ED25519_KEY(0x11);
+    begin_with_admin();
+    crux_access_session_t admin = access_test_session(ADMIN, PASSWORD, origin);
+    access_test_create_user(admin);
+    CHECK(crux_access_account_create(admin, "bob", "viewer", PASSWORD, strlen(PASSWORD)) ==
+          CRUX_ACCESS_OK);
+    CHECK(crux_access_account_add_key(admin, USER, blob, sizeof(blob)) == CRUX_ACCESS_OK);
+    crux_access_session_t bob = access_test_session("bob", PASSWORD, &access_test_web);
+    const crux_access_session_t open[] = {
+        access_test_session(USER, PASSWORD, &access_test_serial),
+        access_test_session(USER, PASSWORD, &access_test_ssh),
+        access_test_session(USER, PASSWORD, &access_test_web),
+    };
+    access_fake_events_clear();
+
+    expect_account_password(admin, channel, USER, NEW_PASSWORD, "password set\n> ");
+
+    /* One event, with the administrator, the user and the channel, and nothing else. */
+    CHECK(access_fake_event_count() == 1);
+    if (access_fake_event_count() == 1) {
+        const crux_access_event_t *event = access_fake_event(0);
+        CHECK(event->type == CRUX_ACCESS_EVENT_ACCOUNT_PASSWORD_RESET);
+        CHECK_TEXT(event->actor, ADMIN);
+        CHECK_TEXT(event->account, USER);
+        CHECK(event->origin.channel == channel);
+    }
+    CHECK(cli_fake_event_count() == 0);
+
+    /* The user's sessions end on every channel. The administrator's and bob's go on. */
+    for (size_t index = 0; index < sizeof(open) / sizeof(open[0]); ++index) {
+        CHECK(crux_access_touch(open[index]) == CRUX_ACCESS_ERR_SESSION_INVALID);
+    }
+    CHECK(crux_access_touch(admin) == CRUX_ACCESS_OK);
+    CHECK(crux_access_touch(bob) == CRUX_ACCESS_OK);
+    CHECK_TEXT(account_list(admin), "admin administrator enabled keys=0\n"
+                                    "alice operator enabled must-change keys=1\n"
+                                    "bob viewer enabled keys=0\n");
+
+    /* The old password and the key are refused, and the new password must be changed first. */
+    crux_access_session_t alice = {0};
+    CHECK(access_test_login(USER, PASSWORD, &access_test_web, &alice) == CRUX_ACCESS_ERR_DENIED);
+    uint32_t retry_after_ms = 0;
+    CHECK(crux_access_key_is_authorised(USER, blob, sizeof(blob), false, &access_test_ssh,
+                                        &retry_after_ms) == CRUX_ACCESS_ERR_DENIED);
+    alice = access_test_session(USER, NEW_PASSWORD, &access_test_serial);
+    bool required = false;
+    CHECK(crux_access_session_must_change_password(alice, &required) == CRUX_ACCESS_OK);
+    CHECK(required);
+    crux_access_logout(&alice);
+    crux_access_logout(&bob);
+    crux_access_logout(&admin);
+}
+
+static void account_password(void)
+{
+    account_password_on_channel(CRUX_ACCESS_CHANNEL_SERIAL, &access_test_serial);
+    account_password_on_channel(CRUX_ACCESS_CHANNEL_SSH, &access_test_ssh);
+}
+
+static void account_password_refusals(void)
+{
+    begin_with_admin();
+    crux_access_session_t admin = access_test_session(ADMIN, PASSWORD, &access_test_serial);
+    access_test_create_user(admin);
+    crux_access_session_t alice = access_test_session(USER, PASSWORD, &access_test_web);
+    access_fake_events_clear();
+
+    expect_account_password(admin, CRUX_ACCESS_CHANNEL_SERIAL, "nobody", NEW_PASSWORD,
+                            "no such account\n> ");
+    /* What was typed as an unknown name may be a secret, so no event repeats it. */
+    CHECK(access_fake_event_count() == 1);
+    if (access_fake_event_count() == 1) {
+        CHECK(access_fake_event(0)->type == CRUX_ACCESS_EVENT_CHANGE_REJECTED);
+        CHECK_TEXT(access_fake_event(0)->account, "");
+    }
+    expect_account_password(admin, CRUX_ACCESS_CHANNEL_SERIAL, "Bad!Name", NEW_PASSWORD,
+                            "invalid name\n> ");
+    expect_account_password(admin, CRUX_ACCESS_CHANNEL_SERIAL, USER, "short",
+                            "password not accepted\n> ");
+    CHECK(access_fake_event_count_of(CRUX_ACCESS_EVENT_CHANGE_REJECTED) == 3);
+
+    /* A failed save changes nothing in RAM: the old password works and the session goes on. */
+    access_fake_store_save_mode(ACCESS_FAKE_SAVE_FAIL);
+    expect_account_password(admin, CRUX_ACCESS_CHANNEL_SERIAL, USER, NEW_PASSWORD,
+                            "could not save, a later boot may use either\n> ");
+    CHECK(access_fake_event_count_of(CRUX_ACCESS_EVENT_CHANGE_FAILED) == 1);
+    CHECK(access_fake_event_count_of(CRUX_ACCESS_EVENT_ACCOUNT_PASSWORD_RESET) == 0);
+    CHECK(crux_access_touch(alice) == CRUX_ACCESS_OK);
+    crux_access_session_t again = access_test_session(USER, PASSWORD, &access_test_ssh);
+    CHECK_TEXT(account_list(admin),
+               "admin administrator enabled keys=0\nalice operator enabled keys=0\n");
+    crux_access_logout(&again);
+    crux_access_logout(&alice);
+    crux_access_logout(&admin);
+}
+
+static void account_password_disabled(void)
+{
+    /* A new password does not enable a disabled account. */
+    begin_with_admin();
+    crux_access_session_t admin = access_test_session(ADMIN, PASSWORD, &access_test_serial);
+    access_test_create_user(admin);
+    CHECK(crux_access_account_disable(admin, USER) == CRUX_ACCESS_OK);
+    expect_account_password(admin, CRUX_ACCESS_CHANNEL_SERIAL, USER, NEW_PASSWORD,
+                            "password set\n> ");
+    CHECK_TEXT(account_list(admin), "admin administrator enabled keys=0\n"
+                                    "alice operator disabled must-change keys=0\n");
+    crux_access_session_t alice = {0};
+    CHECK(access_test_login(USER, NEW_PASSWORD, &access_test_web, &alice) ==
+          CRUX_ACCESS_ERR_DENIED);
+    crux_access_logout(&admin);
+}
+
+static void account_password_own(void)
+{
+    /* An administrator's own account is no exception: the session ends, and the next login must
+     * change the password. The last administrator can do this, because the account stays. */
+    begin_with_admin();
+    crux_access_session_t admin = access_test_session(ADMIN, PASSWORD, &access_test_serial);
+    crux_cli_result_t result = CRUX_CLI_OK;
+    CHECK_TEXT(account_serve(admin, CRUX_ACCESS_CHANNEL_SERIAL,
+                             "account password " ADMIN "\n" NEW_PASSWORD "\n" NEW_PASSWORD
+                             "\nhelp\n",
+                             &result),
+               "> new password: repeat: password set\n> session ended\n");
+    CHECK(result == CRUX_CLI_ERR_DENIED);
+    admin = access_test_session(ADMIN, NEW_PASSWORD, &access_test_serial);
+    bool required = false;
+    CHECK(crux_access_session_must_change_password(admin, &required) == CRUX_ACCESS_OK);
+    CHECK(required);
+    crux_access_logout(&admin);
+}
+
 static void account_secrets_stay_out(void)
 {
     begin_with_admin();
@@ -907,6 +1056,8 @@ static void account_secrets_stay_out(void)
                         "account create bob viewer\n" NEW_PASSWORD "\n" NEW_PASSWORD "\n"
                         "account create carol viewer\n" NEW_PASSWORD "\nhunter2 a different one\n"
                         "account create bob viewer\n" NEW_PASSWORD "\n" NEW_PASSWORD "\n"
+                        "account password bob\n" NEW_PASSWORD "\n" NEW_PASSWORD "\n"
+                        "account password bob\n" NEW_PASSWORD "\nhunter2 a different one\n"
                         "account key add bob " KEY_ONE "\n"
                         "account key add bob " KEY_ONE "\n"
                         "account key add bob " KEY_RSA "\n"
@@ -914,6 +1065,7 @@ static void account_secrets_stay_out(void)
                         "account key remove bob " KEY_ONE "\n",
                         &result);
     CHECK(strstr(fake.output, "account created\n") != NULL);
+    CHECK(strstr(fake.output, "password set\n") != NULL);
     CHECK(strstr(fake.output, "key removed\n") != NULL);
     /* The input is not echoed here, so the output holds only prompts and results. */
     CHECK(!contains(fake.output, fake.output_length, "hunter2"));
@@ -921,6 +1073,7 @@ static void account_secrets_stay_out(void)
     CHECK(!contains(fake.output, fake.output_length, "AAAAB3Nz"));
     /* Successes and refusals were recorded, and no event field holds a password or a key. */
     CHECK(access_fake_event_count_of(CRUX_ACCESS_EVENT_ACCOUNT_CREATED) == 1);
+    CHECK(access_fake_event_count_of(CRUX_ACCESS_EVENT_ACCOUNT_PASSWORD_RESET) == 1);
     CHECK(access_fake_event_count_of(CRUX_ACCESS_EVENT_CHANGE_REJECTED) >= 2);
     for (size_t index = 0; index < access_fake_event_count(); ++index) {
         const crux_access_event_t *event = access_fake_event(index);
@@ -956,6 +1109,10 @@ int main(void)
     account_refused_without_permission();
     account_access_refusals();
     account_removing_own();
+    account_password();
+    account_password_refusals();
+    account_password_disabled();
+    account_password_own();
     account_secrets_stay_out();
     return access_test_finish("cli login on the real core");
 }
