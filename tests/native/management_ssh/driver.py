@@ -22,6 +22,7 @@ What it shows, with the entropy test-only and the host key in test form, on nati
 Timings come from an emulated container and say nothing about a target.
 """
 import argparse
+import fcntl
 import hashlib
 import importlib.util
 import json
@@ -29,6 +30,7 @@ import os
 import pathlib
 import re
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -60,6 +62,9 @@ ORIGIN = services.ORIGIN
 EXPECTED_CASES = services.EXPECTED_CASES
 AREA = "files"
 SESSIONS_PER_ACCOUNT = 3
+# The type of the host key that a first start creates, by crypto profile (docs/ssh-integrated-image.md).
+HOST_KEY_TYPE = {"wolf": "ed25519", "mbed": "ecdsa"}
+PROFILE = "wolf"
 
 results = {"checks": {}, "measurements": {}}
 failures = []
@@ -98,7 +103,7 @@ class Curl:
 
     def run(self, method, path, headers=(), body=None, jar=True, timeout=60, compressed=False):
         command = ["curl", "--silent", "--show-error", "--tlsv1.3", "--cacert", str(CERTIFICATE),
-                   "--resolve", f"localhost:{WEB_PORT}:127.0.0.1", "--max-time", str(timeout),
+                   "--resolve", f"localhost:{WEB_PORT}:{provider.HOST}", "--max-time", str(timeout),
                    "-X", method, "-w", "\n%{http_code}", f"https://localhost:{WEB_PORT}{path}"]
         if jar:
             command += ["-b", str(self.jar), "-c", str(self.jar)]
@@ -176,7 +181,7 @@ class Clients:
                    "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
                    "-o", "ConnectTimeout=20", "-o", "PreferredAuthentications=publickey",
                    "-o", "IdentitiesOnly=yes", "-o", "IdentityAgent=none", "-o", "BatchMode=yes",
-                   "-i", str(self.ssh.key(key)), f"{user}@127.0.0.1"]
+                   "-i", str(self.ssh.key(key)), f"{user}@{provider.HOST}"]
         started = time.monotonic()
         done = subprocess.run(command, capture_output=True, text=True, timeout=timeout)
         return done, time.monotonic() - started
@@ -251,11 +256,11 @@ def case_boot(run, clients):
         check(seen[name], f"services case {name}, with the SSH listener and threads present")
     check("CRUX_SERVICES_CASES failures=0" in text, "the image reports no failed case")
     check(run.fingerprint() is not None, "the image prints the host key's fingerprint, and never the key")
-    scan = subprocess.run(["ssh-keyscan", "-p", str(SSH_PORT), "-t", "ed25519", "127.0.0.1"],
+    scan = subprocess.run(["ssh-keyscan", "-p", str(SSH_PORT), "-t", HOST_KEY_TYPE[PROFILE], provider.HOST],
                           capture_output=True, text=True, timeout=60).stdout
     shown = subprocess.run(["ssh-keygen", "-lf", "-"], input=scan, capture_output=True, text=True).stdout
     check(run.fingerprint() is not None and run.fingerprint() in shown,
-          "ssh-keyscan and ssh-keygen report the fingerprint that the image printed")
+          f"ssh-keyscan and ssh-keygen report the fingerprint that the image printed, {HOST_KEY_TYPE[PROFILE]}")
 
 
 def case_ssh_cli(run, clients):
@@ -613,6 +618,143 @@ def case_load_on_every_listener(run, clients):
     check(run.image.process.poll() is None, "the image is still running after the load")
 
 
+def case_handshakes_and_logins_at_once(run, clients):
+    """TLS handshakes, SSH key exchanges and password logins at once: every user of the one PSA core of Mbed TLS.
+
+    Each curl call is a new connection, so a new handshake. native_sim switches threads only where one waits, so
+    this shows that the calls work interleaved, and it cannot show the absence of a race inside a call.
+    """
+    outcomes = {"handshake": [], "web login": [], "ssh key": [], "ssh password": []}
+    faults = []
+
+    def record(kind, good, detail):
+        outcomes[kind].append(bool(good))
+        if not good:
+            faults.append(f"{kind}: {detail}")
+
+    def handshakes():
+        mine = Curl(clients.directory)
+        for _ in range(20):
+            reply = mine.run("GET", "/api/v1/status", jar=False)
+            record("handshake", reply["status"] == 401, (reply["returncode"], reply["stderr"]))
+
+    def web_logins():
+        for _ in range(6):
+            mine = Curl(clients.directory)
+            good = mine.login(VIEWER, VIEWER_PASSWORD)
+            record("web login", good, "refused")
+            if good:
+                mine.run("DELETE", "/api/v1/session", mine.write_headers())
+
+    def ssh_keys():
+        for index in range(10):
+            method = ("curve25519-sha256", "ecdh-sha2-nistp256")[index % 2]
+            done, _ = clients.key_run("help", extra=["-o", f"KexAlgorithms={method}"])
+            record("ssh key", done.returncode == 0, (method, done.returncode, done.stderr[-200:]))
+
+    # A client of its own: each OpenSSH run writes the password for the next prompt to its client's one file.
+    (clients.directory / "passwords").mkdir()
+    own = Clients(clients.directory / "passwords")
+
+    def ssh_passwords():
+        for _ in range(6):
+            done = own.password_run("help", GUEST, GUEST_PASSWORD)
+            # The guest's role has no command, and the login is what counts: 255 is OpenSSH's own failure.
+            record("ssh password", done.returncode != 255, (done.returncode, done.stderr[-200:]))
+
+    threads = [threading.Thread(target=worker)
+               for worker in (handshakes, handshakes, web_logins, ssh_keys, ssh_passwords)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=900)
+    for kind, seen in outcomes.items():
+        check(seen and all(seen), f"at once: every {kind} succeeded: {sum(seen)} of {len(seen)}")
+    if faults:
+        print("\n".join(f"      {fault}" for fault in faults[:10]), flush=True)
+    check(run.image.process.poll() is None, "the image is still running after the handshakes and logins at once")
+
+
+def make_tap():
+    """The host's end of the image's TAP interface, 192.0.2.2/24. It needs CAP_NET_ADMIN and /dev/net/tun."""
+    name = b"zeth"  # Zephyr's native_sim devicetree names it.
+    tun = os.open("/dev/net/tun", os.O_RDWR)
+    fcntl.ioctl(tun, 0x400454CA, struct.pack("16sH22x", name, 0x1002))  # TUNSETIFF, IFF_TAP | IFF_NO_PI
+    fcntl.ioctl(tun, 0x400454CB, 1)  # TUNSETPERSIST: it stays when the image opens it in turn.
+    os.close(tun)
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as control:
+        for request, address in ((0x8916, "192.0.2.2"), (0x891C, "255.255.255.0")):  # SIOCSIFADDR, SIOCSIFNETMASK
+            fcntl.ioctl(control, request, struct.pack("16sHH4s16x", name, socket.AF_INET, 0, socket.inet_aton(address)))
+        fcntl.ioctl(control, 0x8914, struct.pack("16sH22x", name, 0x41))  # SIOCSIFFLAGS, IFF_UP | IFF_RUNNING
+
+
+def case_pools(run, clients):
+    """The packet pools of Zephyr's own TCP with SFTP, SSH and HTTPS at once: an image with zephyr-tcp.conf only."""
+    work = clients.directory / "pools"
+    work.mkdir(exist_ok=True)
+    payload = os.urandom(48000)
+    (work / "payload.bin").write_bytes(payload)
+    outcomes = {"https": [], "ssh": [], "sftp": []}
+    faults = []
+
+    def record(kind, good, detail):
+        outcomes[kind].append(bool(good))
+        if not good:
+            faults.append(f"{kind}: {detail}")
+
+    def https_worker(user, password):
+        mine = Curl(clients.directory)
+        if not mine.login(user, password):
+            record("https", False, "login")
+            return
+        for _ in range(100):
+            reply = mine.run("GET", "/api/v1/status")
+            record("https", reply["status"] == 200, (reply["status"], reply["returncode"], reply["stderr"]))
+
+    def ssh_worker():
+        for _ in range(20):
+            done, _ = clients.key_run("help", user=VIEWER)
+            record("ssh", done.returncode == 0, done.stderr[-200:])
+
+    def sftp_worker(number):
+        for index in range(15):
+            name = f"pool{number}"
+            done, _ = clients.sftp([f"put {work}/payload.bin /{AREA}/{name}.bin",
+                                    f"get /{AREA}/{name}.bin {work}/{name}.down", f"rm /{AREA}/{name}.bin"])
+            same = (work / f"{name}.down").exists() and (work / f"{name}.down").read_bytes() == payload
+            record("sftp", done.returncode == 0 and same, (index, done.stderr[-200:]))
+
+    threads = [threading.Thread(target=https_worker, args=(VIEWER, VIEWER_PASSWORD)),
+               threading.Thread(target=https_worker, args=(GUEST, GUEST_PASSWORD)),
+               threading.Thread(target=https_worker, args=(GUEST, GUEST_PASSWORD)),
+               threading.Thread(target=ssh_worker),
+               threading.Thread(target=sftp_worker, args=(1,)), threading.Thread(target=sftp_worker, args=(2,))]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=1800)
+    for kind, seen in outcomes.items():
+        check(seen and all(seen), f"pools: every {kind} operation succeeded: {sum(seen)} of {len(seen)}")
+    if faults:
+        print("\n".join(f"      {fault}" for fault in faults[:10]), flush=True)
+    time.sleep(3)
+    marks = [line for line in run.lines() if line.startswith("POOL-MEASURE ")]
+    if check(marks, "the image reported its packet pools"):
+        for name, peak, size in re.findall(r"(\w+)=(\d+)/(\d+)", marks[-1]):
+            measure(f"pool_{name}", f"{peak} of {size}")
+            check(int(peak) < int(size), f"the pool {name} never ran out: {peak} of {size}")
+
+
+def last_mbedtls_measure(run):
+    found = None
+    for line in run.lines():
+        match = re.match(r"^MBEDTLS-MEASURE heap_peak=(\d+) heap_size=(\d+) "
+                         r"key_slots_peak=(\d+) key_slots_now=(\d+) keys_refused=(\d+) key_slots=(\d+)", line)
+        if match:
+            found = [int(value) for value in match.groups()]
+    return found
+
+
 def last_measure(run):
     found = None
     for line in run.lines():
@@ -634,22 +776,35 @@ def case_resource_use(run, clients):
         measure("heap_now_bytes_after_load", found[1])
         measure("ssh_worker_stack_used_bytes", found[2])
         measure("ssh_listener_stack_used_bytes", found[3])
+    if PROFILE == "mbed":
+        found = last_mbedtls_measure(run)
+        if check(found is not None, "the image reported the heap and the key slots of Mbed TLS"):
+            for name, value in zip(("heap_peak_bytes", "heap_size_bytes", "key_slots_peak", "key_slots_at_rest",
+                                    "keys_refused", "key_slots"), found):
+                measure(f"mbedtls_{name}", value)
+            check(found[4] == 0, f"the PSA core had a slot for every key: {found[4]} refused")
+            check(found[2] < found[5], f"a key slot of the PSA core was free at the peak: {found[2]} of {found[5]}")
     ports, sockets = listening_ports(run.pid)
     measure("sockets_at_rest_after_load", sockets)
     measure("threads_at_rest_after_load", thread_count(run.pid))
 
 
-def run_cases(binary, directory, output):
+def run_cases(binary, directory, output, tap=False):
     clients = Clients(directory)
     key = clients.ssh.blob_hex("ed25519")
     disk = pathlib.Path(directory) / "disk.bin"
     # Each case needs a clean slate of sessions, and the image keeps its disk, so one image serves them all.
     run = Run(binary, directory, disk, 1971, key)
     first_fingerprint = run.fingerprint()
+    cases = [case_boot, case_ssh_cli, case_sftp, case_https, case_ports, case_sessions_across_channels,
+             case_slots_with_both_busy, case_silent_clients, case_load_on_every_listener]
+    if PROFILE == "mbed":
+        cases.append(case_handshakes_and_logins_at_once)
+    cases.append(case_resource_use)
+    if tap:
+        cases = [case_boot, case_pools]
     try:
-        for case in (case_boot, case_ssh_cli, case_sftp, case_https, case_ports, case_sessions_across_channels,
-                     case_slots_with_both_busy, case_silent_clients, case_load_on_every_listener,
-                     case_resource_use):
+        for case in cases:
             print(f"--- {case.__name__}", flush=True)
             try:
                 case(run, clients)
@@ -658,6 +813,8 @@ def run_cases(binary, directory, output):
         (output / "integrated-first.log").write_text("\n".join(run.lines()) + "\n")
     finally:
         run.close()
+    if tap:
+        return
     # The host key and the accounts' keys live on the disk, so a second process finds the same ones.
     print("--- case_restart", flush=True)
     second = Run(binary, directory, disk, 1972, key)
@@ -680,16 +837,25 @@ def revision():
 
 
 def main():
-    global CERTIFICATE
+    global CERTIFICATE, PROFILE
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("executable", type=pathlib.Path)
     parser.add_argument("--output", type=pathlib.Path, default=pathlib.Path("."))
+    parser.add_argument("--profile", choices=sorted(HOST_KEY_TYPE), default=PROFILE,
+                        help="the CRUX_WEB_PROFILE that the image was built with")
+    parser.add_argument("--tap", action="store_true",
+                        help="an image with CRUX_SSH_TEST_ZEPHYR_TCP: only the packet pools, over a TAP interface")
     args = parser.parse_args()
+    PROFILE = args.profile
+    if args.tap:
+        make_tap()
+        provider.HOST = "192.0.2.1"
+    results["profile"] = PROFILE
     args.output.mkdir(parents=True, exist_ok=True)
     results.update(revision())
     CERTIFICATE = services.tls_test_credentials.certificate_for(args.executable)
     with tempfile.TemporaryDirectory() as temporary:
-        run_cases(args.executable.resolve(), temporary, args.output)
+        run_cases(args.executable.resolve(), temporary, args.output, args.tap)
     results["failures"] = failures
     (args.output / "integrated-results.json").write_text(json.dumps(results, indent=1) + "\n")
     print(f"integrated image: {len(failures)} failures, {len(results['checks'])} checks, "

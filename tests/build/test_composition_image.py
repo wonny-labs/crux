@@ -35,9 +35,14 @@ ROOT = "/ws/crux"
 
 def good_image(profile="mbed"):
     lines = [f"0000000000400000 t {port}\t{ROOT}/{source}:10" for port, source in PORTS.items()]
-    if profile == "mbed":
+    if profile in ("mbed", "mbed-ssh"):
         lines.append("0000000000400000 T psa_crypto_init\t/ws/modules/crypto/tf-psa-crypto/core/psa_crypto.c:1")
         lines.append("0000000000400000 T mbedtls_ssl_setup\t/ws/modules/crypto/mbedtls/library/ssl_tls.c:1")
+        if profile == "mbed-ssh":
+            lines.append("0000000000400000 T wolfSSH_accept\t/ws/modules/crypto/wolfssh/src/ssh.c:1")
+            lines.append("0000000000400000 T wc_AesCtrEncrypt\t/ws/modules/crypto/wolfssl/wolfcrypt/src/aes.c:1")
+            lines.append("0000000000400000 T wc_psa_get_random"
+                         "\t/ws/modules/crypto/wolfssl/wolfcrypt/src/port/psa/psa.c:85")
     else:
         lines.append("0000000000400000 T psa_crypto_init\t/ws/modules/crypto/wolfpsa/src/psa_engine.c:1")
         lines.append("0000000000400000 T wolfSSL_new\t/ws/modules/crypto/wolfssl/src/ssl.c:1")
@@ -52,6 +57,7 @@ class CompositionImageTest(unittest.TestCase):
     def test_a_good_image_passes(self):
         self.assertEqual(errors(good_image()), [])
         self.assertEqual(errors(good_image("wolf"), "wolf"), [])
+        self.assertEqual(errors(good_image("mbed-ssh"), "mbed-ssh"), [])
 
     def test_a_port_from_a_fake_fails(self):
         lines = [line.replace(f"{ROOT}/components/access/ports/psa/access_psa.c",
@@ -107,6 +113,32 @@ class CompositionImageTest(unittest.TestCase):
         self.assertTrue(errors(good_image() + ["0000000000400000 T wolfSSL_new\t/x/ssl.c:1"], "mbed"))
 
 
+class MbedTlsWithWolfcryptForSsh(unittest.TestCase):
+    """The profile mbed-ssh (ADR-0034): one TLS stack, one PSA provider, and random numbers for SSH from PSA."""
+
+    def assert_fails(self, lines, expected):
+        found = errors(lines, "mbed-ssh")
+        self.assertTrue(any(expected in error for error in found), found)
+
+    def test_a_second_tls_stack_fails(self):
+        for name in ("wolfSSL_new", "wolfSSL_Init"):
+            self.assert_fails(good_image("mbed-ssh") + [
+                f"0000000000400000 T {name}\t/ws/modules/crypto/wolfssl/src/ssl.c:1"], f"{name}: the other profile")
+
+    def test_any_symbol_of_wolfpsa_fails(self):
+        self.assert_fails(good_image("mbed-ssh") + [
+            "0000000000400000 t any_name\t/ws/modules/crypto/wolfpsa/src/psa_key_storage.c:1"],
+            "any_name: comes from /ws/modules/crypto/wolfpsa/")
+
+    def test_each_missing_library_fails(self):
+        for name in ("mbedtls_ssl_setup", "psa_crypto_init", "wolfSSH_accept", "wc_psa_get_random"):
+            self.assert_fails([line for line in good_image("mbed-ssh") if f" {name}\t" not in line],
+                              f"{name}: the mbed-ssh profile's provider is not in the image")
+
+    def test_an_image_without_ssh_is_not_this_profile(self):
+        self.assertTrue(errors(good_image("mbed"), "mbed-ssh"))
+
+
 def services_image(profile="mbed"):
     lines = good_image(profile)
     for table in (SERVICE_PORTS, SERVICES):
@@ -118,7 +150,7 @@ def services_image(profile="mbed"):
               for name in CHECK["ROUTE_TABLE_SYMBOLS"]]
     lines.append(f"0000000000400000 t entropy_native_sim_get_entropy\t/ws/zephyr/drivers/entropy/fake_entropy_native_sim.c:32")
     lines.append("0000000000400000 T z_impl_sys_rand_get\t/ws/zephyr/subsys/random/random_entropy_device.c:61")
-    if profile == "mbed":
+    if profile in ("mbed", "mbed-ssh"):
         lines.append("0000000000400000 t mbedtls_psa_external_get_random\t/ws/zephyr/modules/mbedtls/zephyr_entropy.c:59")
     else:
         lines.append("0000000000400000 T wc_GenerateSeed\t/ws/modules/crypto/wolfssl/wolfcrypt/src/random.c:9433")
@@ -149,6 +181,7 @@ class ServicesImageTest(unittest.TestCase):
     def test_a_good_services_image_passes(self):
         self.assertEqual(service_errors(services_image()), [])
         self.assertEqual(service_errors(services_image("wolf"), "wolf"), [])
+        self.assertEqual(service_errors(services_image("mbed-ssh"), "mbed-ssh"), [])
 
     def test_the_base_check_refuses_the_services_image_source(self):
         found = errors(services_image())
@@ -208,6 +241,11 @@ class ServicesImageTest(unittest.TestCase):
         lines = [line for line in services_image() if "entropy_native_sim_get_entropy" not in line]
         self.assertTrue(any("entropy_native_sim_get_entropy: must come from" in error
                             for error in service_errors(lines)))
+
+    def test_the_random_source_of_psa_is_held_beside_ssh_too(self):
+        lines = [line for line in services_image("mbed-ssh") if "mbedtls_psa_external_get_random" not in line]
+        self.assertTrue(any("mbedtls_psa_external_get_random: must come from" in error
+                            for error in service_errors(lines, "mbed-ssh")))
 
     def test_a_random_entry_point_without_line_information_fails(self):
         for name in ("z_impl_sys_rand_get", "z_impl_sys_csrand_get"):

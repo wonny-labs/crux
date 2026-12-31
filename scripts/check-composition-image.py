@@ -102,6 +102,8 @@ SERVICE = ("crux_web_service", "components/web/ports/zephyr/web_http_server.c")
 RANDOM_SOURCES = {"subsys/random/random_entropy_device.c"}
 ENTROPY_DRIVER = ("entropy_native_sim_get_entropy", "drivers/entropy/fake_entropy_native_sim.c")
 PROFILE_RANDOM = {"mbed": ("mbedtls_psa_external_get_random", "modules/mbedtls/zephyr_entropy.c"),
+                  # The same source for SSH: wolfCrypt takes its random numbers from PSA (wc_psa_get_random).
+                  "mbed-ssh": ("mbedtls_psa_external_get_random", "modules/mbedtls/zephyr_entropy.c"),
                   # wolfCrypt's Zephyr seed reads the chosen entropy driver, so one Hash-DRBG under wolfPSA and the
                   # TLS backend is seeded from it. A custom seed would replace this function.
                   "wolf": ("wc_GenerateSeed", "wolfcrypt/src/random.c")}
@@ -122,6 +124,10 @@ PROFILES = {
              "absent": ("wolfSSL_new", "wolfSSL_Init")},
     "wolf": {"present": {"wolfSSL_new": "/wolfssl/", "psa_crypto_init": "/wolfpsa/"},
              "absent": ("mbedtls_ssl_setup",)},
+    # Mbed TLS as the only TLS stack, with wolfCrypt for SSH (ADR-0034).
+    "mbed-ssh": {"present": {"mbedtls_ssl_setup": "/mbedtls/", "psa_crypto_init": "/tf-psa-crypto/",
+                             "wolfSSH_accept": "/wolfssh/", "wc_psa_get_random": "/wolfssl/"},
+                 "absent": ("wolfSSL_new", "wolfSSL_Init"), "absent_module": "/wolfpsa/"},
 }
 LINE = re.compile(r"^[0-9a-fA-F]+ (\S) (\S+)(?:\t(\S+?):\d+)?\s*$")
 
@@ -278,6 +284,10 @@ def errors_in(symbols, profile, root=REPOSITORY, services=False, sections=None, 
     for name in PROFILES[profile]["absent"]:
         if name in symbols:
             errors.append(f"{name}: the other profile's provider is in the image")
+    module = PROFILES[profile].get("absent_module")
+    if module:
+        errors += [f"{name}: comes from {source}, a module that the {profile} profile leaves out"
+                   for name, sources in symbols.items() for source in sources if source and module in source]
     if services:
         errors += service_errors(symbols, profile, root, sections, build)
     return errors

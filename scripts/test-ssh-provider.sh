@@ -127,24 +127,26 @@ if [[ "$run_target" == true ]]; then
 fi
 
 if [[ "$run_controls" == true ]]; then
-    # The Mbed profile must fail at configuration, for the stated reason. Without its module the
-    # option is unknown, and the build would stop for that reason instead.
+    # Mbed TLS together with the TLS layer of wolfSSL must fail at configuration, for the stated reason. Without
+    # the mbedtls module the option is unknown, and the build would stop for that reason instead.
     [[ -e "$workspace/modules/crypto/mbedtls/.git" ]] ||
         fail 'The control needs the mbedtls module of the secure management group. Run: west update mbedtls tf-psa-crypto'
     # A fresh folder, so that the .config read below is this run's.
     rm -rf "$output/control-mbed"
     if build "$output/control-mbed" "$native_board" \
         "-DEXTRA_CONF_FILE=native_sim.conf;mbed-control.conf" >"$output/control-mbed.log" 2>&1; then
-        fail 'Control: a build on the Mbed profile configured.'
+        fail 'Control: a build with Mbed TLS and wolfSSL TLS configured.'
     fi
     # Kconfig ran before the refusal: the profile must really be on, not dropped by a dependency.
     for setting in CONFIG_MBEDTLS=y CONFIG_PSA_CRYPTO_PROVIDER_MBEDTLS=y; do
         grep -qx "$setting" "$output/control-mbed/zephyr/.config" ||
             fail "Control: the Mbed profile was not selected ($setting is missing). See the log."
     done
-    grep -q 'CLI and SFTP need the Wolf profile' "$output/control-mbed.log" ||
+    # CMake wraps the message.
+    tr '\n' ' ' < "$output/control-mbed.log" | tr -s ' ' |
+        grep -q 'a second TLS stack: set CONFIG_WOLFSSL_CRYPTO_ONLY=y' ||
         fail 'Control: the Mbed build failed for another reason. See the log.'
-    printf '%s\n' 'Control: a build on the Mbed profile fails at configuration, as it should.'
+    printf '%s\n' 'Control: a build with Mbed TLS and wolfSSL TLS fails at configuration, as it should.'
     rm -rf "$output/control-mbed"
 fi
 

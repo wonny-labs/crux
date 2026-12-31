@@ -5,11 +5,31 @@
 cmake_minimum_required(VERSION 3.20.0)
 list(APPEND EXTRA_CONF_FILE
     "${CMAKE_CURRENT_LIST_DIR}/../../../components/ssh/ports/zephyr/wolf-ssh.conf")
+# The crypto profile: wolf has no Mbed TLS, and mbed has Mbed TLS for PSA with wolfCrypt for SSH (ADR-0034).
+# scripts/test-ssh-mbedtls.sh builds mbed.
+set(CRUX_SSH_TEST_PROFILE wolf CACHE STRING "Crypto profile: wolf or mbed")
+if(NOT CRUX_SSH_TEST_PROFILE MATCHES "^(wolf|mbed)$")
+    message(FATAL_ERROR "CRUX_SSH_TEST_PROFILE must be wolf or mbed")
+endif()
 # The host key from the credential store on its PSA ports, in place of a key generated at each boot.
 option(CRUX_SSH_TEST_STORED_HOST_KEY "Serve the host key from the credential store" OFF)
 if(CRUX_SSH_TEST_STORED_HOST_KEY)
     list(APPEND EXTRA_CONF_FILE "${CMAKE_CURRENT_LIST_DIR}/stored-host-key.conf")
     list(APPEND EXTRA_DTC_OVERLAY_FILE "${CMAKE_CURRENT_LIST_DIR}/stored-host-key.overlay")
+endif()
+if(CRUX_SSH_TEST_PROFILE STREQUAL "mbed")
+    list(APPEND EXTRA_CONF_FILE
+        "${CMAKE_CURRENT_LIST_DIR}/../../../components/ssh/ports/zephyr/wolf-ssh-mbedtls.conf"
+        "${CMAKE_CURRENT_LIST_DIR}/mbedtls.conf")
+endif()
+# An entropy device whose reads can fail, as the seed of Mbed TLS's generator: tests/psa_entropy/wolf has it.
+option(CRUX_SSH_TEST_ENTROPY_DEVICE "Seed PSA from the test entropy device" OFF)
+if(CRUX_SSH_TEST_ENTROPY_DEVICE)
+    set(entropy_dir "${CMAKE_CURRENT_LIST_DIR}/../../psa_entropy/wolf")
+    set(KCONFIG_ROOT "${entropy_dir}/Kconfig")
+    list(APPEND DTS_ROOT "${entropy_dir}")
+    list(APPEND EXTRA_CONF_FILE "${CMAKE_CURRENT_LIST_DIR}/entropy-device.conf")
+    list(APPEND EXTRA_DTC_OVERLAY_FILE "${entropy_dir}/overlays/failing-device.overlay")
 endif()
 find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 project(crux_ssh_provider_test)
@@ -49,13 +69,15 @@ target_compile_definitions(app PRIVATE CRUX_SSH_WOLF_TESTING=1)
 target_link_libraries(app PRIVATE crux::sync)
 
 if(CRUX_SSH_TEST_STORED_HOST_KEY)
-    if(NOT CONFIG_BOARD_NATIVE_SIM OR NOT CONFIG_WOLFPSA)
-        message(FATAL_ERROR "The stored host key image is for native_sim on wolfPSA: its random "
-                            "numbers come from a test generator")
+    if(NOT CONFIG_BOARD_NATIVE_SIM OR NOT (CONFIG_WOLFPSA OR CONFIG_PSA_CRYPTO_PROVIDER_MBEDTLS))
+        message(FATAL_ERROR "The stored host key image is for native_sim on wolfPSA or Mbed TLS: its random "
+                            "numbers are for tests only")
     endif()
-    # One wolfCrypt under wolfPSA and wolfSSH, as in tests/native/management_composition.
-    include("${repository}/tests/psa_crypto/provider_declarations.cmake")
-    target_compile_definitions(wolfSSL INTERFACE ${CRUX_PSA_WOLFCRYPT_DEFINITIONS})
+    if(CONFIG_WOLFPSA)
+        # One wolfCrypt under wolfPSA and wolfSSH, as in tests/native/management_composition.
+        include("${repository}/tests/psa_crypto/provider_declarations.cmake")
+        target_compile_definitions(wolfSSL INTERFACE ${CRUX_PSA_WOLFCRYPT_DEFINITIONS})
+    endif()
     include("${repository}/components/ssh/access/sources.cmake")
     target_sources(app PRIVATE
         src/stored_host_key.c
@@ -71,6 +93,15 @@ if(CRUX_SSH_TEST_STORED_HOST_KEY)
         "${repository}/components/file/ports/zephyr")
     target_compile_definitions(app PRIVATE CRUX_SSH_TEST_STORED_HOST_KEY=1)
     target_link_libraries(app PRIVATE crux::file)
+endif()
+
+if(CRUX_SSH_TEST_ENTROPY_DEVICE)
+    if(NOT CONFIG_MBEDTLS_PSA_DRIVER_GET_ENTROPY)
+        message(FATAL_ERROR "The entropy cases are for the entropy driver route of Mbed TLS")
+    endif()
+    target_sources(app PRIVATE src/entropy_cases.c "${entropy_dir}/src/test_entropy.c")
+    target_include_directories(app PRIVATE "${entropy_dir}/src")
+    target_compile_definitions(app PRIVATE CRUX_SSH_TEST_ENTROPY_DEVICE=1)
 endif()
 
 # The scripted client and the cases run on the host-reachable socket, so only on native_sim.

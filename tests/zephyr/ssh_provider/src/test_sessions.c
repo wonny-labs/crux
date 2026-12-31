@@ -149,6 +149,12 @@ static int test_exec(void *context, crux_ssh_attachment_t *attachment, crux_ssh_
         test_print_measurements();
         return 0;
     }
+#ifdef CRUX_SSH_TEST_ENTROPY_DEVICE
+    if (strcmp(command, "entropy-fails") == 0) {
+        test_entropy_fails_now();
+        return 0;
+    }
+#endif
     if (strcmp(command, "stop") == 0) {
         k_sem_give(&stop_requested);
         return 0;
