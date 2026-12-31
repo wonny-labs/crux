@@ -14,6 +14,10 @@ if(CRUX_UPDATE_AGENT_COUNTER)
     message(FATAL_ERROR "The update agent Host suites build the counter check both ways themselves; "
                         "configure them with CRUX_UPDATE_AGENT_COUNTER=OFF")
 endif()
+if(CRUX_UPDATE_AGENT_BOOT_PROTECTION)
+    message(FATAL_ERROR "The update agent Host suites build the boot protection report both ways "
+                        "themselves; configure them with CRUX_UPDATE_AGENT_BOOT_PROTECTION=OFF")
+endif()
 
 add_library(update_agent_test_medium STATIC harness.c medium.c
     $<TARGET_OBJECTS:crux_image_state_host>)
@@ -131,6 +135,33 @@ add_test(NAME UpdateAgent.counter_recovery.manufacturing
 set_tests_properties(UpdateAgent.counter_provisioned UpdateAgent.counter_recovery
     UpdateAgent.counter_recovery.provisioned UpdateAgent.counter_provisioned.manufacturing
     UpdateAgent.counter_recovery.manufacturing PROPERTIES TIMEOUT 60)
+
+# The boot protection report: over a core built with CRUX_UPDATE_AGENT_BOOT_PROTECTION, and over the
+# default core, which calls none of its ports.
+add_library(update_agent_core_boot_protection STATIC ${CRUX_UPDATE_AGENT_CORE_SOURCES})
+target_include_directories(update_agent_core_boot_protection PRIVATE ${UPDATE_AGENT_DIR}/src)
+target_compile_definitions(update_agent_core_boot_protection PRIVATE
+    CRUX_UPDATE_AGENT_BOOT_PROTECTION=1)
+target_link_libraries(update_agent_core_boot_protection PUBLIC crux_update_agent_api
+    crux_image_state_core)
+target_compile_options(update_agent_core_boot_protection PRIVATE -Wall -Wextra -Wpedantic -Werror)
+foreach(variant IN ITEMS on off)
+    set(target update_agent_boot_protection_${variant})
+    add_executable(${target} test_boot_protection.c harness.c medium.c
+        $<TARGET_OBJECTS:crux_image_state_host>)
+    target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_LIST_DIR}
+        ${UPDATE_AGENT_DIR}/src ${UPDATE_AGENT_IMAGE_STATE_DIR}/src
+        ${UPDATE_AGENT_IMAGE_STATE_DIR}/ports/host)
+    target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    if(variant STREQUAL "on")
+        target_compile_definitions(${target} PRIVATE CRUX_UPDATE_AGENT_BOOT_PROTECTION=1)
+        target_link_libraries(${target} PRIVATE update_agent_core_boot_protection Threads::Threads)
+    else()
+        target_link_libraries(${target} PRIVATE crux::update_agent Threads::Threads)
+    endif()
+    add_test(NAME UpdateAgent.boot_protection.${variant} COMMAND ${target})
+    set_tests_properties(UpdateAgent.boot_protection.${variant} PROPERTIES TIMEOUT 20)
+endforeach()
 
 # A cancel against the end of its attempt and the begin of the next one, over the default core and
 # over the core with the security counter check. The core is compiled again with a hook after each
@@ -295,14 +326,15 @@ add_test(NAME UpdateAgent.boundary
         -P ${CMAKE_CURRENT_LIST_DIR}/check_boundary.cmake)
 set_tests_properties(UpdateAgent.boundary PROPERTIES TIMEOUT 20)
 
-# The security event provider of the counter check, against the recording fake of the contract.
+# The security event providers of the counter check and of the boot protection report, against the recording fake of the contract.
 # Both exist only when Crux builds the security event component and its tests.
 if(TARGET crux_update_agent_security_events AND TARGET crux_security_event_fake)
     add_executable(update_agent_security_events test_security_events.c harness.c)
     target_include_directories(update_agent_security_events PRIVATE ${CMAKE_CURRENT_LIST_DIR}
         ${UPDATE_AGENT_DIR}/src)
     target_link_libraries(update_agent_security_events PRIVATE crux_update_agent_security_events
-        crux_security_event_fake crux_update_agent_api Threads::Threads)
+        crux_update_agent_boot_protection_events crux_security_event_fake crux_update_agent_api
+        Threads::Threads)
     target_compile_options(update_agent_security_events PRIVATE -Wall -Wextra -Wpedantic -Werror)
     add_test(NAME UpdateAgent.security_events COMMAND update_agent_security_events)
     set_tests_properties(UpdateAgent.security_events PROPERTIES TIMEOUT 20)

@@ -240,33 +240,71 @@ static const answer_text_t create_answers[] = {
     {CRUX_ACCESS_ERR_NO_RESOURCES, "account table full\n"},
 };
 
-/* account create <user> <role>. The password is never an argument: it is asked for twice, as passwd
- * asks, into the context's secret buffers, and cleared on every path. */
+/* Asks for a new password twice, as passwd asks, into the first two of the context's secret
+ * buffers. True when both entries match. Otherwise *result is the handler's answer. The caller
+ * clears the buffers on every path. */
+static bool ask_new_password(crux_cli_call_t *call, const char *prompt, size_t *length,
+                             crux_cli_result_t *result)
+{
+    char *fresh = call->context->reserved.secret[0];
+    char *repeat = call->context->reserved.secret[1];
+    const size_t size = sizeof(call->context->reserved.secret[0]);
+    size_t repeat_length = 0;
+
+    *result = crux_cli_read_secret(call, prompt, fresh, size, length);
+    if (*result == CRUX_CLI_OK) {
+        *result = crux_cli_read_secret(call, "repeat: ", repeat, size, &repeat_length);
+    }
+    if (*result != CRUX_CLI_OK) {
+        return false;
+    }
+    if (*length != repeat_length || memcmp(fresh, repeat, repeat_length) != 0) {
+        *result = crux_cli_call_report(call, CRUX_CLI_TEXT_DIFFER, CRUX_CLI_EXIT_FAILED);
+        return false;
+    }
+    return true;
+}
+
+/* account create <user> <role>. The password is never an argument. */
 static crux_cli_result_t run_account_create(crux_cli_call_t *call, size_t argc,
                                             const char *const *argv, void *context)
 {
     (void)argc;
     (void)context;
-    char *fresh = call->context->reserved.secret[0];
-    char *repeat = call->context->reserved.secret[1];
-    const size_t size = sizeof(call->context->reserved.secret[0]);
-    size_t fresh_length = 0;
-    size_t repeat_length = 0;
-
-    crux_cli_result_t result = crux_cli_read_secret(call, "password: ", fresh, size, &fresh_length);
-    if (result == CRUX_CLI_OK) {
-        result = crux_cli_read_secret(call, "repeat: ", repeat, size, &repeat_length);
+    size_t length = 0;
+    crux_cli_result_t result = CRUX_CLI_OK;
+    if (ask_new_password(call, "password: ", &length, &result)) {
+        crux_access_result_t answer = crux_access_account_create(
+            call->session, argv[0], argv[1], call->context->reserved.secret[0], length);
+        crux_cli_secure_zero(call->context->reserved.secret,
+                             sizeof(call->context->reserved.secret));
+        result = report_answer(call, answer, ANSWERS(create_answers));
     }
-    if (result == CRUX_CLI_OK) {
-        if (fresh_length != repeat_length || memcmp(fresh, repeat, fresh_length) != 0) {
-            result = crux_cli_call_report(call, CRUX_CLI_TEXT_DIFFER, CRUX_CLI_EXIT_FAILED);
-        } else {
-            crux_access_result_t answer =
-                crux_access_account_create(call->session, argv[0], argv[1], fresh, fresh_length);
-            crux_cli_secure_zero(call->context->reserved.secret,
-                                 sizeof(call->context->reserved.secret));
-            result = report_answer(call, answer, ANSWERS(create_answers));
-        }
+    crux_cli_secure_zero(call->context->reserved.secret, sizeof(call->context->reserved.secret));
+    return result;
+}
+
+static const answer_text_t password_answers[] = {
+    {CRUX_ACCESS_OK, "password set\n"},
+    {CRUX_ACCESS_ERR_NOT_FOUND, "no such account\n"},
+    {CRUX_ACCESS_ERR_INVALID_ARGUMENT, "invalid name\n"},
+};
+
+/* account password <user>. The password is never an argument. Access ends the account's sessions,
+ * the caller's own included, and makes the user change the password at the next login. */
+static crux_cli_result_t run_account_password(crux_cli_call_t *call, size_t argc,
+                                              const char *const *argv, void *context)
+{
+    (void)argc;
+    (void)context;
+    size_t length = 0;
+    crux_cli_result_t result = CRUX_CLI_OK;
+    if (ask_new_password(call, "new password: ", &length, &result)) {
+        crux_access_result_t answer = crux_access_account_reset_password(
+            call->session, argv[0], call->context->reserved.secret[0], length);
+        crux_cli_secure_zero(call->context->reserved.secret,
+                             sizeof(call->context->reserved.secret));
+        result = report_answer(call, answer, ANSWERS(password_answers));
     }
     crux_cli_secure_zero(call->context->reserved.secret, sizeof(call->context->reserved.secret));
     return result;
@@ -449,6 +487,9 @@ const crux_cli_command_t crux_cli_builtin_commands[] = {
     CRUX_CLI_COMMAND("account role", "set an account's role",
                      CRUX_CLI_PERMISSION(CRUX_ACCESS_PERMISSION_MANAGE), 2, 2, BOTH_CHANNELS,
                      run_account_role, NULL),
+    CRUX_CLI_COMMAND("account password", "set a user's password and end their sessions",
+                     CRUX_CLI_PERMISSION(CRUX_ACCESS_PERMISSION_MANAGE), 1, 1,
+                     BOTH_CHANNELS | CRUX_CLI_FLAG_INTERACTIVE, run_account_password, NULL),
 #if CRUX_CLI_TOKENS_MAX >= CRUX_CLI_KEY_TOKENS_MIN
     CRUX_CLI_COMMAND("account key", "add or remove an SSH public key",
                      CRUX_CLI_PERMISSION(CRUX_ACCESS_PERMISSION_MANAGE), 4, ACCOUNT_KEY_MAX_ARGS,

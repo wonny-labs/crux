@@ -32,6 +32,7 @@ typedef struct {
     crux_access_result_t create_result;
     crux_access_result_t remove_result;
     crux_access_result_t role_result;
+    crux_access_result_t reset_result;
     crux_access_result_t key_add_result;
     crux_access_result_t key_remove_result;
     bool must_change;
@@ -55,6 +56,7 @@ typedef struct {
     unsigned create_calls;
     unsigned remove_calls;
     unsigned role_calls;
+    unsigned reset_calls;
     unsigned key_add_calls;
     unsigned key_remove_calls;
     unsigned logout_calls;

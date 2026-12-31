@@ -80,21 +80,10 @@
  * administrator's help, so a command added to either table fails the scenario until it is listed
  * here, and every command of the list is typed at the login prompt. */
 static const char *const serial_commands[] = {
-    "help",
-    "logout",
-    "passwd",
-    "account list",
-    "account create",
-    "account remove",
-    "account role",
-    "account key",
-    "status",
-    "application stop",
-    "application start",
-    "reboot",
-    "recovery clear",
-    "recovery exit",
-    "factory reset",
+    "help",           "logout",         "passwd",           "account list",
+    "account create", "account remove", "account role",     "account password",
+    "account key",    "status",         "application stop", "application start",
+    "reboot",         "recovery clear", "recovery exit",    "factory reset",
 };
 #define SERIAL_COMMAND_COUNT (sizeof serial_commands / sizeof serial_commands[0])
 

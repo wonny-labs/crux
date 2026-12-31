@@ -322,7 +322,7 @@ Limits:
 The serial command line (`CRUX_FRAMEWORK_CLI_SERIAL`) runs on the UART of the alias `crux-serial0` and asks
 for an Access login first. With no account, `!setup` creates the first account, and it is refused once an account
 exists. A session has the built-in commands of Crux: `help`, `logout` and `passwd`, and for a session with
-`access.manage` `account list`, `account create`, `account remove`, `account role` and `account key`
+`access.manage` `account list`, `account create`, `account remove`, `account role`, `account password` and `account key`
 ([account commands](../cli-contract.md#account-commands)). After login, the framework adds these commands (`framework/compose/supervision_start.c`, and `framework/src/log_file_commands.c` for `log`), which
 `CRUX_FRAMEWORK_SUPERVISION_CLI` leaves out when it is off:
 

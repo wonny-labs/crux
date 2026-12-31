@@ -979,8 +979,8 @@ static void begin_manager(void)
 static unsigned change_calls(void)
 {
     return cli_fake_access.create_calls + cli_fake_access.remove_calls +
-           cli_fake_access.role_calls + cli_fake_access.key_add_calls +
-           cli_fake_access.key_remove_calls;
+           cli_fake_access.role_calls + cli_fake_access.reset_calls +
+           cli_fake_access.key_add_calls + cli_fake_access.key_remove_calls;
 }
 
 static void account_commands_hidden(void)
@@ -989,6 +989,7 @@ static void account_commands_hidden(void)
         "account create bob viewer",
         "account remove bob",
         "account role bob operator",
+        "account password bob",
         ("account key add bob ssh-ed25519 " ED25519_B64),
         ("account key remove bob ssh-ed25519 " ED25519_B64),
     };
@@ -1026,11 +1027,18 @@ static void account_commands_hidden(void)
                                   "account create - create an account with a role\n"
                                   "account remove - remove an account and end its sessions\n"
                                   "account role - set an account's role\n"
+                                  "account password - set a user's password and end their "
+                                  "sessions\n"
                                   "account key - add or remove an SSH public key\n");
     /* A forced password change holds them back too. */
     begin_manager();
     cli_fake_access.must_change = true;
     CHECK(cli_test_exec("account remove bob", CRUX_ACCESS_CHANNEL_SSH, &status) == CRUX_CLI_OK);
+    CHECK(status == 127);
+    CHECK(change_calls() == 0);
+    begin_manager();
+    cli_fake_access.must_change = true;
+    CHECK(cli_test_exec("account password bob", CRUX_ACCESS_CHANNEL_SSH, &status) == CRUX_CLI_OK);
     CHECK(status == 127);
     CHECK(change_calls() == 0);
 }
@@ -1140,6 +1148,114 @@ static void account_create_prompts(void)
                            CRUX_ACCESS_CHANNEL_SERIAL) == CRUX_CLI_ERR_OUTPUT);
     CHECK_TEXT(cli_test_output(), "> usage: account create: create an account with a role\n> ");
     CHECK(cli_fake_access.create_calls == 0);
+}
+
+static void account_password_rows(void)
+{
+    static const struct {
+        crux_access_result_t result;
+        const char *line;
+    } rows[] = {
+        {CRUX_ACCESS_OK, "password set\n"},
+        {CRUX_ACCESS_ERR_NOT_FOUND, "no such account\n"},
+        {CRUX_ACCESS_ERR_INVALID_ARGUMENT, "invalid name\n"},
+        {CRUX_ACCESS_ERR_PASSWORD_REJECTED, "password not accepted\n"},
+        {CRUX_ACCESS_ERR_DENIED, "permission denied\n"},
+        {CRUX_ACCESS_ERR_BUSY, "busy, try again\n"},
+        {CRUX_ACCESS_ERR_STORE, "could not save, a later boot may use either\n"},
+        {CRUX_ACCESS_ERR_NOT_READY, "service unavailable\n"},
+        {CRUX_ACCESS_ERR_LAST_ADMINISTRATOR, "command failed\n"},
+    };
+    static char expected[256];
+    const crux_access_channel_t channels[] = {CRUX_ACCESS_CHANNEL_SERIAL, CRUX_ACCESS_CHANNEL_SSH};
+    for (size_t channel = 0; channel < 2; ++channel) {
+        for (size_t index = 0; index < sizeof(rows) / sizeof(rows[0]); ++index) {
+            begin_manager();
+            cli_fake_access.reset_result = rows[index].result;
+            CHECK(cli_test_session("account password bob\nnew-pass-word\nnew-pass-word\n", true,
+                                   channels[channel]) == CRUX_CLI_ERR_OUTPUT);
+            /* The password is not echoed. The command line is. */
+            snprintf(expected, sizeof(expected),
+                     "> account password bob\nnew password: \nrepeat: \n%s> ", rows[index].line);
+            CHECK_TEXT(cli_test_output(), expected);
+            CHECK(cli_fake_access.reset_calls == 1);
+            CHECK(change_calls() == 1);
+            CHECK_TEXT(cli_fake_access.last_user, "bob");
+            CHECK_TEXT(cli_fake_access.last_password, "new-pass-word");
+            CHECK(cli_fake_access.last_length == 13);
+            CHECK(!cli_test_contains(&cli_test_context, sizeof(cli_test_context), "pass-word"));
+        }
+    }
+
+    /* The rule's text follows the fixed words when one is configured. */
+    begin_manager();
+    CHECK(crux_cli_set_password_rule("use 12 to 128 bytes") == CRUX_CLI_OK);
+    cli_fake_access.reset_result = CRUX_ACCESS_ERR_PASSWORD_REJECTED;
+    CHECK(cli_test_session("account password bob\nshort\nshort\n", false,
+                           CRUX_ACCESS_CHANNEL_SERIAL) == CRUX_CLI_ERR_OUTPUT);
+    CHECK(strstr(cli_test_output(), "password not accepted: use 12 to 128 bytes\n") != NULL);
+
+    /* The session ended during the call. */
+    begin_manager();
+    cli_fake_access.reset_result = CRUX_ACCESS_ERR_SESSION_INVALID;
+    CHECK(cli_test_session("account password bob\nnew-pass-word\nnew-pass-word\nhelp\n", false,
+                           CRUX_ACCESS_CHANNEL_SERIAL) == CRUX_CLI_ERR_DENIED);
+    CHECK_TEXT(cli_test_output(), "> new password: repeat: session ended\n");
+}
+
+static void account_password_prompts(void)
+{
+    /* Entries that differ, and a prefix, change nothing. */
+    const char *const differ[] = {"account password bob\nnew-one-word\nnew-two-word\n",
+                                  "account password bob\nnew-pass-word\nnew-pass\n"};
+    for (size_t index = 0; index < 2; ++index) {
+        begin_manager();
+        CHECK(cli_test_session(differ[index], false, CRUX_ACCESS_CHANNEL_SERIAL) ==
+              CRUX_CLI_ERR_OUTPUT);
+        CHECK_TEXT(cli_test_output(), "> new password: repeat: passwords differ\n> ");
+        CHECK(change_calls() == 0);
+        CHECK(!cli_test_contains(&cli_test_context, sizeof(cli_test_context), "new-"));
+    }
+
+    /* Ctrl-C at either prompt stops it with no call, and clears what was typed. */
+    const char *const stops[] = {"account password bob\nnew-pass\x03",
+                                 "account password bob\nnew-pass-word\n\x03"};
+    for (size_t index = 0; index < 2; ++index) {
+        begin_manager();
+        CHECK(cli_test_session(stops[index], false, CRUX_ACCESS_CHANNEL_SERIAL) ==
+              CRUX_CLI_ERR_OUTPUT);
+        CHECK(change_calls() == 0);
+        CHECK(!cli_test_contains(&cli_test_context, sizeof(cli_test_context), "new-pass"));
+    }
+
+    /* An entry too long for any account is refused with no call. */
+    static char line[512];
+    memset(line, 'x', 200);
+    memcpy(line + 200, "\n", 2);
+    begin_manager();
+    cli_fake_input(&cli_test_fake, "account password bob\n");
+    CHECK(cli_test_session(line, false, CRUX_ACCESS_CHANNEL_SERIAL) == CRUX_CLI_ERR_OUTPUT);
+    CHECK(change_calls() == 0);
+    CHECK(strstr(cli_test_output(), "input too long\n") != NULL);
+
+    /* exec has no prompts, so it refuses the command before asking anything. */
+    begin_manager();
+    int status = -1;
+    CHECK(cli_test_exec("account password bob", CRUX_ACCESS_CHANNEL_SSH, &status) == CRUX_CLI_OK);
+    CHECK(status == 2);
+    CHECK_TEXT(cli_test_output(), "not available for exec\n");
+    CHECK(change_calls() == 0);
+
+    /* A password is never an argument, and the user must be named: usage errors, no prompt. */
+    const char *const usage[] = {"account password bob new-pass-word\n", "account password\n"};
+    for (size_t index = 0; index < 2; ++index) {
+        begin_manager();
+        CHECK(cli_test_session(usage[index], false, CRUX_ACCESS_CHANNEL_SERIAL) ==
+              CRUX_CLI_ERR_OUTPUT);
+        CHECK_TEXT(cli_test_output(),
+                   "> usage: account password: set a user's password and end their sessions\n> ");
+        CHECK(change_calls() == 0);
+    }
 }
 
 static void account_remove_and_role_rows(void)
@@ -1354,6 +1470,8 @@ static void account_secrets_stay_out(void)
     cli_fake_input(&cli_test_fake,
                    "account create bob viewer\nhunter2-pass-word\nhunter2-pass-word\n");
     cli_fake_input(&cli_test_fake, "account create bob viewer\nhunter2-pass-word\nhunter2-other\n");
+    cli_fake_input(&cli_test_fake, "account password bob\nhunter2-pass-word\nhunter2-pass-word\n");
+    cli_fake_input(&cli_test_fake, "account password bob\nhunter2-pass-word\nhunter2-other\n");
     cli_fake_input(&cli_test_fake, "account key add bob ssh-ed25519 " ED25519_B64 "\n");
     cli_fake_input(&cli_test_fake, "account key add bob ssh-ed25519 AAAA!AAA\n");
     cli_fake_input(&cli_test_fake, "account key frobnicate bob ssh-ed25519 " ED25519_B64 "\n");
@@ -1391,6 +1509,8 @@ int main(void)
     account_commands_hidden();
     account_create_rows();
     account_create_prompts();
+    account_password_rows();
+    account_password_prompts();
     account_remove_and_role_rows();
     account_key_lines_reach_access();
     account_bad_key_lines();

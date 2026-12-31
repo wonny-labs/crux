@@ -98,13 +98,13 @@ typedef struct {
 /**
  * Validate every table once, and make the registry ready.
  *
- * The built-in commands help, logout, passwd, account list, account create, account remove and
- * account role are always registered, and account key with 6 or more tokens, ahead of the
- * tables, so a table cannot reuse their names. Refuses a bad name or summary, a duplicate across
- * tables, a one-word name that is also the first word of a two-word name, a bad class and
- * permission pair, argument bounds that the token limit cannot reach, flags with no channel or an
- * unknown bit, and a missing handler. On failure, or before a success, no command runs and sessions
- * report not ready. A failure can be retried.
+ * The built-in commands help, logout, passwd, account list, account create, account remove,
+ * account role and account password are always registered, and account key with 6 or more tokens,
+ * ahead of the tables, so a table cannot reuse their names. Refuses a bad name or summary, a
+ * duplicate across tables, a one-word name that is also the first word of a two-word name, a bad
+ * class and permission pair, argument bounds that the token limit cannot reach, flags with no
+ * channel or an unknown bit, and a missing handler. On failure, or before a success, no command
+ * runs and sessions report not ready. A failure can be retried.
  *
  * @param tables Tables, borrowed for the program's life. May be NULL when table_count is zero.
  * @param counts Number of commands in each table, borrowed for the program's life.

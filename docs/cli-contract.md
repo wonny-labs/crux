@@ -30,7 +30,7 @@ Owner: `components/cli`.
 | --- | --- |
 | Registry, bounded parser and line editor (no history, L6), session entry points, transport | Built |
 | Built-in commands `help`, `logout`, `passwd`, `account list` | Built |
-| Built-in [account commands](#account-commands) `account create`, `account remove`, `account role`, `account key` | Built. Host tests only |
+| Built-in [account commands](#account-commands) `account create`, `account remove`, `account role`, `account password`, `account key` | Built. Host tests only |
 | Serial login loop, first-account setup `!setup` (L4) and serial console over `crux_serial` (L1) | Built. Host tests, and `native_sim` in `tests/native/cli_console` and the scenario `crux.framework.native_sim.interactive` |
 | Security events | `crux_cli_security_events`: [below](#connecting-the-real-security-events) |
 | Zephyr shell rule (L5) | [Below](#zephyr-shell-rule) |
@@ -166,29 +166,47 @@ The guard is one function that a composition sets with `crux_cli_set_guard()`, o
 
 ## Account commands
 
-Each command needs `access.manage`, on serial and SSH, and calls one `crux_access` function. Access decides every rule: names, roles, password policy, the last administrator, key types and table limits. The command adds no rule of its own. To a session without `access.manage`, each is an `unknown command` (rule L3), and Access records `access.permission_denied`. During a forced password change each is also an `unknown command`, but the command line refuses it before the permission check, so it records `cli.line_rejected` with outcome `DENIED` and Access records no `access.permission_denied`. Access also records one event per change (`access.account_created`, `access.account_removed`, `access.role_changed`, `access.key_added`, `access.key_removed`) and `access.change_rejected` for a refusal, as the [security event contract](security-event-contract.md) lists. Their fields hold no password and no key.
+Each command needs `access.manage`, on serial and SSH, and calls one `crux_access` function. Access decides every rule: names, roles, password policy, the last administrator, key types and table limits. The command adds no rule of its own. To a session without `access.manage`, each is an `unknown command` (rule L3), and Access records `access.permission_denied`. During a forced password change each is also an `unknown command`, but the command line refuses it before the permission check, so it records `cli.line_rejected` with outcome `DENIED` and Access records no `access.permission_denied`. Access also records one event per change (`access.account_created`, `access.account_removed`, `access.role_changed`, `access.password_reset`, `access.key_added`, `access.key_removed`) and `access.change_rejected` for a refusal, as the [security event contract](security-event-contract.md) lists. Their fields hold no password and no key.
 
 | Command | Access call | Notes |
 | --- | --- | --- |
 | `account create <user> <role>` | `crux_access_account_create` | Prompts `password: ` and `repeat: `, with no echo. Entries that differ give `passwords differ`, and nothing is created. A password is never an argument. Interactive only: `exec` gives `not available for exec`. |
 | `account remove <user>` | `crux_access_account_remove` | Access ends the account's sessions. Removing your own account ends your session. |
 | `account role <user> <role>` | `crux_access_account_set_role` | |
+| `account password <user>` | `crux_access_account_reset_password` | Prompts `new password: ` and `repeat: `, under the rules of `account create`. [What it does to the account](#setting-a-users-password). |
 | `account key add <user> <key line>` | `crux_access_account_add_key` | The key line is `<type> <base64> [comment]` |
 | `account key remove <user> <key line>` | `crux_access_account_remove_key` | The same line as was added. The comment may differ. |
 
 Lines for Access's answers. Any other answer is `command failed`. Each refusal has `exec` status 1.
 
-| Answer | `create` | `remove` | `role` | `key add` | `key remove` |
-| --- | --- | --- | --- | --- | --- |
-| `OK` (status 0) | `account created` | `account removed` | `role set` | `key added` | `key removed` |
-| `ALREADY_EXISTS` | `account exists` | | | `key already added` | |
-| `NOT_FOUND` | | `no such account` | `no such account` | `no such account` | `no such account or key` |
-| `INVALID_ARGUMENT` | `invalid name or role` | `invalid name` | `invalid name or role` | `invalid name or key` | `invalid name or key` |
-| `NO_RESOURCES` | `account table full` | | | `key table full` | |
-| `LAST_ADMINISTRATOR` | | `last administrator, not changed` | `last administrator, not changed` | | |
-| `PASSWORD_REJECTED` | `password not accepted`, then the rule's text | | | | |
-| `DENIED`, `BUSY`, `STORE`, `NOT_READY` | `permission denied`, `busy, try again`, `could not save, a later boot may use either`, `service unavailable` | The same | The same | The same | The same |
-| `SESSION_INVALID` | `session ended`, and the session stops | The same | The same | The same | The same |
+| Answer | `create` | `remove` | `role` | `password` | `key add` | `key remove` |
+| --- | --- | --- | --- | --- | --- | --- |
+| `OK` (status 0) | `account created` | `account removed` | `role set` | `password set` | `key added` | `key removed` |
+| `ALREADY_EXISTS` | `account exists` | | | | `key already added` | |
+| `NOT_FOUND` | | `no such account` | `no such account` | `no such account` | `no such account` | `no such account or key` |
+| `INVALID_ARGUMENT` | `invalid name or role` | `invalid name` | `invalid name or role` | `invalid name` | `invalid name or key` | `invalid name or key` |
+| `NO_RESOURCES` | `account table full` | | | | `key table full` | |
+| `LAST_ADMINISTRATOR` | | `last administrator, not changed` | `last administrator, not changed` | | | |
+| `PASSWORD_REJECTED` | `password not accepted`, then the rule's text | | | The same | | |
+| `DENIED`, `BUSY`, `STORE`, `NOT_READY` | `permission denied`, `busy, try again`, `could not save, a later boot may use either`, `service unavailable` | The same | The same | The same | The same | The same |
+| `SESSION_INVALID` | `session ended`, and the session stops | The same | The same | The same | The same | The same |
+
+<a id="setting-a-users-password"></a>
+
+What `account password` does to the account:
+
+- It ends all of the user's sessions, on serial, SSH and the web.
+- The user must change the password at the next password login. Until then a command line session has only `help`, `passwd`, `logout` and a session-only command that sets `CRUX_CLI_FLAG_FORCED_CHANGE_OK`. `passwd` accepts the same password again.
+- Until that change the account's keys are refused at login. They are not removed: after a suspected compromise, also use `account key remove`.
+- It does not enable a disabled account.
+- It works on your own account too, the last administrator's included. It does not ask for the current password, and it ends your session. To change your own password, use `passwd`, which asks for it and keeps your session.
+- After `could not save`, the running device keeps the old password and the sessions go on.
+
+The administrator knows the new password until the user changes it, so give it to the user over a channel that you trust.
+The command departs from two requirements of OWASP [ASVS 5.0](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x15-V6-Authentication.md):
+
+- 6.4.6 (level 3): an administrator can start a reset but not choose the password. Crux has no channel, such as e-mail, that takes a reset link to the user.
+- 6.2.3 (level 1), on your own account only: a password change requires the current password. Access decides who may reset an account, and it makes no exception for your own.
 
 The key line follows the OpenSSH `authorized_keys` form, without options ([sshd(8)](https://man.openbsd.org/sshd.8), "AUTHORIZED_KEYS FILE FORMAT"). The base64 text is decoded strictly ([RFC 4648](https://www.rfc-editor.org/rfc/rfc4648) sections 3.3 and 3.5): whole groups of four, padding only at the end, no other character, and zero pad bits. The decoded key must start with the type name of the line ([RFC 4253](https://www.rfc-editor.org/rfc/rfc4253) section 6.6), and the type name must not be empty ([RFC 4251](https://www.rfc-editor.org/rfc/rfc4251) section 6). A line that fails gives `invalid key line`, status 1, and calls nothing. On `add`, Access accepts `ssh-ed25519` ([RFC 8709](https://www.rfc-editor.org/rfc/rfc8709)) and `ecdsa-sha2-nistp256` with an uncompressed point ([RFC 5656](https://www.rfc-editor.org/rfc/rfc5656)), and refuses other types as `invalid name or key`. On `remove`, Access does not check the type: it removes the stored key with the same bytes, and a key the account does not hold, of any type, gives `no such account or key`.
 

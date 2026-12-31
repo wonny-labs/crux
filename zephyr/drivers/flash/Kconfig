@@ -61,6 +61,15 @@ config CRUX_FLASH_DISK_ERASE_IN_RECOVERY
 	  MCUboot does not report this status for BOOT_SERIAL_WAIT_FOR_DFU, because that window can go
 	  on to start an image. An upload in that window still fails.
 
+config CRUX_FLASH_DISK_BOOT_PROTECTION
+	bool "Read the write protection of the eMMC boot partitions at init" if ZTEST
+	help
+	  Selected by CRUX_UPDATE_AGENT_BOOT_PROTECTION. Init reads the extended CSD register of the
+	  eMMC once more, with one read command, and keeps the state for
+	  crux_flash_disk_boot_protection(). It sends no command that writes, and a failed read does not
+	  fail init. The command goes to the SD host controller directly, because Zephyr has no public
+	  interface for the register.
+
 config CRUX_FLASH_DISK_FLUSH_CONTROL
 	bool "Test fixtures only: do not flush after write and erase"
 	depends on BOARD_NATIVE_SIM && !CRUX_FLASH_DISK_READ_ONLY

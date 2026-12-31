@@ -375,6 +375,64 @@ static void store_results(void)
     CHECK_INT(0, medium_counter_store_calls());
 }
 
+static void unreadable_store(void)
+{
+    CASE("unreadable_store_reported: one report per boot, however many refusals");
+    fresh(5, 5, MEDIUM_COUNTER_IO, 0);
+    CHECK_INT(0, medium_counter_unreadable_calls()); /* crux_update_start() reads no counter */
+    size_t size = build_counter(image, 6, 9);
+    expect_refusal(size, CRUX_UPDATE_ERR_COUNTER_IO);
+    CHECK_INT(1, medium_counter_unreadable_calls());
+    expect_refusal(size, CRUX_UPDATE_ERR_COUNTER_IO);
+    CHECK_INT(1, medium_counter_unreadable_calls());
+    CHECK_INT(0, medium_counter_corrupt_calls()); /* what the store holds is not known */
+    CHECK(!status_now().stored_minimum_reset);
+
+    CASE("unreadable_store_reported: again in the next boot");
+    reboot_and_start();
+    expect_refusal(size, CRUX_UPDATE_ERR_COUNTER_IO);
+    CHECK_INT(2, medium_counter_unreadable_calls());
+
+    CASE("unreadable_store_reported: one unreadable copy, beside a valid or a damaged one");
+    for (uint32_t copy = 0; copy < MEDIUM_COUNTER_COPIES; copy++) {
+        fresh(5, 5, MEDIUM_COUNTER_OK, 5);
+        medium_counter_copy_set(copy, MEDIUM_COUNTER_IO, 0);
+        expect_refusal(size, CRUX_UPDATE_ERR_COUNTER_IO);
+        CHECK_INT(1, medium_counter_unreadable_calls());
+        fresh(5, 5, MEDIUM_COUNTER_CORRUPT, 0);
+        medium_counter_copy_set(copy, MEDIUM_COUNTER_IO, 0);
+        expect_refusal(size, CRUX_UPDATE_ERR_COUNTER_IO);
+        CHECK_INT(1, medium_counter_unreadable_calls());
+        CHECK_INT(0, medium_counter_corrupt_calls());
+    }
+
+    CASE("unreadable_store_reported: after a confirm, whose result stays OK");
+    fresh(5, 5, MEDIUM_COUNTER_OK, 5);
+    size = build_counter(image, 7, 7);
+    CHECK_INT(CRUX_UPDATE_OK, begin(image, size));
+    reboot_and_start();
+    medium_counter_fault_load(1, MEDIUM_COUNTER_IO, 0);
+    CHECK_INT(CRUX_UPDATE_OK, crux_update_confirm());
+    CHECK_INT(5, stored_value());
+    CHECK_INT(1, medium_counter_unreadable_calls());
+    medium_counter_fault_load(1, MEDIUM_COUNTER_IO, 0);
+    size = build_counter(image, 8, 8);
+    CHECK_INT(CRUX_UPDATE_ERR_COUNTER_IO, begin(image, size));
+    CHECK_INT(1, medium_counter_unreadable_calls()); /* once per boot, whichever call */
+
+    CASE("unreadable_store_not_reported: a valid, an empty or a damaged store");
+    fresh(5, 5, MEDIUM_COUNTER_OK, 5);
+    size = build_counter(image, 6, 6);
+    CHECK_INT(CRUX_UPDATE_OK, begin(image, size));
+    CHECK_INT(0, medium_counter_unreadable_calls());
+    fresh_with(5, 5, false, MEDIUM_COUNTER_EMPTY, 0);
+    CHECK_INT(CRUX_UPDATE_ERR_COUNTER_IO, begin(image, size)); /* the same result, another cause */
+    CHECK_INT(0, medium_counter_unreadable_calls());
+    fresh_with(5, 5, false, MEDIUM_COUNTER_CORRUPT, 0);
+    CHECK_INT(CRUX_UPDATE_ERR_COUNTER_IO, begin(image, size));
+    CHECK_INT(0, medium_counter_unreadable_calls());
+}
+
 static void raise_points(void)
 {
     size_t size;
@@ -957,6 +1015,7 @@ int main(void)
     entries();
     source_changes();
     store_results();
+    unreadable_store();
     raise_points();
     exceptions();
     power_cuts();

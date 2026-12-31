@@ -251,6 +251,7 @@ class NativeSimScenario(unittest.TestCase):
         "account create",
         "account remove",
         "account role",
+        "account password",
         "account key",
     )
     # Crux permission names at the pin: crux/reboot.h, crux/management_status.h and crux/access.h.
