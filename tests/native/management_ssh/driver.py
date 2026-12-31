@@ -481,6 +481,20 @@ def case_slots_with_both_busy(run, clients):
     check(done.returncode == 0, "SSH logs in again once the slots are free")
 
 
+def join_clients(threads, seconds, label):
+    """Join the client threads. One that is still running after its time limit is a failure."""
+    for thread in threads:
+        thread.join(timeout=seconds)
+    check(not any(thread.is_alive() for thread in threads), f"{label}: every client thread ended within {seconds} s")
+
+
+def check_outcomes(outcomes, expected, label):
+    """Every operation succeeded, and none is missing: a thread that raises records nothing more."""
+    for kind, number in expected.items():
+        seen = outcomes[kind]
+        check(len(seen) == number and all(seen), f"{label.format(kind)}: {sum(seen)} of {number}")
+
+
 def silent_connections(port, count, source="127.0.0.1"):
     connections = []
     for _ in range(count):
@@ -602,13 +616,11 @@ def case_load_on_every_listener(run, clients):
     watcher.start()
     for thread in threads:
         thread.start()
-    for thread in threads:
-        thread.join(timeout=900)
+    join_clients(threads, 900, "load")
     stop.set()
     watcher.join()
+    check_outcomes(outcomes, {"https": 12, "ssh": 8, "sftp": 4}, "load: every {} operation succeeded while the other two ran")
     for kind in ("https", "ssh", "sftp"):
-        check(outcomes[kind] and all(outcomes[kind]),
-              f"load: every {kind} operation succeeded while the other two ran: {sum(outcomes[kind])} of {len(outcomes[kind])}")
         measure(f"loaded_{kind}_s", quantiles(latencies[kind]))
     measure("peak_sockets_under_load", peak["sockets"])
     measure("peak_threads_under_load", peak["threads"])
@@ -668,10 +680,10 @@ def case_handshakes_and_logins_at_once(run, clients):
                for worker in (handshakes, handshakes, web_logins, ssh_keys, ssh_passwords)]
     for thread in threads:
         thread.start()
-    for thread in threads:
-        thread.join(timeout=900)
-    for kind, seen in outcomes.items():
-        check(seen and all(seen), f"at once: every {kind} succeeded: {sum(seen)} of {len(seen)}")
+    join_clients(threads, 900, "at once")
+    # Two threads of 20 handshakes each.
+    check_outcomes(outcomes, {"handshake": 40, "web login": 6, "ssh key": 10, "ssh password": 6},
+                   "at once: every {} succeeded")
     if faults:
         print("\n".join(f"      {fault}" for fault in faults[:10]), flush=True)
     check(run.image.process.poll() is None, "the image is still running after the handshakes and logins at once")
@@ -733,10 +745,9 @@ def case_pools(run, clients):
                threading.Thread(target=sftp_worker, args=(1,)), threading.Thread(target=sftp_worker, args=(2,))]
     for thread in threads:
         thread.start()
-    for thread in threads:
-        thread.join(timeout=1800)
-    for kind, seen in outcomes.items():
-        check(seen and all(seen), f"pools: every {kind} operation succeeded: {sum(seen)} of {len(seen)}")
+    join_clients(threads, 1800, "pools")
+    # Three threads of 100 calls, one of 20 commands and two of 15 transfers.
+    check_outcomes(outcomes, {"https": 300, "ssh": 20, "sftp": 30}, "pools: every {} operation succeeded")
     if faults:
         print("\n".join(f"      {fault}" for fault in faults[:10]), flush=True)
     time.sleep(3)
