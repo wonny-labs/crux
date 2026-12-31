@@ -538,13 +538,13 @@ The Access start then ends at the medium: nobody can log in, web management and 
 A read error (-5) can be temporary, so restart the device before anything else; preparing it again deletes the data, so read the data out first if it is needed.
 Zephyr's own mounts can format too, so with the option the build refuses a LittleFS entry without the property `no-format`, a second LittleFS entry on the partition of the volume, and `CONFIG_FS_FATFS_MOUNT_MKFS` with a FAT volume; it does not see a mount that C code sets up.
 A mount of Reliance Edge never formats, and with the option its formatter (`CONFIG_CRUX_FS_RELIANCE_EDGE_FORMAT`) cannot be compiled outside `native_sim`.
-The option is on by default with the File providers for a partition of a flash disk, [LittleFS](../../file-contract.md#littlefs-on-a-flash-disk-partition) and [Reliance Edge](../../file-contract.md#reliance-edge-on-a-flash-disk-partition), and off otherwise.
+The option is on by default with the File providers for [LittleFS on a whole disk](../../file-contract.md#littlefs-block-device-mapping), [LittleFS](../../file-contract.md#littlefs-on-a-flash-disk-partition) and [Reliance Edge](../../file-contract.md#reliance-edge-on-a-flash-disk-partition) on a partition of a flash disk, and off otherwise.
 
 **Open for a release: service recovery.** A volume that stays damaged leaves the device without a login, a web server and an upload, and nothing in the image repairs it.
 This is accepted for the present development stage only (owner, 23 December 2026).
 A product release needs a service recovery procedure first: how service recognises a damaged volume, reads out what it can, and prepares the device again.
 
-Known deviation from D11 (project-specific workaround; no external source), accepted until device preparation exists: without that option the Access start mounts with the policy that formats a volume that does not mount (`STORAGE_PORT_FORMAT_ON_FAILED_MOUNT`, `framework/compose/access_start.c`), so an image with `CONFIG_FILE_SYSTEM_MKFS` formats a volume whose mount fails, unless it is mounted already; the keep policy becomes the default together with device preparation (section 5.5).
+Known deviation from D11 (project-specific workaround; no external source), accepted until device preparation exists: without that option the Access start mounts with the policy that formats a volume that does not mount (`STORAGE_PORT_FORMAT_ON_FAILED_MOUNT`, `framework/compose/access_start.c`), so an image with `CONFIG_FILE_SYSTEM_MKFS` formats a volume whose mount fails, unless it is mounted already; for the other File providers, the keep policy becomes the default together with device preparation (section 5.5).
 
 For each product medium, these rules hold:
 
@@ -780,7 +780,7 @@ The last column names the decision or constraint that defines the option.
 | Command that causes a fatal error | off, on | off | `CONFIG_CRUX_FRAMEWORK_FAULT_COMMAND`, for a development image only: it needs `CONFIG_CRUX_DEVELOPMENT_IMAGE`, which a product build does not have. Serial command line only | Project-specific |
 | Application commands over SSH | allowed, refused | refused | `CONFIG_CRUX_FRAMEWORK_APP_COMMANDS_SSH`, only with the command line over SSH (section 3.2) | [C23](framework-platform-gaps.md#c23-module-commands-on-the-command-line) |
 | File area | on, off | off; always on with SFTP or the update commands | `CONFIG_CRUX_FRAMEWORK_FILE_AREA` ([file area](../capabilities.md#file-area)) | — |
-| Keep a volume that does not mount | on, off | on with a File provider on a partition of a flash disk or on Reliance Edge, off otherwise | `CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP` (section 5.4) | D11 |
+| Keep a volume that does not mount | on, off | on with a File provider on LittleFS over a whole disk or a partition of a flash disk, or on Reliance Edge; off otherwise | `CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP` (section 5.4) | D11 |
 | Update commands (Experimental) | on, off | off | `CONFIG_CRUX_FRAMEWORK_UPDATE` ([update commands](../capabilities.md#update-commands)); a restart may cut an update that reports no progress for `CONFIG_CRUX_FRAMEWORK_UPDATE_STALL_S`, 10 to 3600 s, default 60 | [C10](framework-platform-gaps.md#c10-image-state) |
 | Most command modules | 1 to 64 | 16 | `CONFIG_CRUX_FRAMEWORK_CLI_MODULES_MAX`; the framework's own module counts | C23 |
 | Log files (Experimental) | on, off | on with a volume that is kept, settings in storage and deferred logging; off otherwise | `CONFIG_CRUX_LOG_FILE` builds the file log and `CONFIG_CRUX_FRAMEWORK_LOG_FILE` lets the framework run it ([log files](../capabilities.md#log-files)); an administrator can turn it off at runtime. The start leaves it off when the volume is smaller than all limits and `CONFIG_CRUX_FRAMEWORK_STORAGE_RESERVE_BYTES` together | — |

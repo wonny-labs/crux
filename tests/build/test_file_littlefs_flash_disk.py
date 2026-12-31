@@ -81,7 +81,7 @@ config FS_LITTLEFS_PROG_SIZE
     def test_the_framework_keeps_the_volume_by_default_with_the_persistent_providers_only(self):
         block = neutral.kconfig_block("CRUX_FRAMEWORK_STORAGE_KEEP", REPO / "framework/Kconfig")
         self.assertIsNotNone(block, "config CRUX_FRAMEWORK_STORAGE_KEEP is missing")
-        self.assertEqual([f"y if {SYMBOL} || CRUX_FILE_RELIANCE_EDGE"], re.findall(r"(?m)^\s+default (.*)$", block))
+        self.assertEqual([f"y if {SYMBOL} || CRUX_FILE_LITTLEFS_BLK_DEV || CRUX_FILE_RELIANCE_EDGE"], re.findall(r"(?m)^\s+default (.*)$", block))
         self.assertRegex(block, r"(?m)^\s+depends on CRUX_FRAMEWORK_ACCESS$")
 
 

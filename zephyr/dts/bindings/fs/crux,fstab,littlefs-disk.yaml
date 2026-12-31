@@ -11,7 +11,9 @@ description: |
 
   The volume takes every sector of the disk: a partition table or a file system of a PC on it is lost when the
   volume is made. A mount never formats, with or without the property no-format, and it always uses the disk,
-  with or without disk-access.
+  with or without disk-access. When the mount fails, the Crux framework does not start Access and leaves the
+  disk as it is; only an image with CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP=n (on by default with this selection)
+  and CONFIG_FILE_SYSTEM_MKFS=y formats it, also after a read error.
 
   The build refuses a second enabled entry, a disk that is not enabled, the property automount, and the disk of
   an enabled crux,flash-disk device, whose partitions the volume would cover.

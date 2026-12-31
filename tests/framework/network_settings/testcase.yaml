@@ -92,6 +92,8 @@ tests:
       - CONFIG_CRUX_NETWORK_SETTINGS_DHCP=y
       - CONFIG_CRUX_FILE_SIMULATOR=n
       - CONFIG_CRUX_FILE_LITTLEFS_BLK_DEV=y
+      # The simulated disk starts blank, so this image formats it.
+      - CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP=n
       - CONFIG_DISK_ACCESS=y
       - CONFIG_FS_LITTLEFS_BLK_DEV=y
       - CONFIG_FS_LITTLEFS_FMP_DEV=n

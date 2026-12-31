@@ -49,11 +49,18 @@ Each image is `zephyr/zephyr.bin` in its build folder. The configuration step wa
 
 ## Use
 
-1. Insert the card, start the preparation image once, then program the normal image. The preparation image also formats
-   after a read error, so do not leave it on the board.
+1. Insert the card, start the preparation image once, wait for the log line `phase storage access ok`, then program
+   the normal image. The preparation image also formats after a read error, so do not leave it on the board.
 2. Create the first account on the serial command line (LPUART3). The log is on LPUART1.
 3. Change the address with the commands of
    [network settings](../../../docs/framework/capabilities.md#network-address). A change applies at the next restart.
+4. Restart with `reboot`, which waits for the save. Before a hardware reset, check that `network show` does not say
+   `last save: pending`.
+
+A card belongs to one board: the credential store is sealed to the chip that wrote it. The preparation image leaves a
+card that still mounts as it is, so to start again, erase the start of the card (for example the first MiB) on a PC
+first. The card holds the accounts and the TLS key, which the store does not keep confidential against someone who has
+the card and the chip ID: erase the whole card before you pass it on.
 
 | Log line at a start | Meaning |
 | --- | --- |

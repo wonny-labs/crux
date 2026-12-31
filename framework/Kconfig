@@ -33,7 +33,7 @@ config CRUX_FRAMEWORK_ACCESS
 
 config CRUX_FRAMEWORK_STORAGE_KEEP
 	bool "Keep a volume that does not mount"
-	default y if CRUX_FILE_LITTLEFS_FLASH_DISK || CRUX_FILE_RELIANCE_EDGE
+	default y if CRUX_FILE_LITTLEFS_FLASH_DISK || CRUX_FILE_LITTLEFS_BLK_DEV || CRUX_FILE_RELIANCE_EDGE
 	depends on CRUX_FRAMEWORK_ACCESS
 	help
 	  For a volume on a persistent medium, with any file system: the framework never formats it. A
