@@ -14,7 +14,7 @@ A decision record holds one platform-wide decision that stays in force: its cont
 | [0006](0006-cryptographic-dependency-policy.md) | How Crux handles its cryptographic dependencies over time | Accepted, 14 November 2026, as recommended (Q1 to Q8) |
 | [0007](0007-west-flash-and-debug-for-people-and-automation.md) | Zephyr's west flash and west debug for people and automation | Accepted, 21 November 2026, with conditions W1 to W3 |
 | [0008](0008-versioning-and-release-rules.md) | Crux versioning and release rules | Accepted, 25 November 2026, as recommended (O2 to O8) |
-| [0009](0009-tiered-ci.md) | Tiered CI for Crux and its product repositories | Proposed |
+| [0009](0009-tiered-ci.md) | Tiered CI for Crux and its product repositories | Accepted |
 | [0032](0032-one-repository-for-crux-and-its-framework.md) | One repository for Crux and its optional framework | Accepted, 1 December 2026 |
 | [0033](0033-ssh-start-as-a-composition-interface.md) | The SSH start as a composition interface | Accepted, 22 December 2026, as recommended (H1 and H2). Amends ADR-0004 C8. Amended by ADR-0034 |
 | [0034](0034-mbed-tls-with-wolfcrypt-for-ssh.md) | Mbed TLS with wolfCrypt for SSH in one image | Accepted, 31 December 2026, as recommended (X1 to X5), Experimental. Amends ADR-0033 and D5 of the secure management design |

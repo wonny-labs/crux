@@ -10,7 +10,7 @@ a general HAL or runtime service registry.
 | Firmware application and common runtime-porting modules | Public Crux usage targets and explicitly qualified standard facilities | No Zephyr/NXP/board/vendor headers, types, symbols, resource identifiers or native link requirements. OS and provider selection belong to platform composition. |
 | Portable Crux contracts and shared mechanisms | ISO C17, existing C++17 consumption, other approved public Crux contracts | Public headers have component ownership; private provider/test headers cannot become consumer requirements. |
 | Crux-controlled native providers, BSP/drivers and project composition | Required Zephyr/NXP/board services and private implementation headers | Keep native requirements private to those targets; publish only the capability contract. Native provider code is expected, not forbidden. |
-| Native qualification samples/diagnostics | Their explicitly selected native test composition | Not reusable firmware/runtime consumer examples; migration obligations remain visible below. |
+| Native qualification samples/diagnostics | Their explicitly selected native test composition | Not reusable firmware/runtime consumer examples. |
 
 Designated source roots are component public `include` and common `src` directories,
 component `portable`/`runtime_porting`, `applications/`, `runtime/`,
@@ -156,27 +156,6 @@ Current owned interfaces include `<crux/status.h>`, `<crux/version.h>`, `<crux/t
 `<crux/time_calendar.h>` and `<crux/netif.h>`. Component private ports remain
 implementation details. File/Configuration and subsequent execution/device
 contracts retain their existing review gates.
-
-## Controller migration map
-
-This is a reviewed migration plan, not a claim that migration is implemented.
-Historical controller source/output/evidence records remain intact.
-
-| Current location and native dependency | Target consumer boundary / owner | Outstanding decision |
-| --- | --- | --- |
-| `tests/time_periodic/core/periodic.c`, `health.c` and portable headers using current Crux Time APIs | Keep the portable consumer boundary and Time/UTC contracts | Time providers remain native internally where required. Do not duplicate UTC conversion. |
-| `zephyr/main.c`, `probe_main.c`: `k_thread_*`, stack declarations, priorities, `k_sleep`, spinlocks/atomics | Execution/synchronisation contracts under #25; native thread/stack ownership stays in provider/composition | Lifecycle, waits, resource/priority guarantees need contract review; do not mechanically expose `k_*` types. |
-| `probe_main.c`: `k_uptime_get`, absolute releases; host `clock_gettime`/sleep | Monotonic/timing/event services under #26, while schedule/health policy stays portable | Preserve monotonic versus UTC distinction, overrun policy and accepted freshness limits. |
-| `device_input.c`: DT GPIO binding, `gpio_*`, native device readiness | GPIO contract #31; logical resource binding #32 | Board pin/active-level and startup ownership stay native; no GPIO public API created here. |
-| `network_client.c`, `network_probe.c`: `zsock_*`, `net_if_*`/link state | Approved #28 Socket profile and separate Network Interface contract; resource/address binding #32 | Use the scoped common-checker profile above when migrating with short-I/O/deadline/recovery evidence; preserve current IPv4 limits. |
-| `probe_main.c`: `wdt_*`, `hwinfo_*`, reset-cause and readiness | System health/reset/watchdog #30 | Preserve application-owned feed policy and timing/reset risks; no implied permission to change watchdog policy. |
-| `native_logger.c`, `printk`, logging controls and diagnostic shell hooks | Logging #29; UART logical serial path #27 when needed | Keep bounded-output/loss semantics and test-only fault hooks separate from reusable consumer API. |
-| `network_mdio_trace.c`, PHY diagnostics, MDIO completion source selection | Native driver diagnostics and controlled project composition | Remain native; do not migrate device registers into consumer code or count diagnostics as portable contracts. |
-| Future File/Configuration uses | #23/#15 File and #16 Configuration, backed by approved providers | #14 storage decisions and retained Flash physical/production safety gates still apply. |
-
-No source migration, second-board claim or scheduling/thread mechanism selection
-is authorised by this map. Final integrated/independent-consumer qualification
-remains #34 work, after the relevant contracts and providers exist.
 
 ## Verification and limits
 

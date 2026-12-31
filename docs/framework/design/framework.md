@@ -12,7 +12,7 @@ The [threat model](framework-threat-model.md) holds the assets, interfaces and t
 
 - A **product** is a firmware repository outside this repository that imports `crux`, which holds the framework, and adds an application.
 - An **application** is the product code that joins the framework: the product's own control software or a third-party application runtime.
-- The **base image** is the one image that this repository builds: web management, the serial command line, time synchronisation and health supervision, and no application.
+- The **base image** is this repository's image of the framework with web management, the serial command line, time synchronisation and health supervision, and no application.
 - The **application template** is a folder of this repository that a product team copies once to start a product repository: `main()`, configuration, board files, a west manifest and tests, with no framework logic ([specification section 7.5](framework-spec.md#75-application-template-d20)).
 - The application creates its own threads with Zephyr and calls Crux's public APIs directly.
 
