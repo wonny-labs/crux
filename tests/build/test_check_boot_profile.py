@@ -29,7 +29,9 @@ judge until the start time is measured. It also fails a build whose application 
 update agent's service or manufacturing functions, or can write an image through MCUmgr or USB DFU, and an
 application configuration without CONFIG_CRUX_MODULE=y, as most source files are. The shipping-with-serial-recovery
 profile has the rules of with-serial-recovery and of shipping, and fails a build whose MCUboot does not check the
-security counter in the store that the application uses.
+security counter in the store that the application uses. It is marked not yet defined, so the check refuses it,
+until the zcbor pin in west.yml has a nesting limit (GHSA-jchr-4hhc-j9gj). Its rules are tested in a copy that is
+marked defined.
 
 Sources read for the option names, at the pins of west.yml (MCUboot d7a6b3d9, Zephyr 41d10b59):
 * MCUboot boot/zephyr/Kconfig: MCUBOOT_HW_DOWNGRADE_PREVENTION ("HW based downgrade prevention"); no symbol of
@@ -576,7 +578,8 @@ class ShippingKeyTest(ShippingCase, KeyTest):
 
 
 class ShippingRecoveryCase(ProfileCase):
-    """A build with safe serial recovery whose MCUboot checks the security counter."""
+    """A build with safe serial recovery whose MCUboot checks the security counter, judged by the rules of the
+    profile: by a copy of the profiles in which this one is marked defined."""
 
     profile = "shipping-with-serial-recovery"
     COUNTER = ("CONFIG_MCUBOOT_HW_DOWNGRADE_PREVENTION", "CONFIG_CRUX_BOOT_COUNTER_FROM_AGENT_STORE")
@@ -586,6 +589,21 @@ class ShippingRecoveryCase(ProfileCase):
         super().setUp()
         self.mcuboot_options.update({option: "y" for option in SerialRecoveryProfileTest.REQUIRED + self.COUNTER})
         self.app_options[self.STORE] = "y"
+        self.defined_copy = self.tmp / "profiles"
+        shutil.copytree(PROFILES, self.defined_copy)
+        (self.defined_copy / f"{self.profile}.json").write_text(
+            json.dumps({**profile_rules(self.profile), "status": "defined"}), encoding="utf-8")
+
+    def arguments(self, *args, extra=(), **kwargs):
+        return super().arguments(*args, extra=["--profile-dir", str(self.defined_copy), *extra], **kwargs)
+
+
+class ShippingRecoveryRefusedTest(ShippingRecoveryCase):
+    def test_the_profile_in_the_repository_is_refused(self):
+        """It stays refused until west.yml pins a zcbor with a nesting limit (GHSA-jchr-4hhc-j9gj). Then a reviewed
+        change sets the status to "defined", and this test changes with it."""
+        self.assertVerdict(0, self.arguments())
+        self.assertVerdict(2, ProfileCase.arguments(self), self.profile, "not yet defined")
 
 
 class ShippingRecoveryTest(ShippingRecoveryCase, ShippingRules):
@@ -664,7 +682,8 @@ class ProfileSelectionTest(ProfileCase):
                           "with-serial-recovery"}, names)
         for name in sorted(names):
             with self.subTest(profile=name):
-                self.assertEqual("defined", profile_rules(name)["status"])
+                expected = "not-yet-defined" if name == "shipping-with-serial-recovery" else "defined"
+                self.assertEqual(expected, profile_rules(name)["status"])
 
     def test_both_pages_that_list_the_profiles_name_each_one(self):
         for page, start in (("docs/boot-overview.md", "## Boot profiles"),

@@ -203,9 +203,10 @@ By itself, MCUboot stops when it finds no image that it can start, or waits in s
   otherwise. Both properties are optional in Zephyr's binding `zephyr,retention`. Without them Zephyr takes any byte
   in the retained RAM for the boot mode (`bootmode_check()`), and the value 1, left there by a power-on, opens
   recovery.
-- **Settings:** recovery stays off by default. A build with it needs the profile `with-serial-recovery`, or
-  `shipping-with-serial-recovery` if it ships ([boot profiles](boot-overview.md#boot-profiles)), and
-  `scripts/check-secure-boot-settings.py --allow-serial-recovery` ([test suites](../tests/suites.md)).
+- **Settings:** recovery stays off by default. A build with it needs the profile `with-serial-recovery` and
+  `scripts/check-secure-boot-settings.py --allow-serial-recovery` ([test suites](../tests/suites.md)). Both are for
+  builds that do not ship. No shipped build with recovery can pass until the zcbor pin moves
+  ([boot profiles](boot-overview.md#boot-profiles)).
 - **Not covered:** a fault inside `boot_go()`, and a recovery port that does not start (`boot_console_init()` fails).
   MCUboot panics in both cases, and only a running watchdog ends that; without the port the unit cannot be repaired
   over it. Also a boot mode that cannot be stored, after which the session has no time limit.
