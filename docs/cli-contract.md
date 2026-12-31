@@ -196,15 +196,17 @@ Lines for Access's answers. Any other answer is `command failed`. Each refusal h
 What `account password` does to the account:
 
 - It ends all of the user's sessions, on serial, SSH and the web.
-- The user must change the password at the next password login. Until then a session can only change the password and log out.
+- The user must change the password at the next password login. Until then a command line session has only `help`, `passwd`, `logout` and a session-only command that sets `CRUX_CLI_FLAG_FORCED_CHANGE_OK`. `passwd` accepts the same password again.
 - Until that change the account's keys are refused at login. They are not removed: after a suspected compromise, also use `account key remove`.
 - It does not enable a disabled account.
 - It works on your own account too, the last administrator's included. It does not ask for the current password, and it ends your session. To change your own password, use `passwd`, which asks for it and keeps your session.
 - After `could not save`, the running device keeps the old password and the sessions go on.
 
 The administrator knows the new password until the user changes it, so give it to the user over a channel that you trust.
-OWASP [ASVS 5.0](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x15-V6-Authentication.md) requirement 6.4.6 (level 3) lets an administrator start a reset but not choose the password.
-This command departs from it, because Crux has no channel, such as e-mail, that takes a reset link to the user.
+The command departs from two requirements of OWASP [ASVS 5.0](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x15-V6-Authentication.md):
+
+- 6.4.6 (level 3): an administrator can start a reset but not choose the password. Crux has no channel, such as e-mail, that takes a reset link to the user.
+- 6.2.3 (level 1), on your own account only: a password change requires the current password. Access decides who may reset an account, and it makes no exception for your own.
 
 The key line follows the OpenSSH `authorized_keys` form, without options ([sshd(8)](https://man.openbsd.org/sshd.8), "AUTHORIZED_KEYS FILE FORMAT"). The base64 text is decoded strictly ([RFC 4648](https://www.rfc-editor.org/rfc/rfc4648) sections 3.3 and 3.5): whole groups of four, padding only at the end, no other character, and zero pad bits. The decoded key must start with the type name of the line ([RFC 4253](https://www.rfc-editor.org/rfc/rfc4253) section 6.6), and the type name must not be empty ([RFC 4251](https://www.rfc-editor.org/rfc/rfc4251) section 6). A line that fails gives `invalid key line`, status 1, and calls nothing. On `add`, Access accepts `ssh-ed25519` ([RFC 8709](https://www.rfc-editor.org/rfc/rfc8709)) and `ecdsa-sha2-nistp256` with an uncompressed point ([RFC 5656](https://www.rfc-editor.org/rfc/rfc5656)), and refuses other types as `invalid name or key`. On `remove`, Access does not check the type: it removes the stored key with the same bytes, and a key the account does not hold, of any type, gives `no such account or key`.
 

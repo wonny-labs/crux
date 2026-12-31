@@ -1009,6 +1009,23 @@ static void account_password_refusals(void)
     crux_access_logout(&admin);
 }
 
+static void account_password_disabled(void)
+{
+    /* A new password does not enable a disabled account. */
+    begin_with_admin();
+    crux_access_session_t admin = access_test_session(ADMIN, PASSWORD, &access_test_serial);
+    access_test_create_user(admin);
+    CHECK(crux_access_account_disable(admin, USER) == CRUX_ACCESS_OK);
+    expect_account_password(admin, CRUX_ACCESS_CHANNEL_SERIAL, USER, NEW_PASSWORD,
+                            "password set\n> ");
+    CHECK_TEXT(account_list(admin), "admin administrator enabled keys=0\n"
+                                    "alice operator disabled must-change keys=0\n");
+    crux_access_session_t alice = {0};
+    CHECK(access_test_login(USER, NEW_PASSWORD, &access_test_web, &alice) ==
+          CRUX_ACCESS_ERR_DENIED);
+    crux_access_logout(&admin);
+}
+
 static void account_password_own(void)
 {
     /* An administrator's own account is no exception: the session ends, and the next login must
@@ -1094,6 +1111,7 @@ int main(void)
     account_removing_own();
     account_password();
     account_password_refusals();
+    account_password_disabled();
     account_password_own();
     account_secrets_stay_out();
     return access_test_finish("cli login on the real core");
