@@ -28,13 +28,11 @@ function(crux_native_management_compose_ssh)
         message(FATAL_ERROR "The SSH composition must draw its random values from the PSA provider over the "
                             "entropy driver, not from CONFIG_TEST_RANDOM_GENERATOR")
     endif()
-    if(CONFIG_MBEDTLS OR CONFIG_PSA_CRYPTO_PROVIDER_MBEDTLS)
-        message(FATAL_ERROR "CLI and SFTP need the Wolf profile. The Mbed profile has no SSH provider: "
-                            "see docs/plans/secure-management-design.md#provider-profiles")
-    endif()
+    include("${CRUX_NATIVE_MANAGEMENT_ROOT}/components/ssh/ports/zephyr/crypto_profile.cmake")
+    crux_ssh_crypto_profile(crux_ssh_profile)
     if(NOT CONFIG_CRUX_SSH)
         message(FATAL_ERROR "CONFIG_CRUX_SSH is not selected. It needs the crux-secure-management west group "
-                            "(wolfSSH) and the Wolf profile")
+                            "(wolfSSH)")
     endif()
     if(NOT CONFIG_CRUX_SSH_CLI OR NOT CONFIG_CRUX_SSH_SFTP)
         message(FATAL_ERROR "This composition has the CLI core and the file service, so it selects both "
@@ -60,4 +58,8 @@ function(crux_native_management_compose_ssh)
         "${root}/components/ssh/ports/zephyr")
     target_compile_definitions(app PRIVATE CRUX_NATIVE_MANAGEMENT_SSH=1 CRUX_SSH_WOLF_TESTING=1)
     target_link_libraries(app PRIVATE crux::sync)
+    if(crux_ssh_profile STREQUAL "mbed")
+        # crux_native_management_ssh_measure.c counts the key slots in use after each key that is made.
+        target_link_options(app PUBLIC -Wl,--wrap=psa_import_key -Wl,--wrap=psa_generate_key)
+    endif()
 endfunction()

@@ -12,6 +12,11 @@ if(CONFIG_LOG_TIMESTAMP_USE_REALTIME)
 endif()
 # No image sends its log in clear text, or nowhere, by mistake. A test brings a transport of its own.
 if(NOT CONFIG_CRUX_SYSLOG_TRANSPORT_WOLFSSL AND NOT CONFIG_ZTEST)
+    if(CONFIG_WOLFSSL_CRYPTO_ONLY)
+        message(FATAL_ERROR "CONFIG_CRUX_SYSLOG needs a TLS transport, and its only one uses the TLS layer of "
+                            "wolfSSL, which CONFIG_WOLFSSL_CRYPTO_ONLY=y removes: leave CONFIG_CRUX_SYSLOG off in "
+                            "this image")
+    endif()
     message(FATAL_ERROR "CONFIG_CRUX_SYSLOG needs a TLS transport: CONFIG_CRUX_SYSLOG_TRANSPORT_WOLFSSL, which "
                         "needs CONFIG_WOLFSSL from the crux-secure-management west group and CONFIG_CRUX_TIME")
 endif()

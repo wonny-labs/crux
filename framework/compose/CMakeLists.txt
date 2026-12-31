@@ -60,8 +60,8 @@ endif()
 # SSH: the start of the Crux SSH server, with the command line over SSH and SFTP, which reads and
 # writes through the file area. crux::ssh_zephyr, the composition interface of the SSH start
 # (<crux/ssh_zephyr.h>), is linked here and nowhere else; the server, the wolfSSH provider and the
-# entry points are built into the application by Crux's module under CONFIG_CRUX_SSH. Only the Wolf
-# profile can carry it.
+# entry points are built into the application by Crux's module under CONFIG_CRUX_SSH. The Wolf
+# profile carries it, or Mbed TLS with wolfCrypt for SSH (ADR-0034).
 if(CONFIG_CRUX_FRAMEWORK_SSH)
     target_sources(crux_framework_compose PRIVATE ssh_start.c)
     target_link_libraries(crux_framework_compose PRIVATE crux::ssh_zephyr crux::logging)

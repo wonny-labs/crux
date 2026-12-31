@@ -326,7 +326,11 @@ function(probe_report)
   if(TARGET crux_ssh_start)
     get_target_property(sources crux_ssh_start SOURCES)
     message(STATUS "PROBE start ${sources}")
+    get_target_property(definitions crux_ssh_start COMPILE_DEFINITIONS)
+    message(STATUS "PROBE start definitions ${definitions}")
   endif()
+  get_target_property(wolfcrypt wolfSSL INTERFACE_COMPILE_DEFINITIONS)
+  message(STATUS "PROBE wolfcrypt definitions ${wolfcrypt}")
   message(STATUS "PROBE links ${links}")
 endfunction()
 cmake_language(DEFER CALL probe_report)
@@ -343,6 +347,18 @@ set(CONFIG_CRUX_SSH_WINDOW_BYTES 4096)
 set(CONFIG_CRUX_SSH_LISTENER_PRIORITY -1)
 set(CONFIG_CRUX_SSH_WORKER_PRIORITY -1)
 """
+# Mbed TLS for PSA and TLS, with wolfCrypt for SSH only (ADR-0034), on a secure generator of Zephyr.
+# tests/build/test_ssh_crypto_profile.py has the cases of each condition.
+MBED_SETTINGS = """set(CONFIG_MBEDTLS y)
+set(CONFIG_PSA_CRYPTO_PROVIDER_MBEDTLS y)
+set(CONFIG_WOLFSSL_BUILTIN y)
+set(CONFIG_WOLFSSL_CRYPTO_ONLY y)
+set(CONFIG_WOLFSSL_AES_CONSTANT_TIME y)
+set(CONFIG_TF_PSA_CRYPTO_USER_CONFIG y)
+set(CONFIG_MBEDTLS_PSA_CRYPTO_EXTERNAL_RNG y)
+"""
+# What wolfCrypt needs only beside a PSA core of Mbed TLS.
+MBED_WOLFCRYPT = {"CUSTOM_RAND_GENERATE_BLOCK=wc_psa_get_random", "WOLFSSL_PSA_NO_AES", "WOLFSSL_PSA_NO_HASH"}
 # What tests/native/management_composition/composition/ssh.cmake does: it composes SSH itself, in a function,
 # and adds the host key sources to the application.
 SELF_COMPOSING_APPLICATION = f"""function(compose_like_the_test_images)
@@ -391,10 +407,50 @@ class ModuleWiring(unittest.TestCase):
         self.assertIn("PROBE application host key sources []", output)
         self.assertEqual(re.search(r"PROBE start ([^\n]*)", output).group(1).count("crux_ssh_host_key.c"), 1)
 
-    def test_the_block_refuses_the_mbed_profile_as_before(self):
+    def probe(self, output, name):
+        return set(re.search(rf"PROBE {name} definitions ([^\n]*)", output).group(1).split(";"))
+
+    def test_the_wolf_profile_creates_ed25519_host_keys_and_keeps_wolfcrypts_own_generator(self):
+        result, output = self.configure(SSH_SETTINGS)
+        self.assertEqual(result.returncode, 0, output)
+        self.assertEqual(self.probe(output, "start"), {"CRUX_SSH_START_HOST_KEY_TYPE=CRUX_SSH_KEY_ED25519"})
+        self.assertEqual(self.probe(output, "wolfcrypt") & MBED_WOLFCRYPT, set())
+
+    def test_mbed_tls_with_wolfcrypt_for_ssh_creates_p256_host_keys_and_takes_random_numbers_from_psa(self):
+        result, output = self.configure(SSH_SETTINGS + MBED_SETTINGS)
+        self.assertEqual(result.returncode, 0, output)
+        self.assertEqual(self.probe(output, "start"), {"CRUX_SSH_START_HOST_KEY_TYPE=CRUX_SSH_KEY_ECDSA_P256"})
+        self.assertLessEqual(MBED_WOLFCRYPT, self.probe(output, "wolfcrypt"))
+
+    def test_the_settings_apply_the_failing_entropy_source_on_the_driver_route(self):
+        # The provider suites include the settings themselves, so the correction does not rest on the module's own
+        # call. This project has no Zephyr, so a call that is made stops at its first step, and one that finds the
+        # correction applied changes nothing. tests/psa_entropy/test_prepare_entropy.py checks what the call does.
+        driver = SSH_SETTINGS + MBED_SETTINGS.replace("CONFIG_MBEDTLS_PSA_CRYPTO_EXTERNAL_RNG",
+                                                      "CONFIG_MBEDTLS_PSA_DRIVER_GET_ENTROPY")
+        result, output = self.configure(driver)
+        self.assertNotEqual(result.returncode, 0, output)
+        self.assertIn("crux_mbedtls_fail_closed_entropy", output)
+        applied = "set_property(GLOBAL PROPERTY CRUX_MBEDTLS_FAIL_CLOSED_ENTROPY_SOURCE applied)\n"
+        result, output = self.configure(driver + applied)
+        self.assertEqual(result.returncode, 0, output)
+
+    def test_the_block_refuses_a_plain_mbed_tls_image(self):
         result, output = self.configure(SSH_SETTINGS + "set(CONFIG_MBEDTLS y)\n")
         self.assertNotEqual(result.returncode, 0, output)
-        self.assertIn("needs the Wolf profile", " ".join(output.split()))
+        text = " ".join(output.split())
+        self.assertIn("SSH needs the Wolf profile, or Mbed TLS as the only TLS stack", text)
+        self.assertIn("CONFIG_WOLFSSL_CRYPTO_ONLY=y", text)
+
+    def test_an_image_that_only_adds_the_provider_sources_is_checked_too(self):
+        # A test image without CONFIG_CRUX_SSH does not reach the module's block (tests/zephyr/ssh_provider).
+        settings = SSH_SETTINGS.replace("set(CONFIG_CRUX_SSH y)\n", "")
+        for mbed, accepted in ((MBED_SETTINGS, True), ("set(CONFIG_MBEDTLS y)\n", False)):
+            with self.subTest(accepted=accepted):
+                result, output = self.configure(settings + mbed, SELF_COMPOSING_APPLICATION)
+                self.assertEqual(result.returncode == 0, accepted, output)
+                if not accepted:
+                    self.assertIn("CONFIG_WOLFSSL_CRYPTO_ONLY=y", " ".join(output.split()))
 
 
 class Images(unittest.TestCase):

@@ -37,7 +37,9 @@ crux_status_t crux_ssh_start(void)
                 .bind_address =
                     sizeof(CONFIG_CRUX_SSH_BIND_ADDRESS) > 1u ? CONFIG_CRUX_SSH_BIND_ADDRESS : NULL,
             },
-        .host_key_type = CRUX_SSH_KEY_ED25519,
+        /* What the credential store of this image's crypto profile can generate
+         * (wolf_ssh_settings.cmake). */
+        .host_key_type = CRUX_SSH_START_HOST_KEY_TYPE,
         .access_ready = crux_ssh_access_ready,
         .host_key_load = crux_ssh_host_key_load,
         .fingerprint = crux_ssh_wolf_host_key_fingerprint,

@@ -1,8 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Actual qualified native builds; opt in with the pinned Zephyr environment."""
+"""Actual qualified native builds; opt in with the pinned Zephyr environment.
+
+The refusals of remote syslog without a TLS transport also run on the Host, without Zephyr.
+"""
 import os
 from pathlib import Path
 import subprocess
+import tempfile
 import unittest
 
 REPO = Path(__file__).resolve().parents[2]
@@ -11,6 +15,32 @@ REPO = Path(__file__).resolve().parents[2]
 # overlay puts Logging on LPUART2, Serial on LPUART3, and leaves the board console on LPUART1.
 FIXTURE_BOARD_ROOT = REPO / 'tests/zephyr/board_fixture'
 FIXTURE_BOARD = 'crux_rt1062_fixture'
+
+
+class SyslogTransportTest(unittest.TestCase):
+    """What components/logging/syslog/ports/zephyr/CMakeLists.txt refuses, with the Kconfig values set by hand."""
+
+    def configure(self, *settings):
+        with tempfile.TemporaryDirectory() as folder:
+            lines = ['cmake_minimum_required(VERSION 3.20.0)', 'project(probe LANGUAGES NONE)']
+            lines += [f'set({name} y)' for name in ('CONFIG_LOG_MODE_DEFERRED', 'CONFIG_LOG_PROCESS_THREAD', *settings)]
+            lines += [f'add_subdirectory("{REPO / "components/logging/syslog/ports/zephyr"}" syslog)']
+            (Path(folder) / 'CMakeLists.txt').write_text('\n'.join(lines) + '\n')
+            result = subprocess.run(['cmake', '-S', folder, '-B', f'{folder}/build'], text=True,
+                                    capture_output=True, check=False)
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        return ' '.join(result.stderr.split())
+
+    def test_an_image_without_wolfssl_is_told_to_add_it(self):
+        text = self.configure()
+        self.assertIn('needs a TLS transport', text)
+        self.assertIn('needs CONFIG_WOLFSSL from the crux-secure-management west group', text)
+
+    def test_an_image_whose_wolfssl_has_no_tls_layer_is_told_which_option_removed_it(self):
+        text = self.configure('CONFIG_WOLFSSL', 'CONFIG_WOLFSSL_CRYPTO_ONLY')
+        self.assertIn('needs a TLS transport', text)
+        self.assertIn('CONFIG_WOLFSSL_CRYPTO_ONLY=y removes', text)
+        self.assertNotIn('needs CONFIG_WOLFSSL from', text)
 
 
 @unittest.skipUnless(os.environ.get('CRUX_LOGGING_COMPOSITION_TESTS') == '1',
@@ -59,6 +89,10 @@ class LoggingCompositionTest(unittest.TestCase):
             'custom_macros': ('', 'CONFIG_LOG_CUSTOM_HEADER=y\n', 'unsupported CONFIG_LOG_CUSTOM_HEADER'),
             # A product image: no TLS connection, so no log that leaves the device in clear text or to nowhere.
             'syslog_without_tls': ('', 'CONFIG_ZTEST=n\nCONFIG_CRUX_SYSLOG=y\n', 'needs a TLS transport'),
+            # wolfSSL without its TLS layer, as beside Mbed TLS in an SSH image: the transport is not selected.
+            'wolf_syslog_crypto_only': ('', 'CONFIG_ZTEST=n\nCONFIG_CRUX_SYSLOG=y\nCONFIG_CRUX_TIME=y\n'
+                                        'CONFIG_WOLFSSL=y\nCONFIG_WOLFSSL_CRYPTO_ONLY=y\n',
+                                        'CONFIG_WOLFSSL_CRYPTO_ONLY=y removes'),
             'no_severity': ('', 'CONFIG_LOG_BACKEND_SHOW_LEVEL=n\n', 'requires CONFIG_LOG_BACKEND_SHOW_LEVEL=y'),
             'no_boundary': ('', 'CONFIG_LOG_BACKEND_CRLF_NONE=y\n', 'unsupported CONFIG_LOG_BACKEND_CRLF_NONE'),
             # No board revision check: Rev C of the EVK builds, by its devicetree like any board.
@@ -93,13 +127,18 @@ class LoggingCompositionTest(unittest.TestCase):
             if selected and name != selected:
                 continue
             with self.subTest(case=name):
+                # The wolf projects are in a west group that is off by default.
+                wolfssl = Path(os.environ['CRUX_WORKSPACE'], 'modules/crypto/wolfssl')
+                if name.startswith('wolf_') and not wolfssl.is_dir():
+                    print(f'{name}: SKIPPED, no wolfSSL in the workspace', flush=True)
+                    continue
                 case = root / name
                 case.mkdir(exist_ok=True)
                 (case / 'case.overlay').write_text(overlay)
                 (case / 'case.conf').write_text(config)
                 custom = name.startswith('custom_')
                 target = name.startswith(('evkb_', 'evk_')) or custom
-                modules = [str(REPO)]
+                modules = [str(REPO)] + ([str(wolfssl)] if name.startswith('wolf_') else [])
                 if target:
                     modules += subprocess.check_output(
                         ['west', 'list', 'cmsis', 'cmsis_6', 'hal_nxp', '-f', '{abspath}'],
@@ -112,6 +151,8 @@ class LoggingCompositionTest(unittest.TestCase):
                 extra = []
                 if name == 'evk_revision_c':
                     build = root / 'revision-build'
+                elif name.startswith('wolf_'):
+                    build = root / 'wolf-build'
                 elif custom:
                     board = FIXTURE_BOARD
                     build = root / 'custom-build'
@@ -132,7 +173,8 @@ class LoggingCompositionTest(unittest.TestCase):
                 (case / 'build.log').write_text(result.stdout)
                 if diagnostic:
                     self.assertNotEqual(result.returncode, 0, result.stdout)
-                    self.assertIn(diagnostic, result.stdout)
+                    # CMake wraps a long message.
+                    self.assertIn(diagnostic, ' '.join(result.stdout.split()))
                 else:
                     self.assertEqual(result.returncode, 0, result.stdout)
                 print(f'{name}: {"rejected at build/configuration" if diagnostic else "build PASS"}',

@@ -25,10 +25,15 @@ CMAKE_CASES = (
      "not a declared test image"),
     ("a test random generator", dict(TEST_IMAGE, CONFIG_TEST_RANDOM_GENERATOR="y"),
      "not from CONFIG_TEST_RANDOM_GENERATOR"),
-    ("the Mbed profile", dict(TEST_IMAGE, CONFIG_MBEDTLS="y"), "need the Wolf profile"),
+    ("Mbed TLS beside the wolfSSL TLS layer", dict(TEST_IMAGE, CONFIG_MBEDTLS="y"),
+     "a second TLS stack: set CONFIG_WOLFSSL_CRYPTO_ONLY=y"),
     ("SSH not selected", TEST_IMAGE, "CONFIG_CRUX_SSH is not selected"),
     ("no command line or no SFTP", dict(TEST_IMAGE, CONFIG_CRUX_SSH="y"), "selects both"),
 )
+# Mbed TLS as the only TLS stack, with wolfCrypt for SSH (ADR-0034), which the guards let through as well.
+MBED = dict(SELECTED, CONFIG_MBEDTLS="y", CONFIG_PSA_CRYPTO_PROVIDER_MBEDTLS="y", CONFIG_WOLFSSL_BUILTIN="y",
+            CONFIG_WOLFSSL_CRYPTO_ONLY="y", CONFIG_WOLFSSL_AES_CONSTANT_TIME="y",
+            CONFIG_TF_PSA_CRYPTO_USER_CONFIG="y", CONFIG_MBEDTLS_PSA_CRYPTO_EXTERNAL_RNG="y")
 # What the control reaches once every guard of ssh.cmake has passed: the settings function, which needs wolfSSL.
 CONTROL_REASON = "needs the crux-secure-management west group"
 # Definitions for the guard header, and whether it must compile.
@@ -73,10 +78,12 @@ def main():
         result = run_cmake(settings)
         if result.returncode == 0 or reason not in squeeze(result.stderr):
             failures.append(f"ssh.cmake, {name}: not refused for its reason: {result.stderr}")
-    passed = run_cmake(SELECTED)
-    if CONTROL_REASON not in squeeze(passed.stderr) or any(
-            reason in squeeze(passed.stderr) for _, _, reason in CMAKE_CASES):
-        failures.append(f"ssh.cmake: a declared native_sim test image was refused by a guard: {passed.stderr}")
+    for name, settings in (("the Wolf profile", SELECTED), ("Mbed TLS with wolfCrypt for SSH", MBED)):
+        passed = run_cmake(settings)
+        if CONTROL_REASON not in squeeze(passed.stderr) or any(
+                reason in squeeze(passed.stderr) for _, _, reason in CMAKE_CASES):
+            failures.append(f"ssh.cmake: a declared native_sim test image on {name} was refused by a guard: "
+                            f"{passed.stderr}")
     for name, definitions, compiles in C_CASES:
         result = compile_c(GUARD, definitions)
         if compiles and result.returncode != 0:
@@ -96,7 +103,7 @@ def main():
     if failures:
         return 1
     print("control ok: the SSH composition refuses the test host key outside a declared native_sim test image, "
-          "a test random generator, the Mbed profile and a missing CONFIG_CRUX_SSH, in CMake and in C")
+          "a test random generator, two TLS stacks and a missing CONFIG_CRUX_SSH, in CMake and in C")
     return 0
 
 
