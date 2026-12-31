@@ -204,7 +204,8 @@ By itself, MCUboot stops when it finds no image that it can start, or waits in s
   recovery.
 - **Settings:** recovery stays off by default. A build with it needs the profile `with-serial-recovery` and
   `scripts/check-secure-boot-settings.py --allow-serial-recovery` ([test suites](../tests/suites.md)). Both are for
-  builds that do not ship.
+  builds that do not ship. No shipped build with recovery can pass until the zcbor pin moves
+  ([boot profiles](boot-overview.md#boot-profiles)).
 - **Not covered:** a fault inside `boot_go()`, and a recovery port that does not start (`boot_console_init()` fails).
   MCUboot panics in both cases, and only a running watchdog ends that; without the port the unit cannot be repaired
   over it. Also a boot mode that cannot be stored, after which the session has no time limit.

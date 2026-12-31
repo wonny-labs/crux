@@ -4,8 +4,8 @@
 
 The check reads the resolved `.config` of MCUboot and of the application, the MCUboot ELF and, optionally, the
 eMMC boot image or signed binary made from it. The profile named by --profile lists the settings it forbids and
-requires, the existing secure-boot rules it applies, and its key rules. `bench`, `qualification` and
-`with-serial-recovery` are defined; `shipping` is refused until it is.
+requires, the existing secure-boot rules it applies, and its key rules. The profiles are `bench`,
+`qualification`, `with-serial-recovery`, `shipping` and `shipping-with-serial-recovery`.
 
 The bench profile fails a build with
 * MCUboot serial recovery (CONFIG_MCUBOOT_SERIAL and the options of Kconfig.serial_recovery),
@@ -24,6 +24,15 @@ The qualification profile fails a build for each of these reasons, and also with
 * MCUboot's fault-injection hardening at any level but medium (CONFIG_BOOT_FIH_PROFILE_MEDIUM not y),
 * fewer than two different trusted keys (rule "trusted-keys": the active and the standby key).
 
+The shipping profile has the rules of the qualification profile without the hardening level, which it does not
+judge until the start time is measured. It also fails a build whose application is a development image, holds the
+update agent's service or manufacturing functions, or can write an image through MCUmgr or USB DFU, and an
+application configuration without CONFIG_CRUX_MODULE=y, as most source files are. The shipping-with-serial-recovery
+profile has the rules of with-serial-recovery and of shipping, and fails a build whose MCUboot does not check the
+security counter in the store that the application uses. It is marked not yet defined, so the check refuses it,
+until the zcbor pin in west.yml has a nesting limit (GHSA-jchr-4hhc-j9gj). Its rules are tested in a copy that is
+marked defined.
+
 Sources read for the option names, at the pins of west.yml (MCUboot d7a6b3d9, Zephyr 41d10b59):
 * MCUboot boot/zephyr/Kconfig: MCUBOOT_HW_DOWNGRADE_PREVENTION ("HW based downgrade prevention"); no symbol of
   that file names a shell. The choice BOOT_FAULT_INJECTION_HARDENING_PROFILE: BOOT_FIH_PROFILE_OFF (the default),
@@ -33,8 +42,12 @@ Sources read for the option names, at the pins of west.yml (MCUboot d7a6b3d9, Ze
 * Zephyr subsys/shell/Kconfig: SHELL ("Shell"); it defines no login.
 * MCUboot scripts/imgtool/keys/general.py and ecdsa.py: `getpub` writes get_public_bytes() as a C array, and for
   ECDSA that is the DER SubjectPublicKeyInfo.
-* zephyr/Kconfig in this repository: CRUX_CLI_CONSOLE (the serial console with its login) and
-  CRUX_UPDATE_AGENT_COUNTER.
+* Zephyr subsys/mgmt/mcumgr/grp/img_mgmt/Kconfig: MCUMGR_GRP_IMG; subsys/usb/device_next/class/Kconfig.dfu:
+  USBD_DFU; subsys/usb/device/class/dfu/Kconfig: USB_DFU_CLASS.
+* zephyr/Kconfig in this repository: CRUX_MODULE, CRUX_CLI_CONSOLE (the serial console with its login),
+  CRUX_UPDATE_AGENT_COUNTER, CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH, and the options whose help keeps them out of a shipped image:
+  CRUX_DEVELOPMENT_IMAGE, CRUX_UPDATE_AGENT_SERVICE and CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING.
+* zephyr/boot/counter/Kconfig in this repository: CRUX_BOOT_COUNTER_FROM_AGENT_STORE.
 
 The keys and images here are stand-ins around fixed fake bytes, written to a temporary directory: no key is
 generated or stored, and the development-key digests are fake. The standard library only.
@@ -168,6 +181,7 @@ class ProfileCase(unittest.TestCase):
             "CONFIG_SHELL": NOT_SET,
         }
         self.app_options = {
+            "CONFIG_CRUX_MODULE": "y",
             "CONFIG_CRUX_UPDATE_AGENT": "y",
             "CONFIG_CRUX_UPDATE_AGENT_COUNTER": "y",
             "CONFIG_CRUX_CLI": "y",
@@ -493,6 +507,163 @@ class QualificationTest(QualificationCase):
                     self.assertLessEqual(set(options), set(qualification.get(image, {}).get(kind, {})))
 
 
+def profile_rules(name):
+    return json.loads((PROFILES / f"{name}.json").read_text(encoding="utf-8"))
+
+
+# The last three write an image to a slot without the update agent's checks.
+NOT_IN_A_SHIPPED_APPLICATION = ("CONFIG_CRUX_DEVELOPMENT_IMAGE", "CONFIG_CRUX_UPDATE_AGENT_SERVICE",
+                                "CONFIG_CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING", "CONFIG_MCUMGR_GRP_IMG",
+                                "CONFIG_USBD_DFU", "CONFIG_USB_DFU_CLASS")
+HARDENING = "CONFIG_BOOT_FIH_PROFILE_MEDIUM"
+
+
+class ShippingCase(ProfileCase):
+    """The bench fixture build judged by the shipping profile."""
+
+    profile = "shipping"
+
+
+class ShippingForbiddenTest(ShippingCase, BenchForbiddenTest):
+    """Every item that the bench profile forbids fails the shipping profile too: serial recovery, a shell, no
+    signature check, the agent's counter check off."""
+
+
+class ShippingRules:
+    """The rules that both shipping profiles have and the bench profile does not."""
+
+    def test_the_fixture_build_passes(self):
+        code, out, err = self.run_main(self.arguments())
+        self.assertEqual(0, code, err)
+        self.assertIn(f"Boot profile {self.profile}: passed", out)
+
+    def test_one_trusted_key_fails(self):
+        self.assertVerdict(1, self.arguments(mcuboot={"CONFIG_BOOT_SIGNATURE_KEY_FILE": f'"{self.active}"'}),
+                           "CONFIG_BOOT_SIGNATURE_KEY_FILE", "standby")
+
+    def test_an_application_configuration_without_the_crux_module_fails(self):
+        """A resolved .config has the option, and most source files do not. A source file that sets it is not found."""
+        for value in (None, NOT_SET):
+            with self.subTest(value=value):
+                self.assertVerdict(1, self.arguments(app={"CONFIG_CRUX_MODULE": value}), "CONFIG_CRUX_MODULE",
+                                   "app.config")
+
+    def test_an_application_option_that_must_not_ship_fails(self):
+        for option in NOT_IN_A_SHIPPED_APPLICATION:
+            with self.subTest(option=option):
+                self.assertVerdict(1, self.arguments(app={option: "y"}), option, "app.config")
+
+    def test_the_hardening_level_is_not_judged_yet(self):
+        """Medium becomes a rule after the start time is measured. Then this test changes with the profile."""
+        for level in ("OFF", "LOW", "MEDIUM", "HIGH"):
+            with self.subTest(level=level):
+                self.assertVerdict(0, self.arguments(mcuboot={f"CONFIG_BOOT_FIH_PROFILE_{level}": "y"}))
+
+
+class ShippingTest(ShippingCase, ShippingRules):
+    def test_it_differs_from_qualification_only_in_the_hardening_level_and_the_application(self):
+        qualification, shipping = profile_rules("qualification"), profile_rules("shipping")
+        self.assertEqual(sorted(qualification["checks"]), sorted(shipping.get("checks", [])))
+        self.assertEqual(qualification["keys"], shipping.get("keys"))
+        self.assertEqual(set(qualification["mcuboot"]["forbidden"]), set(shipping["mcuboot"]["forbidden"]))
+        self.assertEqual(set(qualification["mcuboot"]["required"]) - {HARDENING},
+                         set(shipping["mcuboot"]["required"]))
+        self.assertEqual(set(qualification["application"]["forbidden"]) | set(NOT_IN_A_SHIPPED_APPLICATION),
+                         set(shipping["application"]["forbidden"]))
+        self.assertEqual({"CONFIG_CRUX_MODULE"}, set(shipping["application"].get("required", {})))
+
+
+class ShippingKeyTest(ShippingCase, KeyTest):
+    """Development keys and published test keys fail the shipping profile."""
+
+
+class ShippingRecoveryCase(ProfileCase):
+    """A build with safe serial recovery whose MCUboot checks the security counter, judged by the rules of the
+    profile: by a copy of the profiles in which this one is marked defined."""
+
+    profile = "shipping-with-serial-recovery"
+    COUNTER = ("CONFIG_MCUBOOT_HW_DOWNGRADE_PREVENTION", "CONFIG_CRUX_BOOT_COUNTER_FROM_AGENT_STORE")
+    STORE = "CONFIG_CRUX_UPDATE_AGENT_COUNTER_STORE_FLASH"
+
+    def setUp(self):
+        super().setUp()
+        self.mcuboot_options.update({option: "y" for option in SerialRecoveryProfileTest.REQUIRED + self.COUNTER})
+        self.app_options[self.STORE] = "y"
+        self.defined_copy = self.tmp / "profiles"
+        shutil.copytree(PROFILES, self.defined_copy)
+        (self.defined_copy / f"{self.profile}.json").write_text(
+            json.dumps({**profile_rules(self.profile), "status": "defined"}), encoding="utf-8")
+
+    def arguments(self, *args, extra=(), **kwargs):
+        return super().arguments(*args, extra=["--profile-dir", str(self.defined_copy), *extra], **kwargs)
+
+
+class ShippingRecoveryRefusedTest(ShippingRecoveryCase):
+    def test_the_profile_in_the_repository_is_refused(self):
+        """It stays refused until west.yml pins a zcbor with a nesting limit (GHSA-jchr-4hhc-j9gj). Then a reviewed
+        change sets the status to "defined", and this test changes with it."""
+        self.assertVerdict(0, self.arguments())
+        self.assertVerdict(2, ProfileCase.arguments(self), self.profile, "not yet defined")
+
+
+class ShippingRecoveryTest(ShippingRecoveryCase, ShippingRules):
+    def test_recovery_without_mcuboots_counter_check_fails(self):
+        for option in self.COUNTER:
+            for value in (None, NOT_SET, "n"):
+                with self.subTest(option=option, value=value):
+                    self.assertVerdict(1, self.arguments(mcuboot={option: value}), option)
+
+    def test_another_counter_store_in_the_application_fails(self):
+        """MCUboot reads the flash-area store only. With another one it finds no minimum and refuses no image."""
+        for value in (None, NOT_SET):
+            with self.subTest(value=value):
+                self.assertVerdict(1, self.arguments(app={self.STORE: value}), self.STORE, "app.config")
+
+    def test_the_shipping_profile_refuses_this_build(self):
+        self.assertVerdict(1, self.arguments(profile="shipping"), "CONFIG_MCUBOOT_SERIAL")
+
+    def test_a_shell_fails(self):
+        self.assertVerdict(1, self.arguments(mcuboot={"CONFIG_SHELL": "y"}), "CONFIG_SHELL", "mcuboot.config")
+        self.assertVerdict(1, self.arguments(app={"CONFIG_SHELL": "y"}), "CONFIG_SHELL", "app.config")
+
+    def test_the_agents_counter_check_off_fails(self):
+        self.assertVerdict(1, self.arguments(app={"CONFIG_CRUX_UPDATE_AGENT_COUNTER": NOT_SET}),
+                           "CONFIG_CRUX_UPDATE_AGENT_COUNTER")
+
+    def test_no_signature_check_fails(self):
+        self.assertVerdict(1, self.arguments(mcuboot={"CONFIG_BOOT_SIGNATURE_TYPE_ECDSA_P256": NOT_SET,
+                                                      "CONFIG_BOOT_SIGNATURE_TYPE_NONE": "y"}),
+                           "CONFIG_BOOT_SIGNATURE_TYPE_NONE")
+        self.assertVerdict(1, self.arguments(mcuboot={"CONFIG_BOOT_VALIDATE_SLOT0": NOT_SET}),
+                           "CONFIG_BOOT_VALIDATE_SLOT0")
+
+    def test_each_missing_recovery_setting_fails(self):
+        for option in SerialRecoveryProfileTest.REQUIRED:
+            with self.subTest(option=option):
+                self.assertVerdict(1, self.arguments(mcuboot={option: NOT_SET}), option)
+
+    def test_each_unsafe_recovery_setting_fails(self):
+        for option in CHECK.SETTINGS.RECOVERY_FORBIDDEN:
+            with self.subTest(option=option):
+                self.assertVerdict(1, self.arguments(mcuboot={option: "y"}), option)
+
+    def test_it_has_the_rules_of_recovery_and_of_shipping_and_mcuboots_counter_check(self):
+        recovery, shipping = profile_rules("with-serial-recovery"), profile_rules("shipping")
+        both = profile_rules(self.profile)
+        self.assertEqual(set(recovery["checks"]) | {"trusted-keys"}, set(both["checks"]))
+        self.assertEqual({"serial-recovery"}, set(shipping["checks"]) - set(both["checks"]))
+        self.assertEqual(set(recovery["mcuboot"]["forbidden"]), set(both["mcuboot"]["forbidden"]))
+        self.assertEqual(set(recovery["mcuboot"]["required"]) | set(self.COUNTER), set(both["mcuboot"]["required"]))
+        self.assertEqual(shipping["keys"], both["keys"])
+        self.assertEqual(shipping["application"]["forbidden"], both["application"]["forbidden"])
+        self.assertEqual(set(shipping["application"].get("required", {})) | {self.STORE},
+                         set(both["application"].get("required", {})))
+
+
+class ShippingRecoveryKeyTest(ShippingRecoveryCase, KeyTest):
+    """Development keys and published test keys fail the shipping profile with serial recovery."""
+
+
 class ProfileSelectionTest(ProfileCase):
     def test_a_missing_profile_is_refused_with_the_known_names(self):
         err = self.assertVerdict(2, self.arguments(profile=None), "bench", "qualification", "shipping")
@@ -502,11 +673,25 @@ class ProfileSelectionTest(ProfileCase):
         self.assertVerdict(2, self.arguments(profile="lab"), "lab", "bench", "qualification", "shipping")
 
     def test_an_undefined_profile_is_refused(self):
-        self.assertVerdict(2, self.arguments(profile="shipping"), "not yet defined")
+        extra = self.custom_profile({"name": "later", "status": "not-yet-defined"})
+        self.assertVerdict(2, self.arguments(profile="later", extra=extra), "not yet defined")
 
     def test_the_profiles_in_the_repository(self):
-        self.assertEqual({"bench", "qualification", "shipping", "with-serial-recovery"},
-                         {path.stem for path in PROFILES.glob("*.json")})
+        names = {path.stem for path in PROFILES.glob("*.json")}
+        self.assertEqual({"bench", "qualification", "shipping", "shipping-with-serial-recovery",
+                          "with-serial-recovery"}, names)
+        for name in sorted(names):
+            with self.subTest(profile=name):
+                expected = "not-yet-defined" if name == "shipping-with-serial-recovery" else "defined"
+                self.assertEqual(expected, profile_rules(name)["status"])
+
+    def test_both_pages_that_list_the_profiles_name_each_one(self):
+        for page, start in (("docs/boot-overview.md", "## Boot profiles"),
+                            ("tests/suites.md", "### Boot profile check")):
+            section = (REPO / page).read_text(encoding="utf-8").split(f"\n{start}\n")[1].split("\n## ")[0]
+            for path in PROFILES.glob("*.json"):
+                with self.subTest(page=page, profile=path.stem):
+                    self.assertIn(f"`{path.stem}`", section)
 
     def custom_profile(self, profile):
         directory = self.tmp / "profiles"

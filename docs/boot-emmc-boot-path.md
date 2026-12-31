@@ -188,7 +188,7 @@ On the bench the two copies differ only in a signed build marker, so that a resu
 | SDRAM set-up in software | The DCD does it; a board test decides whether that works on eMMC boot (plan, section 6). |
 | Any board, flash, fuse or reset operation | Needs its own approval and a target with an eMMC (plan, decision D3). |
 | Rollback protection | Rollback protection is not enabled; the [update agent contract](update-agent-contract.md#design-choices-and-their-sources) gives the decision. The update agent's experimental security counter check (gate G8) is off by default, covers the update path only and has only an Experimental, opt-in flash-area counter store, not tamper-resistant, that on a board only a build-only test image uses ([contract](update-agent-contract.md#security-counter-check-g8)). An Experimental option, also off by default, lets [MCUboot check the same store](update-agent-contract.md#mcuboots-own-check). In our reading the missing rollback protection is the largest gap against Annex I Part I (2)(f). That is an inference: the CRA has no rollback rule. |
-| A production boot profile check | The [boot profile check](../tests/suites.md#boot-profile-check) judges a build against a named profile, `bench`, `qualification` or `with-serial-recovery`. No profile for shipping units is defined, and no CI job runs the check. |
+| A boot profile check in CI | The [boot profile check](../tests/suites.md#boot-profile-check) judges a build against a [named profile](boot-overview.md#boot-profiles), also for shipped units without serial recovery. No CI job runs it. |
 | An SBOM of the MCUboot image | Whether `west spdx` on a sysbuild build covers the MCUboot image is Not verified ([product composition](product-composition.md#sbom)). |
 
 ## Open questions

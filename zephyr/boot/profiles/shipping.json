@@ -1,5 +1,45 @@
 {
   "name": "shipping",
-  "status": "not-yet-defined",
-  "description": "Not yet defined. scripts/check-boot-profile.py refuses this profile, so no build can pass it until its rules are agreed and filled in."
+  "status": "defined",
+  "description": "The boot profile for shipped units, without serial recovery. The rules of the qualification boot profile, except the hardening level: no MCUboot serial recovery, USB DFU or firmware loader; no Zephyr shell in MCUboot or the application; ECDSA P-256 signatures checked; two different trusted keys, neither a published nor a development key; the update agent's counter check on, and MCUboot's own off. In addition, the application is no development image, holds no service or manufacturing functions of the update agent, and has no MCUmgr image management or USB DFU. MCUboot's fault-injection hardening is not judged yet: medium becomes required here once the start time with it is measured, and the qualification profile requires it already. A pass covers the build settings and the keys in MCUboot, not the keys that the application gives to the update agent, and it is no approval to ship (docs/boot-overview.md, Boot profiles). Read by scripts/check-boot-profile.py.",
+  "checks": ["signature-validation", "serial-recovery", "trusted-keys", "update-counter"],
+  "mcuboot": {
+    "forbidden": {
+      "CONFIG_BOOT_SERIAL_UART": "a serial recovery transport (MCUboot Kconfig.serial_recovery)",
+      "CONFIG_BOOT_SERIAL_CDC_ACM": "a serial recovery transport (MCUboot Kconfig.serial_recovery)",
+      "CONFIG_MCUBOOT_SERIAL_DIRECT_IMAGE_UPLOAD": "serial recovery uploads to a chosen slot (MCUboot Kconfig.serial_recovery)",
+      "CONFIG_BOOT_SERIAL_ENTRANCE_GPIO": "a pin enters serial recovery (MCUboot Kconfig.serial_recovery)",
+      "CONFIG_BOOT_SERIAL_WAIT_FOR_DFU": "MCUboot waits for serial recovery commands at every boot (MCUboot Kconfig.serial_recovery)",
+      "CONFIG_BOOT_SERIAL_BOOT_MODE": "the retained boot mode enters serial recovery (MCUboot Kconfig.serial_recovery)",
+      "CONFIG_BOOT_SERIAL_NO_APPLICATION": "MCUboot stays in serial recovery without an application (MCUboot Kconfig.serial_recovery)",
+      "CONFIG_BOOT_SERIAL_PIN_RESET": "a pin reset enters serial recovery (MCUboot Kconfig.serial_recovery)",
+      "CONFIG_BOOT_MGMT_ECHO": "a serial recovery management command (MCUboot Kconfig.serial_recovery)",
+      "CONFIG_ENABLE_MGMT_PERUSER": "system-specific serial recovery management commands (MCUboot Kconfig.serial_recovery)",
+      "CONFIG_BOOT_USB_DFU": "MCUboot writes an image to a slot over USB, outside the normal slot boot path, like serial recovery (MCUboot boot/zephyr/Kconfig)",
+      "CONFIG_BOOT_FIRMWARE_LOADER": "MCUboot runs a loader image from the secondary slot on an error or when the boot mode forces it, outside the normal slot boot path, like serial recovery (MCUboot boot/zephyr/Kconfig)",
+      "CONFIG_SHELL": "a Zephyr shell in the bootloader, which has no login (Zephyr subsys/shell/Kconfig)",
+      "CONFIG_MCUBOOT_HW_DOWNGRADE_PREVENTION": "MCUboot's hardware-based downgrade prevention, which stays off: the update agent checks the security counter (docs/update-agent-contract.md, gate G8)"
+    },
+    "required": {
+      "CONFIG_BOOT_SIGNATURE_TYPE_ECDSA_P256": "MCUboot checks ECDSA P-256 signatures: a signature type must be chosen, and the key checks of this profile read P-256 keys only, so an RSA or Ed25519 key would escape them (MCUboot boot/zephyr/Kconfig, choice BOOT_SIGNATURE_TYPE)"
+    }
+  },
+  "application": {
+    "forbidden": {
+      "CONFIG_SHELL": "a Zephyr shell, which has no login; use the Crux serial console with its login, CONFIG_CRUX_CLI_CONSOLE (docs/cli-contract.md)",
+      "CONFIG_CRUX_DEVELOPMENT_IMAGE": "marks a development image, which may hold the Zephyr shell, SEGGER RTT and a command that causes a fatal error (zephyr/Kconfig, framework/Kconfig)",
+      "CONFIG_CRUX_UPDATE_AGENT_SERVICE": "functions that write the stored minimum of the security counter and authenticate no one, for a manufacturing or service image only (docs/update-agent-contract.md, Service functions)",
+      "CONFIG_CRUX_UPDATE_AGENT_COUNTER_MANUFACTURING": "lets an image write an empty counter store, for a manufacturing image only (docs/update-agent-contract.md, Service functions)",
+      "CONFIG_MCUMGR_GRP_IMG": "MCUmgr image management, which writes an image to a slot without the update agent's checks (Zephyr subsys/mgmt/mcumgr/grp/img_mgmt/Kconfig)",
+      "CONFIG_USBD_DFU": "USB DFU, which writes an image to a slot without the update agent's checks (Zephyr subsys/usb/device_next/class/Kconfig.dfu)",
+      "CONFIG_USB_DFU_CLASS": "USB DFU of the older USB stack, which writes an image to a slot without the update agent's checks (Zephyr subsys/usb/device/class/dfu/Kconfig)"
+    },
+    "required": {
+      "CONFIG_CRUX_MODULE": "on by default, so a file without it is not the resolved .config of a Crux application, and an option that it does not name may still be on (zephyr/Kconfig)"
+    }
+  },
+  "keys": {
+    "published-test-keys": "forbidden",
+    "development-keys": "forbidden"
+  }
 }

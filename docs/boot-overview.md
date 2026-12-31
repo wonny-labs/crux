@@ -20,12 +20,49 @@ The first board is the NXP RT1060-EVK Rev B (EVKB) with 8 MiB of QSPI (Quad Seri
 
 Keys are the product's business. This repository holds no signing key. CI builds sign with MCUboot's published public test key, only to prove that the build works. Images signed with it must never be programmed to a board. The repository's checks generate only throwaway keys, at run time, in temporary directories outside the repository that they delete. Two routes make the HAB key sets: the `keys` command of the HAB signing tool, `zephyr/boot/hab_sign_image.py` ([step 2 of the HAB signing how-to](boot-hab-signing.md#2-create-a-throwaway-key-set)), and `nxpcrypto pki-tree hab` of SPSDK (NXP's Secure Provisioning SDK) in the `hab-signing` test. A tester who runs the board test procedure makes a private development key for the hardware images, outside every repository ([procedure, section 2](secure-boot-board-test-procedure.md#2-safety-and-approvals)).
 
+## Boot profiles
+
+`scripts/check-boot-profile.py` judges the settings and keys of a finished build ([how to run it](../tests/suites.md#boot-profile-check)). Choose the profile by the purpose of the build:
+
+| Profile | For | Serial recovery in MCUboot | Security counter checked by | Fault-injection hardening |
+| --- | --- | --- | --- | --- |
+| `bench` | Development on the bench | Refused | Update agent | Not judged |
+| `with-serial-recovery` | Development with recovery; also qualification once the zcbor pin moves | Required, safe settings only | Update agent; MCUboot may | Not judged |
+| `qualification` | Tests before a release | Refused | Update agent | Medium required |
+| `shipping` | Shipped units | Refused | Update agent | Not judged yet |
+| `shipping-with-serial-recovery` | **Refused for now.** Later: shipped units with recovery, an exception | Required, safe settings only | Update agent and MCUboot | Not judged yet |
+
+**No shipped build with serial recovery can pass now.** The check refuses `shipping-with-serial-recovery` as "not yet defined" (exit status 2), although its rules are written and tested. The reason is the zcbor revision that `west.yml` pins: it has no nesting limit, so a command sent without a login can overflow MCUboot's stack ([GHSA-jchr-4hhc-j9gj](boot-emmc-backend-prototype.md#erase-in-a-serial-recovery-session)). Once `west.yml` pins a zcbor with a nesting limit, a reviewed change sets the profile's `status` to `defined`. Until then, ship without serial recovery and use `shipping`. A pass with `with-serial-recovery` does not clear a build to ship.
+
+Every profile refuses a Zephyr shell, a missing signature check, MCUboot's published test keys and the development keys that you list. `qualification` and both shipping profiles also need two different trusted keys.
+
+`bench`, `qualification` and `shipping` refuse MCUboot's own counter check, so a build with it cannot pass `shipping`.
+
+Both shipping profiles also refuse these in the application:
+
+- a development image, and the update agent's service and manufacturing functions;
+- MCUmgr image management and USB DFU, which write an image without the update agent's checks;
+- a configuration file without `CONFIG_CRUX_MODULE=y`, which a resolved `.config` of a Crux application has.
+
+Limits of a shipping profile:
+
+- **A pass is no approval to ship.** The check reads files. It shows no behaviour on a board.
+- **Give the resolved `.config`.** A source file such as `prj.conf` that sets `CONFIG_CRUX_MODULE=y` itself is not recognised, and options from snippets or overlays are then not seen.
+- **Hardening is open.** Medium becomes required in both shipping profiles once the start time with it is measured. Until then, a build with hardening off passes.
+- **Recovery will need more than the profile.** Once the profile is defined, also run `scripts/check-secure-boot-settings.py --allow-serial-recovery`. It checks the time limit of a session and the two options that let the flash-disk driver erase in a session only. When its rules pass, it still prints "not cleared for shipping" for a build with recovery; that is expected. MCUboot must be 2.5.2 or later, zcbor must have a nesting limit, and a written risk assessment must accept a port without a login. No script checks these three.
+- **MCUboot's counter check needs the same store in both images.** The place and size of the partition, the native unit and the erase page must be equal ([contract](update-agent-contract.md#mcuboots-own-check)). No check compares them. If they differ, MCUboot can use a lower minimum or none.
+- **An erased counter store is accepted unless the product provisions it.** The profiles do not require `CONFIG_CRUX_UPDATE_AGENT_COUNTER_PROVISIONED`. With it off, the counter of the running image, if that image verifies, replaces a minimum that is lost ([contract](update-agent-contract.md#security-counter-check-g8)).
+- **Code that a product adds to MCUboot is not judged.** With `CONFIG_BOOT_IMAGE_ACCESS_HOOKS` or `CONFIG_BOOT_GO_HOOKS`, such code can replace MCUboot's check of an image. Review it.
+- **Other update clients are not judged.** A shipping profile does not refuse Zephyr's hawkBit or UpdateHub clients, which can write an image too.
+- **Test-only options are not judged.** Examples are the test entropy and plain HTTP. The product template [lists them](../templates/product/README.md#make-a-product-build).
+- **Keys of the application are not checked.** The scan reads MCUboot's keys, not those that the application gives to the update agent. MCUboot still refuses an image signed with a key that it does not hold.
+
 ## Status of each part
 
 | Part | What exists | Evidence | Details |
 | --- | --- | --- | --- |
 | MCUboot composition for the EVKB | MCUboot as the optional west group `crux-boot`, off by default. The four board files in `zephyr/boot/boards/mimxrt1060_evk_mimxrt1062_qspi_B/`. A CI check that builds MCUboot and the boot fixture application (`tests/boot_fixture/zephyr`) with sysbuild in RAM load with revert mode, signs the application with the published public test key and checks the signature with `imgtool verify`. It also checks that the signing tool refuses a key of another type and an image changed after signing | **Verified by build** | [Boot composition](boot-composition.md), [evidence record](evidence/boot-composition/wp1a-evidence.md) |
-| Image checks | The [boot image inspector](boot-image-inspection.md) with its `fit` decision for oversized or misaligned images, and a check of the CI-built images against it that the composition script calls. The FlexSPI closure check of the MCUboot write path runs in report mode on the MCUboot built with the published public test key. The boot profile check judges a build against a named profile, `bench`, `qualification` or `with-serial-recovery`; no profile for shipping units is defined and no CI job runs it | Inspector: **Verified by command** on synthetic images, and by build in CI. That `imgtool` and MCUboot reject an oversized or misaligned image: **Not verified** | [Boot image inspection](boot-image-inspection.md), [closure scope](plans/mcuboot-flexspi-write-path-closure.md), [boot profile check](../tests/suites.md#boot-profile-check) |
+| Image checks | The [boot image inspector](boot-image-inspection.md) with its `fit` decision for oversized or misaligned images, and a check of the CI-built images against it that the composition script calls. The FlexSPI closure check of the MCUboot write path runs in report mode on the MCUboot built with the published public test key. The boot profile check judges a build against one of five [named profiles](#boot-profiles), of which it refuses one for now; no CI job runs it | Inspector: **Verified by command** on synthetic images, and by build in CI. That `imgtool` and MCUboot reject an oversized or misaligned image: **Not verified** | [Boot image inspection](boot-image-inspection.md), [closure scope](plans/mcuboot-flexspi-write-path-closure.md), [boot profile check](../tests/suites.md#boot-profile-check) |
 | Reproducible builds | A comparison of two builds, prepared | **Not verified**: not run on two real builds | [Boot reproducibility](boot-reproducibility.md) |
 | Signed product build | The product template builds MCUboot and the application with sysbuild for the EVKB and signs the application. CI runs it in the nightly board build of the template, with MCUboot's published public test key, and checks the signature | **Verified by build**, published public test key only. A build with a product key: **Not verified** | [Signed release with sysbuild and MCUboot](product-release.md#signed-release-with-sysbuild-and-mcuboot) |
 | HAB signing of MCUboot | An offline tool that HAB-signs the NOR or eMMC MCUboot image with a throwaway key set, checks the result's structure, sizes and bytes, and writes it only after the independent HAB signature check of the next row passes | **Verified by command** on synthetic images in the layouts of the repository's builds and, in the `boot-composition-emmc` CI check, on the eMMC MCUboot image that it builds. No NOR build was signed | [HAB signing how-to](boot-hab-signing.md), steps 1 to 4 |
@@ -72,6 +109,15 @@ No board evidence exists. No MCUboot boot, refusal, confirm, revert, update or p
 | MCUboot built together with the application by Zephyr's sysbuild | Standard (Zephyr's documented way to build MCUboot) | Zephyr documentation, "Sysbuild (System build)", read 9 December 2026: enable MCUboot with `SB_CONFIG_BOOTLOADER_MCUBOOT` and build with `--sysbuild` |
 | RAM load with revert | Documented but optional (one of several MCUboot upgrade modes) | MCUboot design document, "RAM loading", read 9 December 2026 |
 | HAB signing with SPSDK, and the independent check | As labelled per mechanism on the HAB status page | [Offline signing step](boot-hab-status.md#offline-signing-step), [Independent signature check](boot-hab-status.md#independent-signature-check) |
+| No shell in a shipped image | Documented but optional | Zephyr `41d10b59`, `subsys/shell/hardening.yaml`: the `strict` profile of the hardening tool sets `CONFIG_SHELL` to n |
+| No published test key in a shipped bootloader | Documented but optional | MCUboot `d7a6b3d9`, `docs/readme-zephyr.md`: the example keys "should never be used for production" |
+| No development key in a shipped bootloader | Documented but optional | The same file, "Custody model": a production bootloader embeds only the production public key |
+| No serial recovery in a shipped unit | Documented but optional | MCUboot `d7a6b3d9`, `boot/zephyr/Kconfig.serial_recovery`: `MCUBOOT_SERIAL` is off by default. MCUboot names no rule for shipped units |
+| MCUboot's counter check with serial recovery | Documented but optional for the check, project-specific for its store | [Update agent contract, design choices](update-agent-contract.md#design-choices-and-their-sources) |
+| Medium fault-injection hardening | Documented but optional | MCUboot `d7a6b3d9`, `boot/zephyr/Kconfig`: `BOOT_FIH_PROFILE_MEDIUM`; the default is off |
+| No MCUmgr image management or USB DFU in a shipped application | Project-specific workaround | Both are Zephyr features. They are refused because the update agent's checks do not cover them |
+| No serial recovery in a shipped build until the zcbor pin moves | Project-specific workaround | MCUboot 2.5.2 limits the nesting only in its own copy of zcbor, which a Zephyr build does not use ([source](boot-emmc-backend-prototype.md#erase-in-a-serial-recovery-session)). The profile is refused because the check cannot see the zcbor revision |
+| Named boot profiles and their check | Project-specific workaround | Zephyr's hardening tool (`doc/security/hardening-tool.rst` at `41d10b59`) has no rule for an MCUboot option and reads no keys |
 | Stored minimum for the security counter | Standard (RFC 9124, section 3.2), as the contract records | [Update agent contract, design choices](update-agent-contract.md#design-choices-and-their-sources) |
 
 ## Which page answers which question
