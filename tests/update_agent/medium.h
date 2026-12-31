@@ -162,10 +162,23 @@ size_t medium_counter_load_calls(void);
 size_t medium_counter_corrupt_calls(void);
 bool medium_counter_corrupt_recovered(void);
 uint32_t medium_counter_corrupt_value(void);
+/** Unreadable-store reports (crux_update_port_counter_unreadable) since medium_init(). */
+size_t medium_counter_unreadable_calls(void);
 /** The running-image read fails while @p fails is true. */
 void medium_running_read_fails(bool fails);
 /** Running-image reads since medium_init(). */
 size_t medium_running_read_calls(void);
+
+/**
+ * The boot protection fake: the value that the port reports, one of
+ * crux_update_port_boot_protection_t or any other. medium_init() makes it ON; a reboot keeps it.
+ */
+void medium_boot_protection_set(int state);
+/** Reads, and reports of a missing protection, since medium_init(), across reboots. */
+size_t medium_boot_protection_reads(void);
+size_t medium_boot_protection_reports(void);
+/** The readable flag of the last report. */
+bool medium_boot_protection_readable(void);
 
 /** Progress: calls seen, and a hook called from every progress call. */
 size_t medium_progress_count(void);

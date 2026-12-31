@@ -600,7 +600,8 @@ static const refusal_t refusals[] = {
      "refused: the image is not newer than the running one"},
     {"hash", CRUX_UPDATE_ERR_HASH, "refused: the image hash does not match"},
     {"signature", CRUX_UPDATE_ERR_SIGNATURE,
-     "refused: the signature is missing or not from a trusted key"},
+     "refused: the signature is missing or not from a trusted key, or the key-hash entry is "
+     "missing or wrong"},
     {"counter", CRUX_UPDATE_ERR_COUNTER, TEXT_COUNTER},
     {"counter store", CRUX_UPDATE_ERR_COUNTER_IO, TEXT_COUNTER_STORE_REFUSAL},
     {"on trial", CRUX_UPDATE_ERR_NOT_CONFIRMED,
@@ -674,6 +675,25 @@ static void refused_by_its_check(void)
         break;
     }
     expect_refusal(&refusals[refusal_row]);
+}
+
+/* The words of the signature refusal name the key-hash entry too: here the signature is good. */
+static void a_bad_key_hash_entry_is_refused_with_words_that_name_it(void)
+{
+    static const medium_key_hash_entry_t entries[] = {
+        MEDIUM_KEY_HASH_ENTRY_NONE, MEDIUM_KEY_HASH_ENTRY_DUPLICATE, MEDIUM_KEY_HASH_ENTRY_SHORT,
+        MEDIUM_KEY_HASH_ENTRY_LAST};
+
+    start_everything(true);
+    grant_operator();
+    for (size_t i = 0; i < sizeof(entries) / sizeof(entries[0]); ++i) {
+        medium_image_spec_t spec = medium_image_default(1, 1, 0);
+        spec.key_hash_entry = entries[i];
+        put_file(IMAGE_FILE, image, build(&spec));
+        recorded_count = 0;
+        expect_refusal(&refusals[6]);
+        CHECK(said("key-hash entry"));
+    }
 }
 
 static void apply_on_trial_is_refused(void)
@@ -1352,6 +1372,8 @@ int main(void)
         (void)snprintf(name, sizeof(name), "refused by its check: %s", refusals[refusal_row].name);
         run_case(name, refused_by_its_check);
     }
+    run_case("a bad key-hash entry is refused with words that name it",
+             a_bad_key_hash_entry_is_refused_with_words_that_name_it);
     run_case("apply on trial is refused", apply_on_trial_is_refused);
     run_case("apply after a request is busy", apply_after_a_request_is_busy);
     run_case("an agent that has not started says so", an_agent_that_has_not_started_says_so);
