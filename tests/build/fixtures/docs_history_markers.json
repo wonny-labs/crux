@@ -104,10 +104,6 @@
   "docs/native-management-composition.md": {
     "issue": 2
   },
-  "docs/network-settings-service.md": {
-    "issue": 7,
-    "run": 4
-  },
   "docs/networking-contract.md": {
     "issue": 2
   },
