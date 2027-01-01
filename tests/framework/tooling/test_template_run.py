@@ -144,24 +144,29 @@ class RunStep(unittest.TestCase):
         self.addCleanup(self.fakes.close)
 
     def test_init_then_start_passes_and_the_simulation_stops_at_a_time_limit(self):
-        self.fakes.image(["<inf> crux.framework: step", "<inf> crux_logging: product: init",
-                          "<inf> crux_logging: product: start"])
+        self.fakes.image(["<inf> crux.framework: step", "<inf> app.product: init",
+                          "<inf> app.product: start"])
         result = self.fakes.run("run")
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertIn("args: --stop_at=30", result.stdout)
 
     def test_start_before_init_fails(self):
-        self.fakes.image(["<inf> crux_logging: product: start", "<inf> crux_logging: product: init"])
+        self.fakes.image(["<inf> app.product: start", "<inf> app.product: init"])
         self.assertEqual(1, self.fakes.run("run").returncode)
 
     def test_a_missing_entry_fails(self):
-        for lines in (["<inf> crux_logging: product: init"], ["<inf> crux_logging: product: start"], []):
+        for lines in (["<inf> app.product: init"], ["<inf> app.product: start"], []):
             with self.subTest(lines=lines):
                 self.fakes.image(lines)
                 self.assertEqual(1, self.fakes.run("run").returncode)
 
+    def test_lines_without_the_log_source_of_the_product_fail(self):
+        # The tag product is not declared: its lines print under the module of Crux Logging.
+        self.fakes.image(["<inf> crux_logging: product: init", "<inf> crux_logging: product: start"])
+        self.assertEqual(1, self.fakes.run("run").returncode)
+
     def test_an_image_that_fails_fails(self):
-        self.fakes.image(["<inf> crux_logging: product: init", "<inf> crux_logging: product: start"], status=3)
+        self.fakes.image(["<inf> app.product: init", "<inf> app.product: start"], status=3)
         self.assertEqual(1, self.fakes.run("run").returncode)
 
 

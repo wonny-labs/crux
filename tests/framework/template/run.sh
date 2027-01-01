@@ -16,7 +16,8 @@
 #              of the copy, and the Python requirements of Zephyr and Twister
 #   build      build the copy for native_sim/native/64 with the verified Zephyr gate
 #   run        run the image until a simulated time limit and check that the log shows the init and
-#              start entries of the template's descriptor, in that order
+#              start entries of the template's descriptor, in that order, under the log source
+#              app.product that the copy declares
 #   test       run the copy's first test with Twister on native_sim
 #   board      build the copy for the reference board (CRUX_TEMPLATE_BOARD, by default
 #              mimxrt1060_evk@B/mimxrt1062/qspi) with the Zephyr SDK and the verified Zephyr gate,
@@ -188,8 +189,8 @@ run_native() {
         { tail -40 "$log" >&2; fail 'the image failed, or ran past its time limit'; }
     cat "$log"
     local init start
-    init=$(grep -n 'product: init' "$log" | head -n 1 | cut -d: -f1)
-    start=$(grep -n 'product: start' "$log" | head -n 1 | cut -d: -f1)
+    init=$(grep -nF 'app.product: init' "$log" | head -n 1 | cut -d: -f1)
+    start=$(grep -nF 'app.product: start' "$log" | head -n 1 | cut -d: -f1)
     [[ -n "$init" ]] || fail 'the log does not show the init entry of the template'
     [[ -n "$start" ]] || fail 'the log does not show the start entry of the template'
     ((init < start)) || fail 'the log shows start before init'
