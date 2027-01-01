@@ -1,8 +1,28 @@
 # Secure management design
 
-Status: proposal for review. The owner decisions below are approved. The public contracts,
-component names and provider details are proposals until each is reviewed. This document does not
-authorise implementation, hardware operations, dependency adoption, merging or issue closure.
+Status: dated design of November 2026, in force in part. Its decisions and its provider profiles are
+rules that code and other pages cite; its interface sketches, work plan and upstream readings are not
+current. Where this page and a contract differ, the contract holds. This document does not authorise
+implementation, hardware operations, dependency adoption, merging or issue closure.
+
+| Part | State | Current home |
+| --- | --- | --- |
+| [Decisions](#decisions) D1 to D6, D9 to D11, as their State column amends them | In force | This page, and [ADR-0034](../decisions/0034-mbed-tls-with-wolfcrypt-for-ssh.md#decision) for D5 |
+| [Decisions](#decisions) D7, and [Parallel work](#parallel-work) | Overtaken | [Component readiness](../component-readiness.md) |
+| [Decisions](#decisions) D8, a proposal | Overtaken | [ADR-0034, Context](../decisions/0034-mbed-tls-with-wolfcrypt-for-ssh.md#context) |
+| [Requirements](#requirements) R1 to R12, as goals | In force | This page; [review guide](../secure-management-review.md) for the controls |
+| [Evidence](#evidence) | Overtaken | [Patches](../../patches/zephyr/README.md), [PSA qualification](../psa-crypto-qualification.md) |
+| [Architecture](#architecture), its three rules | In force | [Management services](../architecture.md#management-services), which also gives the scope of rule 1 |
+| [Provider profiles](#provider-profiles), the profiles and the seams | In force | [ADR-0034](../decisions/0034-mbed-tls-with-wolfcrypt-for-ssh.md), [PSA Crypto design](../psa-crypto-design.md) |
+| [Provider profiles](#provider-profiles), the Status column and the paragraphs on Zephyr SSH and the patch cost | Overtaken | [ADR-0034](../decisions/0034-mbed-tls-with-wolfcrypt-for-ssh.md), [patches](../../patches/zephyr/README.md) |
+| [Common contracts](#common-contracts), all but the firmware service | Replaced | [Access](../access-contract.md), [command line](../cli-contract.md), [credential store](../credential-store.md), [security events](../security-event-contract.md), [status and configuration](../status-configuration-services.md), [files](../file-service-contract.md) |
+| [Common contracts](#common-contracts), the firmware service that enforces `firmware.upgrade` itself | Replaced | [Update commands](../update-agent-contract.md#update-commands): the command checks the permission, not a service |
+| [Request flow](#request-flow) | In force | [Access](../access-contract.md), [web session](../web-session.md), [SSH provider contract](../ssh-provider-contract.md) |
+| [Resources and scheduling](#resources-and-scheduling), the rule on priorities | In force | [Priority bands](../framework/design/framework-spec.md#74-priority-bands-reference-configuration) |
+| [Resources and scheduling](#resources-and-scheduling), the limits | Replaced | [Limits at a glance](../management-in-a-product.md#limits-at-a-glance) |
+| [Testing](#testing), as the plan | In force | This page; [what CI covers](../secure-management-review.md#what-ci-covers) and the [open items](../secure-management-review.md#open-items) |
+| [Regulatory traceability](#regulatory-traceability), [client tools](#client-tools), for compliance to review | In force | This page |
+| [Open questions](#open-questions), the working defaults | In force | This page; [factory reset](../framework/capabilities.md#factory-reset) for recovery |
 
 Tracks: milestones M10, M11 and M12. Track designs:
 [HTTPS web management](secure-management-web-design.md) and

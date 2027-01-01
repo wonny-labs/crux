@@ -229,7 +229,7 @@ The Wolf results on this page are from earlier pins.
 
 ## What #142 asked of this issue
 
-The [PSA design](psa-crypto-design.md#what-the-next-issue-must-supply) lists what a composition supplies.
+The [PSA design](psa-crypto-design.md#what-a-composition-supplies) lists what a composition supplies.
 Where each piece is:
 
 | Piece | Where |

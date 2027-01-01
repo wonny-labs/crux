@@ -189,7 +189,7 @@ Each is a statement about `native_sim`, and none is device evidence.
 
 ## What #142 asked of this issue
 
-| # | Piece, from the [design](psa-crypto-design.md#what-the-next-issue-must-supply) | Where it went |
+| # of the request | Piece (the rules are in the [design](psa-crypto-design.md#what-a-composition-supplies)) | Where it went |
 | --- | --- | --- |
 | 1, 1a | Provider selection on each profile | `tests/native/tls_offload_probe/mbed.conf`, `wolf.conf`, `tests/native/management_composition/profile-psa.conf` |
 | 2 | `WOLFSSL_AESGCM_STREAM` | `composition.cmake`, from the qualification's list |
