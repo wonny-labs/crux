@@ -137,15 +137,20 @@ This section is about `web_ssh`.
 - **No remote syslog.** The build refuses `CONFIG_CRUX_SYSLOG` in this image.
 - **Listen address.** SSH listens on every IPv4 address unless `CONFIG_CRUX_SSH_BIND_ADDRESS` is set. The EVKB board file binds only HTTPS.
 - **AES.** In this profile AES in HTTPS and in the credential store is table-based, so its timing can depend on the key. That is accepted only while the profile is Experimental ([ADR-0034](https://github.com/wonny-labs/crux/blob/main/docs/decisions/0034-mbed-tls-with-wolfcrypt-for-ssh.md#decision)).
-- **Sizes.** SSH and HTTPS use the same key slots, and each has a heap of its own. The values below leave room above the peaks on `native_sim`, a 64-bit simulation, under one load: three HTTPS connections, one SSH session and one SFTP session at once ([measurements](https://github.com/wonny-labs/crux/blob/main/docs/ssh-integrated-image.md#the-image-on-mbed-tls)). Nothing was measured on a board. Measure your product under its own load before you reduce a value.
+- **Sizes.** SSH and HTTPS use the same key slots, and each has a heap of its own.
+  The values below are starting values, chosen on `native_sim`, a 64-bit simulation, with HTTPS and SSH in use at once.
+  None is proven on a board.
+  Measure your product under its own load before you reduce a value.
+  [The image on Mbed TLS](https://github.com/wonny-labs/crux/blob/main/docs/ssh-integrated-image.md#the-image-on-mbed-tls) has the figures and their limits.
 
-  | Resource | Value in `prj_web_ssh.conf` | Basis |
+  | Resource | Value in `prj_web_ssh.conf` | Why this value |
   | --- | --- | --- |
-  | Key slots, `CONFIG_MBEDTLS_PSA_KEY_SLOT_COUNT` | 24 | 16 used. Zephyr's default of 16 leaves none free |
-  | Heap of Mbed TLS, `CONFIG_MBEDTLS_HEAP_SIZE` | 140,000 bytes | 108,128 bytes used at most. That is 90 % of the 120,000 bytes of `prj.conf` |
-  | Heap of wolfSSH and wolfCrypt, `CONFIG_COMMON_LIBC_MALLOC_ARENA_SIZE` | 262,144 bytes | 92,296 bytes used at most. Do not go below [the heap rule](https://github.com/wonny-labs/crux/blob/main/docs/ssh-wolf-provider.md#resource-use), whatever the peak: connections × max(45 KiB, two windows + 5 KiB), 180 KiB for four |
-  | Stack of each SSH worker, `CONFIG_CRUX_SSH_WORKER_STACK_BYTES` | 16,384 bytes, the default | 5,192 bytes used, as 64-bit code. [Another load](https://github.com/wonny-labs/crux/blob/main/docs/ssh-wolf-provider.md#resource-use) took up to 13,808 bytes, so 16 KiB leaves little margin |
-  | Stacks of the HTTPS server, the SSH listener and the main thread | 16,384, 4,096 and, from the board file, 32,768 bytes | Not measured in this image. [An older figure](https://github.com/wonny-labs/crux/blob/main/docs/ssh-wolf-provider.md#resource-use) for the listener is 2,344 bytes |
+  | Key slots, `CONFIG_MBEDTLS_PSA_KEY_SLOT_COUNT` | 24 | Zephyr's default of 16 leaves no slot free with three HTTPS connections beside SSH |
+  | Heap of Mbed TLS, `CONFIG_MBEDTLS_HEAP_SIZE` | 140,000 bytes | The 120,000 bytes of `prj.conf` leave too little room beside SSH |
+  | Heap of wolfSSH and wolfCrypt, `CONFIG_COMMON_LIBC_MALLOC_ARENA_SIZE` | 262,144 bytes | Do not go below [the heap rule](https://github.com/wonny-labs/crux/blob/main/docs/ssh-wolf-provider.md#resource-use), whatever the peak: connections × max(45 KiB, two windows + 5 KiB), 180 KiB for four |
+  | Stack of each SSH worker, `CONFIG_CRUX_SSH_WORKER_STACK_BYTES` | 16,384 bytes, the default | 16 KiB leaves [little margin](https://github.com/wonny-labs/crux/blob/main/docs/ssh-wolf-provider.md#resource-use) |
+  | Stack of the SSH listener | 4,096 bytes | The test below prints the use on `native_sim` as `listener_stack_used` |
+  | Stacks of the HTTPS server and the main thread | 16,384 bytes and, from the board file, 32,768 bytes | The use is unmeasured |
 
   When the key slots or the heap of Mbed TLS run out, TLS handshakes, logins and the first SSH host key fail.
 - **Test.** In Crux, `scripts/test-template-web-ssh.sh` builds and starts this configuration on `native_sim` and drives HTTPS, `ssh` and `sftp` against it. No workflow of Crux runs it.
