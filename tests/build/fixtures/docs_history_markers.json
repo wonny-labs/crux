@@ -117,10 +117,6 @@
   "docs/psa-crypto-design.md": {
     "issue": 15
   },
-  "docs/reboot-service.md": {
-    "issue": 3,
-    "run": 5
-  },
   "docs/secure-boot-and-update-review.md": {
     "issue": 39,
     "run": 2
