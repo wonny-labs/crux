@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Check the SSH provider boundaries that its target layout cannot enforce alone.
 
 - SSH has no public header or crux:: target, and only Crux adapters may reach the private interface.
@@ -6,7 +7,8 @@
   The fake and the cases must build wherever the CLI and SFTP Host tests build.
 - The fake exists only when Crux builds its own tests.
 - Keeping wolfSSH out of ordinary workspaces: no default workflow selects the secure management stacks,
-  and the settings arrangement never uses the option that the TLS socket backend rejects.
+  and the settings arrangement never uses the option that the TLS socket backend rejects. One workflow
+  runs suites on those stacks. Only a person can start it, and it uploads and caches nothing.
 
 This is a bounded lexical check. Review remains necessary.
 """
@@ -46,7 +48,13 @@ INCLUDE = re.compile(r'^\s*#\s*include\s*[<"]([^>"\n]+)[>"]', re.MULTILINE)
 # Places that a project or a portable consumer builds from. A project never includes the interface.
 CONSUMER_ROOTS = ("samples", "templates", "applications", "runtime", "tests/external_application")
 SOURCE_SUFFIXES = {".c", ".h", ".cc", ".cpp", ".cxx", ".hpp", ".hh", ".hxx", ".inc"}
-SSH_WOLF_MARKERS = ("crux-secure-management", "ssh_wolf_probe", "test-ssh-wolf-settings")
+# The suites of the manual workflow. No check of the tier map may name them, because the nightly tier runs every check.
+MANUAL_SUITES = ("test-syslog-tls", "test-ssh-mbedtls", "wolf-suites")
+SSH_WOLF_MARKERS = ("crux-secure-management", "ssh_wolf_probe", "test-ssh-wolf-settings") + MANUAL_SUITES
+MANUAL_WORKFLOW = "wolf-suites.yml"
+# Every top-level "on" key of a workflow with its block, in a text without comment lines and blank lines.
+TRIGGERS = re.compile(r"""^["']?on["']?[ \t]*:.*\n(?:[ \t].*\n)*""", re.MULTILINE)
+MANUAL_ACTIONS = {"actions/checkout", "actions/setup-python"}
 
 
 def relative(root, path):
@@ -121,6 +129,17 @@ def consumer_errors(root):
     return errors
 
 
+def manual_workflow_errors(name, text):
+    errors = []
+    code = re.sub(r"^[ \t]*(?:#.*)?\n", "", text + "\n", flags=re.MULTILINE)
+    if TRIGGERS.findall(code) != ["on:\n  workflow_dispatch:\n"]:
+        errors.append(f"{name}: only workflow_dispatch may start the workflow that selects the wolf stacks")
+    actions = set(re.findall(r"""\buses["']?\s*:\s*([^@\s]+)""", code))
+    if actions - MANUAL_ACTIONS or re.search(r"\bcache\b.*:", code):
+        errors.append(f"{name}: the workflow that selects the wolf stacks must not upload or cache anything")
+    return errors
+
+
 def stack_errors(root):
     errors = []
     conf = root / "components/ssh/ports/zephyr/wolf-ssh.conf"
@@ -137,9 +156,16 @@ def stack_errors(root):
         for path in sorted(workflows.iterdir()):
             if path.is_file():
                 text = path.read_text(encoding="utf-8")
+                if path.name == MANUAL_WORKFLOW:
+                    errors += manual_workflow_errors(relative(root, path), text)
+                    continue
                 for marker in SSH_WOLF_MARKERS:
                     if marker in text:
                         errors.append(f"{relative(root, path)}: default workflow names {marker}")
+    checks = root / "scripts/ci/checks.toml"
+    if checks.is_file():
+        text = checks.read_text(encoding="utf-8")
+        errors += [f"{relative(root, checks)}: a tier check names {suite}" for suite in MANUAL_SUITES if suite in text]
     return errors
 
 

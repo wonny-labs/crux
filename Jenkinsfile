@@ -243,6 +243,20 @@ def selectAndRun(String job, String tier) {
     }
 }
 
+// Runs suites that no tier selects, under the switch of Build and Test (docs/ci.md#wolf-suites). Their build
+// output has wolf code, so the stage archives nothing and removes its workspace with the west workspace.
+def runOptionalSuites(String suites) {
+    try {
+        gated('Build and Test') {
+            inImage { sh "scripts/ci/${suites}.sh" }
+        }
+    } finally {
+        dir('..') {
+            deleteDir()
+        }
+    }
+}
+
 // The gate mode of the SonarCloud settings: scanner (default) or webhook (docs/ci.md#sonarcloud).
 def sonarGateMode() {
     return (env.CRUX_SONAR_GATE_MODE ?: 'scanner').trim()
@@ -385,6 +399,8 @@ pipeline {
                description: 'Compare the change with this ref or commit (docs/ci.md). Empty: derived from the build.')
         booleanParam(name: 'REBUILD_IMAGE', defaultValue: false,
                      description: 'Rebuild the CI image without the layer cache (docs/ci.md#ci-image).')
+        booleanParam(name: 'WOLF_SUITES', defaultValue: false,
+                     description: 'Also run the suites that need wolfSSL and wolfSSH (docs/ci.md#wolf-suites).')
     }
     triggers {
         cron(env.BRANCH_NAME == 'main' ? 'H 2 * * *' : '')
@@ -576,6 +592,12 @@ pipeline {
                 stage('framework-template') {
                     agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/framework-template/crux" } }
                     steps { script { runJob('framework-template') } }
+                }
+                // Off unless a person sets the parameter: default CI selects no wolf stack.
+                stage('wolf-suites') {
+                    when { beforeAgent true; expression { params.WOLF_SUITES } }
+                    agent { node { label ''; customWorkspace "crux-ci/${env.BUILD_TAG}/wolf-suites/crux" } }
+                    steps { script { runOptionalSuites('wolf-suites') } }
                 }
             }
         }

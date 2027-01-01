@@ -195,6 +195,8 @@ class WiringTest(unittest.TestCase):
             with self.subTest(workflow=workflow.name):
                 if workflow == CI:
                     self.assertEqual({"push", "pull_request", "schedule", "workflow_dispatch"}, names)
+                elif workflow.name == "wolf-suites.yml":  # by hand only (docs/ci.md#wolf-suites)
+                    self.assertEqual({"workflow_dispatch"}, names)
                 else:
                     self.assertEqual({"workflow_call", "workflow_dispatch"}, names)
                 self.assertNotIn("pull_request_target", names)

@@ -143,7 +143,7 @@ Even with it, an administrator can change the rule, a bypass actor of the rule c
 
 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) is the only workflow that pull requests, merges to `main` and the nightly schedule start.
 It calls `docs.yml`, `host.yml`, `zephyr.yml`, `psa-crypto.yml`, `hab-signing.yml`, `secret-scan.yml`, `web.yml`, `coverage.yml` and `framework.yml` as reusable workflows, and its last job, `ci-gate`, needs all of them.
-Each called workflow can still run alone by hand.
+Each called workflow can still run alone by hand. The [wolf suites](#wolf-suites) run only by hand and are not part of the gate.
 
 - `ci-gate` passes only when every called job concluded `success`; a failed, cancelled or skipped job fails it ([`scripts/ci/ci_gate.py`](../scripts/ci/ci_gate.py)). It runs with `always()`, so it also reports when a job before it failed or the run was cancelled.
 - Every job runs for every change. A job whose tier selected no check skips its steps after the plan and succeeds, so the [selection rules](#selection-rules) replace path filters, which would leave a required check pending.
@@ -216,7 +216,7 @@ Sources: [`archiveArtifacts`](https://www.jenkins.io/doc/pipeline/steps/core/) (
 | --- | --- | --- |
 | 1 | Checkout | The pipeline's checkout, then the [pre-check](#pre-check) of the agent |
 | 2 | Prepare CI Image | [`scripts/ci/jenkins/ci-image.sh`](../scripts/ci/jenkins/ci-image.sh) `prepare` pulls or builds the [CI image](#ci-image), pushes a new one from the default branch, checks its tools, records its digest in `build/ci/ci-image.txt` and hands its reference to the later stages |
-| 3 | Build and Test | Every job of `scripts/ci/checks.toml`, one parallel stage each, for the tier of the build; the `coverage-host` stage holds the [coverage gate](../tests/suites.md#test-coverage) |
+| 3 | Build and Test | Every job of `scripts/ci/checks.toml`, one parallel stage each, for the tier of the build, and on request the [wolf suites](#wolf-suites); the `coverage-host` stage holds the [coverage gate](../tests/suites.md#test-coverage) |
 | 4 | Code Analysis | The `sonar` stage for every build: the `coverage-host` job again, for the report, then the [SonarCloud](#sonarcloud) analysis of the first-party C code; a job failure after the report, such as the gate, still sends the analysis and then fails the stage |
 | 5 | Quality Gate | Passes only when the quality gate of this build's analysis is `OK` |
 | 6 | Security Scan | No content yet |
@@ -604,6 +604,23 @@ To add a reviewed false positive, copy the fingerprint from the check output int
 When an edit moves a listed line, change the line number in both places.
 A real secret is never added: remove it and rotate it.
 
+## Wolf suites
+
+`scripts/test-syslog-tls.sh` (syslog over TLS) and `scripts/test-ssh-mbedtls.sh` (SSH beside Mbed TLS) need wolfSSL and wolfSSH, which default CI must not select.
+So no tier and no event runs them: a person starts them, for a change of these parts or of a wolf pin. They run on `native_sim` only.
+
+| Where | How to start them |
+| --- | --- |
+| GitHub | `gh workflow run wolf-suites.yml --ref <branch>`, or **Run workflow** on the Actions page of [`wolf-suites`](../.github/workflows/wolf-suites.yml). `ci-gate` does not include the result |
+| Jenkins | Build with the parameter `WOLF_SUITES`. It is off by default, also for the nightly timer. The stage `Build and Test / wolf-suites` then runs under the switch of Build and Test |
+| Linux Dev Container | `scripts/ci/wolf-suites.sh`, with the clone as the folder `crux` of a folder without a west workspace |
+
+All three run [`scripts/ci/wolf-suites.sh`](../scripts/ci/wolf-suites.sh), which makes a west workspace of its own with the wolf projects.
+No CI system uploads, archives or caches the build output, because it contains wolf code; the log of the run is the only record.
+[`scripts/check-ssh-boundaries.py`](../scripts/check-ssh-boundaries.py) fails when `wolf-suites.yml` gets another trigger or an action that could keep files, and when another workflow or a check of `checks.toml` names these suites. [`tests/build/test_jenkins_pipeline.py`](../tests/build/test_jenkins_pipeline.py) holds the Jenkins default.
+
+Basis: a manual trigger is standard ([`workflow_dispatch`](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch), which needs the workflow on the default branch; Jenkins [`parameters` and `when`](https://www.jenkins.io/doc/book/pipeline/syntax/)). The check that no other trigger selects the stacks is specific to this project.
+
 ## Add a check
 
 1. Add a `[[check]]` to `scripts/ci/checks.toml` in the job whose work is closest, at the place in the order where its inputs exist.
@@ -612,7 +629,7 @@ A real secret is never added: remove it and rotate it.
 4. Add new output paths to the job's upload step in its GitHub workflow.
 
 A new job also needs a runner in each CI system: a matrix entry or job in a GitHub workflow, a stage in the `Jenkinsfile`, and its tools in `run-job.sh`.
-A new GitHub workflow is called from `ci.yml` and added to the `needs` of `ci-gate`.
+A new GitHub workflow is called from `ci.yml` and added to the `needs` of `ci-gate`. The only exception is the manual workflow of the [wolf suites](#wolf-suites).
 `tests/build/test_ci_tiers.py` and `tests/build/test_zephyr_ci_shards.py` fail when a check or job is missing on either side.
 Removing a check from the full tier needs an approved change.
 

@@ -1106,7 +1106,8 @@ class JenkinsTest(unittest.TestCase):
 
     def test_the_stages_call_only_the_repository_scripts(self):
         commands = re.findall(r"\bsh \"([^\"]+)\"", self.jenkinsfile)
-        self.assertEqual(["scripts/ci/jenkins/run-job.sh ${job}"], commands)
+        self.assertEqual(["scripts/ci/jenkins/run-job.sh ${job}", "scripts/ci/${suites}.sh"], commands)
+        self.assertEqual(["wolf-suites"], re.findall(r"runOptionalSuites\('([^']+)'\)", self.jenkinsfile))
         self.assertEqual({"scripts/ci/jenkins/sonar.sh", "scripts/ci/jenkins/build-dev-image.sh build/publish/images",
                           "scripts/ci/jenkins/publish-azure-artifacts.sh build/publish/archive build/publish/images"},
                          set(re.findall(r"\bsh '([^']+)'", self.jenkinsfile)))
