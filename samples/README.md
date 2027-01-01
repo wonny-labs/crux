@@ -62,6 +62,28 @@ Build a Zephyr sample with `west build -b <board> samples/<name>/zephyr`.
 `west twister -T samples` finds every `sample.yaml`.
 `scripts/check-native-interfaces.py` and `tests/build/test_sample_layout.py` check these rules.
 
+## When an image is an application
+
+The [architecture](../docs/architecture.md#applications) lists the integrated images.
+An application is added only when a second image with a purpose name is needed ([ADR-0032](../docs/decisions/0032-one-repository-for-crux-and-its-framework.md), M2 and M8).
+The rules in this section are working rules that no decision record has adopted.
+
+An application is a maintained, integrated image that composes several capabilities.
+A sample shows one capability, framework or scenario and makes none of the promises below.
+A run of either does not replace the tests under `tests/`.
+
+A new application is admitted only when all three conditions hold:
+
+| # | Condition | Why |
+| --- | --- | --- |
+| 1 | Its purpose is one that no existing application can serve. A different configuration of an existing application is preferred to a new application. | Each application is a promise that someone keeps |
+| 2 | CI builds it on every code change, and a named person or team maintains it. Its `README.md` states its supported configurations, its Linux, `native_sim` and physical evidence each on its own, and what it does not show. | An image without the promise is a sample |
+| 3 | It stays within the limit of three applications. A fourth needs the owner's decision to raise the limit. | The CI and the evidence of each application cost upkeep |
+
+Its name says what it is for, in lowercase `snake_case`, and is never `reference`, `minimal`, `poc`, `demo`, `example` or `sample`.
+Boot and update are configurations of an application and do not count towards the limit.
+The folder is `applications/`, not `apps/`, to match the "reference applications" of [CONTRIBUTING](../CONTRIBUTING.md#testing-and-validation).
+
 ## Test-only scenarios
 
 Scenarios that only a test compiles, and the board test images, live under `tests/`: see [Test-only scenarios and board test images](../tests/suites.md#test-only-scenarios-and-board-test-images).
