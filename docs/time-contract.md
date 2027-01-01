@@ -1,7 +1,7 @@
 # Crux Time API contract
 
 Time provides typed clocks, authority state and Gregorian UTC conversion. The
-[accepted redesign](design/time-design.md) replaces the
+[accepted redesign](plans/time-design.md) replaces the
 original whole-second RTC-backed get/set contract of the first Crux Time implementation. The initial plan and
 [baseline](baseline.md) retain historical evidence; those physical results do
 not qualify this redesigned API or its native system realtime implementation.

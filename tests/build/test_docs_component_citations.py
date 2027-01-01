@@ -39,7 +39,7 @@ CITATIONS = [
      "crux_realtime_set(&loaded, CRUX_REALTIME_SOURCE_RTC"),
 ]
 
-TIME_DESIGN = "docs/design/time-design.md"
+TIME_DESIGN = "docs/plans/time-design.md"
 TIME_DESIGN_LINKS = (
     "../time-contract.md#public-time-api",
     "../time-contract.md#unified-time-migration-issue-87",

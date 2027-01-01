@@ -1,43 +1,25 @@
-# Portable System Health and Reset — proposal and TDD outline
+# System contract
 
-Status: **approved for implementation** by the user on 24 October 2026 at
-proposal commit `72e5295`. Approval includes the revised six-function contract
-and TDD outline. Hardware operation, merge and Issue closure remain excluded.
-
-## Intent and baseline
-
-Issue #30 needs portable device lifecycle mechanisms and an independent
-runtime-shaped consumer. Start from main `bf048c1`, the squash of Logging #61;
-its Git tree equals the software-qualified `bf6706f` tree. Reuse the component
-architecture and the platform validation plan's allocation, which the current Goal
-explicitly adopts despite the historical plan's retained Proposed heading.
-
-Existing `periodic_health_observe`, joint freshness and `periodic_readiness`
-are sample-owned policy. Preserve their 100 ms observation, 500 ms Time freshness,
-16 s network freshness and 2 s watchdog scenario when reusing that scenario. Do
-not move those rules, recovery thresholds or READY/DEGRADED decisions into Crux.
-integration probe physical evidence on `ec94fbe` observed watchdog native Zephyr cause 0x10 and reset envelopes;
-it informs this design but does not qualify a new portable image or grant board
-permission. The existing integration probe native image and its approval/evidence remain intact.
-
-## Approaches and decision
-
-1. Keep watchdog/reset entirely native in composition. Suitable for existing integration probe,
-   but cannot provide portable lifecycle/feed/reset operations to runtime logic.
-2. **Selected direction:** narrow Crux contract using native Zephyr facilities,
-   one watchdog activation per boot, application-owned supervision. The user
-   chose start/feed/status with no stop/reconfigure. Recommend one fixed System
-   component with Base-only public usage; no registry, global health setter,
-   monitoring worker, automatic feeder or general OS abstraction.
-3. Expose stop/restart, multi-channel callbacks and automatic supervision. Rejected
-   for this scope: the pinned RT1060 driver cannot safely promise stop, and no
-   independent multi-client/timer requirement justifies additional machinery.
+For product developers and component authors who use `<crux/system.h>` (`crux::system`):
+the exact behaviour of service status, the watchdog, reset causes and the reset request.
+System is Experimental and its physical acceptance is pending ([readiness](component-readiness.md),
+[validation](system-validation.md)).
 
 `components/system`, `<crux/system.h>`, `crux::system` own only these fixed lifecycle
 mechanisms. Private Linux/Zephyr ports keep native declarations out of consumers.
 This does not turn System into a container for unrelated future services.
+The component uses only Base publicly: it has no registry, global health setter,
+monitoring worker, automatic feeder or general OS abstraction.
 
-## Approved public surface
+## Design choice
+
+System is a narrow Crux contract over native Zephyr facilities, with one watchdog activation
+per boot (start, feed and status, no stop or reconfigure) and supervision owned by the application.
+Watchdog and reset kept wholly native in the composition would give runtime logic no portable lifecycle, feed or reset operations.
+Stop or restart, multi-channel callbacks and automatic supervision are not offered, because the pinned RT1060 driver cannot safely promise stop
+and no independent multi-client or timer requirement justifies the machinery.
+
+## Public surface
 
 All calls return existing `crux_status_t`, with C17 declarations and C++17 linkage.
 Reports and value tokens contain only ISO C/Crux values. The six operations are:
@@ -114,15 +96,15 @@ Return semantics are distinct from the contents of the report:
   not an atomic measurement of every peripheral at one instant. Later calls may
   observe different availability. No query starts/feeds a watchdog, clears causes,
   requests reset or authorizes cause-clear. Query may latch an observed watchdog
-  fault or advance the Host simulation's observed expiry state.
+  fault or advance the Linux simulation's observed expiry state.
 
 | Field | Exact meaning |
 | --- | --- |
-| `watchdog_status` | OK for an available IDLE/ACTIVE service; NOT_SUPPORTED for absent service, NOT_READY for a known unready device, IO with FAULTED, TIMEOUT with Host EXPIRED |
+| `watchdog_status` | OK for an available IDLE/ACTIVE service; NOT_SUPPORTED for absent service, NOT_READY for a known unready device, IO with FAULTED, TIMEOUT with Linux EXPIRED |
 | `watchdog_state` | Crux lifecycle/observed state, not proof that the application is making useful progress or a whole-system safety verdict |
 | `watchdog_emulated` | Selected watchdog provider is a development/test simulation; not an autonomous hardware protection guarantee |
 | `watchdog_timeout_ms` | Requested nominal timeout of the last successfully started watchdog; zero before success. A retained value in FAULTED does not prove current hardware timing/state |
-| `reset_status` | OK if the selected reset-request mechanism is available; NOT_SUPPORTED if absent (including normal Linux Host). It does not promise successful completion or a reset duration |
+| `reset_status` | OK if the selected reset-request mechanism is available; NOT_SUPPORTED if absent (including normal Linux). It does not promise successful completion or a reset duration |
 | `reset_cause_status` | Result of supported-mask/read probing, without clearing: OK on available, valid observation; NOT_SUPPORTED when unimplemented, NOT_READY if known unready, IO on provider/validation failure. It does not establish that a diagnostic consumer received the initial cause |
 
 `periodic_health_observe`, `periodic_health_joint_observe` and
@@ -130,8 +112,33 @@ Return semantics are distinct from the contents of the report:
 services/progress are required, when to report READY/DEGRADED, whether to arm/feed
 or withhold feed, and what recovery action is justified. There is no platform
 READY/HEALTHY setter, monitoring registry, automatic recovery or policy daemon.
+A scenario that reuses the sample health policy keeps its 100 ms observation, 500 ms Time freshness,
+16 s network freshness and 2 s watchdog timeout; those rules, recovery thresholds and
+READY/DEGRADED decisions do not move into Crux.
 
 ## Watchdog lifecycle and ownership
+
+### States
+
+```mermaid
+stateDiagram-v2
+    [*] --> IDLE
+    IDLE --> ACTIVE: start succeeds
+    IDLE --> UNAVAILABLE: no or unready watchdog
+    UNAVAILABLE --> IDLE: watchdog ready
+    IDLE --> FAULTED: native failure or unexpected running watchdog
+    ACTIVE --> FAULTED: native loss or error
+    ACTIVE --> EXPIRED: Linux simulation only
+```
+
+```c
+crux_watchdog_t watchdog;
+
+if (crux_watchdog_start(2000, &watchdog) == CRUX_OK) {
+    /* The one supervisor feeds only after all required work has made progress. */
+    (void)crux_watchdog_feed(watchdog);
+}
+```
 
 One composition binds one exclusive watchdog. Only a successful `start` issues a
 boot-local opaque token. Copying that value delegates feed access; it does not
@@ -142,14 +149,15 @@ No dependency on Crux Thread and no fragile native thread-ID lifetime binding.
 - Inputs must be validated before native effects. Null output is INVALID_ARGUMENT;
   zero timeout is OUT_OF_RANGE (it never means disabled or immediate expiry).
   Positive timeout bounds/resolution are provider-profile requirements, not
-  universal platform limits. The initial RT1060 provider profile accepts nominal
+  universal platform limits. The `nxp,imx-wdog` provider profile accepts nominal
   500..64000 ms in exact 500 ms steps: outside range is OUT_OF_RANGE; unsupported
   resolution is NOT_SUPPORTED. Linux's initial emulated profile mirrors this for
   conformance. Other/future providers need their own documented profile; portable
   callers cannot assume that every provider accepts this range or step. No silent
   rounding/overflow or invented expiry/WCET guarantee. The initial scenario uses
   2000 ms; this is not product-derived production timing/sizing.
-- Output is zero on failed creation; it must not already contain a live token.
+- The output is assigned only on success and is unchanged on every returned error.
+  Its previous value is not read, so check the status before using newly supplied storage.
   Invalid inputs/unready device do not consume activation. Starting after a
   successful activation or a quarantined native activation attempt returns
   INVALID_STATE. Concurrent calls serialize; a later starter observes the
@@ -190,7 +198,7 @@ No dependency on Crux Thread and no fragile native thread-ID lifetime binding.
   state, then calls the selected native feed operation. Invalid/zero token is
   INVALID_ARGUMENT. Known native loss/error yields IO/FAULTED. No fabricated
   hardware acknowledgement: native OK is the driver's accepted feed operation.
-- EXPIRED is observable only in the Host simulation; subsequent feed returns
+- EXPIRED is observable only in the Linux simulation; subsequent feed returns
   TIMEOUT, and restart remains invalid. On real hardware expiry can reset the
   processor before any status call; the API cannot promise an EXPIRED snapshot.
 - No stop, destroy, release, runtime reconfiguration, multi-channel timeout,
@@ -265,7 +273,7 @@ copy of initial boot evidence is introduced.
 | Successful query with zero flags | OK with `causes=0`; caller may retain that observation |
 
 **Initial boot diagnostic owner:** final application composition must designate
-one boot/reset-diagnostic owner. In the new reference scenario it is the bootstrap/
+one boot/reset-diagnostic owner. In the reference scenario it is the bootstrap/
 supervisor, which calls `reset_cause_get`, retains its returned report, and hands
 copies to the intended diagnostic/runtime consumers before it elects to clear.
 Required recipients and retention/delivery policy belong to that application.
@@ -287,7 +295,7 @@ read or from a Logging submission. No new public API/token is added for this gua
 Clear is explicit and destructive. It calls the native clear and verifies the
 currently reported flags are zero before OK. It does not erase caller-owned
 copies, verify undocumented latches or guarantee persistent-history deletion.
-On partial/failed clear, the owner retains the previously captured diagnostic
+On partial/failed clear, the owner retains the earlier captured diagnostic
 report and may query remaining flags; there is no automatic clear retry. Calls
 are serialized, but unregistered direct native readers/clearers violate this
 composition contract and cannot be made safe by a Crux watchdog token.
@@ -302,16 +310,31 @@ it must not be declared unconditionally noreturn. **It never returns CRUX_OK.**
 | Zephyr rejection before dispatch | Detectable ISR/pre-kernel use returns NOT_SUPPORTED; absent mechanism NOT_SUPPORTED; known unready/pre-dispatch failure returns NOT_READY/IO where observable. No reset has been dispatched |
 | Qualified Zephyr target dispatch | Release component metadata and enter native `sys_reboot(SYS_REBOOT_COLD)`. Normal success resets the processor and never returns to the caller; other tasks and in-flight operations may be terminated |
 | Native target fails to reset after dispatch | Zephyr's noreturn implementation can idle forever after a failed architecture reset. The API cannot turn this into a returned IO or a bounded completion. Nonreturn alone is not evidence that a reset actually occurred |
-| Normal Linux Host provider | Return NOT_SUPPORTED without rebooting the machine, exiting/restarting the application, inventing a boot epoch or changing reset-cause evidence. Host emulates watchdog state/expiry, not successful machine reset |
-| Controlled software test hook | A correctly nonreturning hook may record dispatch and terminate only a disposable test thread/process. This proves mapping/nonreturn forwarding, not a Host/board reset or a new production simulation success contract |
+| Normal Linux provider | Return NOT_SUPPORTED without rebooting the machine, exiting/restarting the application, inventing a boot epoch or changing reset-cause evidence. Linux emulates watchdog state/expiry, not successful machine reset |
+| Controlled software test hook | A correctly nonreturning hook may record dispatch and terminate only a disposable test thread/process. This proves mapping/nonreturn forwarding, not a Linux/board reset or a new production simulation success contract |
 
 The Cortex-M native path calls NVIC_SystemReset and ignores warm/cold distinctions;
 SYS_REBOOT_COLD is the private initial mapping, not a public power-cycle guarantee.
 Promise neither preserved RAM/peripheral state nor persistent reset provenance.
-The request does not join threads, drain Logging, save Configuration, make busy
+With Zephyr logging enabled, other than in minimal mode, the request calls `log_panic()`
+before the reboot, so records that wait for the deferred logging thread are written out first.
+The request does not join threads, flush storage, save Configuration, make busy
 QSPI safe or implement recovery policy. The application prepares its safe state.
 A real reset and its fresh-boot evidence need a separately approved physical
 scenario; software dispatch/absence of return cannot substitute for that evidence.
+
+## Concurrency, context and errors
+
+Normal task context after startup only; detectable ISR/pre-kernel calls return
+NOT_SUPPORTED. Status/get/clear/start/feed are privately serialized with native
+mutexes, not a spin loop or a generic public lock API. A reset request releases
+component metadata before entering a nonreturn native reset. State transitions
+and tokens must remain coherent under overlap. No whole-call latency/fairness or
+IRQ-off/WCET claim. Caller-owned output storage must not race other writers.
+
+Native errors remain private. Retain supported-vs-unready-vs-fault distinctions.
+No native access after a failed validation; no successful publication of partial
+reports; no silent adoption or cleanup of uncertain irreversible hardware state.
 
 ## Pinned native findings and qualified composition
 
@@ -319,24 +342,26 @@ Inspected native revisions: Zephyr `684c9e8f32e4373a21098559f748f06915f950c9`,
 NXP HAL module `2c2f28ac333e995d7279777409817c4b4f92c1ec`. The Zephyr
 `modules/hal_nxp/mcux/mcux-sdk-ng/drivers/drivers.cmake` selects `driver.wdog01`
 for `CONFIG_WDT_MCUX_IMX_WDOG`.
+The findings below were inspected at Zephyr 4.4.0; they are not checked at the 4.5.0 that `west.yml` pins.
 
 - Zephyr 4.4.0 `wdt_mcux_imx_wdog.c` maps `nxp,imx-wdog` to the SDK **wdog01** HAL,
   not the unrelated generic `drivers/wdog` implementation. `WDOG_Deinit` documents
   WDE as write-once and may do nothing while Zephyr disable still returns 0.
 - Zephyr encodes timeout as `((ms*2)/1000)-1`, accepts no positive minimum window,
   and stores the value before a `>128` check. The advertised 0.5..128 s comment does
-  not describe that actual acceptance boundary. The proposed conservative subset
+  not describe that actual acceptance boundary. The conservative subset
  500..64000 ms in 500 ms steps avoids silent rounding/overflow/unsupported values.
-  No upstream patch or full-range production claim is proposed.
+  No upstream patch or full-range production claim is made.
 - `hwinfo_mcux_src.c` maps RT1060 LOCKUP_SYSRESETREQ to both CPU_LOCKUP and
   SOFTWARE; supported masks have feature-conditioned definitions. Preserve the
   returned combinations and OTHER rather than claiming one exact initiating cause.
-- Initial target: `mimxrt1060_evk@B//qspi`, explicit `crux-watchdog0` alias to enabled
-  wdog0/WDOG1 at 0x400b8000, supported SRC, native HWINFO/REBOOT/WATCHDOG facilities.
-  Reject missing/wrong resources. Exclusive ownership must be enforced before
+- The watchdog is the enabled `nxp,imx-wdog` node that the devicetree selects with
+  `crux-watchdog0`, on any board; the native HWINFO, REBOOT and WATCHDOG facilities are required.
+  Missing or wrong resources are rejected. Accepted is not qualified: how the watchdog reset is
+  wired on a board is not checked. `mimxrt1060_evk@B//qspi` is the reference target. Exclusive ownership must be enforced before
   any token is issued: `CRUX_SYSTEM` together with `CONFIG_CRUX_INTEGRATION_PROBE`
   (including its integrated variant) fails configuration, even if integration probe test commands
-  are off. That old main owns native arm/feed and unconditionally reads/clears
+  are off. That image owns native arm/feed and unconditionally reads/clears
   reset cause at boot; the token cannot arbitrate or protect against those calls.
   Also reject WDT Shell, HWINFO Shell clear access and Task-WDT hardware fallback
   in this initial composition. Existing integration probe images remain unchanged and separate.
@@ -360,67 +385,9 @@ for `CONFIG_WDT_MCUX_IMX_WDOG`.
   disposable test thread with a correctly nonreturning native hook; do not wrap a
   noreturn function with an ordinary returning fake (undefined compiler behaviour).
 
-## Design completeness check
+## Limits
 
-A fresh independent embedded-platform builder read this proposal and relevant
-constraints and returned **nothing important left** before planning. This checks
-design completeness only: it is not implementation verification or human approval.
-The original completeness check predates the human request to clarify status,
-reset execution, initial cause ownership and provider-specific timeouts. Those
-clarifications are now part of this revised proposal. A fresh follow-up builder
-check of these exact requested clarifications again returned **nothing important
-left**. This remains a completeness check, not technical implementation PASS or
-human approval. The user subsequently approved the revised contract at `72e5295`.
-
-## Concurrency, context and errors
-
-Normal task context after startup only; detectable ISR/pre-kernel calls return
-NOT_SUPPORTED. Status/get/clear/start/feed are privately serialized with native
-mutexes, not a spin loop or a generic public lock API. A reset request releases
-component metadata before entering a nonreturn native reset. State transitions
-and tokens must remain coherent under overlap. No whole-call latency/fairness or
-IRQ-off/WCET claim. Caller-owned output storage must not race other writers.
-
-Native errors remain private. Retain supported-vs-unready-vs-fault distinctions.
-No native access after a failed validation; no successful publication of partial
-reports; no silent adoption or cleanup of uncertain irreversible hardware state.
-
-## Concise TDD and delivery outline (after contract approval)
-
-1. Host RED/GREEN: unavailable services, status validity, invalid inputs/token,
-   start/feed/nominal timeout, single ownership, monotonic deterministic expiry,
-   wrong-state/second activation, partial install/setup and feed failure/quarantine,
-   cause query/explicit clear/verification failure through controlled native ports
-   (including clear-before-observation refusal in those existing lifecycle cases).
-   Keep the simulation free of a background worker and actual system operations.
-2. Focused Zephyr tests: native device mappings and passed timeout/flags/channel,
-   unavailable/prearmed/failing native states, cause-bit combinations/clear error,
-   integration probe owner-conflict configuration rejection, ISR rejection and correctly
-   nonreturning reset forwarding. Do not duplicate the
-   entire Host table or pretend controlled driver mapping is physical expiry.
-3. Small consumer example reuses existing sample health policy and public APIs;
-   independently authored C17/C++17 runtime consumer, native-free usage/source
-   negative, selected revision-B cross-build/config/resource observation. Normal
-   target bootstrap never automatically arms or requests reset.
-4. Affected sanitizers/format/analysis/dependency checks during work. One complete
-   final Host/Zephyr PR/Push CI set on stable HEAD, independent Reviewer/Challenger,
-   actual failures and limits retained. Reuse #61 baseline, no unrelated replay.
-   Add only needed result/config/log artefacts; leave the separate existing CI
-   bulk-artifact/duplicate-trigger optimisation outside this PR.
-5. Draft PR references #30 without closing it. Include criterion coverage, source/
-   provider/config identity, software results, static budgets and minimal separately
-   gated physical proposal: identified fresh boot/cause, explicit clear, healthy
-   progress-conditioned feed, one approved withheld-feed reset, fresh cause and
-   unarmed post-reset state. No new physical action, merge or Issue closure.
-
-Earlier process-exit delays remain unresolved; passing tests do not establish a
-cause or fix. This is Pilot software qualification, not production safety,
-watchdog endurance, persistent reset provenance or worst-case scheduling proof.
-
-## Human approval and remaining boundaries
-
-The user approved this revised six-operation contract and TDD outline at
-`72e5295`, including service-report boundaries, explicit initial cause ownership,
-read/clear ordering, native reset semantics, single watchdog owner and the initial
-RT1060-specific nominal profile. Implementation and software qualification may
-proceed. No hardware operation, PR merge or Issue #30 closure is authorized.
+- System is not a production safety function. Watchdog endurance, persistent reset provenance
+  and worst-case scheduling are not qualified.
+- Software tests are not physical watchdog or reset acceptance ([validation](system-validation.md)).
+- The normal target bootstrap of the consumer example never automatically arms the watchdog or requests a reset.
