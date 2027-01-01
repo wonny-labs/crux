@@ -113,6 +113,7 @@
     "docs/native-management-services.md": "reference",
     "docs/native-management-services-validation.md": "record",
     "docs/network-settings-service.md": "reference",
+    "docs/network-settings-validation.md": "record",
     "docs/networking-contract.md": "reference",
     "docs/networking-physical-preparation.md": "record",
     "docs/physical-verification-plan.md": "record",
@@ -269,9 +270,6 @@
     },
     "docs/native-interface-policy.md": {
       "provenance": 1
-    },
-    "docs/network-settings-service.md": {
-      "status": 1
     },
     "docs/networking-contract.md": {
       "provenance": 1
