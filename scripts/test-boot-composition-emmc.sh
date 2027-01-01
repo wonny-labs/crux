@@ -28,7 +28,7 @@ build="$repo/build/zephyr/boot-composition-emmc"
 mcuboot="$workspace/bootloader/mcuboot"
 public_key="$mcuboot/root-ec-p256.pem"
 tool="$repo/zephyr/boot/make_emmc_boot_image.py"
-emmc_image="$build/mcuboot.emmc.bin"
+emmc_image="$build/mcuboot.bootable.bin"
 
 fail() {
     printf 'eMMC boot composition check failed: %s\n' "$1" >&2

@@ -130,7 +130,7 @@ venv="$CRUX_WORKSPACE/.hab-tools"
 python3 -m venv "$venv"
 "$venv/bin/pip" install --disable-pip-version-check -r tests/target/hab-requirements.txt -c tests/target/hab-constraints.txt
 build=build/zephyr/boot-composition-emmc
-PATH="$venv/bin:$PATH" python3 scripts/check-hab-signing.py "$build/mcuboot.emmc.bin" --medium emmc --mcuboot-config "$build/mcuboot/zephyr/.config"
+PATH="$venv/bin:$PATH" python3 scripts/check-hab-signing.py "$build/mcuboot.bootable.bin" --medium emmc --mcuboot-config "$build/mcuboot/zephyr/.config"
 """),
         ],
     },

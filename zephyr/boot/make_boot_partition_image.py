@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Put two HAB-signed eMMC first-stage images into one boot-partition image, and take them out again.
 
-  make <primary.signed.bin> <secondary.signed.bin> --partition-size <bytes> -o <output> [--bench]
+  make <mcuboot-primary.hab-signed.bin> <mcuboot-secondary.hab-signed.bin> --partition-size <bytes>
+       -o <output> [--bench]
   extract <boot-partition image> --primary <output> --secondary <output>
 
 docs/boot-emmc-boot-path.md ("Secondary copy") is the design. Each input is the output of
