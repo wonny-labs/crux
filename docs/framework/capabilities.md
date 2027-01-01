@@ -404,13 +404,16 @@ cycle clears it.
 start the factory reset without a login, with a button, a key switch or two bridged terminals of the product. It
 removes what the command removes and keeps the device identity.
 
-> **Whoever reaches the input and the power supply can erase the device.** Put the input where only the people who may
-> do that can reach it. Removing files does not erase the medium.
+> **Whoever reaches the input while the device starts can erase it.** Put the input where only the people who may do
+> that can reach it. Removing files does not erase the medium.
 
 The build needs Access, health supervision, a volume that is kept (`CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP`) and a flash
-partition with the devicetree label `crux_framework_reset_record`, of at least two erase pages, blank and outside the
-volume; it names what is missing. The same partition belongs in the devicetree of every image of that device, also
-the one that prepares it ([specification section 5.7](design/framework-spec.md#57-reset-record)).
+partition with the devicetree label `crux_framework_reset_record`, of at least two erase pages of one size, aligned to
+them, blank and outside the volume. The build checks the options, that the partition exists and that it overlaps no
+other partition of its partition table, nor that of the volume. It does not check the erase pages or that the partition
+is blank; a wrong partition leaves the volume unmounted at every start. The same partition belongs in the devicetree
+of every image of that device, also the one that prepares it
+([specification section 5.7](design/framework-spec.md#57-reset-record)).
 
 The product gives the input and the indicator before the start; the declarations in
 `framework/include/crux/framework.h` say what the two functions must do:

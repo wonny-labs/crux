@@ -64,8 +64,8 @@ crux_framework_status_t crux_framework_start(const struct crux_app *app);
  *
  * The framework reads the input while the device starts and never later. The person holds the input
  * active for CONFIG_CRUX_FRAMEWORK_RESET_INPUT_HOLD_S seconds and then releases it within 5
- * seconds. Whoever can reach the input and the power supply can erase the device, so the product
- * decides where the input is. The product owns the pin, the indicator and their drivers.
+ * seconds. Whoever reaches the input while the device starts can erase it, so the product decides
+ * where the input is. The product owns the pin, the indicator and their drivers.
  */
 typedef enum {
     CRUX_FRAMEWORK_RESET_INPUT_HOLDING = 0, /* active, not long enough yet */

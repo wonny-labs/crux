@@ -425,9 +425,10 @@ storage_port_status_t crux_framework_storage_port_volume_fits(unsigned long long
  * cannot decode. No File root is bound here, so the rule of <crux/file_zephyr.h> that a bind comes
  * before any concurrent File call does not apply.
  *
- * Their state is static, not on the stack: the caller is the reboot thread, whose stack is small,
- * and one struct fs_dirent holds a name of up to MAX_FILE_NAME characters (255 with LittleFS). They
- * are not reentrant; the factory reset is their only caller.
+ * Their state is static, not on the stack: one struct fs_dirent holds a name of up to MAX_FILE_NAME
+ * characters (255 with LittleFS), and the stack of the reboot thread is small. The factory reset is
+ * their only caller, on the reboot thread or, for the reset input, on the thread of the start
+ * function. They are not reentrant.
  */
 #define RESET_PATH_CAPACITY (PATH_CAPACITY + 256u)
 

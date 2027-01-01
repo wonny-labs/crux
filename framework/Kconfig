@@ -72,12 +72,13 @@ config CRUX_FRAMEWORK_RESET_INPUT
 	  A button or key switch, which the product gives with crux_framework_reset_input_set(),
 	  starts a factory reset when a person holds it during the start and releases it when told.
 	  It removes what the command "factory reset" removes and needs no login, so it recovers a
-	  device whose passwords are lost. Whoever reaches the input and the power can erase the
-	  device.
+	  device whose passwords are lost. Whoever reaches the input while the device starts can
+	  erase it.
 
 	  The build needs CRUX_FRAMEWORK_ACCESS, CRUX_FRAMEWORK_SUPERVISION,
 	  CRUX_FRAMEWORK_STORAGE_KEEP and the partition crux_framework_reset_record, and names what is
-	  missing. The start fails when the product gives no input.
+	  missing. Without an input from the product, the start logs an error and goes on, and the
+	  device has no reset input.
 
 config CRUX_FRAMEWORK_RESET_INPUT_HOLD_S
 	int "Seconds that the reset input must be held"

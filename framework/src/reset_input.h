@@ -40,7 +40,8 @@ int crux_framework_reset_input_step(void);
  * In the storage step, once the credential store has started or refused to. True: go on with the
  * start; either no reset is wanted, or an unusable store holds an identity that must not be lost,
  * and nothing was removed. False: the volume was erased, completely or in part, and the device did
- * not restart, so nothing more may start.
+ * not restart. The core part of the start then fails, and the later steps run as after any other
+ * failed core part.
  *
  * The whole store goes when it is unusable, because its accounts cannot be erased apart: clients
  * then see a new device identity.

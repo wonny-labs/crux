@@ -533,7 +533,7 @@ Comparable mechanisms: U-Boot's boot count limit (`CONFIG_BOOTCOUNT_LIMIT`, `boo
   - **Unusable credential store.** An image that may make its own identity erases the whole store, identity included. With `CONFIG_CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY` the reset removes nothing and ends as failed, because the device could not work without its identity; recovery is device preparation (section 5.5).
   - **Volume not mounted.** Nothing is removed, and the reset ends as failed.
   - **Power cut.** The accounts go last, so a cut leaves the old accounts in place, and the operator repeats the reset.
-  - **Limits.** Whoever reaches the input and the power supply can erase the device, so its place is a product decision. The erase has the deadline of the storage step.
+  - **Limits.** Whoever reaches the input while the device starts can erase it, so its place is a product decision. The erase has the deadline of the storage step.
 
   Practice labels: a button held at power-on, with a signal for the moment to release it, is documented but optional (PLCnext "Resetting with reset type 2"; WAGO 750-8207 manual); an input read before any service, with the accounts erased after the settings, is documented but optional (Crux `docs/management-in-a-product.md`, "Factory reset"); the release within a time limit is project-specific.
 
@@ -637,7 +637,9 @@ A restart reads the partition again, because a read error can be temporary.
 This price is accepted because the record cannot tell then whether a full erase was requested, and mounting the volume could bring back data that the operator was told is gone.
 
 At the next start the serial log tells of an operation once, and when the services run, the security event `device.reset_reported` does.
-The record is marked as reported only after that event reached the log, so a power cut can repeat the report and never loses it.
+The record is marked as reported once Crux has handed the event to the log.
+A power cut before that repeats the report.
+A failed log write, or a power cut before the log is written out, can lose the event; `device.reset` keeps the result.
 The status item `device.reset` shows the last operation, such as `reset 3 by input done`.
 
 Limits:
