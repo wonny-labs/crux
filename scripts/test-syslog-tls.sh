@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # The remote syslog output with wolfSSL against TLS servers on this computer (tests/logging/syslog_tls), on
-# native_sim. CI does not run it, because CI does not build the wolf libraries.
+# native_sim. Default CI does not run it, because default CI does not build the wolf libraries; the
+# manual wolf suites job does (scripts/ci/wolf-suites.sh).
 #
 # It needs a west workspace with the crux-secure-management group (docs/dependency-review-wolfssl-5.9.6.md)
 # and the Python package cryptography. CRUX_WORKSPACE names the workspace (default: the directory above this
