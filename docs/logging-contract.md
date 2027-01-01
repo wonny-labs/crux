@@ -1,7 +1,7 @@
 # Portable Logging
 
-The [approved design](design/logging-design.md) defines
-`<crux/logging.h>` and `crux::logging`. The component depends publicly on Base.
+For product developers: what `<crux/logging.h>` (`crux::logging`) and its outputs do.
+The component depends publicly on Base. The reasons are in the [Logging design](design/logging-design.md).
 
 Which code calls `crux_log_write`, and which uses Zephyr logging or `printk`, is in [Logging](coding-guidelines.md#logging).
 
@@ -10,6 +10,17 @@ process/boot-local threshold with `crux_log_set_level(maximum_level)`. Defaults
 to INFO. ERROR, WARN, INFO and DEBUG are record levels; OFF is a setter value.
 Invalid setters preserve the old level. Each valid submission samples the level
 once; later filter changes do not withdraw already submitted native records.
+
+```c
+(void)crux_log_write(CRUX_LOG_INFO, "valve", "opened");
+```
+
+The threshold is thread-safe, and a concurrent change may
+affect either side of an overlapping call. It controls Crux submissions, not
+other Zephyr modules or redirected printk. There is no per-tag filtering and no
+persistent setting. There is no public init or shutdown call: the final native
+composition owns static startup and backend readiness, and consumers do not
+activate native backends.
 
 Tags contain 1–24 ASCII letters, digits, `_`, `-` or `.`. Text contains 0–256
 bytes with no control byte: every byte below 0x20 (CR, LF and TAB included) and
@@ -21,19 +32,33 @@ writable strings and can reference immutable image-resident strings. Percent cha
 formatting they perform before submission. Invalid inputs are rejected even
 when the record would be filtered. Invalid arguments return INVALID_ARGUMENT;
 excess length returns OUT_OF_RANGE. There is no silent prefix truncation.
+String scans are bounded. C cannot validate arbitrary pointers, so callers provide
+objects that are readable through their terminator or the checked size limit.
+A filtered or dropped call keeps no caller storage. Records carry the severity
+and tag with the text; Linux and Zephyr may render different prefixes and line
+endings. Byte-identical rendering, a portable timestamp and a wire protocol are
+not part of this contract.
 
 OK means a valid filtered call or a native submission attempt. It does not
 acknowledge queue admission, completed output or delivery. The native Zephyr
 queue may drop a new record after OK; its aggregate loss report remains enabled.
 Crux Logging has no public per-record loss counter, flush, drain or retry operation.
+The native
+UART backend's dropped-message report counts the whole system, not one Crux source
+or call. Asynchronous UART or backend failures may not reach the submitter, and the
+UART backend can report bytes consumed without an error. Native startup failures
+are platform initialisation failures. There are no automatic retries: an IO result
+may follow partial output, so a retry can duplicate a prefix.
 
 Calls are task-context only after startup. ISR/pre-kernel calls return
-NOT_SUPPORTED. Known unavailable devices return NOT_READY; known Host output
+NOT_SUPPORTED, and there is no crash, panic or interrupt logging guarantee. Known unavailable devices return NOT_READY; known Host output
 failure returns IO, potentially after partial output. Host output is synchronous
 and serialized and may block in native locking/I/O. Zephyr uses its existing
 deferred logger worker and buffer without waiting for capacity. Neither provider
 promises a whole-call worst-case latency. Non-overlapping calls in one task keep
 submission order among surviving records. Concurrent tasks have no total order.
+Each provider serialises whole Crux records, so concurrent Crux calls do not
+interleave record bodies.
 
 The Linux provider writes `LEVEL tag: text` plus newline to stderr. It locally
 blocks and consumes only a newly generated SIGPIPE when a pipe reader has gone
@@ -41,10 +66,17 @@ away, preserving the caller's mask and any previously pending SIGPIPE. It does
 not install a process-wide handler. Unrelated raw stream writers are outside
 the qualified composition.
 
-The initial Zephyr provider maps to native LOG_ERR/WRN/INF/DBG with an explicit
+Common code (`components/logging/src/`) owns the bounded validation and the atomic
+threshold. The providers are private ports and expose no native headers or
+linkage. The Zephyr port uses the standard `LOG_*` API and no private `z_log_*`
+entry point. `CRUX_LOGGING_PROVIDER` is `host` on Linux and `zephyr` on Zephyr;
+an empty, unknown or second selection fails configuration.
+
+The Zephyr provider maps to native LOG_ERR/WRN/INF/DBG with an explicit
 DEBUG source ceiling, visible severity, a native line boundary and the common Crux filter. It requires deferred native
-processing, UART TEXT output, autostart, drop-new, no capacity wait and no runtime
-native filter. The [file log](#file-log) and the [remote syslog output](#remote-syslog) are the only extra backends.
+processing, a native process thread, UART TEXT output with polling, autostart, drop-new,
+no capacity wait (`LOG_BLOCK_IN_THREAD=n`, `LOG_MODE_OVERFLOW=n`), no frontend and no runtime native filter. Every other native backend
+is refused at configuration. The [file log](#file-log) and the [remote syslog output](#remote-syslog) are the only extra backends.
 Each tag that Crux's own code writes prints as its own native source, `crux.<tag>`, or the tag itself when it starts
 with `crux.`: for example `<inf> crux.framework: text`. Crux's tags are `framework`, `time`, `cli`,
 `mgmt`, `network`, `recovery`, `supervisor`, `ssh`, `update` and `crux.security`; each has its
@@ -59,10 +91,19 @@ product overlay names it in `zephyr,log-uart` and sets `current-speed = <115200>
 and follows the Console rule below. By default the log appears on that UART's
 pseudo-terminal. For stdout, set `CONFIG_UART_NATIVE_PTY_0_ON_STDINOUT=y` (the first
 PTY UART) or run the executable with `-uart_stdinout`. Of these three ways,
-`crux.logging.native_pty` tests only the Kconfig option.
+only the Kconfig option is tested.
 On any board the log UART is the enabled node that the devicetree chooses, of a reviewed
 UART driver selected by compatible (`nxp,lpuart`); no board, SoC or revision is checked. The
 EVKB composition chooses LPUART1.
+The log UART runs at 115200 8N1 without flow control; the build refuses another mode,
+a UART with enabled child nodes, and a UART that the Shell, management, Bluetooth or Crux Serial
+already owns (Crux Serial except in the shared console shape below). There is no implicit Console fallback.
+A missing dependency fails the configuration of the enabled capability; the component is
+never disabled with only a warning. Check the actual native configuration, not only the
+requested flags.
+The test compositions use a 4096-byte log buffer, a 2048-byte log thread stack and
+priority 14. These are not capacity guarantees for a product: measure the linked static
+resource use, and qualify stack and timing on the target.
 An image whose log UART is also the Console compiles UART_CONSOLE as the
 pinned backend's prerequisite but disables direct Console stdout, input and
 subsystem helpers, early Console and Shell; printk routes through native Logging.
@@ -105,7 +146,7 @@ The Linux provider has no sources and always writes `LEVEL tag: text`.
 `crux::log_file` (`<crux/log_file.h>`, `CONFIG_CRUX_LOG_FILE`, Experimental) keeps the image's
 log in files, so that messages from before a reset can be read after it. It is a second output next to the UART or
 the console. It is Zephyr only: a Host build has no `crux::log_file`. The reasons for its design are in
-[File log amendment](design/logging-design.md#file-log-amendment).
+[File log design](design/logging-design.md#file-log).
 
 It is off by default, except in an image of the Crux framework that keeps its volume and settings. There the framework
 starts it, gives it a root with a limit, checks the size of the volume and adds the commands
@@ -243,10 +284,10 @@ the certificate. A product must check its own lines and those of the libraries i
 `crux::syslog` (`<crux/syslog.h>`, `CONFIG_CRUX_SYSLOG`, Experimental, off by default) sends the image's log to one
 syslog server over TLS. It is a further output next to the UART or console and the file log, with a queue and a thread
 of its own. It is Zephyr only. The reasons for its design are in
-[Remote syslog amendment](design/logging-design.md#remote-syslog-amendment).
+[Remote syslog design](design/logging-design.md#remote-syslog).
 
-Its TLS connection has run on `native_sim` only, over the sockets of the host computer. It has never run over Zephyr's
-own TCP stack or on a board. The build refuses an image without a TLS library.
+Its TLS connection is tested on `native_sim` only, over the sockets of the host computer. It is not tested over
+Zephyr's own TCP stack or on a board. The build refuses an image without a TLS library.
 
 It is not an audit log: messages can be lost, and syslog has no receipt.
 

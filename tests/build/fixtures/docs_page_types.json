@@ -46,10 +46,8 @@
     "docs/dependency-review-wolf-pins.md": "record",
     "docs/dependency-review-wolfssl-5.9.6.md": "record",
     "docs/dependency-review.md": "how-to",
-    "docs/design/logging-design.md": "reference",
-    "docs/design/serial-design.md": "reference",
-    "docs/design/system-health-design.md": "reference",
-    "docs/design/time-design.md": "reference",
+    "docs/design/logging-design.md": "explanation",
+    "docs/design/serial-design.md": "explanation",
     "docs/documentation-guidelines.md": "reference",
     "docs/driver-review-checklist.md": "how-to",
     "docs/emmc-reliance-composition.md": "reference",
@@ -143,6 +141,7 @@
     "docs/secure-management-review.md": "explanation",
     "docs/security-event-contract.md": "reference",
     "docs/serial-contract.md": "reference",
+    "docs/system-contract.md": "reference",
     "docs/serial-validation.md": "record",
     "docs/settings-error-investigation.md": "record",
     "docs/sftp-design.md": "explanation",
@@ -310,17 +309,6 @@
       "status": 1
     },
     "docs/status-configuration-services.md": {
-      "provenance": 1
-    },
-    "docs/design/logging-design.md": {
-      "provenance": 2
-    },
-    "docs/design/serial-design.md": {
-      "history": 1,
-      "provenance": 1
-    },
-    "docs/design/system-health-design.md": {
-      "history": 1,
       "provenance": 1
     },
     "docs/thread-sync.md": {

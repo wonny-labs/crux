@@ -1,5 +1,8 @@
 # Typed Time redesign
 
+Status: dated design of 25 October 2026. It is kept for its reasons; the
+[Time contract](../time-contract.md) is the current contract.
+
 **Names in this design.** Some function, type and header names below are the ones this
 design used and are not in the current public headers. For code, use the
 [public Time API](../time-contract.md#public-time-api) and its headers. The Time contract's
