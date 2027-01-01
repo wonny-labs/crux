@@ -3,15 +3,15 @@
 Status: a how-to for a product team that uses Crux as a west module and wants HTTPS web management, the SSH command line and SFTP, without reading the code.
 It says what to enable, what to provide yourself, and how to operate the result.
 It adds no behaviour and no decision.
-The evidence behind each part, the security assumptions, the clients and browsers that ran, what CI covers and the open decisions are in the [secure management review guide](secure-management-review.md), which is also the page for reviewing the security model.
+The evidence behind each part, the security assumptions, the covered clients and browsers, what CI covers and the open decisions are in the [secure management review guide](secure-management-review.md), which is also the page for reviewing the security model.
 The page is not re-verified with every change: the authoritative state is the code and the CI at the revision you use.
 
 This guide composes the services yourself (ADR-0004 Route A, which [ADR-0032](decisions/0032-one-repository-for-crux-and-its-framework.md) M5 keeps); the optional [framework](framework/README.md) composes them for a product in its base image. It can also start SSH and SFTP, which the application template leaves off unless the product builds one of its two SSH variants: [Serve SSH and SFTP](../templates/product/README.md#serve-ssh-and-sftp).
 
 To check a board on your own bench, use your own board test procedure: none exists in this repository.
 
-**Nothing in this guide has a published record of a run on a board.** Some parts it describes ran in the [template board run](component-readiness.md#template-board-run); web management has no published board record.
-What ran, and at which level (Host, `native_sim` or a compile for RT1060-EVKB), is in [what is verified, and where](secure-management-review.md#what-is-verified-and-where).
+**No published evidence shows any part of this guide on a board**: [component readiness](component-readiness.md) holds the evidence level of each component.
+Which checks cover each part, and at which level, is in [what is verified, and where](secure-management-review.md#what-is-verified-and-where).
 
 The terms are in [the glossary](management-glossary.md). How to read the tables:
 
@@ -24,7 +24,7 @@ The terms are in [the glossary](management-glossary.md). How to read the tables:
 
 ## What you get, and what is not built
 
-What ran for each part is in [evidence for each part](secure-management-review.md#evidence-for-each-part).
+The checks of each part are in [evidence for each part](secure-management-review.md#evidence-for-each-part).
 
 | Part | What it gives a product | Where |
 | --- | --- | --- |
@@ -60,7 +60,7 @@ What is **not built**, and so is the product's work or an open decision:
 | Persisting a configuration or network change | **Off by default.** A Configuration save provider exists over the Zephyr Settings File backend (`CONFIG_CRUX_CONFIGURATION_SETTINGS_FILE` on Reliance Edge, or `_ANY_FS`, which refuses FatFs); the composition starts it with `crux_config_zephyr_init()`. It is not qualified, and no physical restart is shown. The management test images select none, so their saves answer `not_supported`. | [Configuration readiness](component-readiness.md#readiness-table), [management APIs](web-management-apis.md) |
 | `GET /api/v1/events` | Built: name `CRUX_WEB_MANAGEMENT_EVENTS_ROUTES` to `crux_web_routes()` and give `events.read` to the roles that may read security events. Host tests only. | [Security event contract](security-event-contract.md#read-over-https) |
 | Web file upload and download, a browser console | Not built. | [Issue #188](https://github.com/wonny-labs/crux/issues/188), [Issue #204](https://github.com/wonny-labs/crux/issues/204) |
-| A board | No published record; parts ran in the [template board run](component-readiness.md#template-board-run). A Mbed-profile image for RT1060-EVK Rev B that is meant to run there (HTTPS only, a test-only first account, a RAM disk) is written; `psa-crypto.yml` cross-builds it without flashing on each pull request and push to `main` that changes more than documentation, and the image has not run: [RT1060 Mbed management image](rt1060-mbed-management-image.md). | Every document above |
+| A board | No published board evidence. The [RT1060 Mbed management image](rt1060-mbed-management-image.md) is written for RT1060-EVK Rev B: HTTPS only, a test-only first account and a RAM disk. Checks build it and run it on no board. | Every document above |
 
 ## Steps
 
@@ -302,7 +302,7 @@ No route exists for the TLS certificate, file upload or download. The services i
 | `system.reboot_*` | requested, refused, failed | Reboot service | **Host, and a `native_sim` fixture that starts it and makes no request** |
 | `web.csrf_rejected`, `web.origin_rejected` | A request with a session, refused for its CSRF token or its `Origin`, and a login refused for its `Origin` | Web session module, at most 3 of each kind in 60 s ([Issue #319](https://github.com/wonny-labs/crux/issues/319), [Web session](web-session.md#security-events-for-a-refused-csrf-token-or-origin)). A request with no session (`401`) and a poll without `X-Crux-Request` leave no event. | **Tested on the Host only**. An image links `web_session_security_events.c` with the session sources. |
 | **`web.tls_failed`** | Defined | **Nothing emits it.** | Missing |
-| `ssh.auth_limit`, `ssh.host_key_missing` | A connection ended at `max_auth_attempts`; the credential store could not supply the host key | SSH access adapter ([Issue #317](https://github.com/wonny-labs/crux/issues/317), [contract](security-event-contract.md#from-the-ssh-adapter-port)) | **Tested on the Host**. An image that selects `CONFIG_CRUX_SSH` compiles and links the same provider. `ssh.auth_limit` was also seen in the [template board run](component-readiness.md#template-board-run); no image run shows `ssh.host_key_missing`. A refusal before a callback is **reserved**: it leaves no event. |
+| `ssh.auth_limit`, `ssh.host_key_missing` | A connection ended at `max_auth_attempts`; the credential store could not supply the host key | SSH access adapter ([Issue #317](https://github.com/wonny-labs/crux/issues/317), [contract](security-event-contract.md#from-the-ssh-adapter-port)) | **Tested on the Host**. An image that selects `CONFIG_CRUX_SSH` compiles and links the same provider. No image test covers `ssh.host_key_missing`. A refusal before a callback is **reserved**: it leaves no event. |
 | `update.*` | `requested`, `refused`, `failed`, `cancelled`, `confirmed`, `acknowledged`, `recovery_request`, `outcome`, `counter_corrupt`, `counter_io_error` and `boot_protection` | The [update commands](security-event-contract.md#from-the-update-commands); `counter_corrupt`, `counter_io_error` and, with `CONFIG_CRUX_UPDATE_AGENT_BOOT_PROTECTION`, `boot_protection` from the [update agent](security-event-contract.md#from-the-update-agent-port); with `CONFIG_CRUX_FRAMEWORK_UPDATE`, `outcome` from the framework at a start; `confirmed` and `failed` also from its [health check of a new image](framework/capabilities.md#health-check-of-a-new-image), with no user | Tested on the Host. The `native_sim` scenario `tests/framework/update` also checks `outcome`, `acknowledged` and `confirmed` in a framework image |
 | File operations refused with no identifier | | | [Issue #270](https://github.com/wonny-labs/crux/issues/270) |
 
@@ -320,7 +320,7 @@ The authority is the [identifier table](security-event-contract.md#what-exists).
 | User keys | `ssh-ed25519`, `ecdsa-sha2-nistp256` (P-256 only). **No RSA**, by decision. | `ssh-rsa` and `rsa-sha2-256` (refused by OpenSSH in the cases), P-384 and P-521 (refused by the Host wire checks). Access accepts the same two types and refuses a P-384 or P-521 key as `INVALID_ARGUMENT` ([Issue #316](https://github.com/wonny-labs/crux/issues/316), [Access contract](access-contract.md#user-key-types-issue-316)). |
 | Host key | Ed25519 or ECDSA P-256 | |
 
-The SSH clients and the browsers that ran against these images are in [clients that ran](secure-management-review.md#clients-that-ran) and [browsers](secure-management-review.md#browsers).
+The covered SSH clients and browsers are in [client coverage](secure-management-review.md#client-coverage) and [browsers](secure-management-review.md#browsers).
 
 **Licence.** wolfSSL and wolfSSH are offered under GPL-3.0-or-later or a commercial licence. Check their terms before enabling the optional group: [product composition](product-composition.md). The Mbed profile without SSH avoids wolfSSL. SSH always needs it.
 
@@ -421,14 +421,14 @@ The steps are those of the factory reset, with `crux_credential_erase_accounts()
 
 1. Check each row of the [security assumptions](secure-management-review.md#security-assumptions-of-a-product-composition) against your image.
    The test certificate is one of them: see [Releasing a product, Before you ship](product-release.md#before-you-ship), item 2.
-2. Read the [open items](secure-management-review.md#open-items): each row, decided or open, can be a limit or a task for your product.
+2. Read the [open items](secure-management-review.md#open-items) and the [threats with their residual risks](secure-management-review.md#threat-model-summary): each row can be a limit or a task for your product.
 3. Check [what CI covers](secure-management-review.md#what-ci-covers) and test the rest on your own image and board.
 
 ## Where the evidence is
 
 | Question | Document |
 | --- | --- |
-| The security model, the evidence for each part, the clients and browsers that ran, what CI covers and the open decisions, for a review | [Secure management review guide](secure-management-review.md) |
+| The security model, the evidence for each part, the covered clients and browsers, what CI covers and the open decisions, for a review | [Secure management review guide](secure-management-review.md) |
 | What ran, and how | [Services image](native-management-services.md), [integrated image](ssh-integrated-image.md), [end to end](web-e2e-native.md) |
 | What each component promises | The contracts linked in the first table |
 | The API | [`web/api/openapi.yaml`](../web/api/openapi.yaml) |

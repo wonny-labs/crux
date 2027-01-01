@@ -174,6 +174,26 @@ These rules apply to every current-state page, and most of all to entry pages.
   A current-state page does not compare Crux with a previous platform or mention one, such as `FreeRTOS`, `lwIP` or a former in-house platform, and holds no term map or migration guide from one.
   Dated pages are records and keep their text.
 
+## Status of a hypothesis or exit criterion
+
+This section applies to a hypothesis, such as H1 to H4 of [ADR-0001](decisions/0001-application-boundary-and-api-stability.md#decision-5-crux-value-and-the-evidence-that-would-show-it), and to an exit criterion of a milestone, an issue or a decision record.
+It governs how new or edited records state a status.
+It does not restate any existing record, and it adds no approval: the gates in [AGENTS.md](../AGENTS.md#scope-and-authorisation) are unchanged.
+
+| Status | Meaning |
+| --- | --- |
+| **Open** | No result yet, or results that cover only part of what the criterion says |
+| **Blocked** | A recorded limitation stops the central claim from being tested or shown. The status names the limitation |
+| **Failed** | A result tested the central claim and contradicted it |
+| **Validated** | A result covers the criterion as worded, and no recorded limitation blocks its central claim |
+
+1. **A result that proves only a narrow slice stays labelled as that slice.** The label names the component, environment, configuration, board, client and revision. It travels with the result when another document cites it.
+2. **A recorded limitation that blocks the central hypothesis keeps the criterion Open, Blocked or Failed.** It is not counted as validated, whatever else passed.
+3. **A narrow success never closes a broader criterion.** A result for one environment does not close a criterion worded for another, and the [kinds of evidence](architecture.md#engineering-and-validation-boundaries) do not imply one another. For example, a `native_sim` run of a management service is a `native_sim` result, and a criterion worded for a board stays Open or Blocked.
+4. **Limits are written next to the result they limit**: in the same row, paragraph or status line, not only in another document or a later section.
+
+The [component readiness table](component-readiness.md) applies the same reading to each component's evidence.
+
 ## Checks
 
 | Check | What it enforces |

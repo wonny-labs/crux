@@ -13,8 +13,8 @@ common:
     type: multi_line
     ordered: true
     regex:
-      - "product: init"
-      - "product: start"
+      - 'app\.product: init'
+      - 'app\.product: start'
 tests:
   crux.framework.product.start:
     tags:
