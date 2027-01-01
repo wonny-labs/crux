@@ -27,7 +27,6 @@
 #include <zephyr/fs/fs.h>
 
 #define STORAGE_NODE DT_NODELABEL(crux_framework_storage)
-#define FILES_DIRECTORY "files"
 /* File accepts 2 to 63 characters, so the buffer holds 63 and the end of string. */
 #define PATH_CAPACITY 64u
 
@@ -36,14 +35,6 @@ FS_FSTAB_DECLARE_ENTRY(STORAGE_NODE);
 static struct fs_mount_t *volume(void)
 {
     return &FS_FSTAB_ENTRY(STORAGE_NODE);
-}
-
-/* The directory of the volume that File uses: the mount point and "/files". */
-static int files_path(char *path, size_t capacity)
-{
-    const int length = snprintf(path, capacity, "%s/%s", volume()->mnt_point, FILES_DIRECTORY);
-
-    return (length > 0 && (size_t)length < capacity) ? 0 : -1;
 }
 
 /* Two images may mount the volume only through the framework: one that keeps it, and one with the
@@ -88,11 +79,9 @@ _Static_assert(!DT_PROP(STORAGE_NODE, automount),
 
 /* The framework of an image that keeps the volume has no call that could format it. */
 #if defined(CONFIG_FILE_SYSTEM_MKFS) && !defined(CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP)
-/* Format the volume and create the directory that File uses. */
-static storage_port_status_t format_and_prepare(void)
+/* Format the volume and mount it. Each binding below creates its own directory. */
+static storage_port_status_t format_and_mount(void)
 {
-    char path[PATH_CAPACITY];
-
 #if DT_NODE_HAS_COMPAT(STORAGE_NODE, zephyr_fstab_littlefs)
     /* LittleFS on a flash partition: the device is the flash area, and the volume's own
      * configuration from the devicetree. */
@@ -121,13 +110,10 @@ static storage_port_status_t format_and_prepare(void)
     if (fs_mount(volume()) != 0) {
         return STORAGE_PORT_ERR_MOUNT;
     }
-    if (files_path(path, sizeof path) != 0 || fs_mkdir(path) != 0) {
-        return STORAGE_PORT_ERR_LAYOUT;
-    }
     return STORAGE_PORT_OK;
 }
 #else
-static storage_port_status_t format_and_prepare(void)
+static storage_port_status_t format_and_mount(void)
 {
     return STORAGE_PORT_ERR_FORMAT;
 }
@@ -153,26 +139,9 @@ storage_port_status_t crux_framework_storage_port_mount(storage_port_policy_t po
         return STORAGE_PORT_ERR_ALREADY_MOUNTED;
     }
     if (policy == STORAGE_PORT_FORMAT_ON_FAILED_MOUNT) {
-        return format_and_prepare();
+        return format_and_mount();
     }
     return STORAGE_PORT_ERR_MOUNT;
-}
-
-storage_port_status_t crux_framework_storage_port_bind(void)
-{
-    char path[PATH_CAPACITY];
-
-    if (files_path(path, sizeof path) != 0) {
-        return STORAGE_PORT_ERR_BIND;
-    }
-    switch (crux_file_zephyr_bind(path)) {
-    case CRUX_FILE_OK:
-        return STORAGE_PORT_OK;
-    case CRUX_FILE_ERR_INVALID_STATE:
-        return STORAGE_PORT_ERR_ALREADY_BOUND;
-    default:
-        return STORAGE_PORT_ERR_BIND;
-    }
 }
 
 #ifdef CONFIG_CRUX_FRAMEWORK_ACCESS
@@ -232,7 +201,7 @@ storage_port_status_t crux_framework_storage_port_store_bind(void)
     }
 }
 /* The directory of the application's data (specification section 3.2). */
-#define APP_DIRECTORY "app"
+#define STATE_DIRECTORY "state"
 
 /* The data root's path and limit, kept for crux_framework_storage_port_root_full(); set once by the
  * bind. */
@@ -243,7 +212,7 @@ storage_port_status_t crux_framework_storage_port_app_bind(unsigned long long ma
 {
     char path[PATH_CAPACITY];
 
-    if (max_bytes == 0u || directory_path(path, sizeof path, APP_DIRECTORY) != 0) {
+    if (max_bytes == 0u || directory_path(path, sizeof path, STATE_DIRECTORY) != 0) {
         return STORAGE_PORT_ERR_BIND;
     }
     if (make_directory(path) != 0) {
@@ -305,16 +274,16 @@ storage_port_status_t crux_framework_storage_port_root_full(_Bool *full)
     return STORAGE_PORT_OK;
 }
 
-/* The directory of the file area. Not "files", which crux_framework_storage_port_bind() uses. It is
- * built with Access: the Access start binds it in an image with the area, and a factory reset in
- * any image with Access empties it when it is on the volume (the reset calls below). */
-#define SFTP_DIRECTORY "sftp"
+/* The directory of the file area. It is built with Access: the Access start binds it in an image
+ * with the area, and a factory reset in any image with Access empties it when it is on the volume
+ * (the reset calls below). */
+#define UPDATE_DIRECTORY "update"
 
 storage_port_status_t crux_framework_storage_port_files_bind(void)
 {
     char path[PATH_CAPACITY];
 
-    if (directory_path(path, sizeof path, SFTP_DIRECTORY) != 0) {
+    if (directory_path(path, sizeof path, UPDATE_DIRECTORY) != 0) {
         return STORAGE_PORT_ERR_BIND;
     }
     if (make_directory(path) != 0) {
@@ -332,7 +301,7 @@ storage_port_status_t crux_framework_storage_port_files_bind(void)
 
 /* The directory of the file log. As that of the file area, a factory reset empties it in any image
  * with Access. */
-#define LOGS_DIRECTORY "logs"
+#define LOG_DIRECTORY "log"
 
 /* From the binding of the log root: its limit, 0 while it is not bound, and the size of the volume.
  */
@@ -345,7 +314,7 @@ storage_port_status_t crux_framework_storage_port_logs_bind(unsigned long files,
     char path[PATH_CAPACITY];
     struct fs_statvfs volume_info;
 
-    if (directory_path(path, sizeof path, LOGS_DIRECTORY) != 0 ||
+    if (directory_path(path, sizeof path, LOG_DIRECTORY) != 0 ||
         fs_statvfs(volume()->mnt_point, &volume_info) != 0 || volume_info.f_frsize == 0u) {
         return STORAGE_PORT_ERR_BIND;
     }
@@ -369,7 +338,7 @@ storage_port_status_t crux_framework_storage_port_logs_bind(unsigned long files,
 
 /* The directory of the crash records. As that of the file log, a factory reset empties it in any
  * image with Access. */
-#define CRASHES_DIRECTORY "crashes"
+#define CRASH_DIRECTORY "crash"
 
 /* The limit of the root of the crash records, 0 while it is not bound. */
 static uint64_t crashes_limit;
@@ -383,7 +352,7 @@ storage_port_status_t crux_framework_storage_port_crashes_bind(unsigned long rec
     char path[PATH_CAPACITY];
     struct fs_statvfs volume_info;
 
-    if (directory_path(path, sizeof path, CRASHES_DIRECTORY) != 0 ||
+    if (directory_path(path, sizeof path, CRASH_DIRECTORY) != 0 ||
         fs_statvfs(volume()->mnt_point, &volume_info) != 0 || volume_info.f_frsize == 0u) {
         return STORAGE_PORT_ERR_BIND;
     }
@@ -436,15 +405,26 @@ static char reset_path[RESET_PATH_CAPACITY];
 static struct fs_dirent reset_entry;
 static struct fs_dir_t reset_listing;
 
-/* The path of relative below the root's directory, in reset_path. */
+/* The path of relative below the directory of that number, in reset_path. */
 static int reset_path_of(int root, const char *relative)
 {
-    const char *name = root == STORAGE_PORT_APP_ROOT       ? APP_DIRECTORY
-                       : root == STORAGE_PORT_FILES_ROOT   ? SFTP_DIRECTORY
-                       : root == STORAGE_PORT_LOGS_ROOT    ? LOGS_DIRECTORY
-                       : root == STORAGE_PORT_CRASHES_ROOT ? CRASHES_DIRECTORY
-                                                           : NULL;
+    static const struct {
+        int root;
+        const char *name;
+    } directories[] = {
+        {STORAGE_PORT_APP_ROOT, STATE_DIRECTORY},     {STORAGE_PORT_OLD_APP, "app"},
+        {STORAGE_PORT_FILES_ROOT, UPDATE_DIRECTORY},  {STORAGE_PORT_OLD_SFTP, "sftp"},
+        {STORAGE_PORT_LOGS_ROOT, LOG_DIRECTORY},      {STORAGE_PORT_OLD_LOGS, "logs"},
+        {STORAGE_PORT_CRASHES_ROOT, CRASH_DIRECTORY}, {STORAGE_PORT_OLD_CRASHES, "crashes"},
+    };
+    const char *name = NULL;
     int length = -1;
+
+    for (size_t index = 0; index < sizeof directories / sizeof directories[0]; index++) {
+        if (directories[index].root == root) {
+            name = directories[index].name;
+        }
+    }
 
     if (name == NULL || relative == NULL) {
         return -1;

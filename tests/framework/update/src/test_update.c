@@ -54,7 +54,7 @@
 #define READER_ROLE "read-only"
 #define READER_PASSWORD "jackdaw wyvern xylophone"
 
-#define AREA "files"
+#define AREA "update"
 #define UPDATE_FILE "update.bin"
 #define FOREIGN_FILE "foreign.bin"
 #define NEXT_FILE "next.bin"

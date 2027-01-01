@@ -62,14 +62,14 @@ probe. Off by default; a product may turn it on. No board has shown yet that its
 [file area](capabilities.md#file-area) for the download.
 
 The storage worker begins about 10 seconds after the start, in safe mode too. Each record is two files in the directory
-`crashes`:
+`crash`:
 
 | File | Content |
 |---|---|
 | `crash-<n>.bin` | The record as it was in RAM, for `scripts/crash_dump.py` |
 | `crash-<n>.txt` | The lines that the log shows, for a reader without tools. Its last line is `end` |
 
-A user with `access.manage` downloads them over SFTP from the area `crashes`, which nobody can write. The same user has
+A user with `access.manage` downloads them over SFTP from the area `crash`, which nobody can write. The same user has
 two commands, over serial and SSH:
 
 | Command | What it does |

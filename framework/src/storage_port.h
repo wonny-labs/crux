@@ -8,34 +8,29 @@
  * a Crux composition header: the link joins the two, no include does. This header has no include of
  * its own, so it stays inside the rules of framework/src.
  *
- * Two calls, in this order, once each, from thread context before any other thread calls File:
+ * The Access start calls, in this order, once each, from thread context before any other thread
+ * calls File:
  *
- *   crux_framework_storage_port_mount()  makes the volume available. It does not make File ready.
- *   crux_framework_storage_port_bind()   makes File ready. Until it succeeds, every File call
- * returns CRUX_FILE_ERR_NOT_READY.
- *
- * Web management does not bind the directory "files". It makes the volume available with
- * crux_framework_storage_port_mount() and then calls, once, from thread context:
- *
+ *   crux_framework_storage_port_mount()       makes the volume available. It does not make File
+ * ready, and it creates no directory.
  *   crux_framework_storage_port_store_bind()  creates the two directories of the credential store
  * on the mounted volume and binds them as the File roots STORAGE_PORT_STORE_ROOT_A and
- * STORAGE_PORT_STORE_ROOT_B. It is the only call that makes File ready in that step, and it comes
- * after crux_framework_storage_port_mount().
+ * STORAGE_PORT_STORE_ROOT_B. This makes File ready; until then every File call returns
+ * CRUX_FILE_ERR_NOT_READY.
+ *
+ * The bindings of the other roots come after them, and each creates its own directory.
  *
  * A framework image must not attach the security event file store (<crux/security_event_store.h>)
  * yet: no call here binds a root for it, and a factory reset does not erase its files.
  *
- * A failed call leaves the other state as it was, with one exception: with
- * STORAGE_PORT_FORMAT_ON_FAILED_MOUNT, a call that formatted and mounted the volume and then could
- * not create the directory returns STORAGE_PORT_ERR_LAYOUT with the volume still mounted. A failed
- * bind leaves File unbound, so a later call can succeed. There is no unbind and no second bind.
+ * A failed call leaves the other state as it was. There is no unbind and no second bind.
  */
 
 typedef enum {
     STORAGE_PORT_OK = 0,
     STORAGE_PORT_ERR_MOUNT = -1,  /* the volume did not mount */
     STORAGE_PORT_ERR_FORMAT = -2, /* the volume could not be formatted, or this image cannot */
-    STORAGE_PORT_ERR_LAYOUT = -3, /* the directory that File uses could not be created */
+    STORAGE_PORT_ERR_LAYOUT = -3, /* the directory of a root could not be created */
     STORAGE_PORT_ERR_BIND = -4,   /* File refused the directory (absent, not a directory) */
     STORAGE_PORT_ERR_ALREADY_MOUNTED = -5, /* the volume is already mounted */
     STORAGE_PORT_ERR_ALREADY_BOUND = -6,   /* File is already bound; there is no rebind */
@@ -48,10 +43,9 @@ typedef enum {
     /* Mount what is there. A volume that does not mount stays untouched and the call fails. */
     STORAGE_PORT_KEEP_VOLUME,
     /*
-     * When the mount fails, format the volume and create the directory that File uses. It
-     * destroys a damaged file system, so it is for a volume that holds nothing worth keeping
-     * (a RAM disk, a test). It creates the directory only after a format it ran itself; a volume
-     * that mounts is left as it is. An image without the formatting service, or with
+     * When the mount fails, format the volume and mount it. It destroys a damaged file system, so
+     * it is for a volume that holds nothing worth keeping (a RAM disk, a test). A volume that
+     * mounts is left as it is. An image without the formatting service, or with
      * CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP, cannot use it: it answers STORAGE_PORT_ERR_FORMAT.
      */
     STORAGE_PORT_FORMAT_ON_FAILED_MOUNT,
@@ -72,9 +66,6 @@ storage_port_status_t crux_framework_storage_port_mount(storage_port_policy_t po
  * which may mount after a restart, from a volume that is blank or damaged. */
 int crux_framework_storage_port_last_error(void);
 
-/* Bind the directory "files" of the mounted volume as File's root. */
-storage_port_status_t crux_framework_storage_port_bind(void);
-
 /* The File roots that the credential store of Crux uses: two slots on two directories that do not
  * overlap, as the store requires. The numbers are the product's choice and are given to the store
  * by the composition. */
@@ -84,9 +75,8 @@ storage_port_status_t crux_framework_storage_port_bind(void);
 /*
  * Create the directories "secure-a" and "secure-b" of the mounted volume, if they are not there
  * yet, and bind them as the File roots STORAGE_PORT_STORE_ROOT_A and STORAGE_PORT_STORE_ROOT_B.
- * Neither is the directory that crux_framework_storage_port_bind() uses, and neither contains the
- * other. A failed directory leaves File unbound (STORAGE_PORT_ERR_LAYOUT); a root that File
- * refuses, or one that is already bound, returns STORAGE_PORT_ERR_BIND or
+ * Neither contains the other. A failed directory leaves File unbound (STORAGE_PORT_ERR_LAYOUT); a
+ * root that File refuses, or one that is already bound, returns STORAGE_PORT_ERR_BIND or
  * STORAGE_PORT_ERR_ALREADY_BOUND. There is no unbind and no second bind of a root. A consequence:
  * root A stays bound when root B fails, because there is no unbind, and a second call then answers
  * STORAGE_PORT_ERR_ALREADY_BOUND for root A. The caller treats any failure as the end of the
@@ -94,14 +84,14 @@ storage_port_status_t crux_framework_storage_port_bind(void);
  */
 storage_port_status_t crux_framework_storage_port_store_bind(void);
 
-/* The File root of the application's data (specification section 3.2): the directory "app" of the
+/* The File root of the application's data (specification section 3.2): the directory "state" of the
  * mounted volume. Neither store directory overlaps it. */
 #define STORAGE_PORT_APP_ROOT 3
 
 /*
- * Create the directory "app" of the mounted volume, if it is not there yet, and bind it as the File
- * root STORAGE_PORT_APP_ROOT with a byte limit on its files (specification section 5.4, gap C15):
- * Crux File refuses a write or a create that would take the root above max_bytes with
+ * Create the directory "state" of the mounted volume, if it is not there yet, and bind it as the
+ * File root STORAGE_PORT_APP_ROOT with a byte limit on its files (specification section 5.4, gap
+ * C15): Crux File refuses a write or a create that would take the root above max_bytes with
  * CRUX_FILE_ERR_NO_SPACE, so the application data cannot fill the credential store and the settings
  * file. Same results and rules as crux_framework_storage_port_store_bind(); a max_bytes of zero is
  * STORAGE_PORT_ERR_BIND. The header includes nothing, so the types are the ISO C keywords.
@@ -117,23 +107,23 @@ storage_port_status_t crux_framework_storage_port_app_bind(unsigned long long ma
  */
 storage_port_status_t crux_framework_storage_port_root_full(_Bool *full);
 
-/* The File root of the file area (framework/compose/file_area_start.c): the directory "sftp" of the
- * mounted volume. It overlaps no other root. */
+/* The File root of the file area (framework/compose/file_area_start.c): the directory "update" of
+ * the mounted volume. It overlaps no other root. */
 #define STORAGE_PORT_FILES_ROOT 4
 
 /*
- * Create the directory "sftp" of the mounted volume, if it is not there yet, and bind it as the
+ * Create the directory "update" of the mounted volume, if it is not there yet, and bind it as the
  * File root STORAGE_PORT_FILES_ROOT, with no byte limit of its own: the File service holds the
  * area's limits. Same results and rules as crux_framework_storage_port_store_bind().
  */
 storage_port_status_t crux_framework_storage_port_files_bind(void);
 
-/* The File root of the file log (log_file_start.h): the directory "logs" of the mounted volume. It
+/* The File root of the file log (log_file_start.h): the directory "log" of the mounted volume. It
  * overlaps no other root. */
 #define STORAGE_PORT_LOGS_ROOT 5
 
 /*
- * Create the directory "logs" of the mounted volume, if it is not there yet, and bind it as the
+ * Create the directory "log" of the mounted volume, if it is not there yet, and bind it as the
  * File root STORAGE_PORT_LOGS_ROOT with a byte limit that holds this number of files of this size,
  * each rounded up to the volume's allocation unit. Same results and rules as
  * crux_framework_storage_port_store_bind(); a volume that does not give its allocation unit is
@@ -142,12 +132,12 @@ storage_port_status_t crux_framework_storage_port_files_bind(void);
 storage_port_status_t crux_framework_storage_port_logs_bind(unsigned long files,
                                                             unsigned long file_bytes);
 
-/* The File root of the crash records (crash_store.h): the directory "crashes" of the mounted
+/* The File root of the crash records (crash_store.h): the directory "crash" of the mounted
  * volume. It overlaps no other root. */
 #define STORAGE_PORT_CRASHES_ROOT 6
 
 /*
- * Create the directory "crashes" of the mounted volume, if it is not there yet, and bind it as the
+ * Create the directory "crash" of the mounted volume, if it is not there yet, and bind it as the
  * File root STORAGE_PORT_CRASHES_ROOT with a byte limit that holds this number of records: one file
  * of record_bytes and one of text_bytes each, rounded up to the volume's allocation unit. Same
  * results and rules as crux_framework_storage_port_logs_bind().
@@ -168,18 +158,27 @@ unsigned long long crux_framework_crashes_limit(void);
 storage_port_status_t crux_framework_storage_port_volume_fits(unsigned long long other_bytes,
                                                               _Bool *fit);
 
+/* The directories "app", "sftp", "logs" and "crashes", which images used before the names of today.
+ * No start creates, binds or reads them. A factory reset empties them, so that a device that was
+ * updated hands nothing on. The numbers are for the two calls below only and are no File roots. */
+#define STORAGE_PORT_OLD_APP 101
+#define STORAGE_PORT_OLD_SFTP 102
+#define STORAGE_PORT_OLD_LOGS 103
+#define STORAGE_PORT_OLD_CRASHES 104
+
 /*
  * The two calls of a factory reset (root_clear.h). They work on the directory of
- * STORAGE_PORT_APP_ROOT ("app"), STORAGE_PORT_FILES_ROOT ("sftp"), STORAGE_PORT_LOGS_ROOT ("logs")
- * or STORAGE_PORT_CRASHES_ROOT ("crashes") with the file system's own calls, not with Crux File, so
- * they see every entry of any type and any name; a Crux File listing shows only regular files whose
- * names it can decode. They bind nothing, create nothing and need no File root to be bound.
- * relative is a path below that directory, with "/" between names, and "" for the directory itself.
- * The file systems that Crux File supports have no symbolic links, so no path leads out of the
- * directory through a link. No File handle may write to any of them once the reset has started: the
- * framework refuses the reset while the application runs, and stops SSH, the file log and the crash
- * record store first. They keep their state in static storage and are not reentrant: the factory
- * reset, on the reboot thread, is their only caller.
+ * STORAGE_PORT_APP_ROOT ("state"), STORAGE_PORT_FILES_ROOT ("update"), STORAGE_PORT_LOGS_ROOT
+ * ("log") or STORAGE_PORT_CRASHES_ROOT ("crash"), or on one of the old directories above, with the
+ * file system's own calls, not with Crux File, so they see every entry of any type and any name; a
+ * Crux File listing shows only regular files whose names it can decode. They bind nothing, create
+ * nothing and need no File root to be bound. relative is a path below that directory, with "/"
+ * between names, and "" for the directory itself. The file systems that Crux File supports have no
+ * symbolic links, so no path leads out of the directory through a link. No File handle may write to
+ * any of them once the reset has started: the framework refuses the reset while the application
+ * runs, and stops SSH, the file log and the crash record store first. They keep their state in
+ * static storage and are not reentrant: the factory reset, on the reboot thread, is their only
+ * caller.
  *
  * first_entry: the first entry of the directory at relative, "." and ".." left out. It writes the
  * entry's name into name (capacity bytes) and whether it is a directory, or sets *end when the

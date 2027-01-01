@@ -40,7 +40,7 @@
 
 #define USER "operator"
 #define READER "reader"
-#define AREA "crashes"
+#define AREA "crash"
 
 /* The passwords of this test application. None has a meaning outside it. */
 #define USER_PASSWORD "crash scenario password"

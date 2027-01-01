@@ -3,10 +3,11 @@
 #define ROOT_CLEAR_H
 
 /*
- * The factory reset of one root's directory: the application data root ("app"), the file area's
- * root ("sftp"), the file log's root ("logs") and the root of the crash records ("crashes"). Plain
- * C over the storage port's two native reset calls (storage_port.h), so that a host test can run it
- * against a fake port. The composition zone calls it (access_start.c).
+ * The factory reset of one root's directory: the application data root ("state"), the file area's
+ * root ("update"), the file log's root ("log"), the root of the crash records ("crash"), and the
+ * four directories that held the same data under their old names. Plain C over the storage port's
+ * two native reset calls (storage_port.h), so that a host test can run it against a fake port. The
+ * composition zone calls it (access_start.c).
  */
 
 #include <stdbool.h>
@@ -23,7 +24,8 @@
 
 /*
  * Remove every entry below the directory of root, STORAGE_PORT_APP_ROOT, STORAGE_PORT_FILES_ROOT,
- * STORAGE_PORT_LOGS_ROOT or STORAGE_PORT_CRASHES_ROOT, and leave the directory itself. The walk
+ * STORAGE_PORT_LOGS_ROOT, STORAGE_PORT_CRASHES_ROOT or one of the old directories
+ * (STORAGE_PORT_OLD_APP and the three after it), and leave the directory itself. The walk
  * lists each directory again after every removal and goes into a subdirectory before it removes it,
  * with one path buffer and no recursion; names come only from the listing, and a name that is
  * empty, "." or "..", or holds a "/" stops the walk, so it never leaves the directory. True when

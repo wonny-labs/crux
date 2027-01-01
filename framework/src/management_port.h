@@ -210,16 +210,17 @@ bool crux_framework_mgmt_port_presence_known(void);
  * the framework's reboot thread just before the reset, once the application has stopped and, in an
  * image with SSH, after the framework has stopped SSH: end saving for this boot
  * (configuration_close.h), so that no open session or worker writes a setting back; then remove
- * every entry, of any type and any name, below the directories "app" (application data), "sftp"
- * (file area), "logs" (log files) and "crashes" (crash records), in every image with Access and
- * also when this image did not bind those roots; the framework has stopped writing the last two
+ * every entry, of any type and any name, below the directories "state" (application data), "update"
+ * (file area), "log" (log files) and "crash" (crash records), and below "app", "sftp", "logs" and
+ * "crashes", where older images kept the same data, in every image with Access and also when this
+ * image did not bind those roots; the framework has stopped writing log files and crash records
  * before this call (root_clear.h, crux_framework_root_reset()), then the settings file (its
  * temporary first), then erase the accounts of the credential store and keep the device identity
  * (crux_credential_erase_accounts()). A directory that does not empty, such as one with an entry
- * the file system refuses to remove, or one that cannot be read, such as a file named "sftp", fails
- * the reset before the erase. No security event is persisted (gap C17), so none is removed. The
- * erase comes last, because it reopens first-account setup; a reset before it leaves the accounts
- * in place, and the operator repeats the factory reset until it succeeds. Returns
+ * the file system refuses to remove, or one that cannot be read, such as a file named "update",
+ * fails the reset before the erase. No security event is persisted (gap C17), so none is removed.
+ * The erase comes last, because it reopens first-account setup; a reset before it leaves the
+ * accounts in place, and the operator repeats the factory reset until it succeeds. Returns
  * MANAGEMENT_PORT_OK, MANAGEMENT_PORT_ERR_STORAGE when an entry could not be removed (nothing was
  * erased), MANAGEMENT_PORT_ERR_STEP_FAILED when saving did not end (nothing was removed) or the
  * erase failed, or MANAGEMENT_PORT_ERR_NOT_READY before the core part.

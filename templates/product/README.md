@@ -122,7 +122,7 @@ The default build has no SSH. Two build options add it, and each takes a whole c
 | Wolf modules, GPL-3.0-or-later or commercial | wolfSSL, wolfSSH | wolfSSL, wolfSSH, wolfPSA |
 | State | Experimental: not for a product that ships. Run on `native_sim`. It has no board build and no board run | A development configuration, run on the RT1060-EVKB ([readiness table](https://github.com/wonny-labs/crux/blob/main/docs/component-readiness.md#readiness-table)) |
 
-With either one the framework starts the Crux SSH server after the serial command line, with the command line over SSH and an SFTP area named `files` (`CONFIG_CRUX_FRAMEWORK_SSH`).
+With either one the framework starts the Crux SSH server after the serial command line, with the command line over SSH and an SFTP area named `update` (`CONFIG_CRUX_FRAMEWORK_SSH`).
 [SSH and SFTP](https://github.com/wonny-labs/crux/blob/main/docs/framework/capabilities.md#ssh-and-sftp) says which role may do what, which commands an SSH session has, and the limits of the area; [Factory reset](https://github.com/wonny-labs/crux/blob/main/docs/framework/capabilities.md#factory-reset) says what a factory reset removes.
 
 - **Licence.** wolfSSL, wolfPSA and wolfSSH are GPL-3.0-or-later or commercial. An image that links them is under GPL-3.0-or-later unless the product holds a commercial licence for each one that it links. Decide this before you ship.
@@ -178,7 +178,7 @@ Another board needs:
 3. From your computer run `ssh operator@<device-address> help`. Accept the host key only if the fingerprint that the client shows equals the one in the log. Then type the password.
 4. `ssh operator@<device-address>` opens a shell, and `logout` ends it.
 5. For a key login, run `ssh-keygen -t ed25519 -f operator-key` on your computer. On the console, or in an SSH shell, type `account key add operator ssh-ed25519 <base64>`, where `<base64>` is the second field of `operator-key.pub`. Then `ssh -i operator-key operator@<device-address>`.
-6. To move files, run `sftp operator@<device-address>`, then `put update.bin /files/update.bin`, `ls -l /files` or `get /files/update.bin copy.bin`.
+6. To move files, run `sftp operator@<device-address>`, then `put update.bin /update/update.bin`, `ls -l /update` or `get /update/update.bin copy.bin`.
 
 On `native_sim`, Crux's scenarios cover the password login, `help`, SFTP upload and download and, for `wolf_ssh`, the listing and the download of a log file. Only the one for `web_ssh` covers the key login.
 
@@ -215,17 +215,17 @@ A reset or power cycle removes the account, the host key and all files. After ea
 9. At `sftp>` type these commands. Expected: `up.bin` with 30000 bytes in the list.
 
    ```text
-   put up.bin /files/up.bin
-   ls -l /files
-   get /files/up.bin down.bin
+   put up.bin /update/up.bin
+   ls -l /update
+   get /update/up.bin down.bin
    ```
 
 10. Wait one minute after the start, then download the log files. Expected: at least one file `log-<10 digits>.log`.
 
     ```text
-    ls -l /logs
-    get /logs/*.log
-    put up.bin /logs/up.bin
+    ls -l /log
+    get /log/*.log
+    put up.bin /log/up.bin
     bye
     ```
 
