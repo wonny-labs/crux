@@ -76,7 +76,7 @@ CLANG_TIDY=clang-tidy-18 python3 scripts/framework/analyze_host.py
 For the Zephyr builds and the Twister runs, [CI is the reference](#ci-as-the-reference).
 The checks are the framework jobs of [`scripts/ci/checks.toml`](../../scripts/ci/checks.toml), the one map file of Crux CI: the jobs whose names start with `framework-` ([framework jobs](../ci.md#framework-jobs)).
 A workflow installs runner packages with [`scripts/ci/apt-install.sh`](../../scripts/ci/apt-install.sh), which reads only the Ubuntu archive, so a third-party source of the runner image cannot fail the job.
-On GitHub the jobs of [`.github/workflows/framework.yml`](../../.github/workflows/framework.yml), and on Jenkins the stages named `framework-*` of the root [`Jenkinsfile`](../../Jenkinsfile), only set up a runner and call `scripts/ci/run-tier.sh` with the map file job ([CI tiers](#ci-tiers)). No Jenkins run of them is recorded yet.
+On GitHub the jobs of [`.github/workflows/framework.yml`](../../.github/workflows/framework.yml), and on Jenkins the stages named `framework-*` of the root [`Jenkinsfile`](../../Jenkinsfile), only set up a runner and call `scripts/ci/run-tier.sh` with the map file job ([CI tiers](#ci-tiers)).
 
 | Jobs | Checks | When |
 |---|---|---|
@@ -103,8 +103,7 @@ repository's own files show:
   the same conditions as the one before it.
 - A local environment differs, for example in the compiler ([adding-a-capability.md](adding-a-capability.md)).
   CI covers only x86_64 Ubuntu, and so does the job that runs the [Dev Container](getting-started.md#dev-container).
-  Arm64 hosts have no test beyond one set-up of the virtual environment in an arm64 `ubuntu:24.04` container
-  ([arm64 hosts](../build.md#development-environment)), WSL2 hosts have none, and nobody has run the Dev Container on WSL2.
+  It does not cover [arm64 hosts](../build.md#development-environment) or WSL2 hosts.
 - A Zephyr workspace is large. `west update` and the SDK install take a long time and a lot of disk (see
   [What you need first](native-setup.md#what-you-need-first)), so a local build is optional.
 

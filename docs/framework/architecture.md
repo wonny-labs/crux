@@ -142,6 +142,19 @@ The fixture application of `tests/framework/fixture` and the scenarios `tests/fr
 
 ### Health supervision
 
+The supervisor thread collects the progress of the device and decides whether to feed the hardware watchdog:
+
+```mermaid
+flowchart LR
+    step["Startup step<br/>with its deadline"] --> supervisor
+    channels["Task watchdog channels<br/>framework, Crux service and application threads"] --> supervisor
+    progress["Progress of time synchronisation and SSH"] --> supervisor
+    supervisor["Supervisor thread"]
+    supervisor -->|"all in time"| feed["Feed the hardware watchdog"]
+    supervisor -->|"step late or channel expired"| hang["Reaction to a hang"]
+    supervisor -->|"no progress"| alarm["Alarm"]
+```
+
 The rules are portable C with host tests in `framework/src`.
 The threads, the task watchdog, the retained region and the fatal error handler are in `framework/ports/zephyr`.
 
@@ -156,7 +169,7 @@ The threads, the task watchdog, the retained region and the fatal error handler 
 | Crash record | `crash_record.c`, `crash_store.c`, `crash_zephyr.c` | [5.1](design/framework-spec.md#51-retained-region-and-reset-classification-d4) |
 | Status items and commands | `supervision_start.c` and, for the record of the commands, `supervision_record.c`, both in `framework/compose` | [capabilities](capabilities.md#health-supervision) |
 
-Which reset cause the board reports and whether the retained region survives its resets are board facts that no board check has shown; [specification section 5.6](design/framework-spec.md#56-board-facts) says what one board has shown.
+Limit: which reset cause the board reports, and whether the retained region survives each kind of reset, are board facts that no board check has established ([specification section 5.6](design/framework-spec.md#56-board-facts)).
 
 ### Trees and image
 
@@ -238,21 +251,21 @@ answer; no other thread of this repository runs.
 | supervisor | `framework/ports/zephyr/supervisor_zephyr.c` | 7 | 3072 bytes | Feeds the Crux System watchdog while the current step is within its deadline and no task watchdog channel has expired. |
 | application | `framework/ports/zephyr/app_zephyr.c` | 8 | `CONFIG_CRUX_FRAMEWORK_APP_THREAD_STACK`: 4096 bytes by default | Calls the application's `init`, `start` and `stop`; the base image has no application. |
 | time synchronisation | `framework/ports/zephyr/time_sync_zephyr.c`, through `crux_framework_time_sync_port_start()` | 10 | `CONFIG_CRUX_FRAMEWORK_TIME_STACK`: 8192 bytes by default | Waits 5 seconds, then queries the SNTP server once and again after every `CONFIG_CRUX_FRAMEWORK_TIME_INTERVAL_S` seconds (600 by default); the policy decides whether the answer sets the Crux Time realtime clock. No task watchdog channel; a hang raises an alarm. |
-| storage worker | `framework/ports/zephyr/storage_worker_zephyr.c` | 10 | 2048 bytes; 4096 bytes with `CONFIG_CRUX_FRAMEWORK_CRASH_DUMP_STORE`. Not measured on a target | Checks the size of the application data and [stores a crash record](crash-dump.md#store-the-record-as-files), off the other threads. |
-| reboot | `framework/ports/zephyr/reboot_zephyr.c` | 12 | `CRUX_THREAD_STACK_BYTES` of Crux, the stack of the threads that save: 8192 bytes by default with the web session or the serial console, else 4096 | Carries out a planned reset through Crux Reboot. A factory reset stops SSH, saves the changed settings one last time and removes the files here. With `CONFIG_CRUX_FRAMEWORK_UPDATE_HEALTH_CONFIRM` it also runs the [health check of a new image](capabilities.md#health-check-of-a-new-image) and the reset at the trial deadline, and the build refuses a stack below 8192 bytes. With `CONFIG_CRUX_FRAMEWORK_ALARM_RESET` it carries out the [reset after a lasting alarm](capabilities.md#reset-after-a-lasting-alarm). Its stack use is not measured on a target. |
-| web session worker, web management worker, security event drain | Crux services, started by the composition zone | 11 (`tests/framework/fixture/image/conf/base.conf`) | `CRUX_THREAD_STACK_BYTES` of Crux, 8192 by default with the web session | Verify a login (password hashing), run a configuration save, write security events to Logging. Starting values, not measured. |
+| storage worker | `framework/ports/zephyr/storage_worker_zephyr.c` | 10 | 2048 bytes; 4096 bytes with `CONFIG_CRUX_FRAMEWORK_CRASH_DUMP_STORE` | Checks the size of the application data and [stores a crash record](crash-dump.md#store-the-record-as-files), off the other threads. |
+| reboot | `framework/ports/zephyr/reboot_zephyr.c` | 12 | `CRUX_THREAD_STACK_BYTES` of Crux, the stack of the threads that save: 8192 bytes by default with the web session or the serial console, else 4096 | Carries out a planned reset through Crux Reboot. A factory reset stops SSH, saves the changed settings one last time and removes the files here. With `CONFIG_CRUX_FRAMEWORK_UPDATE_HEALTH_CONFIRM` it also runs the [health check of a new image](capabilities.md#health-check-of-a-new-image) and the reset at the trial deadline, and the build refuses a stack below 8192 bytes. With `CONFIG_CRUX_FRAMEWORK_ALARM_RESET` it carries out the [reset after a lasting alarm](capabilities.md#reset-after-a-lasting-alarm). |
+| web session worker, web management worker, security event drain | Crux services, started by the composition zone | 11 (`tests/framework/fixture/image/conf/base.conf`) | `CRUX_THREAD_STACK_BYTES` of Crux, 8192 by default with the web session | Verify a login (password hashing), run a configuration save, write security events to Logging. |
 | serial console | Crux, started by `framework/compose/cli_start.c` | 11 (`CONFIG_CRUX_CLI_CONSOLE_PRIORITY`) | Crux's default | Reads the UART of `crux-serial0` and runs the login and the commands. |
-| network settings worker, not in the base image | Crux, started by `framework/src/network_settings_start.c` | 11 (`CONFIG_CRUX_NETWORK_SETTINGS_WORKER_PRIORITY`, the default with `CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS`) | `CRUX_THREAD_STACK_BYTES` of Crux | Saves a changed network address. Not measured. |
-| SSH listener and connection workers, only with SSH | Crux, started by `framework/compose/ssh_start.c` | the lowest application priority, unless `CONFIG_CRUX_SSH_LISTENER_PRIORITY` or `CONFIG_CRUX_SSH_WORKER_PRIORITY` is set | `CONFIG_CRUX_SSH_LISTENER_STACK_BYTES`: 4096 bytes by default; `CONFIG_CRUX_SSH_WORKER_STACK_BYTES`: 16384 bytes by default for each of up to `CONFIG_CRUX_SSH_MAX_CONNECTIONS` (4) workers | Accept connections and serve SSH and SFTP sessions. No task watchdog channel; a hang raises an alarm. Not measured on a target. |
-| file log, only with `CONFIG_CRUX_LOG_FILE` | Crux, when the kernel starts | 13 (`CONFIG_CRUX_LOG_FILE_PRIORITY`) | `CONFIG_CRUX_LOG_FILE_STACK_BYTES`: 4096 bytes by default | Writes the log lines to the [log files](capabilities.md#log-files). No task watchdog channel. Not measured on a target. |
+| network settings worker, not in the base image | Crux, started by `framework/src/network_settings_start.c` | 11 (`CONFIG_CRUX_NETWORK_SETTINGS_WORKER_PRIORITY`, the default with `CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS`) | `CRUX_THREAD_STACK_BYTES` of Crux | Saves a changed network address. |
+| SSH listener and connection workers, only with SSH | Crux, started by `framework/compose/ssh_start.c` | the lowest application priority, unless `CONFIG_CRUX_SSH_LISTENER_PRIORITY` or `CONFIG_CRUX_SSH_WORKER_PRIORITY` is set | `CONFIG_CRUX_SSH_LISTENER_STACK_BYTES`: 4096 bytes by default; `CONFIG_CRUX_SSH_WORKER_STACK_BYTES`: 16384 bytes by default for each of up to `CONFIG_CRUX_SSH_MAX_CONNECTIONS` (4) workers | Accept connections and serve SSH and SFTP sessions. No task watchdog channel; a hang raises an alarm. |
+| file log, only with `CONFIG_CRUX_LOG_FILE` | Crux, when the kernel starts | 13 (`CONFIG_CRUX_LOG_FILE_PRIORITY`) | `CONFIG_CRUX_LOG_FILE_STACK_BYTES`: 4096 bytes by default | Writes the log lines to the [log files](capabilities.md#log-files). No task watchdog channel. |
 | network receive | Zephyr | -1, cooperative; 13 with `CONFIG_CRUX_NETIF_RECEIVE_LIMIT` ([receive limit](../networking-contract.md#receive-limit)) | `CONFIG_NET_RX_STACK_SIZE` | Runs the network stack for each received frame. |
-| HTTP server | Zephyr | as Zephyr sets it; 14 with `CONFIG_CRUX_NETIF_RECEIVE_LIMIT` | `CONFIG_HTTP_SERVER_STACK_SIZE`: 16384 bytes | Accepts connections, runs each TLS handshake inside accept and serves requests. Not measured. |
+| HTTP server | Zephyr | as Zephyr sets it; 14 with `CONFIG_CRUX_NETIF_RECEIVE_LIMIT` | `CONFIG_HTTP_SERVER_STACK_SIZE`: 16384 bytes | Accepts connections, runs each TLS handshake inside accept and serves requests. |
 | log processing | Zephyr, deferred logging | 14 | 2048 bytes | Writes the log lines to LPUART1 at 115200 baud. |
 
 Priority numbers are Zephyr's, where a lower number is a higher priority. The watchdog is hardware (WDOG1 on this
 board), not a thread. The numbers come from `tests/framework/fixture/image/conf/base.conf`, the sources of `framework/ports/zephyr` and `framework/Kconfig`.
-The stack sizes are declared values; the status service shows the thread with the least unused stack.
-No board measurement of stack use exists.
+The stack sizes are starting values without a board measurement of stack use, so a product checks them on its board;
+the status service shows the thread with the least unused stack.
 
 On `native_sim` the scenarios in `tests/framework` are Zephyr applications that build the framework from the module
 through the fixture application or the base configuration. They do not boot the board image.

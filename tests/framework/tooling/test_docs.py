@@ -253,7 +253,8 @@ class CiEvidenceRationale(unittest.TestCase):
             self.assertNotIn(phrase, section)
 
     def test_the_section_agrees_with_getting_started_about_the_supported_route(self):
-        self.assertIn("nobody has run the Dev Container on WSL2", self.section())
+        # Changed fact: the J-Link guide records runs of the Dev Container on WSL2. The limit is that CI does not cover it.
+        self.assertRegex(self.section(), r"CI covers only x86_64 Ubuntu.*It does not cover \[arm64 hosts\]\([^)]*\) or WSL2 hosts")
         # Getting started names one supported route and does not describe a route that was not run.
         self.assertIn("x86_64 Linux machine with Docker Engine. This is the supported route",
                       text("docs/framework/getting-started.md"))
