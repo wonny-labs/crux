@@ -78,6 +78,7 @@ static const management_policy_t *accepted(const crux_app_access_t *product)
 }
 
 /* One role with this name and the reading permissions. */
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): a swap makes the check fail.
 static void name_refused(const char *name, const char *reason)
 {
     const crux_access_role_t roles[] = {{name, reading, COUNT(reading)}};
@@ -87,6 +88,7 @@ static void name_refused(const char *name, const char *reason)
 }
 
 /* One role that reads the status and holds this permission. */
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): a swap makes the check fail.
 static void permission_refused(const char *permission, const char *reason)
 {
     const char *const list[] = {CRUX_MGMT_STATUS_PERMISSION_READ, permission};
@@ -97,6 +99,7 @@ static void permission_refused(const char *permission, const char *reason)
 }
 
 /* A table without roles that declares this permission. */
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): a swap makes the check fail.
 static void declared_refused(const char *permission, const char *reason)
 {
     const char *const list[] = {"product.recipe", permission};

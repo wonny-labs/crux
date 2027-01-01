@@ -29,7 +29,10 @@ static size_t bounded_length(const char *text, size_t maximum)
 /* ASCII only, whatever the locale. */
 static char lower(char character)
 {
-    return character >= 'A' && character <= 'Z' ? (char)(character - 'A' + 'a') : character;
+    if (character < 'A' || character > 'Z') {
+        return character;
+    }
+    return (char)(character + ('a' - 'A'));
 }
 
 static bool same_name(const char *left, const char *right)
