@@ -111,7 +111,7 @@ class InputImage:
         folder = tempfile.TemporaryDirectory(prefix="crux-hab-check-input-")
         testcase.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
-        self.path = self.folder / "mcuboot.emmc.bin"
+        self.path = self.folder / "mcuboot.bootable.bin"
         self.path.write_bytes(shared.zephyr_image(medium))
 
 
@@ -229,7 +229,7 @@ class Inputs(unittest.TestCase):
 
     def test_a_missing_image_is_exit_2(self):
         fake = FakeTools()
-        code, _, err = run(["/nonexistent/mcuboot.emmc.bin", "--medium", "emmc"], fake=fake)
+        code, _, err = run(["/nonexistent/mcuboot.bootable.bin", "--medium", "emmc"], fake=fake)
         self.assertEqual(2, code)
         self.assertEqual([], fake.calls)
         self.assertIn("image=", err)

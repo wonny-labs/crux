@@ -91,10 +91,10 @@ west build --sysbuild -b 'mimxrt1060_evk@B//qspi' <app> -d <build> -- \
   -D<image>_EXTRA_CONF_FILE=<files>/app.conf \
   -D<image>_EXTRA_DTC_OVERLAY_FILE=<files>/app.overlay
 python3 <crux>/zephyr/boot/make_emmc_boot_image.py make <build>/mcuboot/zephyr/zephyr.bin \
-  --config <build>/mcuboot/zephyr/.config -o <build>/mcuboot.emmc.bin [--max-size <bytes>]
+  --config <build>/mcuboot/zephyr/.config -o <build>/mcuboot.bootable.bin [--max-size <bytes>]
 python3 <crux>/zephyr/boot/make_emmc_boot_image.py layout \
   --mcuboot-config <build>/mcuboot/zephyr/.config --app-config <build>/<image>/zephyr/.config \
-  --image <build>/mcuboot.emmc.bin
+  --image <build>/mcuboot.bootable.bin
 python3 <crux>/zephyr/boot/make_emmc_boot_image.py confirm <build>/<image>/zephyr/zephyr.signed.bin \
   --slot-size 0x300000 -o <build>/<image>/zephyr/zephyr.signed.confirmed.bin
 ```

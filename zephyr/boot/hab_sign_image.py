@@ -15,7 +15,7 @@ keys creates a throwaway HAB PKI tree (four SRKs, with CSF and IMG keys) and its
 folder outside every Git work tree. It prints paths only, never key material.
 
 sign takes the unsigned image as the build writes it: the NOR MCUboot zephyr.bin (FCB at 0, IVT at
-0x1000), or the eMMC mcuboot.emmc.bin from make_emmc_boot_image.py (IVT at 0x400). It keeps the
+0x1000), or the eMMC mcuboot.bootable.bin from make_emmc_boot_image.py (IVT at 0x400). It keeps the
 bytes before the IVT, passes the image's DCD and the payload after the header area to `nxpimage hab
 export`, and writes the prefix followed by the HAB container. It refuses an image that already has a
 CSF, or whose header area holds bytes other than the IVT, boot data, DCD and fill, which signing would

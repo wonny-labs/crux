@@ -5,7 +5,7 @@
   check-hab-signing.py <unsigned image> --medium {nor,emmc} [--max-size <bytes> | --mcuboot-config <.config>]
 
 The image is the unsigned first-stage image as the build writes it: the NOR zephyr.bin, or the eMMC
-mcuboot.emmc.bin of zephyr/boot/make_emmc_boot_image.py. The check runs the repository's own tools, as
+mcuboot.bootable.bin of zephyr/boot/make_emmc_boot_image.py. The check runs the repository's own tools, as
 docs/boot-hab-signing.md describes them, in a private temporary folder outside the repository, and
 deletes the folder on every exit:
 
