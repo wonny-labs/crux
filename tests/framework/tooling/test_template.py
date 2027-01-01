@@ -26,6 +26,7 @@ TEMPLATE = ROOT / "templates" / "product"
 APP = TEMPLATE / "app"
 BOARDS = APP / "boards"
 REFERENCE = "mimxrt1060_evk_mimxrt1062_qspi"
+SSH_SUFFIXES = ("wolf_ssh", "web_ssh")
 
 
 def assignments(path):
@@ -75,11 +76,12 @@ class Layout(unittest.TestCase):
         allowed = set(zephyr_board_names("native_sim", "native/64")) | set(
             zephyr_board_names("mimxrt1060_evk", "mimxrt1062/qspi", "B"))
         self.assertNotIn("native_sim", allowed)
-        # The SSH build's file suffix, wolf_ssh (README.md, "Serve SSH and SFTP"): Zephyr takes
-        # boards/<name>_wolf_ssh.conf in its place with -DFILE_SUFFIX=wolf_ssh, and only then
+        # The file suffixes of the SSH builds (README.md, "Serve SSH and SFTP"): Zephyr takes
+        # boards/<name>_<suffix>.conf in its place with -DFILE_SUFFIX=<suffix>, and only then
         # (zephyr_file_suffix() of Zephyr's cmake/modules/extensions.cmake).
-        self.assertTrue((BOARDS.parent / "prj_wolf_ssh.conf").is_file())
-        allowed |= {f"{name}_wolf_ssh" for name in allowed}
+        for suffix in SSH_SUFFIXES:
+            self.assertTrue((BOARDS.parent / f"prj_{suffix}.conf").is_file(), suffix)
+        allowed |= {f"{name}_{suffix}" for name in allowed for suffix in SSH_SUFFIXES}
         files = sorted(BOARDS.iterdir())
         self.assertTrue(files)
         for path in files:
@@ -191,10 +193,10 @@ class Configuration(unittest.TestCase):
     def test_no_symbol_is_set_in_prj_conf_and_again_in_a_board_file(self):
         common = set(assignments(APP / "prj.conf"))
         for path in sorted(BOARDS.glob("*.conf")):
-            # The SSH build of the reference board shares one UART (test_framework_ssh.py), so it turns
-            # off two symbols of every other build. Zephyr never merges that file with prj.conf.
+            # The SSH builds of the reference board share one UART (test_framework_ssh.py), so they turn
+            # off two symbols of every other build. Zephyr never merges those files with prj.conf.
             replaced = ({"CONFIG_LOG_BACKEND_UART", "CONFIG_UART_CONSOLE"}
-                        if path.name == f"{REFERENCE}_wolf_ssh.conf" else set())
+                        if path.stem in {f"{REFERENCE}_{suffix}" for suffix in SSH_SUFFIXES} else set())
             with self.subTest(board=path.name):
                 self.assertEqual(replaced, common & set(assignments(path)))
 

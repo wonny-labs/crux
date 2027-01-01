@@ -598,8 +598,9 @@ Wolf profile only. A product builds it as [the template says](../../templates/pr
   leaves SSH off. That option (`CONFIG_CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY`) needs web management, so an image
   with both is on the profile of the next point.
 - **SSH beside web management.** Experimental, on Mbed TLS with wolfCrypt for SSH ([ADR-0034](../decisions/0034-mbed-tls-with-wolfcrypt-for-ssh.md)).
-  Its first start makes an ECDSA P-256 host key, where the Wolf profile makes Ed25519. The application template has no
-  variant for it yet.
+  Its first start makes an ECDSA P-256 host key, where the Wolf profile makes Ed25519. The build option
+  `-DFILE_SUFFIX=web_ssh` of the application template selects it, with sizes for the
+  [shared key slots and the heaps](../../templates/product/README.md#https-and-ssh-in-one-image).
 - **Commands.** An SSH session has the built-in commands of Crux and, with [network settings](#network-address), `network show` and `network set`. Of the framework's own commands, only
   those of the [log files](#log-files) and of the [stored crash records](crash-dump.md#store-the-record-as-files)
   (`crash list`, `crash clear`) run over SSH. A product command runs over SSH only with `CONFIG_CRUX_FRAMEWORK_APP_COMMANDS_SSH`.
@@ -607,7 +608,8 @@ Wolf profile only. A product builds it as [the template says](../../templates/pr
   (area `logs`) and the stored crash records (area `crashes`, for `access.manage` only). An area has no subdirectories over
   SFTP, and a path of 256 bytes or more ends the connection ([SFTP design](../sftp-design.md)).
 
-The scenario `tests/framework/ssh` runs SSH on `native_sim`; no CI job runs it. Status:
+On `native_sim`, `tests/framework/ssh` runs SSH on the Wolf profile, and `scripts/test-template-web-ssh.sh` runs SSH
+beside web management; no CI job runs either. Status:
 [readiness table](../component-readiness.md#readiness-table).
 
 ## Update commands

@@ -6,7 +6,7 @@ It adds no behaviour and no decision.
 The evidence behind each part, the security assumptions, the clients and browsers that ran, what CI covers and the open decisions are in the [secure management review guide](secure-management-review.md), which is also the page for reviewing the security model.
 The page is not re-verified with every change: the authoritative state is the code and the CI at the revision you use.
 
-This guide composes the services yourself (ADR-0004 Route A, which [ADR-0032](decisions/0032-one-repository-for-crux-and-its-framework.md) M5 keeps); the optional [framework](framework/README.md) composes them for a product in its base image. It can also start SSH and SFTP, which the application template leaves off unless the product builds the Wolf profile variant: [Serve SSH and SFTP](../templates/product/README.md#serve-ssh-and-sftp).
+This guide composes the services yourself (ADR-0004 Route A, which [ADR-0032](decisions/0032-one-repository-for-crux-and-its-framework.md) M5 keeps); the optional [framework](framework/README.md) composes them for a product in its base image. It can also start SSH and SFTP, which the application template leaves off unless the product builds one of its two SSH variants: [Serve SSH and SFTP](../templates/product/README.md#serve-ssh-and-sftp).
 
 To check a board on your own bench, use your own board test procedure: none exists in this repository.
 

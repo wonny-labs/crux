@@ -227,7 +227,7 @@ Crux refuses every form of it:
 - Crux change: Crux Access on the Wolf profile, needed for the Wolf HTTPS profile and for SSH. State: Crux `main`. Priority 2.
 - Crux change: an SSH composition interface. State: Crux `main`: `crux::ssh_zephyr` with `<crux/ssh_zephyr.h>`, Experimental ([ADR-0033](../../decisions/0033-ssh-start-as-a-composition-interface.md)). Priority 3.
 - Crux change: web management and SSH in one image. State: Crux `main`, Experimental ([ADR-0034](../../decisions/0034-mbed-tls-with-wolfcrypt-for-ssh.md)). Two TLS stacks in one image stay refused.
-- Interim state: an image on the Wolf profile has SSH and SFTP (`CONFIG_CRUX_FRAMEWORK_SSH`) and no web management. An image with both is Experimental, refuses remote syslog, and has no variant in the application template. Replacement criterion: that profile becomes Supported (ADR-0034 X4), or Crux supports HTTPS on the Wolf profile.
+- Interim state: an image on the Wolf profile has SSH and SFTP (`CONFIG_CRUX_FRAMEWORK_SSH`) and no web management. An image with both is Experimental and refuses remote syslog; the application template builds it with `-DFILE_SUFFIX=web_ssh`. Replacement criterion: that profile becomes Supported (ADR-0034 X4), or Crux supports HTTPS on the Wolf profile.
 
 ## Update
 

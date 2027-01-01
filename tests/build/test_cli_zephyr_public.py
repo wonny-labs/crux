@@ -442,7 +442,8 @@ class Documents(unittest.TestCase):
         images = {path.relative_to(ROOT).as_posix() for folder in ("samples", "templates")
                   for path in (ROOT / folder).rglob("*.conf")
                   if re.search(r"^CONFIG_CRUX_CLI_CONSOLE=y$", path.read_text(), re.MULTILINE)}
-        self.assertEqual({"templates/product/app/prj.conf", "templates/product/app/prj_wolf_ssh.conf"}, images)
+        self.assertEqual({"templates/product/app/prj.conf", "templates/product/app/prj_web_ssh.conf",
+                          "templates/product/app/prj_wolf_ssh.conf"}, images)
         sample = (ROOT / "samples/boards/nxp/mimxrt1060_evk/web_management/src/composition.c").read_text()
         for start in ("crux_security_event_start()", "crux_reboot_start_worker()",
                       "crux_network_settings_start_worker()", "crux_web_session_start_worker()",
