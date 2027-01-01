@@ -766,6 +766,7 @@ class ProcedurePage(unittest.TestCase):
         blocks = (REPO / "docs/boot-hab-signing.md").read_text(encoding="utf-8").split("```")[1::2]
         lines = "".join(blocks).replace("\\\n", " ").splitlines()
         self.signings = [line for line in lines if "hab_sign_image.py sign " in line]
+        self.lines = lines
 
     def test_the_emmc_input_is_the_bootable_image_that_the_tool_names(self):
         inputs = [line.split(" sign ")[1].split()[0] for line in self.signings if "--medium emmc" in line]
@@ -778,6 +779,22 @@ class ProcedurePage(unittest.TestCase):
                    for medium in ("nor", "emmc")}
         self.assertEqual({"nor": {"$OUT/nor/mcuboot.hab-signed.bin"}, "emmc": {"$OUT/emmc/mcuboot.hab-signed.bin"}},
                          outputs)
+
+    def test_extract_overwrites_no_signed_image_and_its_copies_are_the_ones_verified(self):
+        extract = [line for line in self.lines if "make_boot_partition_image.py extract " in line]
+        self.assertEqual(1, len(extract))
+        copies = re.findall(r'--(?:primary|secondary) "([^"]+)"', extract[0])
+        self.assertEqual(2, len(set(copies)))
+        usage = (REPO / "zephyr/boot/make_boot_partition_image.py").read_text(encoding="utf-8")
+        inputs = re.search(r"^  make <([^>]+)> <([^>]+)>", usage, re.MULTILINE).groups()
+        signed = {re.search(r'-o "([^"]+)"', line).group(1) for line in self.signings}
+        signed |= {f"$OUT/emmc/{name}" for name in inputs}
+        self.assertEqual(set(), set(copies) & signed)
+        # extract creates no folder, so the page must, before it.
+        for folder in {copy.rpartition("/")[0] for copy in copies}:
+            self.assertIn(f'mkdir -p "{folder}"', self.lines[:self.lines.index(extract[0])])
+        for copy in copies:
+            self.assertTrue(any(f'hab_verify_image.py "{copy}"' in line for line in self.lines), copy)
 
 
 class ToolOutputGuard(unittest.TestCase):

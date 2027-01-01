@@ -55,7 +55,7 @@ python3 zephyr/boot/hab_sign_image.py sign mcuboot.bootable.bin --medium emmc \
     --keys "$KEYS/rsa3072" --key-size 3072 -o "$OUT/emmc/mcuboot.hab-signed.bin" --max-size <RAM size in bytes>
 ```
 
-`$OUT` is a folder outside every Git work tree. The file name gives neither the medium nor the key size, so write each medium, and a probe image signed with the RSA-2048 set, into its own folder. The signing tool creates the folder and replaces a file of the same name.
+`$OUT` is a folder outside every Git work tree. The file name gives neither the medium nor the key size, so write each medium, and a probe image signed with the RSA-2048 set, into its own folder. The signing tool creates the folder and replaces a file of the same name. For a boot partition with a [secondary copy](boot-emmc-boot-path.md#secondary-copy), sign the two copies as `mcuboot-primary.hab-signed.bin` and `mcuboot-secondary.hab-signed.bin`.
 
 For eMMC, pass the bootloader's RAM size (`CONFIG_SRAM_SIZE` times 1024): the boot ROM copies the whole signed image, CSF included, into that RAM.
 
@@ -153,12 +153,13 @@ python3 zephyr/boot/hab_verify_image.py "$OUT/nor/mcuboot.hab-signed.bin" --medi
 
 Expected: exit 0 and one line that starts with `PASS:` and names the SRK the certificates chain to. Use `--medium emmc` for the eMMC image. The check expects SRK 0; for an image signed with another SRK, pass the same `--srk-index`. An image that selects another SRK than expected fails. On a failure the check prints one line that starts with `FAIL:`, names the failed check and says what to do, and exits 1. Exit 2 means a usage error, an unreadable file or a missing `cryptography` package. `-h` prints the usage and exits 0 without verifying, so a script that wraps the check must require exit 0 and a line that starts with `PASS:`. Do not hand on an image that does not pass.
 
-Check one signed image at a time, as the signing step wrote it. A [boot-partition image](boot-emmc-boot-path.md#secondary-copy) holds two signed copies, so the check refuses it as a whole. Take the copies out and check each one:
+Check one signed image at a time, as the signing step wrote it. A [boot-partition image](boot-emmc-boot-path.md#secondary-copy) holds two signed copies, so the check refuses it as a whole. Take the copies out into a folder of their own, so that they do not replace the signed originals, and check each one:
 
 ```sh
-python3 zephyr/boot/make_boot_partition_image.py extract <boot-partition image> --primary "$OUT/emmc/mcuboot-primary.hab-signed.bin" --secondary "$OUT/emmc/mcuboot-secondary.hab-signed.bin"
-python3 zephyr/boot/hab_verify_image.py "$OUT/emmc/mcuboot-primary.hab-signed.bin" --medium emmc --srk-hash <64 hexadecimal digits>
-python3 zephyr/boot/hab_verify_image.py "$OUT/emmc/mcuboot-secondary.hab-signed.bin" --medium emmc --srk-hash <64 hexadecimal digits>
+mkdir -p "$OUT/emmc/extracted"
+python3 zephyr/boot/make_boot_partition_image.py extract <boot-partition image> --primary "$OUT/emmc/extracted/mcuboot-primary.hab-signed.bin" --secondary "$OUT/emmc/extracted/mcuboot-secondary.hab-signed.bin"
+python3 zephyr/boot/hab_verify_image.py "$OUT/emmc/extracted/mcuboot-primary.hab-signed.bin" --medium emmc --srk-hash <64 hexadecimal digits>
+python3 zephyr/boot/hab_verify_image.py "$OUT/emmc/extracted/mcuboot-secondary.hab-signed.bin" --medium emmc --srk-hash <64 hexadecimal digits>
 ```
 
 Expected: one line that starts with `PASS:` for each copy.
