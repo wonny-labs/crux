@@ -1,7 +1,7 @@
 # Crux
 
 **Crux** is a reusable embedded software platform for firmware products, such as controllers.
-It provides portable C components and platform services with written contracts, and build tooling.
+It provides portable C components and platform services with written contracts, and the tooling to build them.
 Portable code stays apart from environment-specific implementations, which the build selects for the target.
 Zephyr and Linux are its two environments.
 
@@ -11,49 +11,49 @@ Crux is in development, not production-qualified and has no release; [Component 
 
 ## Features
 
-- **A clear rule for where code goes.** OS and hardware facilities, such as threads, queues and buses, use the operating system's own APIs, such as Zephyr's. Platform services use Crux. Product behaviour is plain C in the product's own domain ([Choosing an API](docs/choosing-an-api.md)).
 - **Platform services with written contracts:** typed time and clocks, file storage, configuration, logging, system health and reset, and network status and sockets.
 - **Remote management with access control:** accounts, roles and sessions, security events, HTTPS web management, a command line over serial and SSH, and services for files, configuration, network settings, certificates and reboot.
 - **Boot and update building blocks:** an MCUboot build composition and an image-state interface.
-- **A product starting point:** an application template, board and driver guides, samples, and tests that run on Linux and on Zephyr `native_sim` without hardware.
+- **A product starting point:** an application template, samples, and board and driver guides.
+- **Development without hardware:** tests and samples run on Linux and on Zephyr's simulated board, `native_sim`.
 
-The [architecture overview](docs/architecture.md) describes the public capabilities.
+For threads, queues, devices and buses, a product uses the operating system's own APIs, such as Zephyr's ([Choosing an API](docs/choosing-an-api.md)).
 
 ## Quick start
 
-You need Git, Docker, VS Code with the Dev Containers extension, and 30 to 40 GiB of free disk. [Getting started](docs/getting-started.md) covers native Linux and Windows with WSL2.
+Crux is developed in a Dev Container, on Linux or on Windows with WSL2.
 
-Then follow [the normal path](docs/getting-started.md#the-normal-path): clone the repository; if a proxy re-signs TLS, add your organisation's root CA ([`.devcontainer/certs/`](.devcontainer/certs/README.md)); read the container's USB warning; open the Dev Container and let it set itself up.
-
-Next: choose a path.
+1. Check the [prerequisites](docs/getting-started.md#prerequisites).
+2. Follow [the normal path](docs/getting-started.md#the-normal-path) of Getting started, including its warning about the container's USB access.
+   If a proxy on your network re-signs TLS, add your organisation's root CA ([`.devcontainer/certs/`](.devcontainer/certs/README.md)) before you open the Dev Container.
+3. Choose a path below and run your first sample.
 
 ## Choose a path
 
-Both paths start in the same Dev Container: set it up on [the normal path](docs/getting-started.md#the-normal-path). Take one path, or both.
+Take one path, or both; they share the Dev Container.
 
 | | Zephyr path | Linux path |
 | --- | --- | --- |
-| What you build | Product firmware on Zephyr: samples on `native_sim` without hardware, then on your board | Crux and its samples with CMake on Linux. Today the Linux providers serve development and tests; a Linux product environment is not yet implemented |
-| First success | [Run Hello Crux on `native_sim`](docs/tutorial.md#7-run-hello-crux-on-native_sim): no board is needed; the board is optional and comes later | [Run Hello Crux on Linux](docs/tutorial.md#2-run-hello-crux-on-linux) |
-| Then | [Boards](docs/boards/README.md) and the [Zephyr build](docs/build.md#zephyr-build-and-module-integration) of the build guide | The [Linux build](docs/build.md#linux-host-build) and external CMake applications in the build guide |
-
-The Zephyr path assumes Zephyr basics; the [Zephyr documentation](https://docs.zephyrproject.org/latest/) teaches them.
-[Component readiness](docs/component-readiness.md) says which components each environment has.
+| What you build | Product firmware: samples on `native_sim` first, then on your board | Crux and its samples with CMake, for development and tests. A Linux product environment is not yet implemented |
+| First success | [Run Hello Crux on `native_sim`](docs/tutorial.md#7-run-hello-crux-on-native_sim), without a board | [Run Hello Crux on Linux](docs/tutorial.md#2-run-hello-crux-on-linux) |
+| Then | [Boards](docs/boards/README.md) and the [Zephyr build](docs/build.md#zephyr-build-and-module-integration) | The [Linux build](docs/build.md#linux-host-build) |
+| You should know | Zephyr basics, from the [Zephyr documentation](https://docs.zephyrproject.org/latest/) | C and CMake |
 
 ## Documentation
 
+The [documentation map](docs/README.md) lists every page by role and task. The most used ones:
+
 | You want to | Read |
 | --- | --- |
-| Run your first builds and samples | [Tutorial: your first build and sample](docs/tutorial.md) and [Samples](samples/README.md) |
-| Find your way around the repository | [Repository layout](docs/architecture.md#repository-layout) |
-| Understand the layers and ownership | [Architecture overview](docs/architecture.md) and [Choosing an API](docs/choosing-an-api.md) |
-| Build Crux or consume it from another CMake project | [Build and Integration Guide](docs/build.md) |
-| Start, version and release a product | [Product Composition Guide](docs/product-composition.md). An application can use Crux Core directly or use the optional framework: start a product with the framework from the [application template](templates/product/README.md); the [Core product sample](samples/core_product/README.md) shows a product that uses Crux Core without the framework |
+| Run your first builds and samples | [Tutorial](docs/tutorial.md) and [Samples](samples/README.md) |
+| Understand the layers and find your way around the repository | [Architecture overview](docs/architecture.md) |
+| Build Crux, or consume it from another CMake project | [Build and Integration Guide](docs/build.md) |
+| Start a product with the optional [framework](docs/README.md#framework) | [Application template](templates/product/README.md) |
+| Start a product on Crux Core, without the framework | [Core product sample](samples/core_product/README.md) |
+| Maintain, version and release a product | [Product Composition Guide](docs/product-composition.md) |
 | Add a board or a driver | [Porting to a new board](docs/porting-to-a-new-board.md) and [Writing a product driver](docs/writing-a-product-driver.md) |
 | Add remote management or secure boot | [Secure management in a product](docs/management-in-a-product.md) and the [boot overview](docs/boot-overview.md) |
-| Use the optional framework | [Framework](docs/README.md#framework) |
 | Run the tests before a pull request | [Test guide](tests/README.md) |
-| Find what to read and what to skip for your role | [Documentation map](docs/README.md) |
 
 ## Contributing
 
