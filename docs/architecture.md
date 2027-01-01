@@ -57,7 +57,7 @@ They are goals, not claims: the contracts state the limits, and [Component readi
 
 | # | Goal | What it means | How the structure serves it |
 | --- | --- | --- | --- |
-| 1 | Security of remote management | No remote operation bypasses the access rules, whichever channel it uses. Missing or ambiguous security settings are refused | One access core for all channels, permission checks inside each service, and no plain HTTP on a product target ([Management services](#management-services)) |
+| 1 | Security of remote management | No remote operation bypasses the access rules, whichever channel it uses. Missing or ambiguous security settings are refused | One access core for all channels, permission checks inside each management service or, for an update, in the command that calls the agent, and no plain HTTP on a product target ([Management services](#management-services)) |
 | 2 | Recovery from faults | After a hang or a failed start, the device returns to a state that an operator can reach | System provides the watchdog and the reset cause; the framework adds [supervision, a boot counter and safe mode](framework/capabilities.md#health-supervision). Without the framework, the product adds them |
 | 3 | Portability of product code | The domain compiles without Zephyr, and a new board or Zephyr version changes adapters and composition only | The [three layers](#three-layers-for-a-product-adr-0001) and native-free public headers |
 | 4 | Testability without a board | A developer runs domain tests on Linux and integration tests on `native_sim` | Ports with fakes, Linux providers and Zephyr's simulated board |
@@ -146,7 +146,7 @@ Crux provides the mechanisms; the product owns its user interface, its role poli
 
 Three rules hold the parts together:
 
-1. **Services decide permission.** An operation takes the caller's session and checks the permission itself, so a new channel cannot widen access. A product handler whose permission depends on the resource calls `crux_access_check()` itself.
+1. **Services decide permission.** An operation takes the caller's session and checks the permission itself, so a new channel cannot widen access. This holds for the six services in the table. The [update agent](update-agent-contract.md#update-commands) and the [image-state contract](image-state-contract.md) check no permission: the command or route that calls them must check it (`update.install`, `update.read`). A product handler whose permission depends on the resource calls `crux_access_check()` itself.
 2. **Providers only authenticate and transport.** The types of an SSH or TLS library appear in no public header.
 3. **Portable first.** The cores run on Linux with fake providers. Only providers touch Zephyr or a cryptographic library.
 

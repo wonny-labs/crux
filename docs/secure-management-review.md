@@ -70,7 +70,7 @@ flowchart LR
 | Access to storage | The credential store seals each slot with a key derived from the device ID; it is **not confidential** against someone with the medium and the chip ID | [Credential store](credential-store.md#limits) |
 | Syslog server | Remote syslog (Experimental, off by default) opens one TLS connection to the one configured server, checks its certificate and never sends clear text. It carries the lines of security events unless the application holds them back. | [Remote syslog](logging-contract.md#remote-syslog) |
 | Reset input | Experimental, off by default. A person at the device starts a factory reset **without a login**, by a hold and a release in time while the device starts. The device identity stays. The product decides who reaches the input. | [Factory reset by a physical input](framework/capabilities.md#factory-reset-by-a-physical-input) |
-| Serial | Provisioning of the first account is refused on every origin but serial. The origin is what the calling code declares: the rule trusts the composition's own code, as the bench step declares a serial origin in code (`tests/zephyr/management_rt1060_compile/first_account/bench_first_account_provision.c`) | `components/access/adapter/crux_access_adapter.h` (`crux_access_provision_first_account`), [ADR-0004, phasing](decisions/0004-product-composition-of-management-services.md#phasing-and-the-licence-boundary) |
+| Serial | Provisioning of the first account is refused on every origin but serial. The origin is what the calling code declares: the rule trusts the composition's own code, as the bench step declares a serial origin in code (`tests/zephyr/management_rt1060_compile/first_account/bench_first_account_provision.c`). The command `network recover` is limited to serial by its command registration ([recovery](network-settings-service.md#recovery)) | `components/access/adapter/crux_access_adapter.h` (`crux_access_provision_first_account`), [ADR-0004, phasing](decisions/0004-product-composition-of-management-services.md#phasing-and-the-licence-boundary) |
 
 ### Accounts, roles and sessions
 
@@ -159,7 +159,7 @@ Records go into a RAM ring and a low-priority thread writes each as one Logging 
 ## Threat model summary
 
 This table covers the services of Crux.
-The [framework threat model](framework/design/framework-threat-model.md#4-threats) adds the threats of a framework image: the reset input and its record (rows 28 to 30), SSH and SFTP (31 to 36), HTTPS beside SSH (37), remote syslog (38 to 40) and the other network interfaces (41, 42).
+The [framework threat model](framework/design/framework-threat-model.md#4-threats) adds the threats of a framework image: the reset input and its record (rows 28 to 30), SSH and SFTP (31 to 36, 43), HTTPS beside SSH (37), remote syslog (38 to 40) and the other network interfaces (41, 42).
 
 | Threat | Control | Residual risk, as documented |
 | --- | --- | --- |
@@ -167,7 +167,7 @@ The [framework threat model](framework/design/framework-threat-model.md#4-threat
 | Cross-site request forgery | `SameSite=Strict`, synchronizer token, `Origin` check | A rate-limited event, covered by Linux tests only; past 3 per kind in 60 s refusals are only counted ([web session](web-session.md#the-bound)) |
 | Eavesdropping, downgrade | TLS 1.3 only, one suite; SSH without CBC, SHA-1 or `diffie-hellman` | Clients without TLS 1.3 cannot connect (by published support, not tested) |
 | Impersonation of the device | Trust on first use of a printed fingerprint | No route shows the fingerprint; the composition must print it |
-| Slow or silent clients | Bounds, not defences: 3 HTTP clients, a 2 s handshake stall each, 4 SSH connections, each held for at most 30 s without a login, and [room for a new client](ssh-wolf-provider.md#room-for-a-new-client) when all are taken | A web client that trickles its headers, or a body after the server's own answer (for example a plain `404` or `405`), is closed at the header deadline from its first byte, 10 s by default, but one that reconnects holds a slot for up to that long per connection, or [later after an answer that timed out](web-contract.md#a-body-after-the-servers-own-answer); one that never reads the server's answers holds the server thread for at most one send timeout per answer ([web contract](web-contract.md#trickled-headers-the-header-phase-deadline)); SSH clients that do not log in can still delay a user, or keep one out, from as many addresses as there are slots without a session, or from the user's own address. When more than one login is in progress at the user's address, a client from another address can also end the oldest of them at once. |
+| Slow or silent clients | Bounds, not defences: 3 HTTP clients, a 2 s handshake stall each, 4 SSH connections, each held for at most 30 s without a login, and [room for a new client](ssh-wolf-provider.md#room-for-a-new-client) when all are taken | A web client that trickles its headers, or a body after the server's own answer (for example a plain `404` or `405`), is closed at the header deadline from its first byte, 10 s by default, but one that reconnects holds a slot for up to that long per connection, or [later after an answer that timed out](web-contract.md#a-body-after-the-servers-own-answer); one that never reads the server's answers holds the server thread, normally for one send timeout for each plain answer of the server, 0.25 s by default, and for two on the native socket offload ([bound](web-contract.md#a-client-that-never-reads-the-servers-own-answer)); an answer of a route takes several sends, each with that limit ([slow reader bound](web-contract.md#the-slow-reader-bound)); SSH clients that do not log in can still delay a user, or keep one out, from as many addresses as there are slots without a session, or from the user's own address. When more than one login is in progress at the user's address, a client from another address can also end the oldest of them at once. |
 | Event flood hiding other records | Class R and C admission, counted loss | A flood costs other routine records; nothing is persisted without the optional file store, and its rotation drops the oldest file |
 | Physical access to the medium or Flash | None: the store is not confidential | Every secret is readable. The bench image also holds its first-account password in plaintext in Flash ([bench first account](rt1060-bench-first-account.md#what-the-image-holds)). |
 
@@ -192,7 +192,7 @@ The model rests on these **assumptions**, each from the cited document and none 
 | No HSTS and no CORS header. Plain HTTP is not offered, and no redirect exists. | Real on `native_sim` | [Web session](web-session.md#rules) |
 | TLS 1.3 only. | Declared, not yet final: [open items](#open-items), HTTPS approval A2 | [HTTPS composition](https-composition.md) |
 | A listener can be bound to one address. Which address or interface is the product's choice. | Address binding built. Nothing here limits a listener to an interface | [Integrated image](ssh-integrated-image.md) |
-| Silent clients hold server resources: a bound, not a defence. A web client that trickles its headers, or a body after the server's own answer (for example a plain `404` or `405`), is closed at `CONFIG_CRUX_WEB_HEADER_DEADLINE_MS` from its first byte, 10 s by default, but one that reconnects holds a slot for up to that long per connection, or [later after an answer that timed out](web-contract.md#a-body-after-the-servers-own-answer). One that never reads the server's answers holds the server thread for at most one send timeout per answer, because every accepted socket has `CONFIG_CRUX_WEB_SEND_TIMEOUT_MS`. | Declared: both limits come from Zephyr patches of Crux (`patches/zephyr/http-header-deadline.patch`). The patch list that the bench image declares does not have them. | [Web contract](web-contract.md#trickled-headers-the-header-phase-deadline) |
+| Silent clients hold server resources: a bound, not a defence. A web client that trickles its headers, or a body after the server's own answer (for example a plain `404` or `405`), is closed at `CONFIG_CRUX_WEB_HEADER_DEADLINE_MS` from its first byte, 10 s by default, but one that reconnects holds a slot for up to that long per connection, or [later after an answer that timed out](web-contract.md#a-body-after-the-servers-own-answer). One that never reads the server's answers holds the server thread, normally for one send timeout for each plain answer of the server, 0.25 s by default, and for two on the native socket offload ([bound](web-contract.md#a-client-that-never-reads-the-servers-own-answer)); an answer of a route takes several sends, each with that limit ([slow reader bound](web-contract.md#the-slow-reader-bound)). Every accepted socket has this timeout, `CONFIG_CRUX_WEB_SEND_TIMEOUT_MS`. | Declared: both limits come from Zephyr patches of Crux (`patches/zephyr/http-header-deadline.patch`). The patch list that the bench image declares does not have them. | [Web contract](web-contract.md#trickled-headers-the-header-phase-deadline) |
 | SSH clients that do not log in hold connection slots: a bound by source, not a defence. When all slots are taken, one such connection makes room for a new client, and a connection that has logged in never does. | Linux tests of the rule. Its `native_sim` cases are not in CI. | [Room for a new client](ssh-wolf-provider.md#room-for-a-new-client) |
 | Whoever reaches the reset input while the device starts can erase it, and then make the first account on the serial console. The device identity stays, so clients still trust the device. | Only in an image with `CONFIG_CRUX_FRAMEWORK_RESET_INPUT`. The product places the input and acts on the reset record. | [Framework threat model](framework/design/framework-threat-model.md#4-threats), rows 28 and 29 |
 | Table-based AES in HTTPS and in the credential store, whose timing can depend on the key, is accepted only while the profile of HTTPS beside SSH is Experimental. | Declared. Before the profile becomes Supported, both use another AES or cipher, or the owner decides again. | [ADR-0034](decisions/0034-mbed-tls-with-wolfcrypt-for-ssh.md#decision), X4 |
@@ -211,13 +211,13 @@ No row has a published board record.
 | --- | --- | --- | --- |
 | Access: accounts, roles, sessions, delays | `tests/access` | With the real PSA ports | |
 | Credential store | `tests/credential` | On FatFs over a RAM disk | Test-only entropy. No power cut on a real medium. |
-| Factory reset by command | `tests/framework/host` | `tests/framework/storage`; both erases and the restart in the management composition | The refusal while the application has not stopped is covered on Linux only |
+| Factory reset by command | `tests/framework/host` | `tests/framework/storage`; `tests/framework/factory_reset_boot_data` for the data that a reset keeps; both erases and the restart in the management composition | The refusal while the application has not stopped is covered on Linux only. No scenario resets a device with SSH running |
 | Factory reset by the reset input, and the reset record | `tests/framework/host` | `tests/framework/reset_input`, with a stuck input and a power cut before the account erase | The input is simulated |
 | Security events | `tests/security_event` | Counts only, nothing on a wire | |
 | Security event file store | `SecurityEventStore.*` | `scripts/test-security-event-store.sh`, LittleFS over a RAM disk | No power cut |
 | HTTPS adapter, login, sessions, CSRF, `Origin` | `tests/web` | Over HTTPS, with browsers | A record of a refused token or `Origin` is covered on Linux only |
 | Status, configuration and account routes | `tests/web` | Over HTTPS | The services image has no save provider; `tests/framework/storage` saves through a Settings File provider |
-| Network settings, and their routes | `tests/web/network` | Routes over HTTPS, with an apply port that does nothing; the real apply port in `scripts/test-network-settings-native.sh` and `tests/framework/network_settings` | The routes are not covered together with the real apply port |
+| Network settings, and their routes | `tests/network_settings`, `tests/web/network` | Routes over HTTPS, with an apply port that does nothing; the real apply port in `scripts/test-network-settings-native.sh` and `tests/framework/network_settings` | The routes are not covered together with the real apply port |
 | Reboot routes | `tests/web/reboot` | None | Only the Mbed management image composes them. The framework's serial `reboot` command runs in `tests/framework/application`. |
 | Packaged web assets | `scripts/test-web-assets.sh host` | Both examples in Chrome over HTTPS | |
 | TLS certificate | `tests/tls_certificate` | Generated and reloaded; served by the framework's images | The compositions under `tests/native/` serve the declared test certificate, whose key is unprotected |
@@ -231,7 +231,7 @@ No row has a published board record.
 | Remote syslog | `Logging.Syslog.*` | `tests/logging/zephyr/syslog`, without TLS; `scripts/test-syslog-tls.sh`, with TLS over the sockets of the Linux system | The TLS part is not in CI. Never over Zephyr's own TCP stack. |
 | Example frontends | On a mock server | Chrome over HTTPS | |
 
-Three kinds of image build for the RT1060-EVKB:
+These images with management services build for the RT1060-EVKB. Other images, such as the board test images, are in the [test suite list](../tests/suites.md):
 
 | Image | Content | Limit |
 | --- | --- | --- |
@@ -258,24 +258,23 @@ CI means the automated checks of a pull request: on GitHub the workflows under `
 | Browsers on the mock server, the Angular example, the specification lint | `web.yml` | |
 | RT1060-EVKB | `psa-crypto.yml` cross-builds the Mbed management image, the web adapter on Mbed TLS and the PSA ports, and flashes nothing | The bench image. **No check runs on a board.** |
 
-### Clients that ran
+### Client coverage
 
-These clients ran against `native_sim` images.
+SSH and SFTP clients are covered against `native_sim` images only, each in the version that the linked record names.
 
-| Client | What it covers | Source |
+| Client | Covered | Not covered |
 | --- | --- | --- |
-| OpenSSH 9.6 | The provider, command line and SFTP cases, and rekeys that the client starts | [SSH validation](ssh-validation.md#results) |
-| OpenSSH 9.9 | A key login with each of `mlkem768x25519-sha256`, `curve25519-sha256` and `ecdh-sha2-nistp256` | [SSH validation](ssh-validation.md#results) |
-| WinSCP 6.7 on Windows 11 | SFTP, with keepalive off and on | [SFTP design](sftp-design.md#winscp) |
-| PuTTY, OpenSSH 10.1 and any other client | **Not covered** | [SSH provider](ssh-wolf-provider.md#what-was-not-verified) |
+| OpenSSH | The provider, command line and SFTP cases; a key login with each key exchange that the provider can offer; rekeys that the client starts ([SSH validation](ssh-validation.md#results)) | A rekey that the server starts, or one during an SFTP transfer; OpenSSH 10.1 |
+| WinSCP | SFTP, with keepalive off and on ([SFTP design](sftp-design.md#winscp)) | A rekey |
+| PuTTY and any other client | **Nothing** | Everything ([SSH provider](ssh-wolf-provider.md#what-was-not-verified)) |
 
 ### Browsers
 
-| Browser | What it covers | Not covered |
+| Browser | Covered | Not covered |
 | --- | --- | --- |
-| Chrome (headless, through Playwright) | Both examples end to end over HTTPS on `native_sim` ([end to end](web-e2e-native-validation.md)) | A successful configuration save, and a reboot |
-| Chromium 152 (in an Electron host) | Header capture over plain HTTP on `localhost`; it keeps the `Secure` cookies | HTTPS |
-| Firefox 159.0.1 | Header capture over plain HTTP and over HTTPS ([web contract](web-contract.md#header-capture), [HTTPS composition](https-composition.md)) | Loading a packaged folder |
+| Chrome, headless | Both examples end to end over HTTPS on `native_sim` ([end to end](web-e2e-native-validation.md)) | A successful configuration save, and a reboot |
+| Chromium | Header capture over plain HTTP on `localhost` ([web contract record](web-contract-validation.md)) | HTTPS |
+| Firefox | Header capture over plain HTTP and over HTTPS ([web contract](web-contract.md#header-capture), [HTTPS composition](https-composition.md)) | Loading a packaged folder |
 | **Safari** | **Nothing against firmware.** On the mock server of the web examples, a `Secure` cookie set over plain HTTP does not work in Safari ([web session](web-session.md#decisions-taken-without-an-answer)). | Everything else, also its 825-day rule for TLS server certificates ([TLS certificate](tls-certificate.md), decision A) |
 | **Edge** | **Nothing** | Everything |
 
@@ -317,7 +316,6 @@ The limits of what is decided and built are in the sections above.
 | Events for refused file operations, tracked in [#270](https://github.com/wonny-labs/crux/issues/270) | The decision for each refusal is taken ([SFTP design](sftp-design.md#the-decision-for-the-refusals-with-no-event-270)). The one new rate-limited event, for a session's bound of open files or listings, is not implemented | Add it when SSH leaves Experimental; the remaining criteria of the issue stay open |
 | A possibly false `ssh.auth_limit` on wolfSSH | **Unverified.** A changed user name or a fatal `key_verified` result may end a connection with the same wolfSSH error and report a limit that was not reached. Whether wolfSSH counts a refusal before a callback is unknown ([open cases](ssh-wolf-provider.md#open-cases-of-the-attempt-limit-report-on-wolfssh)) | Run the cases on wolfSSH with `scripts/test-ssh-provider.sh`; revisit if keyboard-interactive or `WOLFSSH_ALLOW_USERAUTH_NONE` is ever enabled |
 | Replacing the SSH host key | Not built | None recorded ([provider decision 24](ssh-wolf-provider.md#decisions-for-review)) |
-| A web client that never reads a plain error answer, tracked in [#729](https://github.com/wonny-labs/crux/issues/729) | The send timeout bounds it, for each answer ([web contract](web-contract.md#trickled-headers-the-header-phase-deadline)) | None recorded |
 | First account of the bench image | Its plaintext password is in the image, as a declared test form. A product uses `!setup` on the serial console | A derived-record entry in Access ([option A](rt1060-bench-first-account.md#why-the-plaintext-is-in-the-image)) |
 | TLS certificate decision A: validity `2026-01-01` to `9999-12-31` | Not decided | Accept for a device with no trusted clock; a composition with one sets 825 days ([TLS certificate](tls-certificate.md#owner-decisions-needed-before-adoption)) |
 | TLS certificate decision B: private key as PKCS #8 in RAM | Not decided | Accept: both profiles need it at the pinned Zephyr ([TLS certificate](tls-certificate.md#owner-decisions-needed-before-adoption)) |
