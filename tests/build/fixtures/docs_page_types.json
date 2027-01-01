@@ -123,6 +123,7 @@
     "docs/psa-crypto-design.md": "explanation",
     "docs/psa-crypto-qualification.md": "record",
     "docs/reboot-service.md": "reference",
+    "docs/reboot-validation.md": "record",
     "docs/release-bundle-checker.md": "reference",
     "docs/rt1060-bench-file-backend.md": "record",
     "docs/rt1060-bench-first-account.md": "record",
@@ -280,10 +281,6 @@
       "status": 2
     },
     "docs/product-composition.md": {
-      "status": 1
-    },
-    "docs/reboot-service.md": {
-      "history": 1,
       "status": 1
     },
     "docs/release-bundle-checker.md": {
