@@ -34,6 +34,7 @@ Crux has two starting points for a product: this application template, and the [
 | `app/development.conf` | Options for development images only, added with `-DEXTRA_CONF_FILE=development.conf`: the serial command `test fault`. Never for a release |
 | `app/sysbuild.conf`, `app/sysbuild/mcuboot.conf`, `.overlay` | The [signed build](#build-a-signed-image) with MCUboot on the reference board, read only by `west build --sysbuild` |
 | `app/testcase.yaml` | The first test, a starting point for the product's own: Twister runs the application on `native_sim` and checks that `init` and `start` ran |
+| `logging/log_sources.c` | The [log sources](https://github.com/wonny-labs/crux/blob/main/docs/logging-contract.md#product-log-sources) of the product's log tags, such as `app.product`. Add a line for each new tag |
 | `check_domain_includes.py` | The include check of the whole product repository (`--product`), described in [Check the whole product repository](#check-the-whole-product-repository) |
 | `RELEASE.md` | A [release record](RELEASE.md) to copy for each release: dependency inventory, routes for modified upstreams, vendor kits, build environment, support period, release steps, bundle contents, revision and checks |
 | `.gitignore` | Keeps `build/` out of the source tree that the build record hashes |
@@ -78,7 +79,7 @@ west twister -T product-x/app -p native_sim/native/64
 ```
 
 `west crux-pins` compares the workspace with the revisions Crux pins, and fails on a difference with no declared reason.
-On `native_sim` the log shows `product: init` and `product: start` after the framework's start-up steps; stop the program with Ctrl+C.
+On `native_sim` the log shows `<inf> app.product: init` and `<inf> app.product: start` after the framework's start-up steps; stop the program with Ctrl+C.
 The build warns if the workspace uses another Zephyr release, and `-DCRUX_REQUIRE_VERIFIED_ZEPHYR=ON` stops it.
 To give the product another name, rename `product-x` in `west.yml` (`self: path`), in `zephyr/module.yml` and in the commands.
 
@@ -473,6 +474,7 @@ An adapter that calls Zephyr kernel objects (for example `k_msgq_*`) is the exce
 | The first test is a Twister console harness | *Standard*: Zephyr "Test Runner (Twister)", `harness: console` |
 | The copy records `template-revision` under `self: userdata` | Decision; *documented but optional*: west manifest `userdata` |
 | Template application sources include only the framework's interface headers, ISO C and public Crux headers | Decision (framework specification sections 7.3 and 7.5, criterion 48) |
+| The product's log tag has a log source of its own, `app.product` | *Standard*: Zephyr "Logging" (v4.5.0), instance logging: each instance of a module is a log source with its own name. Declared in `logging/`, outside `app/`, because `<crux/logging_zephyr.h>` is a composition interface |
 | One template application, `app/` with `src/main.c` and `src/app.c` | Decision (ADR-0032 M2) |
 
 The rules behind these choices are in the framework's [specification](https://github.com/wonny-labs/crux/blob/main/docs/framework/design/framework-spec.md), section 7.5, and its [overview](https://github.com/wonny-labs/crux/blob/main/docs/framework/design/framework.md#how-a-product-joins).

@@ -22,7 +22,8 @@
 
 #include "app.h"
 
-/* The log tag of the product's records (letters, digits, '_', '.', '-'). */
+/* The log tag of the product's records. The repository's logging/log_sources.c declares it, so the
+ * lines print as "app.product: init". Declare each further tag there too. */
 #define PRODUCT_LOG_TAG "product"
 
 static void product_log(const char *text)

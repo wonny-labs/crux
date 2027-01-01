@@ -168,13 +168,35 @@ class Application(unittest.TestCase):
         self.assertEqual("console", test["common"]["harness"])
         self.assertIs(True, config["ordered"])
         tag = re.search(r'#define PRODUCT_LOG_TAG "([^"]+)"', (APP / "src" / "app.c").read_text()).group(1)
-        self.assertEqual([f"{tag}: init", f"{tag}: start"], config["regex"])
+        self.assertEqual([rf"app\.{tag}: init", rf"app\.{tag}: start"], config["regex"])
         source = code(APP / "src" / "app.c")
         self.assertIn('product_log("init")', source)
         self.assertIn('product_log("start")', source)
-        # Crux Logging on Zephyr writes "<tag>: <text>" after the module name.
-        line = f"[00:00:01.000,000] <inf> crux_logging: {tag}: init"
-        self.assertRegex(line, config["regex"][0])
+        # A declared tag prints as the source app.<tag>, an undeclared one as text after crux_logging.
+        self.assertRegex(f"[00:00:01.000,000] <inf> app.{tag}: init", config["regex"][0])
+        self.assertNotRegex(f"[00:00:01.000,000] <inf> crux_logging: {tag}: init", config["regex"][0])
+
+
+class LogSources(unittest.TestCase):
+    """The log source of the product's tag, declared in the module of the product repository."""
+
+    LOGGING = TEMPLATE / "logging"
+
+    def test_the_tag_of_app_c_is_declared_once(self):
+        tag = re.search(r'#define PRODUCT_LOG_TAG "([^"]+)"', (APP / "src" / "app.c").read_text()).group(1)
+        source = code(self.LOGGING / "log_sources.c")
+        self.assertIn("#include <crux/logging_zephyr.h>", source)
+        self.assertEqual([tag], re.findall(r"(?m)^CRUX_LOG_SOURCE_DEFINE\((\w+)\);", source))
+
+    def test_the_module_builds_it_as_a_zephyr_library_when_crux_logging_is_on(self):
+        # A Zephyr library is linked whole, so the linker keeps the record. Tests of the module's
+        # drivers build without Crux Logging, where the target crux::logging_zephyr does not exist.
+        self.assertRegex((TEMPLATE / "CMakeLists.txt").read_text(), r"(?m)^add_subdirectory\(logging\)$")
+        text = (self.LOGGING / "CMakeLists.txt").read_text()
+        for line in ("if(NOT CONFIG_CRUX_LOGGING)\n  return()\nendif()", "zephyr_library_named(product_log_sources)",
+                     "zephyr_library_sources(log_sources.c)", "zephyr_library_link_libraries(crux::logging_zephyr)"):
+            with self.subTest(line=line):
+                self.assertIn(line, text)
 
 
 class Configuration(unittest.TestCase):
