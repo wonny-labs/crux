@@ -302,11 +302,13 @@ class FactoryReset(unittest.TestCase):
         reset = body(c_code(read("framework/compose/access_start.c")),
                      "management_port_status_t crux_framework_mgmt_port_factory_reset(")
         closed = reset.index("crux_framework_configuration_close(service_table, service_table_count,")
-        for removal in ("crux_framework_root_reset(", "unlinked(", "crux_credential_erase_accounts("):
-            self.assertLess(closed, reset.index(removal), removal)
+        removal = "crux_framework_mgmt_port_reset_erase(false)"
+        self.assertLess(closed, reset.index(removal))
+        for call in ("crux_framework_root_reset(", "fs_unlink(", "crux_credential_erase"):
+            self.assertNotIn(call, reset)
         self.assertRegex(reset, r"atomic_load\(&configuration_started\) &&\s*"
                                 r"!crux_framework_configuration_close\(")
-        self.assertIn("return MANAGEMENT_PORT_ERR_STEP_FAILED;", reset[closed:reset.index("crux_framework_root_reset(")])
+        self.assertIn("return MANAGEMENT_PORT_ERR_STEP_FAILED;", reset[closed:reset.index(removal)])
 
     def test_only_a_store_that_never_became_ready_in_this_boot_is_excused(self):
         code = c_code(read("framework/compose/access_start.c"))

@@ -838,6 +838,9 @@ class ManagementSources(unittest.TestCase):
         # The factory reset's emptying of the two data directories: portable code of framework/src
         # over the storage port, tested on the host (test_root_clear.c).
         '"../src/root_clear.h"',
+        # The order of the erase, which the command and the reset input share (test_reset_erase.c), and
+        # the mount behind the check of the reset record (test_reset_report.c): portable code too.
+        '"../src/reset_erase.h"', '"../src/reset_report.h"',
         # The end of saving before a factory reset removes anything.
         '"../src/configuration_close.h"',
         "<crux/config_service.h>", "<crux/credential_store.h>", "<crux/logging.h>",
@@ -931,7 +934,7 @@ class ManagementSources(unittest.TestCase):
 
     def test_the_calls_run_in_the_order_of_the_port_header(self):
         found = self.positions((
-            "crux_security_event_init(", "crux_realtime_init(", "crux_framework_storage_port_mount(",
+            "crux_security_event_init(", "crux_realtime_init(", "crux_framework_reset_mount(",
             "crux_framework_storage_port_store_bind(", "crux_credential_start(", "crux_access_init(",
             "crux_tls_certificate_start(", "crux_config_service_start(", "crux_mgmt_status_start(",
             "crux_security_event_start(", "tls_credentials_register()", "crux_web_session_init(",

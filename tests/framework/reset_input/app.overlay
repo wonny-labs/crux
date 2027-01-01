@@ -1,0 +1,11 @@
+/* What the reset input scenario adds to tests/framework/storage/app.overlay (CMakeLists.txt): the
+ * partition of the reset record, two erase pages of the flash simulator behind the volume. */
+&flash0 {
+    partitions {
+        crux_framework_reset_record: partition@140000 {
+            compatible = "zephyr,mapped-partition";
+            label = "crux-framework-reset-record";
+            reg = <0x00140000 0x00002000>;
+        };
+    };
+};

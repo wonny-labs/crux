@@ -120,11 +120,11 @@ ordinary Twister usage and was not run for this page.
 A pass ends with lines like these, in the form of the log of the `base` job of the `ci` run:
 
 ```text
-INFO    - 41 of 41 executed test configurations passed (100.00%), 0 built (not run), 0 ...
-INFO    - 114 of 114 executed test cases passed (100.00%) on 1 out of total ... platforms ...
+INFO    - 43 of 43 executed test configurations passed (100.00%), 0 built (not run), 0 ...
+INFO    - 116 of 116 executed test cases passed (100.00%) on 1 out of total ... platforms ...
 ```
 
-Counts change when a scenario is added, so read them as an example. All 41 Twister ids of the table below must be
+Counts change when a scenario is added, so read them as an example. All 43 Twister ids of the table below must be
 present and passed; a lower count means that a scenario did not run. The scenario `interactive` runs a pytest file,
 which needs the run-test requirements installed above.
 
@@ -148,6 +148,7 @@ which needs the run-test requirements installed above.
 | `no_watchdog` | `crux.framework.native_sim.no_watchdog` |
 | `persistent_volume` | `crux.framework.native_sim.persistent_volume.power_cut`, `.blank`, `.damaged`, `.unreadable`, `.prepare`, `.log_power_cut`, `.log_small`, `.log_blank` |
 | `recovery` | `crux.framework.native_sim.recovery` |
+| `reset_input` | `crux.framework.native_sim.reset_input`, `.reset_input.prepare` |
 | `serial_only` | `crux.framework.native_sim.serial_only`, `.serial_only.file_area`, `.serial_only.status_refused` |
 | `storage` | `crux.framework.native_sim.storage` |
 | `storage_port` | `crux.framework.native_sim.storage_port.no_format`, `.store_root_refused` |
@@ -205,9 +206,9 @@ The host tests are the programs `tests/framework/host/test_*.c`: `time_sync_poli
 `root_clear`, `boot_record`, `recovery`, `recovery_early`, `fatal_handler` (two tests), `retained_zephyr`, `supervision`, `device_state`, `reboot_policy`, `app_contract`, `app_requests`,
 `app_restart`, `app_commands`, `cli_modules`, `cli_start` (three tests), `file_area_start` (50 tests), `network_settings_start`, `network_second_start` (three tests), `storage_mount` (six tests), `storage_logs`, `log_file_start`, `log_file_commands`,
 `update_start`, `update_interlock`, `update_trial`, `supervision_commands` (four tests),
-`configuration_close` (twelve tests), `factory_reset`, `image_trial`, `service_alarm`, `alarm_reset`, `service_progress`, `crash_record`, `crash_dump`, `crash_store` (two tests) and `crash_commands`, and the three corpus runs of the fuzz targets, `crux_framework_fuzz_boot_record_corpus`,
-`crux_framework_fuzz_crash_record_corpus` and `crux_framework_fuzz_management_text_corpus` (`tests/framework/host/CMakeLists.txt`). CTest lists these 117 and ends with
-`100% tests passed, 0 tests failed out of 117`.
+`configuration_close` (twelve tests), `factory_reset`, `image_trial`, `service_alarm`, `alarm_reset`, `service_progress`, `crash_record`, `crash_dump`, `crash_store` (two tests), `crash_commands`, `reset_record`, `reset_hold`, `reset_erase`, `reset_input` and `reset_report`, and the three corpus runs of the fuzz targets, `crux_framework_fuzz_boot_record_corpus`,
+`crux_framework_fuzz_crash_record_corpus` and `crux_framework_fuzz_management_text_corpus` (`tests/framework/host/CMakeLists.txt`). CTest lists these 122 and ends with
+`100% tests passed, 0 tests failed out of 122`.
 
 ## Run the tooling tests and the boundary check
 

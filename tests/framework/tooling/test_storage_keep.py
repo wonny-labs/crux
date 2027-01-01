@@ -111,7 +111,7 @@ class Start(unittest.TestCase):
                          r"#define STORAGE_PORT_IMAGE_POLICY STORAGE_PORT_FORMAT_ON_FAILED_MOUNT\s+#endif")
         code = c_code(read("framework/compose/access_start.c"))
         self.assertEqual(["STORAGE_PORT_IMAGE_POLICY"],
-                         re.findall(r"crux_framework_storage_port_mount\((\w+)\)", code))
+                         re.findall(r"crux_framework_(?:storage_port|reset)_mount\((\w+)\)", code))
 
     def test_the_log_gives_the_error_and_a_restart_before_the_preparation(self):
         # Preparing the device deletes the volume, and a read error may be gone after a restart.

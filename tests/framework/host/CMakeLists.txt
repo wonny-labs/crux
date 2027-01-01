@@ -68,6 +68,49 @@ target_include_directories(crux_framework_root_clear_test PRIVATE ../../../frame
 target_compile_options(crux_framework_root_clear_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
 add_test(NAME root_clear COMMAND crux_framework_root_clear_test)
 
+# The reset record: its two copies on a medium in the test, which can fail and lose its power.
+add_executable(crux_framework_reset_record_test test_reset_record.c ../../../framework/src/reset_record.c)
+target_include_directories(crux_framework_reset_record_test PRIVATE ../../../framework/src)
+target_compile_options(crux_framework_reset_record_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_test(NAME reset_record COMMAND crux_framework_reset_record_test)
+
+# The hold rule of the reset input: ISO C only.
+add_executable(crux_framework_reset_hold_test test_reset_hold.c ../../../framework/src/reset_hold.c)
+target_include_directories(crux_framework_reset_hold_test PRIVATE ../../../framework/src)
+target_compile_options(crux_framework_reset_hold_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_test(NAME reset_hold COMMAND crux_framework_reset_hold_test)
+
+# The order in which a factory reset removes what is on the volume.
+add_executable(crux_framework_reset_erase_test test_reset_erase.c ../../../framework/src/reset_erase.c)
+target_include_directories(crux_framework_reset_erase_test PRIVATE ../../../framework/src)
+target_compile_options(crux_framework_reset_erase_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_test(NAME reset_erase COMMAND crux_framework_reset_erase_test)
+
+# The factory reset by the physical input, over the record and the hold rule above. Each case is a child
+# process, so the program uses POSIX fork().
+add_executable(crux_framework_reset_input_test test_reset_input.c ../../../framework/src/reset_input.c
+    ../../../framework/src/reset_hold.c ../../../framework/src/reset_record.c)
+target_include_directories(crux_framework_reset_input_test PRIVATE ../../../framework/src
+    ../../../framework/include ../../../components/logging/include ../../../components/base/include)
+target_compile_definitions(crux_framework_reset_input_test PRIVATE _DEFAULT_SOURCE
+    CONFIG_CRUX_FRAMEWORK_RESET_INPUT_HOLD_S=10)
+target_compile_options(crux_framework_reset_input_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+if(APPLE)
+    # child_exit.h names a function that only a coverage build has. Apple's linker needs to be told.
+    target_link_options(crux_framework_reset_input_test PRIVATE -Wl,-U,___gcov_dump)
+endif()
+add_test(NAME reset_input COMMAND crux_framework_reset_input_test)
+
+# The check of the record at a start, its report and its guard of the volume.
+add_executable(crux_framework_reset_report_test test_reset_report.c ../../../framework/src/reset_report.c
+    ../../../framework/src/reset_record.c)
+target_include_directories(crux_framework_reset_report_test PRIVATE ../../../framework/src
+    ../../../components/logging/include ../../../components/security_event/include
+    ../../../components/access/include ../../../components/base/include)
+target_compile_definitions(crux_framework_reset_report_test PRIVATE CONFIG_CRUX_FRAMEWORK_RESET_RECORD=1)
+target_compile_options(crux_framework_reset_report_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_test(NAME reset_report COMMAND crux_framework_reset_report_test)
+
 # The retained region, the reset classification, the boot counter and safe mode of the framework's
 # health supervision: ISO C only. The glue that reads the reset cause and the retained region is not
 # built on the host.

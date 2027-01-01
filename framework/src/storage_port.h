@@ -40,7 +40,8 @@ typedef enum {
     STORAGE_PORT_ERR_ALREADY_MOUNTED = -5, /* the volume is already mounted */
     STORAGE_PORT_ERR_ALREADY_BOUND = -6,   /* File is already bound; there is no rebind */
     STORAGE_PORT_ERR_ABSENT = -7,          /* the root's directory is not on the volume (reset) */
-    STORAGE_PORT_ERR_IO = -8, /* the volume did not answer, or an entry did not fit (reset) */
+    STORAGE_PORT_ERR_IO = -8,     /* the volume did not answer, or an entry did not fit (reset) */
+    STORAGE_PORT_ERR_RECORD = -9, /* the reset record forbids the mount or the format */
 } storage_port_status_t;
 
 typedef enum {

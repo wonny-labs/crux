@@ -27,5 +27,9 @@
 /* An administrator removed the crash records, on the volume and in RAM. A failure means that
  * something is left. */
 #define FRAMEWORK_EVENT_CRASH_CLEARED 0x8005u
+/* The start found a factory reset or a full erase in the reset record that was not reported yet
+ * (section 5.7). The subject is the operation, what started it and how it ended, such as
+ * reset:input:done. A failure means that it failed or did not end. A power cut can repeat it. */
+#define FRAMEWORK_EVENT_RESET_REPORTED 0x8006u
 
 #endif

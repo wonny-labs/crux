@@ -45,5 +45,8 @@
 #ifndef STAND_IN_no_format
 #define STAND_IN_no_format 1
 #endif
+#ifndef STAND_IN_automount
+#define STAND_IN_automount 0
+#endif
 
 #endif

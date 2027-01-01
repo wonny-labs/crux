@@ -345,8 +345,8 @@ A module of a product adds its own commands with one record at build time
 
 `factory reset` returns a device to first-account setup.
 It needs a session with `access.manage` on the serial console; no unauthenticated command erases the device. So it
-does not recover a device whose administrator password is lost: that needs device preparation, or a
-physical-presence input if the product defines one.
+does not recover a device whose administrator password is lost: that needs the
+[reset input](#factory-reset-by-a-physical-input), or device preparation.
 The command answers `restart requested`. The reset then runs before the restart, and only the log says how it ended:
 `factory reset done result=0` or `factory reset failed, repeat it result=...`. After a successful reset, type
 `!setup` at the login prompt.
@@ -397,6 +397,55 @@ cycle clears it.
 2. Repeat step 1 until `status` shows `device.safe_mode` set, or the log says `safe mode=yes`.
 3. Type `factory reset`. After a reset from safe mode, the device boots in safe mode again.
 4. Type `!setup`, log in, and type `recovery exit` (only needed in safe mode).
+
+### Factory reset by a physical input
+
+`CONFIG_CRUX_FRAMEWORK_RESET_INPUT` (Experimental, off by default, not in the base image) lets a person at the device
+start the factory reset without a login, with a button, a key switch or two bridged terminals of the product. It
+removes what the command removes and keeps the device identity.
+
+> **Whoever reaches the input while the device starts can erase it.** Put the input where only the people who may do
+> that can reach it. Removing files does not erase the medium.
+
+The build needs Access, health supervision, a volume that is kept (`CONFIG_CRUX_FRAMEWORK_STORAGE_KEEP`) and a flash
+partition with the devicetree label `crux_framework_reset_record`, of at least two erase pages of one size, aligned to
+them, blank and outside the volume. The build checks the options, that the partition exists and that it overlaps no
+other partition of its partition table, nor that of the volume. It does not check the erase pages or that the partition
+is blank; wrong erase pages leave the volume unmounted at every start, and so can other content in the partition. The
+same partition belongs in the devicetree of every image of that device, also the one that prepares it ([specification
+section 5.7](design/framework-spec.md#57-reset-record)).
+
+The product gives the input and the indicator before the start; the declarations in
+`framework/include/crux/framework.h` say what the two functions must do:
+
+```c
+static const crux_framework_reset_input_t input = {button_active, indicator_show, NULL};
+
+(void)crux_framework_reset_input_set(&input);
+(void)crux_framework_start(&app);
+```
+
+What the person does:
+
+1. Hold the input and switch the device on.
+2. Release it when the indicator says so, after `CONFIG_CRUX_FRAMEWORK_RESET_INPUT_HOLD_S` (default 10 s), within 5 s.
+   Released earlier or later, nothing changes and the device starts normally.
+3. Wait until the device restarts. Do not remove the power.
+4. Type `!setup` on the serial console and make the first account. It cannot be made over the network.
+
+| Case | What happens | What to do |
+|---|---|---|
+| Power is lost before the accounts are erased | The old accounts still work, some data is gone | Repeat it |
+| The credential store is not usable, and the image needs a prepared identity (`CONFIG_CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY`) | Nothing is removed (`the credential store is not usable`) | Restart; prepare the device again if it stays |
+| The credential store is not usable, in another image | The whole store is erased, the device identity too, and the device makes a new one | Tell the clients about the new certificate |
+| The volume does not mount | Nothing is removed (`the volume is not usable`) | Restart; prepare the device again if it stays |
+| Something cannot be removed or overwritten | The reset ends as failed and the device restarts | Repeat it |
+| The erase takes longer than the deadline of the storage step (`CONFIG_CRUX_FRAMEWORK_DEADLINE_MANAGEMENT_MS`) | The watchdog resets the device; the old accounts still work | Repeat it: each one removes more |
+| The reset record is damaged (`reset record damaged, service needed`) | The input is ignored and the volume stays unmounted: no login, no web management | Restart once. If it stays, service has to repair the partition |
+
+The next start says once how the reset ended, in the serial log (`last operation: reset 3 by input done`) and as the
+security event `device.reset_reported`; the status item `device.reset` keeps showing it. The command
+`factory reset` writes the same record on a device with the partition.
 
 ## File area
 

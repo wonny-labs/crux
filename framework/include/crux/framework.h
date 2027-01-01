@@ -57,6 +57,43 @@ struct crux_app;
  */
 crux_framework_status_t crux_framework_start(const struct crux_app *app);
 
+/*
+ * The reset input: a physical input of the product that starts a factory reset, for an operator who
+ * has lost the password of the last administrator (specification section 5.3). Experimental. It is
+ * only in an image with CONFIG_CRUX_FRAMEWORK_RESET_INPUT, which is off by default.
+ *
+ * The framework reads the input while the device starts and never later. The person holds the input
+ * active for CONFIG_CRUX_FRAMEWORK_RESET_INPUT_HOLD_S seconds and then releases it within 5
+ * seconds. Whoever reaches the input while the device starts can erase it, so the product decides
+ * where the input is. The product owns the pin, the indicator and their drivers.
+ */
+typedef enum {
+    CRUX_FRAMEWORK_RESET_INPUT_HOLDING = 0, /* active, not long enough yet */
+    CRUX_FRAMEWORK_RESET_INPUT_RELEASE,     /* held long enough: release now */
+    CRUX_FRAMEWORK_RESET_INPUT_CANCELLED,   /* released too early or too late; nothing changed */
+    CRUX_FRAMEWORK_RESET_INPUT_ERASING,     /* do not remove the power */
+    CRUX_FRAMEWORK_RESET_INPUT_DONE,        /* the device restarts */
+    CRUX_FRAMEWORK_RESET_INPUT_FAILED,      /* repeat it, or prepare the device */
+} crux_framework_reset_input_stage_t;
+
+typedef struct {
+    /* The level now. It must not block: a read that takes longer than 200 ms cancels the hold, and
+     * one that does not return ends in a watchdog reset. */
+    bool (*active)(void *user_data);
+    /* A new stage, for the indicator. It must not block. */
+    void (*show)(crux_framework_reset_input_stage_t stage, void *user_data);
+    void *user_data; /* for both; may be NULL */
+} crux_framework_reset_input_t;
+
+/*
+ * Give the input, once, before crux_framework_start(). The structure is copied; the functions and
+ * user_data stay in use while the start function runs, on its thread. CRUX_FRAMEWORK_OK, or
+ * CRUX_FRAMEWORK_ERR_INVALID_DESCRIPTOR without one of the two functions, or
+ * CRUX_FRAMEWORK_ERR_ALREADY_STARTED on a second call or once the device starts; nothing changed.
+ * An image with the option that never calls this logs an error and starts normally.
+ */
+crux_framework_status_t crux_framework_reset_input_set(const crux_framework_reset_input_t *input);
+
 typedef enum {
     CRUX_FRAMEWORK_STATE_STARTING = 0,
     CRUX_FRAMEWORK_STATE_OPERATIONAL,

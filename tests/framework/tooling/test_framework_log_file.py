@@ -159,12 +159,13 @@ class Wiring(unittest.TestCase):
         self.assertLess(reset.index("return MANAGEMENT_PORT_ERR_STEP_FAILED;", close),
                         reset.index("crux_framework_mgmt_port_factory_reset()"))
         # In every image with Access, as the other two roots.
-        removal = function_body(self.access,
-                                "management_port_status_t crux_framework_mgmt_port_factory_reset(")
-        logs = removal.index("!crux_framework_root_reset(STORAGE_PORT_LOGS_ROOT)")
+        removal = function_body(c_code(read("framework/src/reset_erase.c")),
+                                "reset_erase_stop_t crux_framework_reset_erase(")
+        logs = removal.index("STORAGE_PORT_LOGS_ROOT")
         self.assertGreater(logs, removal.index("STORAGE_PORT_FILES_ROOT"))
-        self.assertLess(logs, removal.index("crux_credential_erase_accounts()"))
-        self.assertLess(logs, removal.index("CONFIG_SETTINGS_FILE"))
+        self.assertLess(logs, removal.index("port->remove_settings("))
+        self.assertLess(logs, removal.index("port->erase_store("))
+        self.assertNotIn("#if", removal)
 
     def test_a_factory_reset_goes_on_when_the_kept_ram_cannot_be_erased_and_ends_as_failed(self):
         # A memory that fails for good must not block every factory reset, and must not hide in it.

@@ -26,6 +26,10 @@ void crux_framework_status_watchdog(char *text, size_t size);
 void crux_framework_status_last_fault(char *text, size_t size);
 void crux_framework_status_stack(char *text, size_t size);
 
+/* The last factory reset or full erase from the reset record, as this start found it, in an image
+ * with the record (reset_report.h). */
+void crux_framework_status_reset(char *text, size_t size);
+
 /* The health of one service (service_id_t of device_state.h) as the status service shows it:
  * absent, healthy, degraded or failed. */
 void crux_framework_status_health(int service, char *text, size_t size);

@@ -117,7 +117,8 @@ COMPOSITION_ZEPHYR_HEADERS = frozenset(
 # (docs/framework/composition-zone.md justifies each one): the kernel, the SNTP library, and the headers of the
 # framework's health supervision: the task watchdog, the retention API over the retained region, the
 # fatal error handler and its reset, the devicetree lookup of the retained region, and the core dump
-# backend with the memory that holds the crash record. There are no wildcards: a
+# backend with the memory that holds the crash record, and the flash map with the page layout of the
+# partition that holds the reset record. There are no wildcards: a
 # name is a header or it is not. Adding a name is a reviewed change of this file, of
 # tests/framework/tooling/test_boundary.py and of that document.
 FRAMEWORK_OS_ZEPHYR_HEADERS = frozenset(
@@ -132,6 +133,8 @@ FRAMEWORK_OS_ZEPHYR_HEADERS = frozenset(
         "zephyr/devicetree.h",
         "zephyr/debug/coredump.h",
         "zephyr/drivers/retained_mem.h",
+        "zephyr/drivers/flash.h",
+        "zephyr/storage/flash_map.h",
     }
 )
 
