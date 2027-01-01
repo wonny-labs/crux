@@ -462,7 +462,9 @@ The names are fixed. An area is what SFTP and the commands show; its name is the
 
 An image with these names neither reads nor moves what an older image left in `app`, `sftp`, `logs` and `crashes`. So
 after the update the application starts without its earlier data. The accounts, the device identity and the settings
-stay. The old files take space until a [factory reset](#factory-reset), which empties the old directories too.
+stay. The old files take space until a [factory reset](#factory-reset), which empties the old directories too. Until
+then they count against no limit, so on a volume sized close to its limits they can fill it and make an account or
+settings save fail.
 
 **Update first, then reset.** A factory reset in an older image empties only the older directories. After a return to
 such an image it leaves the files in `update`, `log`, `crash` and `state` on the volume.
