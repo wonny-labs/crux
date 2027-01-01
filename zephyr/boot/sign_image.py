@@ -2,15 +2,16 @@
 # SPDX-License-Identifier: Apache-2.0
 """Sign a built, unsigned Crux application image with MCUboot's imgtool, from a key file or an external signer.
 
-    sign_image.py sign --imgtool <mcuboot>/scripts/imgtool.py --input zephyr.bin --output-dir <dir> \\
+    sign_image.py sign --imgtool <mcuboot>/scripts/imgtool.py --input app.bin --output-dir <dir> \\
         --version 1.2.3+4 --security-counter 7 --header-size 0x400 --slot-size 3145728 --align 1 \\
         [--load-addr 0x80000000] (--key <key.pem> | --signer '<command>' --public-key <pub.pem> --key-id <id>)
     sign_image.py compare <image-a> <image-b>
 
-`sign` writes three files into the output directory, named after the input (zephyr.bin gives zephyr.*):
+`sign` writes three files into the output directory, named after the input (app.bin gives app.*):
 
-* <name>.update.bin: signed, not padded and not confirmed. This is the update image: every update goes
-  through a trial boot, and MCUboot reverts it unless the application confirms it.
+* <name>.signed.bin: signed, not padded and not confirmed. This is the update image: every update goes
+  through a trial boot, and MCUboot reverts it unless the application confirms it. The record calls it
+  `update`.
 * <name>.factory.bin: signed, padded to the slot size and confirmed (imgtool --pad --confirm). Only for
   writing a slot at the factory; never use it as an update.
 * <name>.signing.json: the record: input digest, version, security counter, key source and key id, and
@@ -71,7 +72,8 @@ TLV_ENTRY = struct.Struct("<HH")
 TLV_KEYHASH = 0x01
 TLV_SHA256 = 0x10
 
-OUTPUTS = {"update": False, "factory": True}  # name: confirmed
+# The key in the record: the word in the file name, and whether the image is confirmed.
+OUTPUTS = {"update": ("signed", False), "factory": ("factory", True)}
 
 
 class SigningError(Exception):
@@ -237,7 +239,7 @@ def _external_signature(args, layout, work):
 
 def sign(args):
     name = args.input.name.split(".")[0] or "image"
-    files = {output: f"{name}.{output}.bin" for output in OUTPUTS}
+    files = {output: f"{name}.{word}.bin" for output, (word, _confirmed) in OUTPUTS.items()}
     record_name = f"{name}.signing.json"
     out = args.output_dir
     existing = [file for file in [*files.values(), record_name] if (out / file).exists()]
@@ -254,7 +256,7 @@ def sign(args):
     work = Path(tempfile.mkdtemp(prefix=".sign-", dir=out))
     try:
         source = ["--key", str(args.key)] if args.key else _external_signature(args, layout, work)
-        for output, confirmed in OUTPUTS.items():
+        for output, (_word, confirmed) in OUTPUTS.items():
             extra = ["--pad", "--confirm"] if confirmed else []
             _run_imgtool(args, ["sign", *layout, *extra, *source, str(args.input), str(work / files[output])])
         # imgtool inserts an external signature without checking it, so each output is verified against
@@ -270,7 +272,7 @@ def sign(args):
             "key_id": args.key_id or args.key.name,
             "imgtool_layout": layout,
             "outputs": {output: {"file": files[output], "sha256": _sha256(work / files[output]),
-                                 "confirmed": confirmed} for output, confirmed in OUTPUTS.items()},
+                                 "confirmed": confirmed} for output, (_word, confirmed) in OUTPUTS.items()},
         }
         (work / record_name).write_text(json.dumps(record, indent=2) + "\n")
         for file in [*files.values(), record_name]:
@@ -291,7 +293,7 @@ def parse_arguments(argv):
     signing = commands.add_parser("sign", help="sign an unsigned application image")
     signing.add_argument("--imgtool", type=Path, required=True, help="the path of MCUboot's scripts/imgtool.py")
     signing.add_argument("--python", default=sys.executable, help="the Python that runs imgtool")
-    signing.add_argument("--input", type=Path, required=True, help="the unsigned image, for example zephyr.bin")
+    signing.add_argument("--input", type=Path, required=True, help="the unsigned image, for example app.bin")
     signing.add_argument("--output-dir", type=Path, required=True)
     signing.add_argument("--version", required=True, help="the image version, major.minor.revision+build")
     signing.add_argument("--security-counter", type=_security_counter, required=True,
