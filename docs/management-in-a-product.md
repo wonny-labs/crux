@@ -11,7 +11,7 @@ This guide composes the services yourself (ADR-0004 Route A, which [ADR-0032](de
 To check a board on your own bench, use your own board test procedure: none exists in this repository.
 
 **Nothing in this guide has a published record of a run on a board.** Some parts it describes ran in the [template board run](component-readiness.md#template-board-run); web management has no published board record.
-What ran, and at which level (Host, `native_sim` or a compile for RT1060-EVKB), is in [what is verified, and where](secure-management-review.md#what-is-verified-and-where).
+Which checks cover each part, and at which level, is in [what is verified, and where](secure-management-review.md#what-is-verified-and-where).
 
 The terms are in [the glossary](management-glossary.md). How to read the tables:
 
@@ -24,7 +24,7 @@ The terms are in [the glossary](management-glossary.md). How to read the tables:
 
 ## What you get, and what is not built
 
-What ran for each part is in [evidence for each part](secure-management-review.md#evidence-for-each-part).
+The checks of each part are in [evidence for each part](secure-management-review.md#evidence-for-each-part).
 
 | Part | What it gives a product | Where |
 | --- | --- | --- |
@@ -421,7 +421,7 @@ The steps are those of the factory reset, with `crux_credential_erase_accounts()
 
 1. Check each row of the [security assumptions](secure-management-review.md#security-assumptions-of-a-product-composition) against your image.
    The test certificate is one of them: see [Releasing a product, Before you ship](product-release.md#before-you-ship), item 2.
-2. Read the [open items](secure-management-review.md#open-items): each row, decided or open, can be a limit or a task for your product.
+2. Read the [open items](secure-management-review.md#open-items) and the [threats with their residual risks](secure-management-review.md#threat-model-summary): each row can be a limit or a task for your product.
 3. Check [what CI covers](secure-management-review.md#what-ci-covers) and test the rest on your own image and board.
 
 ## Where the evidence is

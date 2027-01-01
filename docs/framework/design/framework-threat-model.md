@@ -35,6 +35,7 @@ The source labels follow [specification section 1](framework-spec.md#1-scope-and
 | Stored minimum of the optional security counter (an image with `CONFIG_CRUX_UPDATE_AGENT_COUNTER`) | The [counter store](../../update-agent-contract.md#zephyr-providers) of the composition | Integrity, availability |
 | Device function and outputs | Application; output safe state | Availability |
 | Wall time | Crux Time, set from SNTP | Integrity |
+| Log messages sent to a syslog server (an image that starts [remote syslog](../../logging-contract.md#remote-syslog)) | A queue in RAM, the connection and the server | Confidentiality: the lines of security events hold account names and network addresses; availability |
 
 Data minimisation (MIN1): the framework stores only the assets above.
 The personal data among them are account names and the source network addresses in security events, and what of them the log files and the crash records hold.
@@ -46,11 +47,14 @@ The product assesses what its uploaded files hold.
 |---|---|---|---|
 | HTTPS web management | Inbound | The network | TLS (SEC7); an Access session on every route except the login, its attempt result and static sign-in assets (SEC4) |
 | Serial command line | Inbound | Physical access to the console UART | An Access login on every command except the login and first-account setup (SEC4) |
-| SSH command line and SFTP (build option) | Inbound | The network | Crux Access and SSH on the Wolf profile, or beside Mbed TLS (C7); SFTP serves the file area `files`, on its own root, with read and write permissions by role, with log files the read-only area `logs`, with `log.read`, and with stored crash records the read-only area `crashes`, with `access.manage` |
+| SSH command line and SFTP (build option) | Inbound | The network | SSH on the Wolf profile, or beside web management on Mbed TLS (Experimental, C7); an Access login with a password or a registered key for every session (SEC4); SFTP serves the file area `files`, on its own root, with read and write permissions by role, with log files the read-only area `logs`, with `log.read`, and with stored crash records the read-only area `crashes`, with `access.manage` |
 | SNTP client | Outbound | The configured time servers | None: SNTP is unauthenticated |
 | Address resolution (ARP) | Both | The local network | None |
 | DHCP client (off in the reference configuration) | Both | The local network | None. With Crux's network settings a lease sets only the address, netmask and gateway; the build refuses time, name and log servers from it. On a second interface it sets no gateway, and a lease in the network of the other interface is given up |
 | DNS client (only when the time server is given by name) | Outbound | The configured DNS server | None |
+| Remote syslog (Crux option, Experimental, off by default; the application starts it, not the framework) | Outbound | The one configured server | TLS 1.3 or 1.2 with AES-GCM, and a check of the server by certificate fingerprint or by authority and name; never clear text |
+| ICMP echo (ping) | Inbound | The network | None: Zephyr answers, and the answer holds only what the sender sent |
+| Second network interface (build option) | Both | The second network | Connections to the ports of HTTPS management and SSH are dropped there unless `CONFIG_CRUX_FRAMEWORK_NETWORK_SECOND_MANAGEMENT` allows them; no forwarding between the interfaces ([second network port](../capabilities.md#second-network-port)) |
 | Removable medium (reference board) | Physical | A person who removes the card | Crux credential store tag and device binding (SEC9) |
 | Debug port | Physical | A person at the board | Product lockdown, recorded in the product security documentation (H2) |
 | Update path | Inbound | Open (D17) | Image signature checked by the boot loader (D7); security counter (U1) |
@@ -68,11 +72,24 @@ The product assesses what its uploaded files hold.
 Outbound traffic inventory (MIN1): in the reference configuration, the base image sends SNTP queries to the configured time server and ARP on the local network, and opens no other outbound connection.
 DHCP is off there, and a build that turns it on adds DHCP traffic.
 DNS queries occur only when the time server is given by name, which needs a DNS resolver in the image.
+Remote syslog is not in the base image; an application that starts it adds one TLS connection to the server that it names.
 Criterion 46 checks this inventory.
 
 ## 4. Threats
 
 Status says where each mitigation stands: at the pin (Crux provides it), Crux `main`, Planned in Crux, Crux change needed, specified (these pages specify it, not yet implemented), implemented (this repository implements it, with `native_sim` evidence and no board run) or product (the product provides it).
+
+Each network interface of section 3 is covered by these rows:
+
+| Network interface | Rows |
+|---|---|
+| HTTPS web management | 1 to 5, 9, 17 |
+| SSH command line and SFTP | 9, 31 to 37 |
+| SNTP and DNS clients | 10 |
+| ARP and DHCP client | 9, 41 |
+| Remote syslog | 38 to 40 |
+| Second network interface | 42 |
+| ICMP echo | 9 only: it changes nothing on the device and gives no data, so a flood is its only threat here |
 
 | # | Target | Threat | Category | Mitigation | Residual risk | Status |
 |---|---|---|---|---|---|---|
@@ -85,7 +102,7 @@ Status says where each mitigation stands: at the pin (Crux provides it), Crux `m
 | 7 | Medium | Card blanked, replaced or rolled back | Tampering, elevation | A store from another device reads unusable; first-account setup is offered only on the serial command line (SEC1) | A blanked store reopens first-account setup to a person who also reaches the serial port, and a rollback to an older copy of the store is not detected (C19) | At the pin |
 | 8 | Update path | Malicious or older image | Tampering | Boot loader signature check (Crux's secure boot work), security counter (the anti-rollback requirement of the [update section of the framework specification](framework-spec.md#61-update-d7)), health-gated confirmation | The update agent's security counter check is experimental, off by default, and on a board only a build-only test image has a counter store for it (see the [gap on the security counter](framework-platform-gaps.md#c16-security-counter)) | Crux change needed |
 | 9 | Network | Connection, request or event flood | Denial of service | Network limits (A1); supervision in a higher priority band (specification section 7.4); a size limit and rotation of persisted events | No request rate limit at the pin ([C18](framework-platform-gaps.md#c18-request-rate-limit)). Without `CONFIG_CRUX_NETIF_RECEIVE_LIMIT`, which is off by default, enough received frames can take the processor from every thread, and the [flood log](../../networking-contract.md#flood-log) only reports it. With it, the control goes on and the network may stop; no board has run it ([receive limit](../../networking-contract.md#receive-limit)) | At the pin; Crux change needed |
-| 10 | Wall time | Forged SNTP replies | Tampering | Every timing decision uses the monotonic clock | Audit timestamps can be falsified | Specified |
+| 10 | Wall time | Forged SNTP replies, or a forged DNS answer that names another time server | Tampering | Every timing decision uses the monotonic clock | Audit timestamps can be falsified | Specified |
 | 11 | Console, debug port | Access in production | Elevation | Console choice (D16) and debug-port lockdown recorded by the product (H2) | Defined by the product | Product |
 | 12 | Device | Fault or reset loop | Denial of service | Watchdog, boot counter and safe mode (R1 to R3) | Safe mode cannot escape a fault in its own services | Specified |
 | 13 | Image | Memory corruption in the application or framework | Elevation | Stack canaries and hardware stack protection (SEC6) | No memory partition between application and framework | Specified |
@@ -106,6 +123,18 @@ Status says where each mitigation stands: at the pin (Crux provides it), Crux `m
 | 28 | Reset input | A person at the device erases it, or an input that is stuck erases it at every start | Denial of service | Off by default; the input must be held and then released in time, so a stuck input changes nothing; the product decides where the input is; the reset is recorded and reported at the next start | Whoever reaches the input while the device starts can erase it, and needs no login | Implemented; product |
 | 29 | Reset input | After the reset, the person makes the first account and takes over the device | Spoofing, elevation | The reset removes the data and the settings before the accounts, so the new account finds none of them; first-account setup needs the serial console (SEC1) | The device identity stays, so clients still trust the device: an operator who did not start the reset must act on its record | Implemented; product |
 | 30 | Reset record | The record is damaged or changed, to hide a reset or to keep the volume unmounted | Repudiation, denial of service | Two copies, a CRC-32 and a check at each start; a record that cannot be read keeps the volume unmounted instead of guessing | The CRC finds damage, not forgery; two damaged copies, or a contradicting copy that cannot be written again, stop device management until service (specification section 5.7) | Implemented; product |
+| 31 | SSH | Password guessing, or a login with a key that the account does not hold | Spoofing | Every password and key login goes through Crux Access, with the login delay per source and per name of row 1 and its events (SEC5); three attempts and 30 s for each connection by default; user keys are Ed25519 or ECDSA P-256 only | As row 1: a flood from many sources can keep network login delayed up to the cap | Implemented |
+| 32 | SSH | Another device answers in place of this one | Spoofing, disclosure | A host key of the device's own, made at the first start, kept in the credential store and through a factory reset; the log shows its fingerprint; without a host key SSH does not start | An operator who skips the fingerprint check at the first connection; no command replaces a host key | Implemented |
+| 33 | SSH | Eavesdropping, changed traffic or protocol downgrade | Disclosure, tampering | Strict key exchange, and a fixed list: `curve25519-sha256` and `ecdh-sha2-nistp256`, AES-GCM, and AES-CTR with HMAC-SHA-256; no CBC, no SHA-1, no RSA ([provider results](../../ssh-validation.md#results)) | — | Implemented |
+| 34 | SSH | Clients that connect and do not log in take every connection, or the memory of SSH | Denial of service | Four connections and 30 s to log in by default; when all are taken, a connection that has not logged in [makes room for a new client](../../ssh-wolf-provider.md#room-for-a-new-client), and one that has logged in never does; idle and absolute session limits; a heap of its own beside Mbed TLS, sized by [a rule](../../ssh-wolf-provider.md#resource-use) | A bound, not a full defence: clients from enough addresses, or from the user's own address, can still delay a user or keep one out | Implemented |
+| 35 | SSH command line, SFTP | A session runs a command, or reaches a file, without the right or outside an area | Elevation, disclosure | The command line checks the permission of each command; a product's commands run over SSH only with `CONFIG_CRUX_FRAMEWORK_APP_COMMANDS_SSH`; the Crux File service checks the session and the permission at each operation, and its one path parser accepts `/area/name` only ([traversal](../../sftp-design.md#traversal)) | The permissions that a product's policy and commands name are the product's | Implemented; product |
+| 36 | SSH | A refused action leaves no record | Repudiation | Logins, denied commands and name or permission refusals of files leave security events; a connection that reaches the attempt limit leaves `ssh.auth_limit` | A refusal before the login reaches Access leaves no event ([event contract](../../security-event-contract.md#from-the-ssh-adapter-port)); the [SFTP design](../../sftp-design.md#each-refusal-and-its-event) lists the file refusals without one | Implemented |
+| 37 | HTTPS beside SSH in one image (Experimental, ADR-0034) | Two cryptographic libraries in one image: a second TLS stack, a shared resource that runs out, or a key that shows in the timing of AES | Disclosure, denial of service | The build refuses a second TLS stack, a second PSA provider, missing locks of the PSA core, and an SSH AES that is not constant-time; web management and SSH share seven sessions, three for each account; the application template sets the [key slots and the heaps](../../../templates/product/README.md#https-and-ssh-in-one-image) for both | AES in HTTPS and in the credential store is table-based, accepted only while the profile is Experimental ([ADR-0034](../../decisions/0034-mbed-tls-with-wolfcrypt-for-ssh.md#decision), X4); a product measures its own load | Implemented; product |
+| 38 | Remote syslog | Another server receives the log, or the log is read or changed on the way | Spoofing, disclosure, tampering | No clear text; the device checks the server at each connection, by the SHA-256 fingerprint of its certificate or by authority, name and a set clock; RSA keys below 2048 bits are refused, and with authorities SHA-1 signatures too; no session is resumed | Revocation is not checked; the server's operator reads the log, and `crux_syslog_set_security_events(false)` keeps the security event lines back; the product's own lines are its responsibility | At the pin (Experimental); product |
+| 39 | Remote syslog | A server that is absent or slow, or a flood of messages, holds the device | Denial of service | A bounded queue and a thread of its own, so that logging never waits for the network; time limits for connect and send; retries 5 s to 5 min apart | Messages that do not fit are dropped and counted; no board evidence exists for the connection | At the pin (Experimental) |
+| 40 | Remote syslog | Messages are lost, or another sender writes to the server in the device's name | Repudiation | A sequence number in each message, so that the server sees a gap | It is not an audit log: syslog has no receipt, and the device sends no client certificate, so the server does not authenticate it ([remote syslog](../../logging-contract.md#remote-syslog)) | At the pin (Experimental); product |
+| 41 | ARP, DHCP | A device on the local network gives false answers, to take over the address or to redirect traffic | Spoofing, denial of service | HTTPS, SSH and remote syslog identify the other side by key or certificate, not by address; a DHCP lease sets only the address, the netmask and the gateway, and the build refuses time, name and log servers from it | The device can become unreachable: ARP and DHCP have no authentication | Implemented |
+| 42 | Second network interface | Management is reached from a network that the product did not choose for it | Elevation | The device drops connections to the ports of HTTPS management and SSH there by default and does not forward between the interfaces | The filter covers these two TCP ports only: a listener of the application answers on both interfaces unless it is bound to one address, and a VLAN on the second interface is not covered | Implemented; product |
 
 ## 5. Annex I applicability
 

@@ -111,9 +111,6 @@
   "docs/product-dependencies.md": {
     "issue": 1
   },
-  "docs/psa-crypto-design.md": {
-    "issue": 15
-  },
   "docs/secure-boot-and-update-review.md": {
     "issue": 39,
     "run": 2
@@ -128,8 +125,7 @@
     "issue": 3
   },
   "docs/secure-management-review.md": {
-    "date": 5,
-    "issue": 32
+    "issue": 5
   },
   "docs/security-event-contract.md": {
     "date": 1,
