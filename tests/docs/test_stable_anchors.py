@@ -30,7 +30,7 @@ TARGETS = (
      "tests/framework/tooling/test_docs_navigation.py, docs/glossary.md"),
     ("docs/framework/architecture.md", "anchor", "how-crux-is-consumed",
      "tests/framework/tooling/test_docs_navigation.py"),
-    ("docs/framework/architecture.md", "anchor", "ci-as-the-reference",
+    ("docs/framework/contributing.md", "anchor", "ci-as-the-reference",
      "tests/framework/tooling/test_docs_quickstart.py"),
     ("docs/framework/board-bring-up.md", "anchor", "2-connect-the-probe",
      "tests/framework/tooling/test_tutorial_and_board.py"),

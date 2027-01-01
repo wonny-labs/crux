@@ -15,8 +15,8 @@ the one page that owns a fact; the [documentation guidelines](documentation-guid
 
 ### I want to change code
 
-[first-change.md](first-change.md), then [CONTRIBUTING.md](../../CONTRIBUTING.md) and the [framework checks](contributing.md). [architecture.md](architecture.md) says
-which directory holds what; [composition-zone.md](composition-zone.md) explains a failed boundary check.
+[first-change.md](first-change.md), then [CONTRIBUTING.md](../../CONTRIBUTING.md) and the [framework checks](contributing.md). Its [source map](contributing.md#source-map) says
+which directory holds what, and [architecture.md](architecture.md) explains how the parts fit; [composition-zone.md](composition-zone.md) explains a failed boundary check.
 
 ### I want to add a capability
 
@@ -58,7 +58,7 @@ The [capabilities](capabilities.md), the [roadmap](roadmap.md), [why a zone](com
 
 | Document | Type | What it is |
 |---|---|---|
-| [architecture.md](architecture.md) | Explanation | How the repository is built: the source trees, how Crux is consumed, the threads, and why the evidence comes from CI. |
+| [architecture.md](architecture.md) | Explanation | For a contributor: how the framework is built, with the source trees, the startup sequence, how Crux is consumed and the threads. |
 | [capabilities.md](capabilities.md) | Reference | How the services of the base image behave: policy, settings and limits; the build configurations and the code to read. |
 | [roadmap.md](roadmap.md) | Reference | What is built on `main`, the static size per build configuration and what has run on a board. |
 | [tutorial.md](tutorial.md) | Tutorial | The first build and run: the host tests, the `native_sim` scenarios and the board image. |
@@ -76,11 +76,11 @@ The [capabilities](capabilities.md), the [roadmap](roadmap.md), [why a zone](com
 | [dependencies.md](dependencies.md) | Reference | What `west.yml` fetches, why, under which licence, and how the Crux import is narrowed. |
 | [board-bring-up.md](board-bring-up.md) | How-to guide | The RT1060-EVKB Rev B board route. |
 | [repository-readme.md](repository-readme.md) | Entry | What the repository is, what it provides, the quick start and where to read next. |
-| [contributing.md](contributing.md) | Reference | The framework checks: the boundary trees, build and test, the CI jobs and tiers, the workspace manifest and the analysis scope. |
+| [contributing.md](contributing.md) | Reference | The framework checks: the boundary trees, build and test, the CI jobs and tiers, why CI is the reference, the workspace manifest, the analysis scope and the source map. |
 | [release.md](release.md) | Reference | The release dry run, what the bundle holds and what a tag needs. |
 | [security.md](security.md) | Reference | How to report a vulnerability, the response times, and what the repository promises about support. |
 | [security-advisory-template.md](security-advisory-template.md) | Reference | The text of a private security advisory, or of the restricted Jira issue. |
-| [design/framework.md](design/framework.md) | Explanation | The framework: what it is, who does what, its services and how a product joins it. |
+| [design/framework.md](design/framework.md) | Explanation | For a product developer: what the framework gives, who does what and how a product joins it. |
 | [design/framework-spec.md](design/framework-spec.md) | Reference | The framework's requirements, application interface, operating model, verification and decisions. |
 | [design/framework-platform-gaps.md](design/framework-platform-gaps.md) | Reference | The Crux constraints on the framework, with the Crux change that lifts each one. |
 | [design/framework-threat-model.md](design/framework-threat-model.md) | Reference | The framework's assets, interfaces, threats and Annex I applicability. |

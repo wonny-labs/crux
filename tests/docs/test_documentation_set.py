@@ -110,7 +110,7 @@ class TemplateCheckTier(unittest.TestCase):
                         self.assertIn("not documentation-only", sentence)
 
     def test_the_framework_pages_do_not_say_the_template_check_runs_on_every_change(self):
-        for page in ("docs/framework/dependencies.md", "docs/framework/architecture.md",
+        for page in ("docs/framework/dependencies.md", "docs/framework/architecture.md", "docs/framework/contributing.md",
                      "docs/framework/design/framework.md"):
             for sentence in re.split(r"(?<=[.|])\s", flat(page)):
                 if "every change" in sentence and "template" in sentence:
