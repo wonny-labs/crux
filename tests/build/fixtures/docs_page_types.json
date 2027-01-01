@@ -50,6 +50,7 @@
     "docs/design/serial-design.md": "reference",
     "docs/design/system-health-design.md": "reference",
     "docs/design/time-design.md": "reference",
+    "docs/dev-container.md": "how-to",
     "docs/documentation-guidelines.md": "reference",
     "docs/driver-review-checklist.md": "how-to",
     "docs/emmc-reliance-composition.md": "reference",
