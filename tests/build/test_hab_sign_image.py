@@ -759,6 +759,27 @@ sections:
         self.assertFalse(folder.exists())
 
 
+class ProcedurePage(unittest.TestCase):
+    """docs/boot-hab-signing.md: the file names do not name the medium, so the folders must."""
+
+    def setUp(self):
+        blocks = (REPO / "docs/boot-hab-signing.md").read_text(encoding="utf-8").split("```")[1::2]
+        lines = "".join(blocks).replace("\\\n", " ").splitlines()
+        self.signings = [line for line in lines if "hab_sign_image.py sign " in line]
+
+    def test_the_emmc_input_is_the_bootable_image_that_the_tool_names(self):
+        inputs = [line.split(" sign ")[1].split()[0] for line in self.signings if "--medium emmc" in line]
+        self.assertEqual(["mcuboot.bootable.bin"], inputs)
+        self.assertIn(" mcuboot.bootable.bin ", tool.__doc__)
+
+    def test_nor_and_emmc_signings_write_the_same_name_into_their_own_folder(self):
+        outputs = {medium: {re.search(r'-o "([^"]+)"', line).group(1) for line in self.signings
+                            if f"--medium {medium}" in line and "--unlock-srk-revocation" not in line}
+                   for medium in ("nor", "emmc")}
+        self.assertEqual({"nor": {"$OUT/nor/mcuboot.hab-signed.bin"}, "emmc": {"$OUT/emmc/mcuboot.hab-signed.bin"}},
+                         outputs)
+
+
 class ToolOutputGuard(unittest.TestCase):
     """SPSDK output that holds a PEM private key never reaches the console or a log."""
 

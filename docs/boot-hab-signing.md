@@ -13,7 +13,7 @@ You need:
 
 - the unsigned MCUboot image:
   - NOR: `mcuboot/zephyr/zephyr.bin` of a [boot composition](boot-composition.md) build that passes your own MCUboot key (`-DSB_CONFIG_BOOT_SIGNATURE_KEY_FILE`);
-  - eMMC: `mcuboot.emmc.bin`, written by `zephyr/boot/make_emmc_boot_image.py make` as the [eMMC boot path](boot-emmc-boot-path.md) describes. Sign it after that step, never before;
+  - eMMC: `mcuboot.bootable.bin`, written by `zephyr/boot/make_emmc_boot_image.py make` as the [eMMC boot path](boot-emmc-boot-path.md) describes. Sign it after that step, never before;
 - Python 3.12, and SPSDK at the version pinned in [`tests/target/hab-requirements.txt`](../tests/target/hab-requirements.txt), installed outside the repository (step 1);
 - a key folder outside every Git work tree and outside any folder that a cloud service synchronises or backs up. Name a folder that does not exist yet; the tool creates it with mode 700 and refuses an existing folder that is not empty or not mode 700.
 
@@ -50,12 +50,14 @@ For the probe control only, add `keys -o "$KEYS/rsa2048" --key-size 2048`. Each 
 
 ```sh
 python3 zephyr/boot/hab_sign_image.py sign zephyr.bin --medium nor \
-    --keys "$KEYS/rsa3072" --key-size 3072 -o "$OUT/mcuboot.nor.rsa3072.bin"
-python3 zephyr/boot/hab_sign_image.py sign mcuboot.emmc.bin --medium emmc \
-    --keys "$KEYS/rsa3072" --key-size 3072 -o "$OUT/mcuboot.emmc.rsa3072.bin" --max-size <RAM size in bytes>
+    --keys "$KEYS/rsa3072" --key-size 3072 -o "$OUT/nor/mcuboot.hab-signed.bin"
+python3 zephyr/boot/hab_sign_image.py sign mcuboot.bootable.bin --medium emmc \
+    --keys "$KEYS/rsa3072" --key-size 3072 -o "$OUT/emmc/mcuboot.hab-signed.bin" --max-size <RAM size in bytes>
 ```
 
-`$OUT` is a folder outside every Git work tree. For eMMC, pass the bootloader's RAM size (`CONFIG_SRAM_SIZE` times 1024): the boot ROM copies the whole signed image, CSF included, into that RAM.
+`$OUT` is a folder outside every Git work tree. The file name gives neither the medium nor the key size, so write each medium, and a probe image signed with the RSA-2048 set, into its own folder. The signing tool creates the folder and replaces a file of the same name.
+
+For eMMC, pass the bootloader's RAM size (`CONFIG_SRAM_SIZE` times 1024): the boot ROM copies the whole signed image, CSF included, into that RAM.
 
 The image is signed with SRK 0 unless you pass `--srk-index 1`, `2` or `3`. The tool then writes that index into the Install SRK command and signs with the CSF and IMG keys that this SRK issued. The SRK table is the same for every index, so the SRK hash, and the fuse record of step 6, do not change. Use another index only when the release plan names it, for example after a move off SRK 0. Pass the same index to the checks of steps 5 and 6.
 
@@ -77,7 +79,7 @@ A CSF or IMG key that is not a file, such as a key that a signing service holds,
 ```sh
 python3 zephyr/boot/hab_sign_image.py sign zephyr.bin --medium nor --keys "$KEYS/rsa3072" --key-size 3072 \
     --csf-signer "type=<provider>;<name>=<value>" --img-signer "type=<provider>;<name>=<value>" \
-    --srk-hash <64 hexadecimal digits> -o "$OUT/mcuboot.nor.rsa3072.bin"
+    --srk-hash <64 hexadecimal digits> -o "$OUT/nor/mcuboot.hab-signed.bin"
 ```
 
 The provider must be installed in the SPSDK environment of step 1, where SPSDK finds it through the entry point group `spsdk.sp`. The key folder still gives the SRK table and the certificates; the key file of a role with a signer string is neither needed nor checked before signing. With `--srk-index`, the certificates are those of that SRK, and the provider must hold the CSF or IMG key that this SRK issued. SPSDK cannot compare a provider's key with its certificate before signing, and it signs with a wrong key without an error, so check 6 is the only check that finds a wrong key. For that reason `--srk-hash` is required with a signer string; take it from the fuse record, as step 5 says. The tool refuses a signer string of the `file` and `interactive_file` types, one with single or double quotes, backslashes or control characters (C0, DEL or C1), and one that gives a name twice, such as a second `type=`. The `--srk-hash` requirement and the refusal of the `file` types are project decisions of 22 December 2026 ([status page](boot-hab-status.md#offline-signing-step)).
@@ -94,8 +96,8 @@ The input, `<revocation image>.bin`, is the unsigned image of separate software 
 
 ```sh
 python3 zephyr/boot/hab_sign_image.py sign "<revocation image>.bin" --medium nor --keys "$KEYS/rsa3072" --key-size 3072 \
-    --unlock-srk-revocation -o "$OUT/revocation.nor.rsa3072.bin"
-python3 zephyr/boot/hab_verify_image.py "$OUT/revocation.nor.rsa3072.bin" --medium nor --unlock-srk-revocation \
+    --unlock-srk-revocation -o "$OUT/nor/revocation.hab-signed.revocation-only.bin"
+python3 zephyr/boot/hab_verify_image.py "$OUT/nor/revocation.hab-signed.revocation-only.bin" --medium nor --unlock-srk-revocation \
     --srk-hash <64 hexadecimal digits>
 ```
 
@@ -113,8 +115,8 @@ Expected: the signing tool says that the image is a dedicated revocation image, 
 ## 4. Check the signed image and the controls
 
 ```sh
-python3 zephyr/boot/hab_sign_image.py inspect "$OUT/mcuboot.nor.rsa3072.bin" --medium nor --key-size 3072
-python3 tests/target/check_hab_structure.py check "$OUT/mcuboot.nor.rsa3072.bin" --medium nor --csf present --dcd present
+python3 zephyr/boot/hab_sign_image.py inspect "$OUT/nor/mcuboot.hab-signed.bin" --medium nor --key-size 3072
+python3 tests/target/check_hab_structure.py check "$OUT/nor/mcuboot.hab-signed.bin" --medium nor --csf present --dcd present
 python3 tests/target/check_hab_structure.py check zephyr.bin --medium nor --csf absent
 ```
 
@@ -124,7 +126,7 @@ The negative control is a copy with the CSF pointer (the IVT word at IVT offset 
 
 ```sh
 python3 -c 'import sys; d = bytearray(open(sys.argv[1], "rb").read()); o = int(sys.argv[3], 0) + 0x18; d[o:o + 4] = bytes(4); open(sys.argv[2], "wb").write(d)' \
-    "$OUT/mcuboot.nor.rsa3072.bin" "$OUT/zeroed.bin" 0x1000
+    "$OUT/nor/mcuboot.hab-signed.bin" "$OUT/zeroed.bin" 0x1000
 python3 tests/target/check_hab_structure.py check "$OUT/zeroed.bin" --medium nor --csf present
 ```
 
@@ -146,7 +148,7 @@ nxpcrypto rot calculate-hash -f mimxrt1060 -k "$1" -k "$2" -k "$3" -k "$4"
 Expected: `RoT hash: '<64 hexadecimal digits>'`. Then run the check with the Python of the SPSDK environment, which holds the `cryptography` package that the check needs (step 1 put it first on `PATH`):
 
 ```sh
-python3 zephyr/boot/hab_verify_image.py "$OUT/mcuboot.nor.rsa3072.bin" --medium nor --srk-hash <64 hexadecimal digits>
+python3 zephyr/boot/hab_verify_image.py "$OUT/nor/mcuboot.hab-signed.bin" --medium nor --srk-hash <64 hexadecimal digits>
 ```
 
 Expected: exit 0 and one line that starts with `PASS:` and names the SRK the certificates chain to. Use `--medium emmc` for the eMMC image. The check expects SRK 0; for an image signed with another SRK, pass the same `--srk-index`. An image that selects another SRK than expected fails. On a failure the check prints one line that starts with `FAIL:`, names the failed check and says what to do, and exits 1. Exit 2 means a usage error, an unreadable file or a missing `cryptography` package. `-h` prints the usage and exits 0 without verifying, so a script that wraps the check must require exit 0 and a line that starts with `PASS:`. Do not hand on an image that does not pass.
@@ -154,9 +156,9 @@ Expected: exit 0 and one line that starts with `PASS:` and names the SRK the cer
 Check one signed image at a time, as the signing step wrote it. A [boot-partition image](boot-emmc-boot-path.md#secondary-copy) holds two signed copies, so the check refuses it as a whole. Take the copies out and check each one:
 
 ```sh
-python3 zephyr/boot/make_boot_partition_image.py extract <boot-partition image> --primary "$OUT/primary.bin" --secondary "$OUT/secondary.bin"
-python3 zephyr/boot/hab_verify_image.py "$OUT/primary.bin" --medium emmc --srk-hash <64 hexadecimal digits>
-python3 zephyr/boot/hab_verify_image.py "$OUT/secondary.bin" --medium emmc --srk-hash <64 hexadecimal digits>
+python3 zephyr/boot/make_boot_partition_image.py extract <boot-partition image> --primary "$OUT/emmc/mcuboot-primary.hab-signed.bin" --secondary "$OUT/emmc/mcuboot-secondary.hab-signed.bin"
+python3 zephyr/boot/hab_verify_image.py "$OUT/emmc/mcuboot-primary.hab-signed.bin" --medium emmc --srk-hash <64 hexadecimal digits>
+python3 zephyr/boot/hab_verify_image.py "$OUT/emmc/mcuboot-secondary.hab-signed.bin" --medium emmc --srk-hash <64 hexadecimal digits>
 ```
 
 Expected: one line that starts with `PASS:` for each copy.
@@ -167,7 +169,7 @@ To see the check refuse a wrong root of trust, pass the SRK hash of another key 
 python3 zephyr/boot/hab_sign_image.py keys -o "$KEYS/other" --key-size 3072
 set -- "$KEYS"/other/crts/SRK*_rsa3072_ca_cert.pem
 nxpcrypto rot calculate-hash -f mimxrt1060 -k "$1" -k "$2" -k "$3" -k "$4"
-python3 zephyr/boot/hab_verify_image.py "$OUT/mcuboot.nor.rsa3072.bin" --medium nor --srk-hash <hash of the other set>
+python3 zephyr/boot/hab_verify_image.py "$OUT/nor/mcuboot.hab-signed.bin" --medium nor --srk-hash <hash of the other set>
 ```
 
 Expected: exit 1 and one line that starts with `FAIL:` and says that the SRK table hash in the image differs from the expected one: the image is signed for another root of trust. An image signed with the other set and checked against the first set's hash fails in the same way.
@@ -205,7 +207,7 @@ With the throwaway set of step 2, writing the record is an exercise of the tool 
 
 ```sh
 python3 zephyr/boot/hab_fuse_record.py write "$KEYS/rsa3072/srk_table.bin" -o "$KEYS/rsa3072.fuse-record.json"
-python3 zephyr/boot/hab_fuse_record.py verify "$OUT/mcuboot.nor.rsa3072.bin" --medium nor --record "$KEYS/rsa3072.fuse-record.json"
+python3 zephyr/boot/hab_fuse_record.py verify "$OUT/nor/mcuboot.hab-signed.bin" --medium nor --record "$KEYS/rsa3072.fuse-record.json"
 ```
 
 Expected: `write` exits 0 and prints the SRK hash, which equals the `RoT hash` of step 5. `verify` exits 0 with one line that starts with `PASS:` and names the SRK of the set that signed the image. For an image signed with another SRK, pass the same `--srk-index` as in step 3; the index must be below the recorded SRK count. Run `verify` with the Python of step 1: it runs the check of step 5 and needs the same `cryptography` package.

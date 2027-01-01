@@ -759,6 +759,11 @@ class PageAndScriptTest(unittest.TestCase):
         self.assertIn("-DSB_CONFIG_BOOT_SIGNATURE_KEY_FILE=", page)
         self.assertIn("make_emmc_boot_image.py confirm", page)
 
+    def test_the_page_names_the_image_with_the_boot_header_bootable(self):
+        commands = "".join(PAGE.read_text(encoding="utf-8").split("```")[1::2])
+        self.assertIn("-o <build>/mcuboot.bootable.bin", commands)
+        self.assertIn("--image <build>/mcuboot.bootable.bin", commands)
+
 
 if __name__ == "__main__":
     unittest.main()
