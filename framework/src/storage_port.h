@@ -75,12 +75,13 @@ int crux_framework_storage_port_last_error(void);
 /*
  * Create the directories "secure-a" and "secure-b" of the mounted volume, if they are not there
  * yet, and bind them as the File roots STORAGE_PORT_STORE_ROOT_A and STORAGE_PORT_STORE_ROOT_B.
- * Neither contains the other. A failed directory leaves File unbound (STORAGE_PORT_ERR_LAYOUT); a
- * root that File refuses, or one that is already bound, returns STORAGE_PORT_ERR_BIND or
- * STORAGE_PORT_ERR_ALREADY_BOUND. There is no unbind and no second bind of a root. A consequence:
- * root A stays bound when root B fails, because there is no unbind, and a second call then answers
- * STORAGE_PORT_ERR_ALREADY_BOUND for root A. The caller treats any failure as the end of the
- * management start (management_start.c does), and does not retry.
+ * Call it after crux_framework_storage_port_mount(). Neither contains the other. A failed directory
+ * leaves File unbound (STORAGE_PORT_ERR_LAYOUT); a root that File refuses, or one that is already
+ * bound, returns STORAGE_PORT_ERR_BIND or STORAGE_PORT_ERR_ALREADY_BOUND. There is no unbind and no
+ * second bind of a root. A consequence: root A stays bound when root B fails, because there is no
+ * unbind, and a second call then answers STORAGE_PORT_ERR_ALREADY_BOUND for root A. The caller
+ * treats any failure as the end of the management start (management_start.c does), and does not
+ * retry.
  */
 storage_port_status_t crux_framework_storage_port_store_bind(void);
 
