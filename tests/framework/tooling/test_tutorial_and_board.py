@@ -418,7 +418,7 @@ class ProbeAndCertificateHomes(unittest.TestCase):
         self.assertIn("printf 'bootstrap: %s\\n' \"$line\"", script)
 
     def test_no_stale_untested_pointer_for_the_board_route(self):
-        for name in ("docs/framework/architecture.md",):
+        for name in ("docs/framework/architecture.md", "docs/framework/contributing.md"):
             for line in read(name).splitlines():
                 if "board-bring-up.md" in line:
                     self.assertNotIn("untested", line, name)

@@ -3,8 +3,9 @@
 A product developer who builds a device on Crux gets from the framework a device that starts its platform services in one defined order, offers device management, supervises its own health and recovers from faults.
 The product keeps its application, the application's threads and their timing, its output safe state and its board files, and the framework imposes no execution model on the application.
 The framework is part of the Zephyr module `crux` of this repository, which the product imports with west.
-This repository is not a product: it holds the framework, and as a real downstream consumer of Crux it also shows where Crux's interfaces fall short (D12).
-This page explains what the framework gives, who does what and how a product joins it.
+This repository is not a product and holds no control logic of one.
+This page explains to the product developer what the framework gives, who does what and how a product joins it.
+The [architecture](../architecture.md) explains to a contributor how the framework is built.
 The [specification](framework-spec.md) holds the requirements, the application interface, the operating model and the decisions, and the [platform gaps](framework-platform-gaps.md) hold the Crux constraints at the pin and the Crux interface of each service.
 The [threat model](framework-threat-model.md) holds the assets, interfaces and threats that the security requirements answer.
 
@@ -105,11 +106,6 @@ Integration order:
 6. Prepare the device: the volume and the device identity ([specification section 5.5](framework-spec.md#55-device-preparation-d11)).
 
 The application template's `main()` is the code example of the application interface; CI builds it, so it matches a tested build.
-
-## Base image
-
-The base image is the framework with no application: the base image's `main()` calls the start function with no descriptor, and the framework services that the image selects run.
-A test-only fixture application under `tests/` exercises the application interface in a contract test; a product starts from the application template instead.
 
 ## Application states
 

@@ -169,7 +169,7 @@ if a framework workflow (`framework-*.yml`) uploads an artefact.
 
 - **[capabilities.md](capabilities.md)**: a section with what the service does, its policy and settings, and its
   limits, and the service in the [build configurations table](capabilities.md#build-configurations) with the code to read.
-- **[architecture.md](architecture.md)**: the startup step, the thread in the thread table, and the Crux piece in the
+- **[architecture.md](architecture.md)**: the startup step in the startup table, the thread in the thread table, and the Crux piece in the
   table of Crux pieces.
 - **`README.md`**: a new service in its "What it provides" list.
 - **`docs/framework/roadmap.md`**: the status of the service, with `not run` on a board until a board record
@@ -316,7 +316,7 @@ asks for the three boundary files to change together.
   framework's CI (CONTRIBUTING, "The framework", and [framework checks](contributing.md#the-workspace-manifest)); `docs/framework/dependencies.md` lists its projects.
 - `tests/framework/fixture/image/budgets/limits.json`: its own `_comment` says that a change there is a reviewed change; CONTRIBUTING says a
   limit is not changed in the same pull request to make a change pass.
-- `scripts/ci/` (the CI map file `checks.toml` and its scripts), `.gitleaksignore` (the reviewed false positives of the secret scan), `.github/workflows/*.yml`, `Jenkinsfile`, `scripts/framework/check_mbed_only.py`, `scripts/framework/build-board.sh`, `scripts/framework/budgets/` (the size budget scripts; see the [source map](architecture.md#source-map)): the files under `scripts/` and `.github/` and the `Jenkinsfile` are protected paths of AGENTS.md, and
+- `scripts/ci/` (the CI map file `checks.toml` and its scripts), `.gitleaksignore` (the reviewed false positives of the secret scan), `.github/workflows/*.yml`, `Jenkinsfile`, `scripts/framework/check_mbed_only.py`, `scripts/framework/build-board.sh`, `scripts/framework/budgets/` (the size budget scripts; see the [source map](contributing.md#source-map)): the files under `scripts/` and `.github/` and the `Jenkinsfile` are protected paths of AGENTS.md, and
   `.gitleaksignore` is not. All of them hold the checks or the licence gate of the Mbed TLS group, and a
   reviewer should look at a change to them.
 - `CONTRIBUTING.md` itself.

@@ -230,13 +230,13 @@ class Tracking(unittest.TestCase):
 
 
 class CiEvidenceRationale(unittest.TestCase):
-    """The architecture page explains why evidence comes from CI, in agreement with CONTRIBUTING.md."""
+    """The framework checks page explains why evidence comes from CI, in agreement with CONTRIBUTING.md."""
 
     def section(self):
-        page = (ROOT / "docs" / "framework" / "architecture.md").read_text()
-        start = page.index("## CI as the reference")
-        end = page.find("\n## ", start + 1)
-        return " ".join(page[start:end if end != -1 else len(page)].split())
+        page = (ROOT / "docs" / "framework" / "contributing.md").read_text()
+        start = page.index("\n### CI as the reference\n")
+        end = page.index("\n### ", start + 1)
+        return " ".join(page[start:end].split())
 
     def test_the_section_reports_what_contributing_says_now(self):
         contributing = text("docs/framework/contributing.md")

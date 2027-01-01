@@ -1,31 +1,23 @@
 # Architecture
 
-This page explains how the repository is built, for a reader who has not seen Crux or this
-repository before. Terms in italics on first use, and the words "product", "platform" and "composition",
-are used as the [glossary](../glossary.md#product-platform-and-composition) explains. What exists is in the
-[roadmap](roadmap.md), and the rules for a change are in [CONTRIBUTING.md](../../CONTRIBUTING.md#the-framework).
+This page explains how the framework is built, for a contributor who changes it: its source trees, its startup sequence, the code behind each part, how it consumes Crux, and its threads.
+A product developer starts with the [framework overview](design/framework.md), which says what the framework gives a product and how a product joins it.
+
+The [specification](design/framework-spec.md) holds the requirements and the rules that the code follows, and the [glossary](../glossary.md#product-platform-and-composition) the terms.
+What exists is in the [roadmap](roadmap.md), the rules for a change are in [CONTRIBUTING.md](../../CONTRIBUTING.md#the-framework), and the CI jobs and the [source map](contributing.md#source-map) are on the page [Framework checks](contributing.md).
 
 ## Overview
 
-The framework is an optional layer of the repository [`crux`](https://github.com/wonny-labs/crux), a reusable embedded software platform, for building devices.
-The framework is part of the Zephyr module `crux` that products import, with a base image that runs its services and no application.
-The [application template](../../templates/product/README.md) is a folder that a product team copies once into the product repository.
-The framework's images are built for one board, the NXP RT1060-EVKB Rev B.
-Crux publishes components such as Time, Logging, a Sockets profile, File and System as public headers and
-CMake targets (`crux::time`, `crux::logging` and so on).
+The framework is an optional layer of the repository [`crux`](https://github.com/wonny-labs/crux).
+Crux publishes components such as Time, Logging, a Sockets profile, File and System as public headers and CMake targets (`crux::time`, `crux::logging` and so on).
 The framework takes those components the way an outside product would, through public headers, public targets and approved composition interfaces only, and it checks that rule in CI.
-Where a product cannot reach something, the gap is written down as a *finding* instead of being
-worked around.
-It is not a product (a product imports it), and it has no real control logic.
+Where a product cannot reach something, the gap is written down as a *finding* instead of being worked around, so the framework also shows where the interfaces of Crux fall short (D12 of the [decision register](design/framework-spec.md#9-decision-register)).
 It adds no interface to a Crux component; its own public headers are a framework interface ([ADR-0032](../decisions/0032-one-repository-for-crux-and-its-framework.md)).
 
-The framework builds two images of `tests/framework/fixture/image/`, each for the board and in CI:
+The framework builds two images of `tests/framework/fixture/image/`, each for the board and in CI; the [glossary](../glossary.md#framework-and-build-configurations) defines both:
 
-- `base`: the image with web management, the serial command line, time synchronisation and health supervision, and no application ([definition](../glossary.md#framework-and-build-configurations)).
-- `minimal`: a build check of Crux and Zephyr alone, the first build a new board must pass ([definition](../glossary.md#framework-and-build-configurations)).
-
-The base image is `tests/framework/fixture/image/` with the fragment `tests/framework/fixture/image/conf/base.conf` and the board overlays `net.overlay`,
-`management.overlay` and `retained.overlay`; its services are those of [The framework](#the-framework).
+- `base`, the base image: the fragment `tests/framework/fixture/image/conf/base.conf` and the board overlays `net.overlay`, `management.overlay` and `retained.overlay`.
+- `minimal`: a build check of Crux and Zephyr alone, the first build a new board must pass.
 
 ## Layers and zones
 
@@ -95,90 +87,78 @@ Points that the table cannot carry:
 
 ## The framework
 
-The framework is part of the Zephyr module `crux`: `zephyr/module.yml`, `framework/Kconfig` and
-`framework/CMakeLists.txt`. The Kconfig symbol `CRUX_FRAMEWORK` turns it on, and each service under it
-(`CRUX_FRAMEWORK_ACCESS`, `CRUX_FRAMEWORK_MANAGEMENT`, `CRUX_FRAMEWORK_CLI_SERIAL`, `CRUX_FRAMEWORK_TIME_SYNC`,
-`CRUX_FRAMEWORK_SUPERVISION`, `CRUX_FRAMEWORK_REBOOT`, `CRUX_FRAMEWORK_SUPERVISION_CLI`, `CRUX_FRAMEWORK_SSH`,
-`CRUX_FRAMEWORK_NETWORK_SETTINGS`, `CRUX_FRAMEWORK_LOG_FILE`) is on by default when the Crux and Zephyr
-symbols it needs are on. A product's `main()` calls `crux_framework_start()` of `<crux/framework.h>` once;
-the start function runs a table of steps with the portable startup sequence of `framework/src/startup.c` and logs the
-name and result of each:
+The framework is described to Zephyr by `zephyr/module.yml`, `framework/Kconfig` and `framework/CMakeLists.txt`.
+Each service has a Kconfig switch (`CRUX_FRAMEWORK_ACCESS`, `CRUX_FRAMEWORK_MANAGEMENT`, `CRUX_FRAMEWORK_CLI_SERIAL`, `CRUX_FRAMEWORK_TIME_SYNC`, `CRUX_FRAMEWORK_SUPERVISION`, `CRUX_FRAMEWORK_REBOOT`, `CRUX_FRAMEWORK_SUPERVISION_CLI`, `CRUX_FRAMEWORK_SSH`, `CRUX_FRAMEWORK_NETWORK_SETTINGS`, `CRUX_FRAMEWORK_LOG_FILE`), which is on by default when the Crux and Zephyr symbols it needs are on.
 
-1. clock: the Crux monotonic clock answers; a failure stops startup. With health supervision, the reset cause is read
-   once and cleared, the retained region is read, and the boot counter decides normal boot or safe mode.
-2. supervisor: the supervisor thread arms the Crux System watchdog with one timeout and supervises every later step.
-   With the [reset record](design/framework-spec.md#57-reset-record), a step `reset record` follows and decides
-   whether the volume may be mounted; with `CONFIG_CRUX_FRAMEWORK_RESET_INPUT`, the step `reset input` then reads the
-   input of the product.
-3. storage access: the storage mount, the roots of the credential store and of the application's data,
-   the credential store, configuration saving and Access, then, with web management, the TLS certificate (the
-   core part of `framework/src/management_port.h`). With `CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS`, the step then
-   applies the saved or the default IPv4 address, or starts the DHCP client when DHCP is saved. After a failed core
-   part, an image with DHCP applies the default address, which stops the client that Zephyr started, and so does an
-   image with a second interface, which makes its gateway the default router. With
-   `CONFIG_CRUX_FRAMEWORK_LOG_FILE`, the file log starts last, in safe mode too.
-4. app init: the application's `init`, which registers its channel requirements, status items and parameter table;
-   left out with no application, and the application is held in safe mode.
-5. web management, named "device services" when web management is off: Crux Reboot, with
-   `CONFIG_CRUX_FRAMEWORK_UPDATE` the update agent (`framework/src/update_start.h`), the configuration service with
-   the application's parameter table, the status service with the framework's and the application's items, then,
-   with web management, the TLS material, sessions, web management and the listener (the services part of the
-   port); then the framework's reboot thread. A refused TLS certificate (step 3) turns only web management off:
-   the services of this step and the reboot thread stay started. With
-   `CONFIG_CRUX_FRAMEWORK_UPDATE_HEALTH_CONFIRM`, the update agent and the reboot thread also start when step 3 or
-   the services of this step failed, so that an image on trial can go back. With `CONFIG_CRUX_FRAMEWORK_FILE_AREA` in an image
-   without SFTP or with the update commands, the step "file area" follows: the Crux File service with its area
-   `files`, `logs` when the image keeps [log files](capabilities.md#log-files), and `crashes` when it
-   [stores crash records](crash-dump.md#store-the-record-as-files)
-   (`framework/src/file_area_port.h`), before any command can use it.
-6. command line: the Crux serial console on the UART of the devicetree alias `crux-serial0`, with its login, its
-   first-account setup and the commands of the image's modules, the framework's included
-   (`framework/src/cli_port.h`). It needs Access and the configuration and status services, so it runs only after
-   step 5 started them, with or without web management.
-7. ssh, only with `CONFIG_CRUX_FRAMEWORK_SSH`: with SFTP the file area unless step 5 started it, then the Crux SSH
-   server (`framework/src/ssh_port.h`). It needs the services of step 5 and, with the command line over SSH, the
-   command registry of step 6. It also runs in safe mode, except when a required device identity is missing or not established.
-8. time synchronisation: the SNTP thread of `framework/src/time_sync.c`; left out in safe mode.
-9. start prerequisites: the health of the services that the build selects as start prerequisites; left out with no
-   application.
-10. application: unless the application is held, the activation of its task watchdog channels and its `start`; then
-   startup supervision ends.
+### Startup sequence
 
-A failure of steps 3 to 9 is logged and the device runs without that service. The
-[health check of a new image](capabilities.md#health-check-of-a-new-image) can end that run for an image on trial.
+The start function `crux_framework_start()` runs the table `steps` of `framework/src/framework.c` with the portable sequence of `framework/src/startup.c` and logs the name and result of each entry.
+Step numbers on this page and in the code are those of [specification section 4.1](design/framework-spec.md#41-startup-steps), which says what each step does and what follows a failure.
+One exception: the comments of `framework/src/management_port.h` and `framework/compose/web_start.h` number the calls of that port from 1 to 7, and write "startup step" for a number of the specification.
 
-The application interface (specification section 3) is a descriptor of four entries (`init`, `start`, `stop`,
-`safe_state`) that the product's `main()` passes to the start function; the base image passes none. One framework
-thread, "application", calls `init`, `start` and `stop`, and after startup carries out the operator stop and start
-(serial commands `application stop` and `application start`), the stop of a fault that the application reports,
-and the stop before a planned reset. The order of the calls and the clean-up of each failure are portable C with
-host tests (`framework/src/app_contract.c`), and so are the rules of the operator requests: the newest stop or start
-wins, and a planned reset waits for the startup steps, then refuses later requests (`framework/src/app_requests.c`).
-Commands of a product's modules join the command line at build time, and `framework/src/app_commands.c` decides in
-which states they run ([specification section 3.2](design/framework-spec.md#32-context)).
-The thread is in `framework/ports/zephyr/app_zephyr.c`. The framework creates no
-thread for the application's own work. The fixture application of `tests/framework/fixture` and the scenarios
-`tests/framework/application` and `application_held` exercise the interface on `native_sim`.
-`crux_app_restart()` (`framework/src/app_restart.c`) restarts the device on the calling thread, without `stop`.
+The table has the entries in the order in which the code runs them.
+An entry can hold several steps, and an entry without a number runs between its neighbours.
 
-Health supervision follows specification sections 4 and 5 of the framework. The supervisor feeds the
-watchdog only while the current step is within its deadline and no task watchdog channel of a framework thread (storage
-worker, reboot), of a Crux service thread or of the application has expired; a hang latches the fault, writes the
-last-fault record to the retained region and ends in a reset. A hang of time synchronisation or SSH raises an alarm only,
-or resets the device later with `CONFIG_CRUX_FRAMEWORK_ALARM_RESET`
-(`framework/src/service_alarm.c`, `framework/src/alarm_reset.c`, [specification section 4.3](design/framework-spec.md#43-runtime-supervision)). The framework's fatal error handler writes a minimal record and resets the device at once,
-also in interrupt context and without a watchdog. It counts a fault that comes before startup step 1
-([specification section 5.1](design/framework-spec.md#51-retained-region-and-reset-classification-d4)). Consecutive fault
-resets lead to safe mode, which leaves out time synchronisation and the application, and the serial command
-`recovery exit` leaves it through Crux Reboot with the operator reset marker. The rules are portable C with host
-tests (`framework/src/boot_record.c`, `supervision.c`, `device_state.c`, `reboot_policy.c`, `crash_record.c`, `crash_store.c`), the threads, the
-task watchdog, the retained region and the fatal error handler are in `framework/ports/zephyr`, and the status items and
-commands are in `framework/compose/supervision_start.c`, and the record of the commands in `supervision_record.c`. The status service shows the device state, the boot
-counter, the watchdog state, the last-fault record and the thread with the least unused stack. Which reset cause
-the board reports and whether the retained region survives its resets are board facts that no board check has shown
-([specification section 5.6](design/framework-spec.md#56-board-facts) says what one board has shown). The `main()` of the base image calls the start function, and `tests/framework/fixture/image/CMakeLists.txt` links `crux::framework` and calls
-`crux_framework_image()`, which adds the route table and the packaged page to the target `app`. Without
-`CONFIG_CRUX_FRAMEWORK` the same `main()` builds `minimal`.
+| Name in the log | Step | In an image with | Code |
+|---|---|---|---|
+| `clock` | 1 | every image; the reset cause, the retained region and the boot counter need health supervision | `framework/src/recovery.c`, `framework/src/boot_record.c` |
+| `supervisor` | 2 | health supervision | `framework/ports/zephyr/supervisor_zephyr.c` |
+| `reset record` | — | the [reset record](design/framework-spec.md#57-reset-record) | `framework/src/reset_report.c` |
+| `reset input` | — | `CONFIG_CRUX_FRAMEWORK_RESET_INPUT` | `framework/src/reset_input.c` |
+| `storage access` | 3, 4 | Access | the core part of `framework/src/management_port.h`, then `network_settings_start.c`, `network_second_start.c` and `log_file_start.c` of `framework/src` |
+| `app init` | 5 | health supervision | `framework/src/app_contract.c` |
+| `web management`, or `device services` without web management | 6, 7, 10 | Access | the services part of `framework/src/management_port.h`, which also starts Crux Reboot, the network settings service and the update agent (`framework/src/update_start.h`) before web management; last, the framework's reboot thread |
+| `file area` | — | `CONFIG_CRUX_FRAMEWORK_FILE_AREA`, without SFTP or with the update commands | `framework/src/file_area_port.h` |
+| `command line` | 9, serial | the serial command line | `framework/src/cli_port.h` |
+| `ssh` | 9, SSH | `CONFIG_CRUX_FRAMEWORK_SSH` | `framework/src/ssh_port.h` |
+| `time synchronisation` | 8 | time synchronisation | `framework/src/time_sync.c` |
+| `start prerequisites` | 11 | health supervision | `framework/src/framework.c` |
+| `application` | 12 | health supervision | `framework/src/app_contract.c` |
+
+Why the code has this order, and what it does beyond the steps:
+
+- **Failure.** Only a failure of step 1 stops startup.
+  After any other failure the device runs without that service, until the [health check of a new image](capabilities.md#health-check-of-a-new-image) ends that run for an image on trial.
+- **Default address after a failed core part.** An image with DHCP then applies the default address, which stops the client that Zephyr started.
+  An image with a second interface does so too, which makes its gateway the default router.
+- **Image on trial.** With `CONFIG_CRUX_FRAMEWORK_UPDATE_HEALTH_CONFIRM`, the update agent and the reboot thread also start when `storage access` or the services part failed, so that the image can go back.
+- **File area before the command line.** The area runs before any command can use it.
+- **Command line after the services part.** It needs Access and the configuration and status services, and it runs with or without web management.
+- **SSH after the command line.** It needs the same services and, with the command line over SSH, the command registry that the entry `command line` fills.
+
+### Application interface
+
+The rules of the interface are in [specification section 3](design/framework-spec.md#3-application-interface).
+
+| Code | What it does |
+|---|---|
+| `framework/ports/zephyr/app_zephyr.c` | The one framework thread, "application", that calls `init`, `start` and `stop`. After startup it carries out the operator stop and start (serial commands `application stop` and `application start`), the stop of a fault that the application reports, and the stop before a planned reset. |
+| `framework/src/app_contract.c` | The order of the calls and the clean-up of each failure, with host tests. |
+| `framework/src/app_requests.c` | The rules of the operator requests, with host tests: the newest stop or start wins, and a planned reset waits for the startup steps, then refuses later requests. |
+| `framework/src/app_commands.c` | The states in which the commands of a product's modules run; the commands join the command line at build time ([specification section 3.2](design/framework-spec.md#32-context)). |
+| `framework/src/app_restart.c` | `crux_app_restart()`, which restarts the device on the calling thread, without `stop`. |
+
+The fixture application of `tests/framework/fixture` and the scenarios `tests/framework/application` and `application_held` exercise the interface on `native_sim`.
+
+### Health supervision
+
+The rules are portable C with host tests in `framework/src`.
+The threads, the task watchdog, the retained region and the fatal error handler are in `framework/ports/zephyr`.
+
+| Part | Code | Rules |
+|---|---|---|
+| Feeding the watchdog, and the reaction to a hang | `supervision.c`, `supervisor_zephyr.c` | [4.3](design/framework-spec.md#43-runtime-supervision) |
+| Alarm of time synchronisation and SSH, and the reset after it | `service_alarm.c`, `alarm_reset.c` | [4.3](design/framework-spec.md#43-runtime-supervision) |
+| Device state | `device_state.c` | [4.6](design/framework-spec.md#46-device-state-d4) |
+| Fatal error handler, which also counts a fault before startup step 1 | `fatal_zephyr.c` | [5.1](design/framework-spec.md#51-retained-region-and-reset-classification-d4) |
+| Retained region, boot counter and safe mode | `boot_record.c`, `recovery.c`, `retained_zephyr.c` | [5.1](design/framework-spec.md#51-retained-region-and-reset-classification-d4), [5.2](design/framework-spec.md#52-boot-counter-and-safe-mode-d4) |
+| Planned resets, among them the serial command `recovery exit`, which leaves safe mode through Crux Reboot with the operator reset marker | `reboot_policy.c`, `reboot_zephyr.c` | [5.1](design/framework-spec.md#51-retained-region-and-reset-classification-d4), [5.2](design/framework-spec.md#52-boot-counter-and-safe-mode-d4) |
+| Crash record | `crash_record.c`, `crash_store.c`, `crash_zephyr.c` | [5.1](design/framework-spec.md#51-retained-region-and-reset-classification-d4) |
+| Status items and commands | `supervision_start.c` and, for the record of the commands, `supervision_record.c`, both in `framework/compose` | [capabilities](capabilities.md#health-supervision) |
+
+Which reset cause the board reports and whether the retained region survives its resets are board facts that no board check has shown; [specification section 5.6](design/framework-spec.md#56-board-facts) says what one board has shown.
+
+### Trees and image
 
 | Tree | Role |
 |---|---|
@@ -195,11 +175,12 @@ and the images of this repository have none.
 
 The include rules of these trees are in [composition-zone.md](composition-zone.md#the-trees-of-the-framework-module).
 
-A product imports the framework as a project of its own west workspace. The nightly check `product-integration`
-shows that with a fixture product, `tests/framework/product_integration`: its manifest lists `crux` at the commit
-under test and imports its manifest, which brings Zephyr and the modules; its CMake file names no path of
-the framework, and west finds the module. `tests/framework/product_integration/run.sh` makes the workspace, builds the
-fixture for `native_sim` and runs it.
+The image links `crux::framework` in `tests/framework/fixture/image/CMakeLists.txt` and calls `crux_framework_image()`, which adds the route table and the packaged page to the target `app`.
+Without `CONFIG_CRUX_FRAMEWORK` the same `main()` builds `minimal`.
+
+The nightly check `product-integration` shows with a fixture product, `tests/framework/product_integration`, that west finds the framework in a product's own workspace.
+The manifest of the fixture lists `crux` at the commit under test and imports its manifest, and its CMake file names no path of the framework.
+`tests/framework/product_integration/run.sh` makes the workspace, builds the fixture for `native_sim` and runs it.
 
 ## How Crux is consumed
 
@@ -241,14 +222,13 @@ framework applies them.
   framework names their symbols. The Crux services of web management, Access and Reboot need Thread and Sync
   and select them for themselves, so the base image has them on. The framework changes no interface of a Crux component.
 - **Build and board.** Every CI build of the image is for `mimxrt1060_evk@B//qspi` with the *baseline
-  gate* required. The `native_sim` scenarios are the exception: they run on the simulated board. CI is the reference for the Zephyr builds and Twister runs;
-  the [Tutorial](tutorial.md) and [Set up without the Dev Container](native-setup.md) give the CI commands for a
-  local `native_sim` run, and a local result does not replace CI.
+  gate* required. The `native_sim` scenarios are the exception: they run on the simulated board.
+  [CI is the reference](contributing.md#ci-as-the-reference) for both.
 
 ## Threads and scheduling
 
-In the base image, `main()` calls `crux_framework_start()` once and returns; the startup steps of
-[The framework](#the-framework) start the threads below. In `minimal`, `main()` calls
+In the base image, `main()` calls `crux_framework_start()` once, with no descriptor, and returns; the
+[startup sequence](#startup-sequence) starts the threads below. In `minimal`, `main()` calls
 `composition_start()` in `tests/framework/fixture/image/src/composition.c`, which reads the Crux monotonic clock once and fails if it does not
 answer; no other thread of this repository runs.
 
@@ -276,58 +256,3 @@ No board measurement of stack use exists.
 
 On `native_sim` the scenarios in `tests/framework` are Zephyr applications that build the framework from the module
 through the fixture application or the base configuration. They do not boot the board image.
-
-## CI as the reference
-
-[CONTRIBUTING.md](../../CONTRIBUTING.md#the-framework) says that CI is the reference for the Zephyr builds and the Twister runs, that a local
-result does not replace CI, and that a change to `tests/framework/fixture/image/`, `conf`, overlays or the scenarios
-takes its evidence from CI, with the pull request saying so. It states the rule and gives no reason. What the
-repository's own files show:
-
-- CI is one environment with pinned versions: `ubuntu-24.04` on x86_64, Python 3.12, CMake 3.28.4, Ninja 1.11.1,
-  west 1.5.0, the Zephyr SDK 1.0.1 and a fixed package list (`.github/workflows/framework.yml`). A reviewer can open the
-  same job logs for every change, and a number in them (a size, a Twister count, an image hash) was produced under
-  the same conditions as the one before it.
-- A local environment differs, for example in the compiler ([adding-a-capability.md](adding-a-capability.md)).
-  CI covers only x86_64 Ubuntu, and so does the job that runs the [Dev Container](getting-started.md#dev-container).
-  Arm64 hosts have no test beyond one set-up of the virtual environment in an arm64 `ubuntu:24.04` container
-  ([arm64 hosts](../build.md#development-environment)), WSL2 hosts have none, and nobody has run the Dev Container on WSL2.
-- A Zephyr workspace is large. `west update` and the SDK install take a long time and a lot of disk (see
-  [What you need first](native-setup.md#what-you-need-first)), so a local build is optional.
-
-GitHub Actions logs expire ([retention period](https://docs.github.com/en/organizations/managing-organization-settings/configuring-the-retention-period-for-github-actions-artifacts-and-logs-in-your-organization), 90 days by default), so a run number cited in a document, and the logs behind the roadmap, will stop resolving. The result itself
-belongs in the issue or pull request, or an evidence record, as "Validation and evidence" in [AGENTS.md](../../AGENTS.md) asks.
-
-So the local commands of the [Tutorial](tutorial.md) and of [Set up without the Dev Container](native-setup.md) are a convenience for finding a failure before you push. A local pass does not replace the
-CI result in a pull request, and a local failure that CI does not show is a difference in your host to look at, not
-a reason to change a check.
-
-## Source map
-
-Top-level directories and files:
-
-| Path | What it holds |
-|---|---|
-| `tests/framework/fixture/image/` | The Zephyr application, described below. |
-| `framework/`, `zephyr/` | The framework (`framework/`) in the Zephyr module that `zephyr/module.yml` describes; see [The framework](#the-framework). |
-| `tests/framework/` | The `native_sim` scenarios of the framework and the base image, with the fixture application (they need the Mbed TLS modules); `host/` (C tests of the portable core that run on the build host, and the fuzz targets); `product_integration/` (the nightly product check) and `template/` (the application template check, in the full tier, which a documentation-only change skips while it is developed: [selection rules](../ci.md#selection-rules)); `tooling/` (Python tests of the scripts, workflows, documents and build files). |
-| `scripts/framework/` | `check_board_names.py` (checks that no C source or header of the framework module, the application interface or the base image names a board or an SoC, criterion 30), `check_boundary.py` (the include check), `check_retired_prefix.py` (check B-4: fails on any retired framework name of the former separate framework repository outside the retained records), `check_mbed_only.py` (checks that the Crux import cannot activate the GPL stacks), `check_settings_sources.py` (checks that a build with Crux's Settings File provider compiles none of its sources from Crux's `tests/`, criterion 32), `check_template.py` (checks that the build files of the application template's `app/` add nothing from outside the folder and that no file of it holds an absolute path or a path that leaves it), `check_tls_policy.py` (checks the protocols, cipher suites and stated device key type in the resolved configuration of the base image, criterion 39), `check_update_callers.py` (checks that no object from outside Crux calls the update agent, see [Update commands](capabilities.md#update-commands)), `check-update-image.sh` (builds and runs the scenario of the update commands on `native_sim`, or builds the base image with them for the board), `analyze_host.py` (clang-tidy over the host-built sources, then the list of sources it did not analyse), `analyze_zephyr.py` (clang-tidy over this repository's sources in a `native_sim` compile database), `check_spdx.py` (checks that the first-party C, CMake, Kconfig, Python and shell files start with the licence identifier line), `check_include_domains.py` (runs the product include check and its wrapper of this tree over the framework's files; see [dependencies.md](dependencies.md#include-check)), `framework_trees.py` (the paths of the framework that its repository-wide checks read), `migrate_names.py` with its table `rename-map.tsv` (renames framework names to Crux names; `--check` lists those still pending), `build-board.sh` (the board build of `base` or `minimal` for the VS Code tasks and debug profiles, see [the board route](board-bring-up.md#vs-code-tasks-and-debug-profiles)), and `run-native-sim.sh` (builds and runs the base image on `native_sim` for use by hand, see [Run the base image on your PC](native-sim-interactive.md)). |
-| `scripts/framework/budgets/` | `collect.py` (reads a build log into a measurement), `check.py` (compares a measurement with the limits in `tests/framework/fixture/image/budgets/limits.json`, the declared minimum free percent per memory region and configuration) and `delta.py` (compares a measurement with the size baseline in `tests/framework/fixture/image/budgets/baseline.json` and warns on growth of 2 percent or more, without failing the job). |
-| `scripts/framework/release/` | The release bundle tools: `assemble_bundle.py`, `check_sbom.py`, `check_triage.py` (checks the OpenVEX triage records in `triage.openvex.json` against the known vulnerabilities of a release), `rebuild_compare.py` and `parse_spdx.py`. Crux's `scripts/check-release-bundle.py` checks the bundle against `docs/schemas/release-manifest.schema.json`. Hashes and identities only; no image is ever published. |
-| `templates/product/` | The application template that a product team copies once to start a product repository: `west.yml` (imports Crux, pinned at a full commit by the joining steps) and `app/` (`main()` in `src/main.c`, the descriptor in `src/app.c`, the board files and a first test), with Crux's driver and style kits; see [templates/product/README.md](../../templates/product/README.md). |
-| `docs/framework/` | This documentation: [architecture.md](architecture.md), [glossary.md](glossary.md), [adding-a-capability.md](adding-a-capability.md), [roadmap.md](roadmap.md), the [Tutorial](tutorial.md), [Getting started](getting-started.md), [board-bring-up.md](board-bring-up.md), [composition-zone.md](composition-zone.md), [dependencies.md](dependencies.md). |
-| `.github/workflows/` | `ci.yml` (Crux's gate, which calls the framework workflow), `framework.yml` (the framework jobs of `scripts/ci/checks.toml`: tooling tests, west pins, host tests, the `minimal` and `base` builds, the boundary check, the patch style, static analysis, the application template check, the budgets, the Dev container, rebuild and release dry run jobs, and the nightly product integration check; see [Build and test](contributing.md#build-and-test)). |
-| `west.yml` | Crux's west manifest. `scripts/ci/west-framework.yml` is the manifest of the framework's CI workspace. |
-| `README.md`, `CONTRIBUTING.md`, `LICENSE` | Crux's own root files. `CONTRIBUTING.md` holds the rules for the framework too. The framework's checks, release flow and security policy are in `docs/framework/`: [contributing.md](contributing.md), [release.md](release.md), [security.md](security.md). |
-
-Inside `tests/framework/fixture/image/`:
-
-| Path | What it holds |
-|---|---|
-| `CMakeLists.txt`, `Kconfig`, `prj.conf` | The build, an application Kconfig file with no option of its own, and the base configuration of every image (`prj.conf` alone is `minimal`). |
-| `conf/base.conf` | The fragment of the base image. |
-| `boards/` | Devicetree overlays. `mimxrt1060_evk_mimxrt1062_qspi.overlay` sets LPUART1 as the log UART and LPUART3 as `crux-serial0` and is not passed on any CI command line (Zephyr applies a board-named overlay automatically); `net.overlay`, `management.overlay` and `retained.overlay` are passed by CI for the base image. |
-| `src/main.c`, `composition.[ch]` | `main()`, and the clock check of `minimal`. |
-
-The two board records under `docs/evidence/framework/` record what the framework's images showed on a board. Each
-statement in them is labelled as measured, recorded or not shown.
