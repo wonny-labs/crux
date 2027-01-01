@@ -17,6 +17,7 @@ if [[ -e "$CRUX_WORKSPACE/.west" ]]; then
     exit 2
 fi
 unset CRUX_WEST_CACHE # scripts/bootstrap-zephyr.sh would copy the wolf sources there
+export ZEPHYR_TOOLCHAIN_VARIANT=host # native_sim needs no Zephyr SDK, so none is installed
 
 python3 -m venv "$CRUX_WORKSPACE/.crux-tools"
 "$CRUX_WORKSPACE/.crux-tools/bin/pip" install --disable-pip-version-check cmake==3.28.4 ninja==1.11.1 west==1.5.0
@@ -30,6 +31,8 @@ west config manifest.group-filter -- +crux-secure-management,+crux-framework-tes
 west config manifest.project-filter -- -hal_nxp,-cmsis,-cmsis_6,-littlefs
 cd "$repo"
 scripts/bootstrap-zephyr.sh
+# The syslog suite makes its certificates with it.
+"$CRUX_PYTHON" -m pip install --disable-pip-version-check cryptography -c scripts/requirements-constraints.txt
 
 scripts/test-syslog-tls.sh
 scripts/test-ssh-mbedtls.sh
