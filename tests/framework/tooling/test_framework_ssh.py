@@ -614,5 +614,77 @@ class Template(unittest.TestCase):
                 self.assertEqual(replaced, common & set(conf_values(path)))
 
 
+class WebSshTemplate(unittest.TestCase):
+    """The template variant with web management and SSH (ADR-0034, Experimental), -DFILE_SUFFIX=web_ssh. It repeats
+    prj.conf and a board file, because Zephyr takes a suffixed file in place of the plain one, so these tests keep the
+    copies equal."""
+
+    BASE = "templates/product/app/prj.conf"
+    VARIANT = "templates/product/app/prj_web_ssh.conf"
+    REFERENCE = Template.REFERENCE
+    SSH_REFERENCE = Template.WOLF_REFERENCE
+    VARIANT_REFERENCE = "templates/product/app/boards/mimxrt1060_evk_mimxrt1062_qspi_web_ssh.conf"
+    VARIANT_OVERLAY = "templates/product/app/boards/mimxrt1060_evk_mimxrt1062_qspi_web_ssh.overlay"
+    SSH = {"CONFIG_CRUX_FILE_SERVICE": "y", "CONFIG_CRUX_SSH": "y", "CONFIG_CRUX_SSH_CLI": "y",
+           "CONFIG_CRUX_SSH_SFTP": "y", "CONFIG_WOLFSSL": "y", "CONFIG_WOLFSSL_CURVE25519": "y",
+           "CONFIG_WOLFSSH": "y", "CONFIG_WOLFSSH_SETTINGS_FILE": '"crux_wolfssh_settings.h"'}
+    # What crypto_profile.cmake demands of SSH beside Mbed TLS. prj.conf has the PSA locks already.
+    PROFILE = {"CONFIG_WOLFSSL_CRYPTO_ONLY": "y", "CONFIG_WOLFSSL_AES_CONSTANT_TIME": "y"}
+    SIZES = {"CONFIG_MBEDTLS_HEAP_SIZE", "CONFIG_MBEDTLS_PSA_KEY_SLOT_COUNT", "CONFIG_COMMON_LIBC_MALLOC_ARENA_SIZE",
+             "CONFIG_FS_FATFS_NUM_FILES"}
+
+    def test_the_variant_is_the_default_configuration_with_ssh_and_its_sizes(self):
+        variant = conf_values(self.VARIANT)
+        self.assertEqual(set(), self.SIZES - set(variant))
+        sizes = {key: variant[key] for key in self.SIZES}
+        self.assertEqual({**conf_values(self.BASE), **self.SSH, **self.PROFILE, **sizes}, variant)
+
+    def test_the_default_configuration_has_no_ssh(self):
+        base = conf_values(self.BASE)
+        self.assertEqual(set(), set(base) & (set(self.SSH) | set(self.PROFILE)))
+
+    def test_the_sizes_leave_room_above_the_peaks_measured_on_native_sim(self):
+        # docs/ssh-integrated-image.md, "The image on Mbed TLS", has the peaks of its own image.
+        document = read("docs/ssh-integrated-image.md")
+        for figure in ("108,128 B", "92,272 B"):
+            self.assertIn(figure, document)
+        variant = conf_values(self.VARIANT)
+        self.assertGreaterEqual(int(variant["CONFIG_MBEDTLS_HEAP_SIZE"]) * 4, 108128 * 5)
+        self.assertGreaterEqual(int(variant["CONFIG_COMMON_LIBC_MALLOC_ARENA_SIZE"]), 2 * 92272)
+        self.assertGreater(int(variant["CONFIG_MBEDTLS_PSA_KEY_SLOT_COUNT"]), 16)
+        self.assertEqual(conf_values(Template.WOLF)["CONFIG_FS_FATFS_NUM_FILES"], variant["CONFIG_FS_FATFS_NUM_FILES"])
+
+    def test_the_reference_board_file_is_its_board_file_with_the_changes_of_the_ssh_build(self):
+        base, ssh = conf_values(self.REFERENCE), conf_values(self.SSH_REFERENCE)
+        changes = {key: value for key, value in ssh.items() if base.get(key) != value}
+        self.assertIn("CONFIG_MAIN_STACK_SIZE", changes)
+        self.assertEqual({**base, **changes}, conf_values(self.VARIANT_REFERENCE))
+        self.assertIn('#include "mimxrt1060_evk_mimxrt1062_qspi_wolf_ssh.overlay"', c_code(read(self.VARIANT_OVERLAY)))
+
+    def test_the_file_states_the_licence_and_that_it_is_experimental(self):
+        text = read(self.VARIANT)
+        for words in ("GPL-3.0-or-later", "Experimental", "-DFILE_SUFFIX=web_ssh"):
+            self.assertIn(words, text)
+
+    def test_the_readme_says_how_to_choose_build_and_size_the_variant(self):
+        readme = read("templates/product/README.md")
+        section = readme[readme.index("\n## Serve SSH and SFTP"):readme.index("### Try it on the RT1060-EVKB")]
+        for words in ("app/prj_web_ssh.conf", "-DFILE_SUFFIX=web_ssh", "Experimental", "leave `wolfpsa` blocked",
+                      "seven sessions", "syslog", "CONFIG_MBEDTLS_PSA_KEY_SLOT_COUNT", "CONFIG_MBEDTLS_HEAP_SIZE"):
+            with self.subTest(words=words):
+                self.assertIn(words, section)
+        # The one board file of the variant is not proven, and the reader must see that before a build.
+        self.assertIn("has not been built or run on a board", section)
+
+    def test_the_scenario_uses_the_file_of_the_template_and_no_size_of_its_own(self):
+        scenario = "tests/native/framework_web_ssh"
+        self.assertIn("templates/product/app/prj_web_ssh.conf", read(f"{scenario}/CMakeLists.txt"))
+        self.assertEqual(set(), self.SIZES & set(conf_values(f"{scenario}/native_sim.conf")))
+        runner = read("scripts/test-template-web-ssh.sh")
+        self.assertIn("-DFILE_SUFFIX=web_ssh", runner)
+        self.assertIn(scenario, runner)
+        self.assertNotIn("mimxrt", runner)
+
+
 if __name__ == "__main__":
     unittest.main()

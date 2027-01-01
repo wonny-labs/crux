@@ -28,6 +28,7 @@ Crux has two starting points for a product: this application template, and the [
 | `app/src/app.c`, `app/src/app.h` | The product's descriptor with its four entries (`init`, `start`, `stop`, `safe_state`): the place for the product's own work |
 | `app/prj.conf` | The configuration on every board: the framework's Kconfig symbol and the services |
 | `app/prj_wolf_ssh.conf`, `app/boards/native_sim_native_64_wolf_ssh.conf`, `app/boards/mimxrt1060_evk_mimxrt1062_qspi_wolf_ssh.conf`, `.overlay` | The configuration on the Wolf profile, in place of `prj.conf` and the board files of `native_sim` and the RT1060-EVKB: SSH with the command line and SFTP, and no web management. See [Serve SSH and SFTP](#serve-ssh-and-sftp) |
+| `app/prj_web_ssh.conf`, `app/boards/mimxrt1060_evk_mimxrt1062_qspi_web_ssh.conf`, `.overlay` | The configuration with web management, SSH and SFTP in one image (Experimental), in place of `prj.conf` and the board files of the RT1060-EVKB. `native_sim` keeps its board files. See [HTTPS and SSH in one image](#https-and-ssh-in-one-image) |
 | `app/boards/native_sim_native_64.conf`, `.overlay` | The values of `native_sim`, for development and CI only |
 | `app/boards/mimxrt1060_evk_mimxrt1062_qspi.conf`, `.overlay` | The values of the reference board, the RT1060-EVKB (`mimxrt1060_evk@B/mimxrt1062/qspi`) |
 | `app/development.conf` | Options for development images only, added with `-DEXTRA_CONF_FILE=development.conf`: the serial command `test fault`. Never for a release |
@@ -110,28 +111,57 @@ The [porting guide](https://github.com/wonny-labs/crux/blob/main/docs/porting-to
 
 ## Serve SSH and SFTP
 
-In this template SSH runs on Crux's Wolf profile only, so it replaces web management: `app/prj_wolf_ssh.conf` is the whole configuration, in place of `prj.conf`.
-With it the framework starts the Crux SSH server after the serial command line, with the command line over SSH and an SFTP area named `files` (`CONFIG_CRUX_FRAMEWORK_SSH`).
+The default build has no SSH. Two build options add it, and each takes a whole configuration file in place of `prj.conf`:
+
+| | `-DFILE_SUFFIX=web_ssh` | `-DFILE_SUFFIX=wolf_ssh` |
+| --- | --- | --- |
+| Choose it for | HTTPS web management, SSH and SFTP in one image | SSH and SFTP without web management |
+| Configuration | `app/prj_web_ssh.conf` | `app/prj_wolf_ssh.conf` |
+| Cryptography | Mbed TLS for HTTPS and the product, wolfCrypt for SSH ([ADR-0034](https://github.com/wonny-labs/crux/blob/main/docs/decisions/0034-mbed-tls-with-wolfcrypt-for-ssh.md)) | Crux's Wolf profile |
+| Wolf modules, GPL-3.0-or-later or commercial | wolfSSL, wolfSSH | wolfSSL, wolfSSH, wolfPSA |
+| State | Experimental: not for a product that ships. Run on `native_sim`. It has not been built or run on a board | A development configuration, run on the RT1060-EVKB ([readiness table](https://github.com/wonny-labs/crux/blob/main/docs/component-readiness.md#readiness-table)) |
+
+With either one the framework starts the Crux SSH server after the serial command line, with the command line over SSH and an SFTP area named `files` (`CONFIG_CRUX_FRAMEWORK_SSH`).
 [SSH and SFTP](https://github.com/wonny-labs/crux/blob/main/docs/framework/capabilities.md#ssh-and-sftp) says which role may do what, which commands an SSH session has, and the limits of the area; [Factory reset](https://github.com/wonny-labs/crux/blob/main/docs/framework/capabilities.md#factory-reset) says what a factory reset removes.
 
-- **Licence.** wolfSSL, wolfPSA and wolfSSH are GPL-3.0-or-later or commercial. An image that links them is under GPL-3.0-or-later unless the product holds a commercial licence for all three. Decide this before you ship.
-- **Manifest.** Remove `wolfssl`, `wolfssh` and `wolfpsa` from `name-blocklist` in `west.yml`, then run `west update`.
-- **Build.** `west build -b native_sim/native/64 -d product-x/build/ssh product-x/app -- -DFILE_SUFFIX=wolf_ssh`. Zephyr then takes `prj_wolf_ssh.conf` and `boards/native_sim_native_64_wolf_ssh.conf` in place of `prj.conf` and `boards/native_sim_native_64.conf`, and keeps the board overlay. Do not use `-DCONF_FILE`: Zephyr then reads no board file.
+- **Licence.** wolfSSL, wolfPSA and wolfSSH are GPL-3.0-or-later or commercial. An image that links them is under GPL-3.0-or-later unless the product holds a commercial licence for each one that it links. Decide this before you ship.
+- **Manifest.** Remove the Wolf modules of your option from `name-blocklist` in `west.yml`, then run `west update`. For `web_ssh`, leave `wolfpsa` blocked: that image never uses it.
+- **Build.** `west build -b native_sim/native/64 -d product-x/build/ssh product-x/app -- -DFILE_SUFFIX=web_ssh`, or the same with `wolf_ssh`. Zephyr then takes `prj_<suffix>.conf` in place of `prj.conf`. With `wolf_ssh` it takes `prj_wolf_ssh.conf` and `boards/native_sim_native_64_wolf_ssh.conf` in place of `prj.conf` and `boards/native_sim_native_64.conf`, and keeps the board overlay. Do not use `-DCONF_FILE`: Zephyr then reads no board file.
+
+### HTTPS and SSH in one image
+
+This section is about `web_ssh`.
+
+- **Sessions.** Web management and SSH share seven sessions, and one account holds at most three of them, over both. SSH takes up to four (`CONFIG_CRUX_SSH_MAX_CONNECTIONS`), so a web login can be refused as busy. [The session limits](https://github.com/wonny-labs/crux/blob/main/docs/ssh-integrated-image.md#session-limits-when-both-listeners-are-busy) have the details.
+- **Host key.** The first start makes an ECDSA P-256 key, where `wolf_ssh` makes an Ed25519 key. A stored key of either kind is kept.
+- **No remote syslog.** The build refuses `CONFIG_CRUX_SYSLOG` in this image.
+- **Sizes.** SSH and HTTPS use the same key slots, and each has a heap of its own. The values below leave room above the peaks on `native_sim`, a 64-bit simulation, with three HTTPS connections and SSH logins and SFTP transfers beside them ([measurements](https://github.com/wonny-labs/crux/blob/main/docs/ssh-integrated-image.md#the-image-on-mbed-tls)). Nothing was measured on a board. Measure your product under its own load before you reduce a value.
+
+  | Resource | Value in `prj_web_ssh.conf` | Basis |
+  | --- | --- | --- |
+  | Key slots, `CONFIG_MBEDTLS_PSA_KEY_SLOT_COUNT` | 24 | 16 used. Zephyr's default of 16 leaves none free |
+  | Heap of Mbed TLS, `CONFIG_MBEDTLS_HEAP_SIZE` | 140,000 bytes | 108,128 bytes used at most. That is 90 % of the 120,000 bytes of `prj.conf` |
+  | Heap of wolfSSH and wolfCrypt, `CONFIG_COMMON_LIBC_MALLOC_ARENA_SIZE` | 262,144 bytes | 92,296 bytes used at most |
+  | Stack of each SSH worker, `CONFIG_CRUX_SSH_WORKER_STACK_BYTES` | 16,384 bytes, the default | 5,192 bytes used, as 64-bit code |
+  | Stacks of the HTTPS server, the SSH listener and the main thread | 16,384, 4,096 and, from the board file, 32,768 bytes | Not measured |
+
+  When the key slots or the heap of Mbed TLS run out, TLS handshakes, logins and the first SSH host key fail.
+- **Test.** In Crux, `scripts/test-template-web-ssh.sh` builds and starts this configuration on `native_sim` and drives HTTPS, `ssh` and `sftp` against it. No workflow of Crux runs it.
 
 ### Where the template stops
 
 **The `native_sim` build cannot be logged in to.** There the console is an emulated UART that no terminal reaches, so nobody can make the first account, and the network is Zephyr's loopback, which no SSH client of the host reaches.
-Crux's scenario `tests/framework/ssh` runs SSH on `native_sim` with its own configuration and types the setup from its own source ([its page](https://github.com/wonny-labs/crux/blob/main/tests/framework/ssh/README.md)).
+Crux's scenario `tests/framework/ssh` runs SSH on `native_sim` with its own configuration and types the setup from its own source ([its page](https://github.com/wonny-labs/crux/blob/main/tests/framework/ssh/README.md)). `tests/native/framework_web_ssh` does the same for `web_ssh`.
 
-For a login you need a board. The template has a board file for one, the RT1060-EVKB: [Try it on the RT1060-EVKB](#try-it-on-the-rt1060-evkb). It is a development configuration; the [readiness table](https://github.com/wonny-labs/crux/blob/main/docs/component-readiness.md#readiness-table) gives its status.
+For a login you need a board. The template has board files for one, the RT1060-EVKB. [Try it on the RT1060-EVKB](#try-it-on-the-rt1060-evkb) is for `wolf_ssh`; the board file of `web_ssh` has the same changes for SSH.
 Another board needs:
 
-- its own `app/boards/<board>_wolf_ssh.conf`: the values of its `boards/<board>.conf` without the web listen address, which exists only with web management;
+- its own `app/boards/<board>_<suffix>.conf`: the values of its `boards/<board>.conf`, for `wolf_ssh` without the web listen address, which exists only with web management;
 - the devicetree roles of [Boards](#boards), with a console UART that a person reaches, and a network interface with an IPv4 address;
 - a real entropy source and a watchdog, as [a product build](#make-a-product-build) requires;
 - persistent storage. On a RAM disk, such as that of the RT1060-EVKB file, a reset loses the accounts, the SSH host key and every file;
-- RAM for wolfSSH: `prj_wolf_ssh.conf` sets `CONFIG_COMMON_LIBC_MALLOC_ARENA_SIZE=262144`. No size, stack or timeout in it was measured on a board;
-- a main thread stack large enough for the SSH start and the host key: `prj_wolf_ssh.conf` does not set `CONFIG_MAIN_STACK_SIZE`. The two board files for SSH set 32768, which was not measured on a board.
+- RAM for wolfSSH: both configurations set `CONFIG_COMMON_LIBC_MALLOC_ARENA_SIZE=262144`. No size, stack or timeout in them was measured on a board;
+- a main thread stack large enough for the SSH start and the host key: neither configuration sets `CONFIG_MAIN_STACK_SIZE`. The board files for SSH set 32768, which was not measured on a board.
 
 ### The first login on a board
 
@@ -142,7 +172,7 @@ Another board needs:
 5. For a key login, run `ssh-keygen -t ed25519 -f operator-key` on your computer. On the console, or in an SSH shell, type `account key add operator ssh-ed25519 <base64>`, where `<base64>` is the second field of `operator-key.pub`. Then `ssh -i operator-key operator@<device-address>`.
 6. To move files, run `sftp operator@<device-address>`, then `put update.bin /files/update.bin`, `ls -l /files` or `get /files/update.bin copy.bin`.
 
-Crux's scenario covers the password login, `help`, SFTP upload, listing and download, and the download of a log file on `native_sim`, not the key login.
+On `native_sim`, Crux's scenarios cover the password login, `help`, SFTP upload and download and, for `wolf_ssh`, the listing and the download of a log file. Only the one for `web_ssh` covers the key login.
 
 ### Try it on the RT1060-EVKB
 
@@ -353,7 +383,7 @@ Build as usual. The build prints the command list, which now holds the two comma
 
 - **Permissions.** A product command needs `app.read` when it only shows something and `app.write` when it changes something. The administrator has both, the read-only role has `app.read`.
 - **When a command answers "service unavailable".** `pump show` needs a successful `init`, no safe mode and no fault. `pump start` also needs the application running.
-- **SSH.** To offer a command over SSH, in the `wolf_ssh` build (the option `CONFIG_CRUX_FRAMEWORK_APP_COMMANDS_SSH` exists only there) set it to `y` and add `| CRUX_CLI_CHANNEL_SSH` to its channels. Without the option the build fails on such a command.
+- **SSH.** To offer a command over SSH, in a [build with SSH](#serve-ssh-and-sftp) (the option `CONFIG_CRUX_FRAMEWORK_APP_COMMANDS_SSH` exists only there) set it to `y` and add `| CRUX_CLI_CHANNEL_SSH` to its channels. Without the option the build fails on such a command.
 - **Names.** The names of the commands of Crux and of the framework, such as `account create` and `network set`, are taken: the build refuses a command with the same name.
 - **Id.** `pump` is the module id: 1 to 24 characters of `[a-z0-9_]`, not starting with `crux_`, once in the image.
 

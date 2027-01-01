@@ -24,7 +24,7 @@ are the reference when this page and a commit disagree. Terms such as
   the network address are not built, and each has a recorded reason. The network settings service is composed, but the
   base image does not have it, because nothing can be saved on its RAM disk. The SSH command line and SFTP are built only in an
   image on the Wolf profile (`CONFIG_CRUX_FRAMEWORK_SSH`), which has no web management, or on the Experimental profile that
-  has both ([ADR-0034](../decisions/0034-mbed-tls-with-wolfcrypt-for-ssh.md)).
+  has both ([ADR-0034](../decisions/0034-mbed-tls-with-wolfcrypt-for-ssh.md)), the application template's `web_ssh` variant.
 - The application interface (descriptor, channels, status items, parameters, data root, operator stop and start) is
   in the module at the lowest stability tier, where [ADR-0032](../decisions/0032-one-repository-for-crux-and-its-framework.md#decisions)
   M4 F5 keeps it until a product has validated it on a board ([component readiness](../component-readiness.md#readiness-table)

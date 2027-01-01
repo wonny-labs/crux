@@ -7,7 +7,7 @@ In short:
 
 - `CONFIG_CRUX_SSH` and a call to `crux_ssh_wolf_settings()` select SSH, on the Wolf profile or, Experimental, on Mbed TLS with wolfCrypt for SSH ([ADR-0034](decisions/0034-mbed-tls-with-wolfcrypt-for-ssh.md)). The sections below describe the Wolf profile unless they say otherwise.
 - Web and SSH share one session table: with SSH at four connections, three network slots are left for the web.
-- It is a test composition: test entropy, a test certificate and a host key in test form. This image is not a product composition. For a product, the framework starts SSH and SFTP, only in the Wolf profile variant of the [application template](../templates/product/README.md#serve-ssh-and-sftp).
+- It is a test composition: test entropy, a test certificate and a host key in test form. This image is not a product composition. For a product, the framework starts SSH and SFTP in the two SSH variants of the [application template](../templates/product/README.md#serve-ssh-and-sftp); its variant `web_ssh` has HTTPS too, on Mbed TLS.
 - Every result on this page is from `native_sim`. The SSH and SFTP code also ran in the [template board run](component-readiness.md#template-board-run), which this page does not cover. This page authorises no hardware operation.
 - Control jitter, the sizing of the web defaults and physical evidence are open ([Issue #197](https://github.com/wonny-labs/crux/issues/197)): see [What was not verified](#what-was-not-verified).
 
@@ -259,7 +259,7 @@ scripts/test-ssh-mbedtls.sh
 | `entropy` | An entropy device that fails at the start leaves no host key and no server. One that fails later stops a new key and a signature at the next reseed. The control, with Zephyr's own entropy source, signs and makes a key after the failed reseed. |
 | `identity` | With the framework, a missing device identity leaves HTTPS and SSH off |
 
-**Sizes.** These are `native_sim` 64-bit figures. A product measures its own.
+**Sizes.** These are `native_sim` 64-bit figures of this test image. [The template's variant](../templates/product/README.md#https-and-ssh-in-one-image) has the sizes for a product to start from; `scripts/test-template-web-ssh.sh` measured it at 16 key slots, 107,384 B and 92,296 B. A product measures its own.
 
 | Resource | Peak | Configured |
 | --- | --- | --- |

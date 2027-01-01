@@ -1,0 +1,5 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* The devicetree of the product with web management and SSH on the reference board, the RT1060-EVKB.
+ * Zephyr takes this file in place of the board overlay in a build with -DFILE_SUFFIX=web_ssh. It is the
+ * one of the SSH build: the console and Crux Logging share LPUART1. */
+#include "mimxrt1060_evk_mimxrt1062_qspi_wolf_ssh.overlay"
