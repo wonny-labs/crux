@@ -45,8 +45,8 @@ static const crux_file_area_t areas[] = {
     {
         .name = "files",
         .root = STORAGE_PORT_FILES_ROOT,
-        .read_permission = FILE_AREA_PORT_PERMISSION_READ,
-        .write_permission = FILE_AREA_PORT_PERMISSION_WRITE,
+        .read_permission = MANAGEMENT_PERMISSION_FILE_READ,
+        .write_permission = MANAGEMENT_PERMISSION_FILE_WRITE,
         .max_file_bytes = (uint64_t)CONFIG_CRUX_FRAMEWORK_SFTP_FILE_MAX_BYTES,
         .max_area_bytes = (uint64_t)CONFIG_CRUX_FRAMEWORK_SFTP_AREA_MAX_BYTES,
         .max_entries = (uint16_t)CONFIG_CRUX_FRAMEWORK_SFTP_MAX_ENTRIES,
@@ -57,7 +57,7 @@ static const crux_file_area_t areas[] = {
     {
         .name = "logs",
         .root = STORAGE_PORT_LOGS_ROOT,
-        .read_permission = FILE_AREA_PORT_PERMISSION_LOG_READ,
+        .read_permission = MANAGEMENT_PERMISSION_LOG_READ,
         .max_file_bytes = (uint64_t)CONFIG_CRUX_LOG_FILE_FILE_BYTES,
         .max_area_bytes =
             (uint64_t)CONFIG_CRUX_LOG_FILE_FILES * (uint64_t)CONFIG_CRUX_LOG_FILE_FILE_BYTES,

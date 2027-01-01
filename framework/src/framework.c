@@ -93,6 +93,9 @@
 #include "framework_events.h"
 #include "management_policy.h"
 #include "management_port.h"
+#ifdef CONFIG_CRUX_FRAMEWORK_PRODUCT_ROLES
+#include "product_roles.h"
+#endif
 #include "service_progress.h"
 
 #ifdef CONFIG_CRUX_FRAMEWORK_RESET_RECORD
@@ -396,7 +399,8 @@ static struct {
     atomic_bool startup_done;
     atomic_int state;
     atomic_int health[SERVICE_COUNT];
-    atomic_bool management_step_failed; /* the file area or SSH, which are no service_id_t */
+    /* The file area or SSH, which are no service_id_t, or the roles of the product. */
+    atomic_bool management_step_failed;
 #ifdef CONFIG_CRUX_FRAMEWORK_SSH
     atomic_int ssh_health;
 #endif
@@ -1158,46 +1162,51 @@ static bool management_services_started;
 /* True once the core part started storage and Access. */
 static bool core_started;
 
-#ifdef CONFIG_CRUX_FRAMEWORK_CLI_SERIAL
-/* The permissions of the application commands (<crux/app_management.h>), by what a role may already
- * do: a role that reads the status reads, and one that manages accounts also changes. */
-static const management_grant_t application_grants[] = {
-    {MANAGEMENT_PERMISSION_STATUS_READ, CRUX_APP_PERMISSION_READ},
-    {MANAGEMENT_PERMISSION_ACCESS_MANAGE, CRUX_APP_PERMISSION_READ},
-    {MANAGEMENT_PERMISSION_ACCESS_MANAGE, CRUX_APP_PERMISSION_WRITE},
-};
-#define APPLICATION_GRANTS (sizeof application_grants / sizeof application_grants[0])
+/* The roles that Access starts with, chosen once before it does. */
+static const management_policy_t *role_policy;
+#ifdef CONFIG_CRUX_FRAMEWORK_PRODUCT_ROLES
+/* True when the framework refused the table of the product. */
+static bool table_refused;
+_Static_assert(MANAGEMENT_PORT_ROLES_MAX == 1u + CRUX_APP_ROLES_MAX,
+               "Access must have room for the largest table of a product");
 #endif
 
-#if defined(CONFIG_CRUX_FRAMEWORK_CLI_SERIAL) || defined(CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS)
-/* Put grants behind those that the configuration has, in the one list that Access gets. The build
- * bounds their number below. */
-static void add_grants(management_port_config_t *config, const management_grant_t *grants,
-                       size_t count)
+/* The administrator, with the roles of the product in an image that has them. A refused table never
+ * stops the start: the administrator must be able to log in and install a corrected image. */
+static void choose_roles(void)
 {
-    static management_grant_t image_grants[MANAGEMENT_PORT_GRANTS_MAX];
+    role_policy = crux_framework_mgmt_policy_get();
+#ifdef CONFIG_CRUX_FRAMEWORK_PRODUCT_ROLES
+    product_roles_refusal_t refusal;
+    char text[CRUX_LOG_TEXT_MAX];
 
-    (void)memcpy(&image_grants[config->grant_count], grants, count * sizeof grants[0]);
-    config->grants = image_grants;
-    config->grant_count += count;
+    role_policy = crux_framework_product_roles_policy(&crux_app_access, &refusal);
+    table_refused = refusal.reason != NULL;
+    if (table_refused) {
+        (void)snprintf(text, sizeof text, "product roles refused: %s (role %u, permission %u)",
+                       refusal.reason, (unsigned)refusal.role, (unsigned)refusal.permission);
+        say(CRUX_LOG_ERROR, text);
+    }
+    if (role_policy->role_count > 1u) {
+        (void)snprintf(text, sizeof text, "roles: administrator and %u of the product",
+                       (unsigned)(role_policy->role_count - 1u));
+        say(CRUX_LOG_INFO, text);
+        return;
+    }
+#endif
+    say(CRUX_LOG_INFO, "roles: administrator only");
 }
-#endif
 
-/* An image with the update commands has the serial command line (framework/cmake/update.cmake). */
-#ifdef CONFIG_CRUX_FRAMEWORK_CLI_SERIAL
-#ifdef CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS
-#define NETWORK_GRANTS_ADDED NETWORK_SETTINGS_GRANTS
+#ifdef CONFIG_CRUX_FRAMEWORK_SUPERVISION
+/* True when the framework or Access refused the roles of the product. */
+static bool roles_refused(void)
+{
+#ifdef CONFIG_CRUX_FRAMEWORK_PRODUCT_ROLES
+    return table_refused || crux_framework_mgmt_port_roles_dropped();
 #else
-#define NETWORK_GRANTS_ADDED 0u
+    return false;
 #endif
-#ifdef CONFIG_CRUX_FRAMEWORK_UPDATE
-#define UPDATE_GRANTS_ADDED UPDATE_GRANTS
-#else
-#define UPDATE_GRANTS_ADDED 0u
-#endif
-_Static_assert(APPLICATION_GRANTS + NETWORK_GRANTS_ADDED + UPDATE_GRANTS_ADDED <=
-                   MANAGEMENT_PORT_GRANTS_MAX,
-               "the permissions that the image adds must fit the management port");
+}
 #endif
 
 #ifdef CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS
@@ -1322,7 +1331,7 @@ static bool reset_input_store_started(bool usable)
 static management_port_config_t management_config(void)
 {
     management_port_config_t config = {
-        .policy = crux_framework_mgmt_policy_get(),
+        .policy = role_policy,
         .platform_version = CRUX_FRAMEWORK_PLATFORM_VERSION,
         .project_version = CRUX_FRAMEWORK_PROJECT_VERSION,
     };
@@ -1340,17 +1349,6 @@ static management_port_config_t management_config(void)
     config.bind_app_root = application_present();
     config.app_root_max_bytes = (uint64_t)CONFIG_CRUX_FRAMEWORK_APP_ROOT_MAX_BYTES;
     config.parameters = crux_framework_contract_parameters(&fw.app, &config.parameter_count);
-#endif
-#ifdef CONFIG_CRUX_FRAMEWORK_CLI_SERIAL
-    if (crux_framework_cli_port_app_commands()) {
-        add_grants(&config, application_grants, APPLICATION_GRANTS);
-    }
-#endif
-#ifdef CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS
-    add_grants(&config, crux_framework_network_grants, NETWORK_SETTINGS_GRANTS);
-#endif
-#ifdef CONFIG_CRUX_FRAMEWORK_UPDATE
-    add_grants(&config, crux_framework_update_grants, UPDATE_GRANTS);
 #endif
 #ifdef CONFIG_CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY
     config.require_existing_identity = true;
@@ -1466,6 +1464,8 @@ static void start_log_file(void)
 
 static int phase_storage_and_access(void)
 {
+    choose_roles();
+
     const management_port_config_t config = management_config();
     const management_port_status_t status = crux_framework_mgmt_port_core_start(&config);
 
@@ -1498,6 +1498,12 @@ static int phase_storage_and_access(void)
 
     set_health(SERVICE_STORAGE, health);
     set_health(SERVICE_ACCESS, health);
+    if (core_started && roles_refused()) {
+        /* Nobody but the administrator can log in: a start that needs Access waits, and the health
+         * check does not confirm an update that brought this table. */
+        set_health(SERVICE_ACCESS, SERVICE_DEGRADED);
+        atomic_store(&fw.management_step_failed, true);
+    }
 #ifdef CONFIG_CRUX_FRAMEWORK_REQUIRE_EXISTING_IDENTITY
     /* A prepared volume without the device identity: safe mode for this boot, before the
      * application's init (specification section 5.5). A core part that did not finish, such as an

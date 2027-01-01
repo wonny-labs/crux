@@ -24,9 +24,11 @@
  * check does it. The mismatch path of the function has a host test; the composition's refusal on it
  * has no test that runs without Zephyr.
  *
- * Only the permissions that the web routes of web management would check are granted:
- * the status and the configuration save, and to the administrator the restart, which the
- * framework's reboot and recovery commands check through Crux Reboot. Nothing else is granted.
+ * The administrator holds every permission that a public header of Crux or of the framework
+ * defines, whatever the image has, so that the role is the same in each image of a product. A
+ * tooling test (tests/framework/tooling/test_framework_product_roles.py) compares the list with the
+ * headers. No role gets the permissions that nobody may hold: those of stored entries that have
+ * commands of their own (crux/network_settings.h, log_file_start.h).
  *
  * The password rule is not set here. A missing rule selects the Crux Access reference rule, which
  * is the intent. Setting one later is a product decision of its own.
@@ -37,7 +39,6 @@
 #include <stdint.h>
 
 #define MANAGEMENT_ROLE_ADMINISTRATOR "administrator"
-#define MANAGEMENT_ROLE_READ_ONLY "read-only"
 
 #define MANAGEMENT_PERMISSION_ACCESS_MANAGE "access.manage"
 #define MANAGEMENT_PERMISSION_STATUS_READ "status.read"
@@ -45,6 +46,19 @@
 /* CRUX_REBOOT_PERMISSION in crux/reboot.h; the composition compares the two at start when the image
  * has Crux Reboot. */
 #define MANAGEMENT_PERMISSION_SYSTEM_REBOOT "system.reboot"
+#define MANAGEMENT_PERMISSION_EVENTS_READ "events.read"
+#define MANAGEMENT_PERMISSION_NETWORK_READ "network.read"
+#define MANAGEMENT_PERMISSION_NETWORK_WRITE "network.write"
+#define MANAGEMENT_PERMISSION_TLS_MANAGE "tls.manage"
+#define MANAGEMENT_PERMISSION_UPDATE_INSTALL "update.install"
+#define MANAGEMENT_PERMISSION_UPDATE_READ "update.read"
+#define MANAGEMENT_PERMISSION_APP_READ "app.read"
+#define MANAGEMENT_PERMISSION_APP_WRITE "app.write"
+#define MANAGEMENT_PERMISSION_FILE_READ "file.read"
+#define MANAGEMENT_PERMISSION_FILE_WRITE "file.write"
+#define MANAGEMENT_PERMISSION_LOG_READ "log.read"
+/* The number of permissions above, which the administrator holds. */
+#define MANAGEMENT_PUBLISHED_PERMISSIONS 15u
 
 /* A session ends after 15 minutes without activity, and at the latest 8 hours after its start. */
 #define MANAGEMENT_SESSION_IDLE_LIMIT_S (15u * 60u)
@@ -113,7 +127,8 @@ bool crux_framework_mgmt_address_parse(const char *text, uint8_t octets[4]);
 bool crux_framework_mgmt_permissions_match(const char *access_manage, const char *status_read,
                                            const char *config_save);
 
-/* The product's policy: the administrator role and the read-only role, and the session limits. */
+/* The framework's own policy: the administrator role and the session limits. The roles of a product
+ * join it in product_roles.h. */
 const management_policy_t *crux_framework_mgmt_policy_get(void);
 
 /*
@@ -129,31 +144,6 @@ bool crux_framework_mgmt_policy_valid(const management_policy_t *policy);
 
 /* True when the role's list names the permission exactly. A null role or permission is false. */
 bool crux_framework_mgmt_role_holds(const management_role_t *role, const char *permission);
-
-/* A permission that an image adds to every role that holds another one. */
-typedef struct {
-    const char *holding;
-    const char *added;
-} management_grant_t;
-
-/*
- * Write into added the permission of each grant whose holding permission the role holds, in the
- * order of the grants, and return how many. added has room for grant_count entries. A permission
- * can come twice; crux_framework_mgmt_role_with() then lists it once. Zero for a null argument.
- */
-size_t crux_framework_mgmt_grants_for(const management_role_t *role,
-                                      const management_grant_t *grants, size_t grant_count,
-                                      const char **added);
-
-/*
- * Write into list the role's permissions, followed by each of the added permissions that the role
- * does not hold and that does not come earlier in added. The strings are borrowed, not copied.
- * Sets count and returns true, or returns false and leaves count alone when the result has more
- * than capacity entries or an argument is null.
- */
-bool crux_framework_mgmt_role_with(const management_role_t *role, const char *const *added,
-                                   size_t added_count, const char **list, size_t capacity,
-                                   size_t *count);
 
 /*
  * True when text is one to MANAGEMENT_VERSION_LENGTH_MAX bytes of printable ASCII (0x20 to 0x7E).

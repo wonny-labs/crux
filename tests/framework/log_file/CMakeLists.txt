@@ -20,7 +20,8 @@ if(NOT CONFIG_CRUX_FRAMEWORK_LOG_FILE OR NOT CONFIG_CRUX_FRAMEWORK_FILE_AREA
                         "area, Crux Reboot, and the Settings File provider of Crux Configuration on LittleFS")
 endif()
 
-target_sources(app PRIVATE src/test_log_file.c ../common/scenario.c ../common/retained_env.c)
+target_sources(app PRIVATE src/test_log_file.c ../common/scenario.c ../common/retained_env.c
+    ../common/reader_role.c)
 target_include_directories(app PRIVATE ../common)
 target_link_libraries(app PRIVATE crux::framework crux::access crux::file crux::file_service
     crux::log_file crux::logging crux::security_event)

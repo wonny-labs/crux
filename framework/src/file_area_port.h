@@ -8,8 +8,8 @@
  * service, so this header names no Crux, Zephyr or composition header and is read and tested
  * without them.
  *
- * The area is named "files". Its root is STORAGE_PORT_FILES_ROOT, which the Access start binds, and
- * the Access start also adds the two permissions below to the roles (management_port.h, file_area).
+ * The area is named "files". Its root is STORAGE_PORT_FILES_ROOT, which the Access start binds. Its
+ * permissions, and the one of the log files, are in management_policy.h.
  * With CONFIG_CRUX_FRAMEWORK_LOG_FILE a second area, "logs", shows the files of the file log
  * (STORAGE_PORT_LOGS_ROOT) for reading only: no session can write, rename or remove them there.
  * With CONFIG_CRUX_FRAMEWORK_CRASH_DUMP_STORE the area "crashes" shows the crash records
@@ -22,14 +22,6 @@
 #if defined(CONFIG_CRUX_FRAMEWORK_SSH) && defined(CONFIG_CRUX_SSH_SFTP)
 #define FILE_AREA_PORT_SFTP 1
 #endif
-
-/* The read and write permissions of the area. They are not in the management policy, which names
- * only permissions that every image checks. */
-#define FILE_AREA_PORT_PERMISSION_READ "file.read"
-#define FILE_AREA_PORT_PERMISSION_WRITE "file.write"
-/* The read permission of the log files, which only a role that manages accounts gets: they hold the
- * names of users and what they did. */
-#define FILE_AREA_PORT_PERMISSION_LOG_READ "log.read"
 
 /*
  * Start the File service with the area. It runs once, from thread context, after the services part

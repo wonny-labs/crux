@@ -62,6 +62,17 @@ target_include_directories(crux_framework_management_policy_test PRIVATE ../../.
 target_compile_options(crux_framework_management_policy_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
 add_test(NAME management_policy COMMAND crux_framework_management_policy_test)
 
+# The roles of a product, over the public type (<crux/app_management.h>).
+add_executable(crux_framework_product_roles_test test_product_roles.c
+    ../../../framework/src/product_roles.c ../../../framework/src/management_policy.c)
+target_include_directories(crux_framework_product_roles_test PRIVATE ../../../framework/src
+    ../../../framework/include ../../../components/access/include
+    ../../../components/config_service/include ../../../components/configuration/include
+    ../../../components/mgmt_status/include ../../../components/system/include
+    ../../../components/base/include)
+target_compile_options(crux_framework_product_roles_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_test(NAME product_roles COMMAND crux_framework_product_roles_test)
+
 # The factory reset of a root's directory, against a fake storage port in the test.
 add_executable(crux_framework_root_clear_test test_root_clear.c ../../../framework/src/root_clear.c)
 target_include_directories(crux_framework_root_clear_test PRIVATE ../../../framework/src)
@@ -450,7 +461,7 @@ target_compile_definitions(crux_framework_network_second_management_test PRIVATE
 target_compile_definitions(crux_framework_network_second_static_test PRIVATE
     CONFIG_CRUX_FRAMEWORK_NETWORK_SECOND_FILTER=1 CONFIG_CRUX_WEB_PORT=443 CONFIG_CRUX_SSH_PORT=22)
 
-# The framework's part of the update agent. The start, against a fake agent: the grants, the log and the
+# The framework's part of the update agent. The start, against a fake agent: the permissions, the log and the
 # event of the last update's outcome. crux/update_agent_cli.h gives the permission texts of the commands,
 # which the framework repeats.
 add_executable(crux_framework_update_start_test test_update_start.c

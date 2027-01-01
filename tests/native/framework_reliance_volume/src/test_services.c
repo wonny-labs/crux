@@ -261,7 +261,7 @@ ZTEST(persistent_volume, test_04_a_full_volume_keeps_the_accounts)
 
     crux_access_session_t session = login(USER, PASSWORD);
     crux_access_result_t created = crux_access_account_create(
-        session, READER, "read-only", READER_PASSWORD, strlen(READER_PASSWORD));
+        session, READER, "reader", READER_PASSWORD, strlen(READER_PASSWORD));
 
     /* The file log may find no room now. It must go on by itself once there is some. */
     zassert_equal(crux_log_write(CRUX_LOG_INFO, "services", "a line on the full volume"), CRUX_OK);
@@ -275,7 +275,7 @@ ZTEST(persistent_volume, test_04_a_full_volume_keeps_the_accounts)
     log_and_sync(LOG_AFTER_FULL);
     zassert_true(logged(LOG_AFTER_FULL));
     if (created != CRUX_ACCESS_OK) {
-        zassert_equal(crux_access_account_create(session, READER, "read-only", READER_PASSWORD,
+        zassert_equal(crux_access_account_create(session, READER, "reader", READER_PASSWORD,
                                                  strlen(READER_PASSWORD)),
                       CRUX_ACCESS_OK);
     }

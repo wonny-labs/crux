@@ -51,7 +51,7 @@
 #define USER "operator"
 #define PASSWORD "quokka vexillum zymurgy"
 #define READER "reader"
-#define READER_ROLE "read-only"
+#define READER_ROLE "reader"
 #define READER_PASSWORD "jackdaw wyvern xylophone"
 
 #define AREA "files"

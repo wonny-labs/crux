@@ -281,44 +281,37 @@ static const management_role_t *role_named(const management_policy_t *policy, co
     return NULL;
 }
 
-static void the_policy_has_exactly_an_administrator_and_a_read_only_role(void)
+static void the_policy_has_the_administrator_and_no_other_role(void)
 {
     const management_policy_t *policy = crux_framework_mgmt_policy_get();
 
     REQUIRE(policy != NULL);
-    CHECK(policy->role_count == 2u);
+    CHECK(policy->role_count == 1u);
     CHECK(role_named(policy, "administrator") != NULL);
-    CHECK(role_named(policy, "read-only") != NULL);
     CHECK(strcmp(MANAGEMENT_ROLE_ADMINISTRATOR, "administrator") == 0);
-    CHECK(strcmp(MANAGEMENT_ROLE_READ_ONLY, "read-only") == 0);
 }
 
-/* The administrator also holds the Crux Reboot permission, which the framework's reboot and
- * recovery commands need (specification section 5.2). */
-static void the_administrator_holds_exactly_manage_status_read_config_save_and_reboot(void)
+/* Every published permission, whatever the image has, and none of the private ones. The tooling
+ * test test_framework_product_roles.py compares the same list with the public headers. */
+static void the_administrator_holds_every_published_permission_and_no_private_one(void)
 {
+    static const char *const published[] = {
+        "access.manage", "status.read",   "config.save", "system.reboot",  "events.read",
+        "network.read",  "network.write", "tls.manage",  "update.install", "update.read",
+        "app.read",      "app.write",     "file.read",   "file.write",     "log.read",
+    };
+    static const char *const private_ones[] = {"access.self", "network.private", "log.private"};
     const management_role_t *role = role_named(crux_framework_mgmt_policy_get(), "administrator");
 
     REQUIRE(role != NULL);
-    CHECK(role->permission_count == 4u);
-    CHECK(has_permission(role, "access.manage"));
-    CHECK(has_permission(role, "status.read"));
-    CHECK(has_permission(role, "config.save"));
-    CHECK(has_permission(role, "system.reboot"));
-    CHECK(strcmp(MANAGEMENT_PERMISSION_SYSTEM_REBOOT, "system.reboot") == 0);
-}
-
-static void the_read_only_role_holds_status_read_and_nothing_else(void)
-{
-    const management_role_t *role = role_named(crux_framework_mgmt_policy_get(), "read-only");
-
-    REQUIRE(role != NULL);
-    CHECK(role->permission_count == 1u);
-    CHECK(has_permission(role, "status.read"));
-    CHECK(!has_permission(role, "access.manage"));
-    CHECK(!has_permission(role, "config.save"));
-    CHECK(!has_permission(role, "access.self"));
-    CHECK(!has_permission(role, "system.reboot"));
+    CHECK(role->permission_count == sizeof published / sizeof published[0]);
+    CHECK(MANAGEMENT_PUBLISHED_PERMISSIONS == sizeof published / sizeof published[0]);
+    for (size_t i = 0; i < sizeof published / sizeof published[0]; i++) {
+        CHECK(has_permission(role, published[i]));
+    }
+    for (size_t i = 0; i < sizeof private_ones / sizeof private_ones[0]; i++) {
+        CHECK(!has_permission(role, private_ones[i]));
+    }
 }
 
 static void the_session_limits_are_fifteen_minutes_idle_and_eight_hours_absolute(void)
@@ -434,7 +427,6 @@ static void a_policy_that_access_would_refuse_is_refused(void)
     CHECK(crux_framework_mgmt_policy_valid(&policy));
 }
 
-/* The composition grants a permission by what a role holds, not by its name. */
 static void a_role_holds_a_permission_only_when_it_names_it_exactly(void)
 {
     static const char *const manage[] = {MANAGEMENT_PERMISSION_STATUS_READ,
@@ -458,81 +450,6 @@ static void a_role_holds_a_permission_only_when_it_names_it_exactly(void)
     CHECK(!crux_framework_mgmt_role_holds(NULL, MANAGEMENT_PERMISSION_STATUS_READ));
     CHECK(!crux_framework_mgmt_role_holds(&manager, NULL));
     CHECK(crux_framework_mgmt_role_holds(&shipped->roles[0], MANAGEMENT_PERMISSION_ACCESS_MANAGE));
-    CHECK(!crux_framework_mgmt_role_holds(&shipped->roles[1], MANAGEMENT_PERMISSION_ACCESS_MANAGE));
-    CHECK(crux_framework_mgmt_role_holds(&shipped->roles[1], MANAGEMENT_PERMISSION_STATUS_READ));
-}
-
-/* A role's list followed by the added permissions it does not hold yet, each once; refused when
- * it does not fit, so that the caller keeps the role's own list. */
-static void a_role_list_gains_only_what_it_lacks_and_only_when_it_fits(void)
-{
-    static const char *const own[] = {"x.read", "x.write"};
-    static const char *const added[] = {"y.read", "x.read", "y.read", "y.write"};
-    const management_role_t role = {"r", own, 2u};
-    const management_role_t empty = {"e", NULL, 0u};
-    const char *list[4] = {NULL, NULL, NULL, NULL};
-    size_t count = 99u;
-
-    CHECK(crux_framework_mgmt_role_with(&role, added, 4u, list, 4u, &count));
-    CHECK(count == 4u);
-    CHECK(strcmp(list[0], "x.read") == 0 && strcmp(list[1], "x.write") == 0);
-    CHECK(strcmp(list[2], "y.read") == 0 && strcmp(list[3], "y.write") == 0);
-
-    count = 99u;
-    CHECK(!crux_framework_mgmt_role_with(&role, added, 4u, list, 3u, &count));
-    CHECK(count == 99u);
-
-    CHECK(crux_framework_mgmt_role_with(&role, added, 0u, list, 2u, &count));
-    CHECK(count == 2u);
-    CHECK(crux_framework_mgmt_role_with(&empty, added, 1u, list, 1u, &count));
-    CHECK(count == 1u && strcmp(list[0], "y.read") == 0);
-
-    CHECK(!crux_framework_mgmt_role_with(NULL, added, 1u, list, 4u, &count));
-    CHECK(!crux_framework_mgmt_role_with(&role, NULL, 1u, list, 4u, &count));
-    CHECK(!crux_framework_mgmt_role_with(&role, added, 1u, NULL, 4u, &count));
-    CHECK(!crux_framework_mgmt_role_with(&role, added, 1u, list, 4u, NULL));
-}
-
-/* The permissions that an image adds, by what a role may already do, each group beside the others:
- * the shipped roles with the grants of files and of application commands together. */
-static void a_role_is_granted_what_follows_from_what_it_holds(void)
-{
-    static const management_grant_t grants[] = {
-        {MANAGEMENT_PERMISSION_STATUS_READ, "f.read"},
-        {MANAGEMENT_PERMISSION_ACCESS_MANAGE, "f.read"},
-        {MANAGEMENT_PERMISSION_ACCESS_MANAGE, "f.write"},
-        {MANAGEMENT_PERMISSION_STATUS_READ, "a.read"},
-        {MANAGEMENT_PERMISSION_ACCESS_MANAGE, "a.write"},
-    };
-    static const char *const other[] = {"x.read"};
-    const management_policy_t *shipped = crux_framework_mgmt_policy_get();
-    const management_role_t *administrator = &shipped->roles[0];
-    const management_role_t *reader = &shipped->roles[1];
-    const management_role_t guest = {"g", other, 1u};
-    const char *added[5] = {NULL, NULL, NULL, NULL, NULL};
-    const char *list[8];
-    size_t count = 0u;
-
-    CHECK(crux_framework_mgmt_grants_for(reader, grants, 5u, added) == 2u);
-    CHECK(added[0] != NULL && strcmp(added[0], "f.read") == 0);
-    CHECK(added[1] != NULL && strcmp(added[1], "a.read") == 0);
-
-    /* The administrator gets each one once in its list, after its own four. */
-    const size_t gained = crux_framework_mgmt_grants_for(administrator, grants, 5u, added);
-
-    CHECK(gained == 5u);
-    CHECK(crux_framework_mgmt_role_with(administrator, added, gained, list, 8u, &count));
-    CHECK(count == 8u);
-    if (count == 8u) {
-        CHECK(strcmp(list[4], "f.read") == 0 && strcmp(list[5], "f.write") == 0);
-        CHECK(strcmp(list[6], "a.read") == 0 && strcmp(list[7], "a.write") == 0);
-    }
-
-    CHECK(crux_framework_mgmt_grants_for(&guest, grants, 5u, added) == 0u);
-    CHECK(crux_framework_mgmt_grants_for(reader, grants, 0u, added) == 0u);
-    CHECK(crux_framework_mgmt_grants_for(NULL, grants, 5u, added) == 0u);
-    CHECK(crux_framework_mgmt_grants_for(reader, NULL, 5u, added) == 0u);
-    CHECK(crux_framework_mgmt_grants_for(reader, grants, 5u, NULL) == 0u);
 }
 
 static void a_version_text_is_one_to_sixty_three_printable_ascii_bytes(void)
@@ -593,15 +510,12 @@ int main(void)
     the_parser_refuses_a_null_text_and_a_null_destination();
     the_parser_stops_at_the_first_nul();
     the_permission_names_match_only_when_all_three_are_the_policys();
-    the_policy_has_exactly_an_administrator_and_a_read_only_role();
-    the_administrator_holds_exactly_manage_status_read_config_save_and_reboot();
-    the_read_only_role_holds_status_read_and_nothing_else();
+    the_policy_has_the_administrator_and_no_other_role();
+    the_administrator_holds_every_published_permission_and_no_private_one();
     the_session_limits_are_fifteen_minutes_idle_and_eight_hours_absolute();
     the_shipped_policy_meets_the_rules_that_access_enforces();
     a_policy_that_access_would_refuse_is_refused();
     a_role_holds_a_permission_only_when_it_names_it_exactly();
-    a_role_list_gains_only_what_it_lacks_and_only_when_it_fits();
-    a_role_is_granted_what_follows_from_what_it_holds();
     a_version_text_is_one_to_sixty_three_printable_ascii_bytes();
     the_port_configuration_carries_the_policy_and_two_versions();
 

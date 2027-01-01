@@ -52,7 +52,7 @@
 #define USER "operator"
 #define PASSWORD "storage scenario password"
 #define READER "reader"
-#define READER_ROLE "read-only"
+#define READER_ROLE "reader"
 #define READER_PASSWORD "storage scenario reader"
 #define READER_RESET_PASSWORD "storage scenario reader reset"
 #define WRONG_PASSWORD "not the password at all"

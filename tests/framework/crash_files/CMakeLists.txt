@@ -20,7 +20,8 @@ if(NOT CONFIG_CRUX_FRAMEWORK_CRASH_DUMP_STORE OR NOT CONFIG_CRUX_FRAMEWORK_FILE_
                         "file area, Crux Reboot and LittleFS")
 endif()
 
-target_sources(app PRIVATE src/test_crash_files.c ../common/scenario.c ../common/retained_env.c)
+target_sources(app PRIVATE src/test_crash_files.c ../common/scenario.c ../common/retained_env.c
+    ../common/reader_role.c)
 target_include_directories(app PRIVATE ../common)
 target_link_libraries(app PRIVATE crux::framework crux::access crux::file crux::file_service
     crux::security_event)

@@ -397,7 +397,7 @@ static void boot_1(void)
         return;
     }
     const crux_access_result_t created = crux_access_account_create(
-        session, READER, "read-only", READER_PASSWORD, strlen(READER_PASSWORD));
+        session, READER, "reader", READER_PASSWORD, strlen(READER_PASSWORD));
 
     crux_access_logout(&session);
     if (created != CRUX_ACCESS_OK) {

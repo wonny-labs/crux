@@ -34,9 +34,8 @@ typedef struct {
     void (*console_started)(void);
 } cli_port_config_t;
 
-/* True when the image has a command record of an application module, so that its roles need the
- * permissions of application commands (<crux/app_management.h>). The records are constant, so it
- * answers before the start as well, on any thread. */
+/* True when the image has a command record of an application module. The records are constant, so
+ * it answers before the start as well, on any thread. */
 bool crux_framework_cli_port_app_commands(void);
 
 /* Start the serial command line, or refuse and leave it off. */

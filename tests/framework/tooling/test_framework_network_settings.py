@@ -233,9 +233,9 @@ class Start(unittest.TestCase):
         self.assertIn("#define PARAMETERS_APPLICATION_MAX NETWORK_SETTINGS_TABLE_ROOM", self.code)
         self.assertIn("#define PARAMETERS_APPLICATION_MAX ((size_t)CRUX_CONFIG_SERVICE_MAX)", self.code)
 
-    def test_the_grants_join_the_one_list(self):
-        config = body(self.code, "static management_port_config_t management_config(void)")
-        self.assertIn("add_grants(&config, crux_framework_network_grants, NETWORK_SETTINGS_GRANTS);", config)
+    def test_the_settings_give_no_role_a_permission(self):
+        for name in ("network_settings_start.h", "network_settings_start.c", "framework.c"):
+            self.assertNotIn("grants", c_code(read(f"framework/src/{name}")), name)
 
     def test_the_health_of_the_network_includes_the_settings(self):
         update = body(self.code, "static void update_network_health(void)")

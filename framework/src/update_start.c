@@ -16,12 +16,6 @@
 /* Of at most 63 bytes: the operator who asked for the restart reads it. */
 #define REFUSAL "an update is running"
 
-const management_grant_t crux_framework_update_grants[UPDATE_GRANTS] = {
-    {MANAGEMENT_PERMISSION_STATUS_READ, UPDATE_PERMISSION_READ},
-    {MANAGEMENT_PERMISSION_ACCESS_MANAGE, UPDATE_PERMISSION_READ},
-    {MANAGEMENT_PERMISSION_ACCESS_MANAGE, UPDATE_PERMISSION_INSTALL},
-};
-
 /* Written once, on the start function's thread, before the reboot thread and the commands run. */
 static uint32_t stall_limit_ms;
 static crux_monotonic_time_t started_at;

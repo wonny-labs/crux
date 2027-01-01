@@ -24,7 +24,8 @@ if(NOT CONFIG_CRUX_FRAMEWORK_SUPERVISION OR NOT CONFIG_CRUX_FRAMEWORK_REBOOT
                         "injection and the simulated watchdog")
 endif()
 
-target_sources(app PRIVATE ../fixture/fixture.c ../common/scenario.c ../common/retained_env.c)
+target_sources(app PRIVATE ../fixture/fixture.c ../common/scenario.c ../common/retained_env.c
+    ../common/reader_role.c)
 target_include_directories(app PRIVATE ../common ../fixture)
 target_link_libraries(app PRIVATE crux::framework crux::access crux::file crux::configuration
     crux::logging)
@@ -52,7 +53,7 @@ else()
     message(FATAL_ERROR "Unknown CRUX_APPLICATION_SCENARIO: ${CRUX_APPLICATION_SCENARIO}")
 endif()
 # Test-only: the session creation of Crux Access for channel adapters, which no product reaches,
-# so that the test can make an account of the read-only role. Crux offers no command or route for
+# so that the test can make an account of the role reader. Crux offers no command or route for
 # a second account. PRIVATE to this test image; Crux checks only its public targets for this header.
 target_include_directories(app PRIVATE "${ZEPHYR_CRUX_MODULE_DIR}/components/access/adapter")
 crux_framework_image()

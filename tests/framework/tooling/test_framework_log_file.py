@@ -135,16 +135,10 @@ class Wiring(unittest.TestCase):
         self.assertGuarded(config, config.index("config.log_files = CONFIG_CRUX_LOG_FILE_FILES;"))
         self.assertIn("config.log_file_bytes = CONFIG_CRUX_LOG_FILE_FILE_BYTES;", config)
 
-    def test_only_a_role_that_manages_accounts_gains_log_read(self):
-        table = self.access[self.access.index("log_grants[] = {"):]
-        table = table[:table.index("};")]
-        self.assertEqual([("MANAGEMENT_PERMISSION_ACCESS_MANAGE", "FILE_AREA_PORT_PERMISSION_LOG_READ")],
-                         re.findall(r"\{\s*(\w+)\s*,\s*(\w+)\s*\}", table))
-        build = function_body(self.access, "static void add_permissions(")
-        self.assertRegex(build, r"if \(config->log_files > 0u\) \{\s*added_count \+=\s*"
-                                r"crux_framework_mgmt_grants_for\(role, log_grants, LOG_GRANTS,")
-        self.assertIn('#define FILE_AREA_PORT_PERMISSION_LOG_READ "log.read"',
-                      read("framework/src/file_area_port.h"))
+    def test_the_start_gives_log_read_to_no_role(self):
+        self.assertNotIn("log_grants", self.access)
+        self.assertIn('#define MANAGEMENT_PERMISSION_LOG_READ "log.read"',
+                      read("framework/src/management_policy.h"))
 
     def test_the_events_of_the_commands_are_declared(self):
         for entry in ('{FRAMEWORK_EVENT_LOG_CHANGED, "log.setting_changed", CRUX_SECURITY_EVENT_CHANGE}',

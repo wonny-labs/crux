@@ -129,7 +129,7 @@ class ManagementPolicy(unittest.TestCase):
     def test_the_header_defines_the_role_and_permission_names_as_text(self):
         header = c_code(self.POLICY_H)
         self.assertRegex(header, r'#define MANAGEMENT_ROLE_ADMINISTRATOR "administrator"')
-        self.assertRegex(header, r'#define MANAGEMENT_ROLE_READ_ONLY "read-only"')
+        self.assertNotIn("READ_ONLY", header)
         for name, text in (
             ("MANAGEMENT_PERMISSION_ACCESS_MANAGE", "access.manage"),
             ("MANAGEMENT_PERMISSION_STATUS_READ", "status.read"),
@@ -172,16 +172,13 @@ class ManagementPolicy(unittest.TestCase):
         self.assertNotRegex(text, r"password", "the policy states no password rule")
         self.assertIn("password", self.POLICY_H.read_text().lower(), "the header says why")
 
-    # Approved behaviour change (delivery stage 2, specification section 5.2): the administrator holds
-    # system.reboot, which the framework's reboot and recovery commands check through Crux Reboot; the
-    # host test pins that only the administrator holds it. Every other permission stays out.
-    def test_the_policy_names_no_permission_that_no_management_route_needs(self):
+    # Approved behaviour change (roles of a product): the administrator holds every published permission,
+    # whatever the image has, so the policy names them all; test_framework_product_roles.py compares them
+    # with the public headers. The permissions that no role may hold stay out.
+    def test_the_policy_names_no_private_permission(self):
         text = c_code(self.POLICY_H) + c_code(self.POLICY_C)
-        for permission in ("network.", "events.read", "tls.manage", "config.read",
-                           "config.write", "file."):
+        for permission in ("network.private", "log.private", "access.self", "config.read", "config.write"):
             self.assertNotIn(permission, text, permission)
-        self.assertEqual(1, text.count('"system.reboot"'))
-        self.assertIn("MANAGEMENT_PERMISSION_SYSTEM_REBOOT,", c_code(self.POLICY_C))
 
 
 class ManagementPort(unittest.TestCase):
@@ -370,14 +367,13 @@ class ManagementNotBuilt(unittest.TestCase):
         # framework/include/crux/app_management.h.
         # Changed with the start of Access without web management (gap C7): the zone's start is split
         # into access_start.c and the web part management_start.c, joined by web_start.h.
-        # Changed with the network settings in the framework: their part takes the health type and
-        # the grants of the policy. The update commands take the grants too, and the commands of the file
-        # log the permission names, as do the commands of the crash records and their file area.
+        # The commands of the file log take the permission names, as do the commands of the crash records
+        # and the file area. The roles of a product extend the policy, over the public header.
         allowed = {"tests/framework/fixture/image/src/composition.c", "framework/compose/management_start.c",
                    "framework/compose/access_start.c", "framework/compose/web_start.h",
                    "framework/src/framework.c", "framework/compose/supervision_start.c",
                    "framework/include/crux/app_management.h",
-                   "framework/src/network_settings_start.h", "framework/src/update_start.h",
+                   "framework/src/product_roles.h",
                    "framework/src/log_file_commands.c", "framework/src/crash_commands.c",
                    "framework/compose/file_area_start.c"}
         paths = [p for tree in ("tests/framework/fixture/image", "framework")
@@ -832,8 +828,8 @@ class ManagementSources(unittest.TestCase):
         # that makes the provider ready.
         "<crux/configuration_zephyr.h>",
         '"../src/management_port.h"', '"../src/storage_port.h"', "<crux/access.h>",
-        # The names of the file permissions that an image with the file area adds to the roles: a
-        # port header of framework/src, plain C with no include.
+        # Whether the image serves SFTP, for the log texts: a port header of framework/src, plain C with
+        # no include.
         '"../src/file_area_port.h"',
         # The factory reset's emptying of the two data directories: portable code of framework/src
         # over the storage port, tested on the host (test_root_clear.c).

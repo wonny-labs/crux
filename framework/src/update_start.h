@@ -3,11 +3,11 @@
 #define UPDATE_START_H
 
 /*
- * Crux's update agent in the framework (CONFIG_CRUX_FRAMEWORK_UPDATE): its start, the permissions
- * of its commands, the security event that says what became of the last update, and the interlock
- * between an update and a restart. ISO C and the public Crux headers only, so host tests run it
- * over the agent's own core (tests/framework/host/test_update_interlock.c). The commands join the
- * command line through their own module record.
+ * Crux's update agent in the framework (CONFIG_CRUX_FRAMEWORK_UPDATE): its start, the
+ * security event that says what became of the last update, and the interlock between an update and
+ * a restart. ISO C and the public Crux headers only, so host tests run it over the agent's own core
+ * (tests/framework/host/test_update_interlock.c). The commands join the command line through their
+ * own module record.
  *
  * The interlock. A restart must not cut an update that writes the staging slot or a confirmation.
  * The agent has one lock for both, and crux_update_reset_prepare() takes it for a restart
@@ -32,23 +32,10 @@
  * agent and the policy callback of Crux Reboot.
  */
 
-#include "management_policy.h"
-
 #include <crux/update_agent.h>
 
 #include <stdbool.h>
 #include <stdint.h>
-
-/* The permissions of the update commands. The commands' own header is for the composition of an
- * image, so the texts are repeated here, and a host test compares them. */
-#define UPDATE_PERMISSION_INSTALL "update.install"
-#define UPDATE_PERMISSION_READ "update.read"
-
-/* What the image adds to the roles, by what a role holds already: a role that reads the status
- * reads the update status, and one that manages accounts also installs, confirms, acknowledges and
- * cancels. */
-#define UPDATE_GRANTS 3u
-extern const management_grant_t crux_framework_update_grants[UPDATE_GRANTS];
 
 /* Start the agent, log it, and record what became of the last update as the security event
  * update.outcome, which repeats at every boot until the image is confirmed, by an operator or by

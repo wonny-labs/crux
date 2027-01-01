@@ -58,7 +58,7 @@ add_dependencies(app crux_update_scenario_images)
 
 # model.c is the hand model of the bootloader's selection that the update agent's own suite uses.
 target_sources(app PRIVATE src/test_update.c src/product.c "${update_suite}/src/model.c"
-    ../common/scenario.c ../common/retained_env.c)
+    ../common/scenario.c ../common/retained_env.c ../common/reader_role.c)
 if(CRUX_UPDATE_SCENARIO_CALLS_AGENT)
     add_library(refused_call OBJECT src/refused_call.c)
     set_target_properties(refused_call PROPERTIES EXPORT_COMPILE_COMMANDS OFF)

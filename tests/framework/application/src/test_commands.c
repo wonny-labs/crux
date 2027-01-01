@@ -6,7 +6,7 @@
  * threshold of one fault reset. Each boot checks what the two commands answer in one or more
  * states, and prints what the console harness of testcase.yaml matches, in order:
  *
- *   1. Running: help lists the commands beside the framework's, and both run. The read-only role
+ *   1. Running: help lists the commands beside the framework's, and both run. The role reader
  * may show and does not know pump start. After an operator stop pump show still runs and pump start
  *      answers "service unavailable"; after an operator start both run again. After a reported
  * fault the registrations are released and both answer "service unavailable". Then the reboot
@@ -26,7 +26,7 @@
 #include <crux/access.h>
 #include <crux/app.h>
 /* Test-only: Crux's session creation for channel adapters, which no product includes, so that this
- * test can make an account of the read-only role (CMakeLists.txt). */
+ * test can make an account of the role reader (CMakeLists.txt). */
 #include <crux_access_adapter.h>
 #include <zephyr/kernel.h>
 
@@ -38,7 +38,7 @@
 #define PASSWORD "commands scenario password"
 #define READER "reader"
 #define READER_PASSWORD "commands scenario reader"
-#define READER_ROLE "read-only"
+#define READER_ROLE "reader"
 #define UNAVAILABLE "service unavailable"
 #define SHOWN "the pump is ready"
 #define STARTED "the pump will run"

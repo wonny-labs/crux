@@ -265,7 +265,7 @@ static void boot_1(void)
     setup_first_account();
     login(USER, USER_PASSWORD);
     admin = session_of(USER, USER_PASSWORD);
-    require(crux_access_account_create(admin, READER, "read-only", READER_PASSWORD,
+    require(crux_access_account_create(admin, READER, "reader", READER_PASSWORD,
                                        strlen(READER_PASSWORD)) == CRUX_ACCESS_OK,
             "the read-only account");
     command("crash list", "no crash records");

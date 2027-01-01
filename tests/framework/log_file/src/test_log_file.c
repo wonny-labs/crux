@@ -319,7 +319,7 @@ static void use_the_secrets(void)
     scenario_console_type("logout");
 
     admin = session_of(USER, SECOND_PASSWORD);
-    require(crux_access_account_create(admin, READER, "read-only", READER_PASSWORD,
+    require(crux_access_account_create(admin, READER, "reader", READER_PASSWORD,
                                        strlen(READER_PASSWORD)) == CRUX_ACCESS_OK,
             "the read-only account");
     require(crux_access_account_add_key(admin, READER, key, key_length) == CRUX_ACCESS_OK,

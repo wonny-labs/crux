@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
 /* The start of the update agent in a framework image (framework/src/update_start.h), against fakes
- * of the agent, the security events and Logging: the grants of the roles, what the start logs, and
- * the event that says what became of the last update. */
+ * of the agent, the security events and Logging: the permissions of the commands, what the start
+ * logs, and the event that says what became of the last update. */
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -11,7 +11,6 @@
 #include <string.h>
 
 #include "management_policy.h"
-#include "management_port.h"
 #include "update_start.h"
 
 #include <crux/logging.h>
@@ -106,44 +105,16 @@ static void reset(void)
     memset(&fake, 0, sizeof fake);
 }
 
-/* The permission texts are those that the commands check. */
-static void test_the_permissions_are_those_of_the_commands(void)
-{
-    CHECK(strcmp(UPDATE_PERMISSION_INSTALL, CRUX_UPDATE_PERMISSION_INSTALL) == 0);
-    CHECK(strcmp(UPDATE_PERMISSION_READ, CRUX_UPDATE_PERMISSION_READ) == 0);
-}
-
-static bool granted(const char *name, const char *permission)
+/* The policy repeats the permission texts that the commands check; the administrator has both. A
+ * product's own role gets one only by naming it (test_product_roles.c). */
+static void test_the_administrator_has_the_permissions_of_the_commands(void)
 {
     const management_policy_t *policy = crux_framework_mgmt_policy_get();
-    const char *added[UPDATE_GRANTS];
 
-    for (size_t index = 0; index < policy->role_count; index++) {
-        if (strcmp(policy->roles[index].name, name) != 0) {
-            continue;
-        }
-        const size_t count = crux_framework_mgmt_grants_for(
-            &policy->roles[index], crux_framework_update_grants, UPDATE_GRANTS, added);
-
-        for (size_t at = 0; at < count; at++) {
-            if (strcmp(added[at], permission) == 0) {
-                return true;
-            }
-        }
-        return false;
-    }
-    CHECK(!"the policy has the role");
-    return false;
-}
-
-/* Only the administrator changes the firmware; the read-only role sees the update status. */
-static void test_the_read_only_role_may_not_install(void)
-{
-    CHECK(granted(MANAGEMENT_ROLE_ADMINISTRATOR, CRUX_UPDATE_PERMISSION_INSTALL));
-    CHECK(granted(MANAGEMENT_ROLE_ADMINISTRATOR, CRUX_UPDATE_PERMISSION_READ));
-    CHECK(granted("read-only", CRUX_UPDATE_PERMISSION_READ));
-    CHECK(!granted("read-only", CRUX_UPDATE_PERMISSION_INSTALL));
-    CHECK(MANAGEMENT_PORT_GRANTS_MAX == 9u); /* application 3, network settings 3, updates 3 */
+    CHECK(strcmp(MANAGEMENT_PERMISSION_UPDATE_INSTALL, CRUX_UPDATE_PERMISSION_INSTALL) == 0);
+    CHECK(strcmp(MANAGEMENT_PERMISSION_UPDATE_READ, CRUX_UPDATE_PERMISSION_READ) == 0);
+    CHECK(crux_framework_mgmt_role_holds(&policy->roles[0], CRUX_UPDATE_PERMISSION_INSTALL));
+    CHECK(crux_framework_mgmt_role_holds(&policy->roles[0], CRUX_UPDATE_PERMISSION_READ));
 }
 
 static void test_the_agent_gets_the_configuration_of_the_build(void)
@@ -256,8 +227,7 @@ static void test_what_an_update_keeps_from_an_unasked_restart(void)
 
 int main(void)
 {
-    test_the_permissions_are_those_of_the_commands();
-    test_the_read_only_role_may_not_install();
+    test_the_administrator_has_the_permissions_of_the_commands();
     test_the_agent_gets_the_configuration_of_the_build();
     test_a_failed_start_is_logged();
     test_the_outcome_is_recorded();

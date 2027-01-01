@@ -112,7 +112,7 @@ class Start(unittest.TestCase):
         table = self.code[self.code.index("static const startup_step_t steps[]"):]
         self.table = table[:table.index("\n};")]
 
-    def test_the_symbol_alone_binds_the_directory_and_grants_the_permissions(self):
+    def test_the_symbol_alone_binds_the_directory(self):
         position = self.code.index("config.file_area = true;")
         self.assertTrue(guarded(self.code, position, f"CONFIG_{AREA}"))
         opening = self.code.rfind("#if", 0, position)
@@ -200,7 +200,7 @@ class Scenario(unittest.TestCase):
             self.assertIn(text, case)
         self.assertNotIn("CONFIG_CRUX_SSH", conf_values(f"{self.FOLDER}/prj.conf"))
         source = read(f"{self.FOLDER}/src/test_file_area.c")
-        for text in ('"phase file area ok"', "CRUX_FILE_SERVICE_ERR_DENIED", '"read-only"'):
+        for text in ('"phase file area ok"', "CRUX_FILE_SERVICE_ERR_DENIED", '"reader"'):
             self.assertIn(text, source)
 
 
