@@ -119,7 +119,7 @@ The default build has no SSH. Two build options add it, and each takes a whole c
 | Configuration | `app/prj_web_ssh.conf` | `app/prj_wolf_ssh.conf` |
 | Cryptography | Mbed TLS for HTTPS and the product, wolfCrypt for SSH ([ADR-0034](https://github.com/wonny-labs/crux/blob/main/docs/decisions/0034-mbed-tls-with-wolfcrypt-for-ssh.md)) | Crux's Wolf profile |
 | Wolf modules, GPL-3.0-or-later or commercial | wolfSSL, wolfSSH | wolfSSL, wolfSSH, wolfPSA |
-| State | Experimental: not for a product that ships. Run on `native_sim`. It has not been built or run on a board | A development configuration, run on the RT1060-EVKB ([readiness table](https://github.com/wonny-labs/crux/blob/main/docs/component-readiness.md#readiness-table)) |
+| State | Experimental: not for a product that ships. Run on `native_sim`. It has no board build and no board run | A development configuration, run on the RT1060-EVKB ([readiness table](https://github.com/wonny-labs/crux/blob/main/docs/component-readiness.md#readiness-table)) |
 
 With either one the framework starts the Crux SSH server after the serial command line, with the command line over SSH and an SFTP area named `files` (`CONFIG_CRUX_FRAMEWORK_SSH`).
 [SSH and SFTP](https://github.com/wonny-labs/crux/blob/main/docs/framework/capabilities.md#ssh-and-sftp) says which role may do what, which commands an SSH session has, and the limits of the area; [Factory reset](https://github.com/wonny-labs/crux/blob/main/docs/framework/capabilities.md#factory-reset) says what a factory reset removes.
@@ -135,15 +135,17 @@ This section is about `web_ssh`.
 - **Sessions.** Web management and SSH share seven sessions, and one account holds at most three of them, over both. SSH takes up to four (`CONFIG_CRUX_SSH_MAX_CONNECTIONS`), so a web login can be refused as busy. [The session limits](https://github.com/wonny-labs/crux/blob/main/docs/ssh-integrated-image.md#session-limits-when-both-listeners-are-busy) have the details.
 - **Host key.** The first start makes an ECDSA P-256 key, where `wolf_ssh` makes an Ed25519 key. A stored key of either kind is kept.
 - **No remote syslog.** The build refuses `CONFIG_CRUX_SYSLOG` in this image.
-- **Sizes.** SSH and HTTPS use the same key slots, and each has a heap of its own. The values below leave room above the peaks on `native_sim`, a 64-bit simulation, with three HTTPS connections and SSH logins and SFTP transfers beside them ([measurements](https://github.com/wonny-labs/crux/blob/main/docs/ssh-integrated-image.md#the-image-on-mbed-tls)). Nothing was measured on a board. Measure your product under its own load before you reduce a value.
+- **Listen address.** SSH listens on every IPv4 address unless `CONFIG_CRUX_SSH_BIND_ADDRESS` is set. The EVKB board file binds only HTTPS.
+- **AES.** In this profile AES in HTTPS and in the credential store is table-based, so its timing can depend on the key. That is accepted only while the profile is Experimental ([ADR-0034](https://github.com/wonny-labs/crux/blob/main/docs/decisions/0034-mbed-tls-with-wolfcrypt-for-ssh.md#decision)).
+- **Sizes.** SSH and HTTPS use the same key slots, and each has a heap of its own. The values below leave room above the peaks on `native_sim`, a 64-bit simulation, under one load: three HTTPS connections, one SSH session and one SFTP session at once ([measurements](https://github.com/wonny-labs/crux/blob/main/docs/ssh-integrated-image.md#the-image-on-mbed-tls)). Nothing was measured on a board. Measure your product under its own load before you reduce a value.
 
   | Resource | Value in `prj_web_ssh.conf` | Basis |
   | --- | --- | --- |
   | Key slots, `CONFIG_MBEDTLS_PSA_KEY_SLOT_COUNT` | 24 | 16 used. Zephyr's default of 16 leaves none free |
   | Heap of Mbed TLS, `CONFIG_MBEDTLS_HEAP_SIZE` | 140,000 bytes | 108,128 bytes used at most. That is 90 % of the 120,000 bytes of `prj.conf` |
-  | Heap of wolfSSH and wolfCrypt, `CONFIG_COMMON_LIBC_MALLOC_ARENA_SIZE` | 262,144 bytes | 92,296 bytes used at most |
-  | Stack of each SSH worker, `CONFIG_CRUX_SSH_WORKER_STACK_BYTES` | 16,384 bytes, the default | 5,192 bytes used, as 64-bit code |
-  | Stacks of the HTTPS server, the SSH listener and the main thread | 16,384, 4,096 and, from the board file, 32,768 bytes | Not measured |
+  | Heap of wolfSSH and wolfCrypt, `CONFIG_COMMON_LIBC_MALLOC_ARENA_SIZE` | 262,144 bytes | 92,296 bytes used at most. Do not go below [the heap rule](https://github.com/wonny-labs/crux/blob/main/docs/ssh-wolf-provider.md#resource-use), whatever the peak: connections × max(45 KiB, two windows + 5 KiB), 180 KiB for four |
+  | Stack of each SSH worker, `CONFIG_CRUX_SSH_WORKER_STACK_BYTES` | 16,384 bytes, the default | 5,192 bytes used, as 64-bit code. [Another load](https://github.com/wonny-labs/crux/blob/main/docs/ssh-wolf-provider.md#resource-use) took up to 13,808 bytes, so 16 KiB leaves little margin |
+  | Stacks of the HTTPS server, the SSH listener and the main thread | 16,384, 4,096 and, from the board file, 32,768 bytes | Not measured in this image. [An older figure](https://github.com/wonny-labs/crux/blob/main/docs/ssh-wolf-provider.md#resource-use) for the listener is 2,344 bytes |
 
   When the key slots or the heap of Mbed TLS run out, TLS handshakes, logins and the first SSH host key fail.
 - **Test.** In Crux, `scripts/test-template-web-ssh.sh` builds and starts this configuration on `native_sim` and drives HTTPS, `ssh` and `sftp` against it. No workflow of Crux runs it.

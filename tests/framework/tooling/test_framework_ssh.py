@@ -674,7 +674,7 @@ class WebSshTemplate(unittest.TestCase):
             with self.subTest(words=words):
                 self.assertIn(words, section)
         # The one board file of the variant is not proven, and the reader must see that before a build.
-        self.assertIn("has not been built or run on a board", section)
+        self.assertIn("It has no board build and no board run", section)
 
     def test_the_scenario_uses_the_file_of_the_template_and_no_size_of_its_own(self):
         scenario = "tests/native/framework_web_ssh"
