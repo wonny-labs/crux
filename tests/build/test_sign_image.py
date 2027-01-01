@@ -291,8 +291,8 @@ class SignWithFakes(unittest.TestCase):
         self.assertIn("--pad", factory)
         self.assertIn("--confirm", factory)
         self.assertEqual(update[-2], str(self.app))
-        self.assertTrue(Path(update[-1]).name.endswith("zephyr.update.bin"))
-        self.assertTrue((self.out / "zephyr.update.bin").read_bytes().startswith(b"FAKE signed image"))
+        self.assertTrue(Path(update[-1]).name.endswith("zephyr.signed.bin"))
+        self.assertTrue((self.out / "zephyr.signed.bin").read_bytes().startswith(b"FAKE signed image"))
         self.assertTrue((self.out / "zephyr.factory.bin").read_bytes().startswith(b"FAKE signed image"))
 
     def test_the_record_names_the_key_the_epoch_and_the_outputs(self):
@@ -326,7 +326,7 @@ class SignWithFakes(unittest.TestCase):
         self.assertEqual(Path(self.env["FAKE_SIGNER_LOG"]).read_bytes(), b"\x40" * 32)
         raw = b"\x00" + b"\x81" * 31 + b"\x01" * 32
         expected = base64.b64encode(self.tool.raw_to_der(raw))
-        self.assertTrue((self.out / "zephyr.update.bin").read_bytes().endswith(b" sig=" + expected))
+        self.assertTrue((self.out / "zephyr.signed.bin").read_bytes().endswith(b" sig=" + expected))
         record = json.loads((self.out / "zephyr.signing.json").read_text())
         self.assertEqual((record["key_source"], record["key_id"]), ("external signer", "remote-test/key/0001"))
 
@@ -372,10 +372,10 @@ class SignWithFakes(unittest.TestCase):
 
     def test_existing_outputs_are_not_overwritten(self):
         self.out.mkdir()
-        (self.out / "zephyr.update.bin").write_bytes(b"keep")
+        (self.out / "zephyr.signed.bin").write_bytes(b"keep")
         status, err = self.run_tool()
         self.assertNotEqual(status, 0)
-        self.assertEqual((self.out / "zephyr.update.bin").read_bytes(), b"keep")
+        self.assertEqual((self.out / "zephyr.signed.bin").read_bytes(), b"keep")
         self.assertEqual(self.calls(), [])
 
     def test_a_key_file_and_a_signer_together_are_refused(self):
@@ -425,7 +425,7 @@ class SignWithFakes(unittest.TestCase):
                 checked = self.verify_calls()
                 self.assertEqual([call[:3] for call in checked], [["verify", "-k", str(key)]] * 2)
                 names = sorted(Path(call[3]).name for call in checked)
-                self.assertEqual(names, ["zephyr.factory.bin", "zephyr.update.bin"])
+                self.assertEqual(names, ["zephyr.factory.bin", "zephyr.signed.bin"])
                 for call in checked:
                     self.assertNotEqual(Path(call[3]).parent, self.out, "verified before it is moved in")
 
@@ -475,7 +475,7 @@ class SignWithFakes(unittest.TestCase):
         with unittest.mock.patch.object(self.tool.os, "replace", wraps=os.replace) as replace:
             self.assertEqual(self.run_tool()[0], 0)
         self.assertEqual([Path(call.args[1]).name for call in replace.call_args_list],
-                         ["zephyr.update.bin", "zephyr.factory.bin", "zephyr.signing.json"])
+                         ["zephyr.signed.bin", "zephyr.factory.bin", "zephyr.signing.json"])
 
 
 def compiler():
@@ -657,7 +657,7 @@ class SignWithImgtool(unittest.TestCase):
                       str(build_confirmed)])
         status, err = self.sign(out / "script")
         self.assertEqual(status, 0, err)
-        update = out / "script/zephyr.update.bin"
+        update = out / "script/zephyr.signed.bin"
         factory = out / "script/zephyr.factory.bin"
         self.assertEqual(self.tool.compare_images(build.read_bytes(), update.read_bytes()), [])
         self.assertEqual(self.tool.compare_images(build_confirmed.read_bytes(), factory.read_bytes()), [])
@@ -668,7 +668,7 @@ class SignWithImgtool(unittest.TestCase):
     def test_the_update_image_is_not_padded_or_confirmed_and_the_factory_image_is(self):
         out = Path(tempfile.mkdtemp(dir=self.tmp))
         self.assertEqual(self.sign(out)[0], 0)
-        update = (out / "zephyr.update.bin").read_bytes()
+        update = (out / "zephyr.signed.bin").read_bytes()
         factory = (out / "zephyr.factory.bin").read_bytes()
         self.assertLess(len(update), SLOT_SIZE)
         self.assertEqual(len(factory), SLOT_SIZE)
@@ -683,14 +683,14 @@ class SignWithImgtool(unittest.TestCase):
     def test_the_epoch_is_the_security_counter_entry(self):
         out = Path(tempfile.mkdtemp(dir=self.tmp))
         self.assertEqual(self.sign(out, epoch=42)[0], 0)
-        image = self.tool.parse_image((out / "zephyr.update.bin").read_bytes())
+        image = self.tool.parse_image((out / "zephyr.signed.bin").read_bytes())
         self.assertIn((TLV_SEC_CNT, struct.pack("<I", 42)), image["protected"])
 
     def test_the_stub_signer_path_verifies_and_the_unconverted_signature_does_not(self):
         out = Path(tempfile.mkdtemp(dir=self.tmp))
         status, err = self.sign(out, source=self.stub_source())
         self.assertEqual(status, 0, err)
-        signed = out / "zephyr.update.bin"
+        signed = out / "zephyr.signed.bin"
         self.assertEqual(self.verify(signed), 0)
         self.assertEqual(self.verify(out / "zephyr.factory.bin"), 0)
         record = json.loads((out / "zephyr.signing.json").read_text())
@@ -731,7 +731,7 @@ class SignWithImgtool(unittest.TestCase):
         other_public = out / "other.pub.pem"
         other_public.write_text(self.imgtool(["getpub", "-k", str(other), "-e", "pem"]).stdout)
         self.assertEqual(self.sign(out / "s")[0], 0)
-        self.assertNotEqual(self.verify(out / "s/zephyr.update.bin", other_public), 0)
+        self.assertNotEqual(self.verify(out / "s/zephyr.signed.bin", other_public), 0)
 
     def image_with_signature(self, out, raw):
         """The application signed by imgtool with a given raw r||s, converted to DER, and our public key."""
