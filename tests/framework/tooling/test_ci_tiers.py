@@ -882,7 +882,8 @@ class JenkinsTest(unittest.TestCase):
         self.assertEqual(len(self.jobs), len(self.stages()))
 
     def test_the_stages_call_only_the_repository_scripts(self):
-        self.assertEqual(["scripts/ci/jenkins/run-job.sh ${job}"], re.findall(r"\bsh \"([^\"]+)\"", self.jenkinsfile))
+        self.assertEqual(["scripts/ci/jenkins/run-job.sh ${job}", "scripts/ci/${suites}.sh"],
+                         re.findall(r"\bsh \"([^\"]+)\"", self.jenkinsfile))
         self.assertIn('scripts/ci/prepare-job.sh "$job"', self.run_job)
         self.assertIn('exec scripts/ci/run-tier.sh "$tier" --job "$job"', self.run_job)
 

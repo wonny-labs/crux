@@ -222,6 +222,7 @@ scripts/test-networking.sh
             ("management-module-mbed", "scripts/test-management-module.sh"),
             ("web-https-mbedtls", "scripts/test-web.sh https mbedtls"),
             ("web-session-native", "scripts/test-web-session.sh native"),
+            ("mqtt-publisher", "scripts/test-mqtt-publisher.sh"),
             ("management-image-rt1060-mbed", "scripts/test-management-mbed-rt1060.sh build"),
         ],
     },
@@ -1105,7 +1106,8 @@ class JenkinsTest(unittest.TestCase):
 
     def test_the_stages_call_only_the_repository_scripts(self):
         commands = re.findall(r"\bsh \"([^\"]+)\"", self.jenkinsfile)
-        self.assertEqual(["scripts/ci/jenkins/run-job.sh ${job}"], commands)
+        self.assertEqual(["scripts/ci/jenkins/run-job.sh ${job}", "scripts/ci/${suites}.sh"], commands)
+        self.assertEqual(["wolf-suites"], re.findall(r"runOptionalSuites\('([^']+)'\)", self.jenkinsfile))
         self.assertEqual({"scripts/ci/jenkins/sonar.sh", "scripts/ci/jenkins/build-dev-image.sh build/publish/images",
                           "scripts/ci/jenkins/publish-azure-artifacts.sh build/publish/archive build/publish/images"},
                          set(re.findall(r"\bsh '([^']+)'", self.jenkinsfile)))

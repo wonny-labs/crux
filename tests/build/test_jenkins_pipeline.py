@@ -181,6 +181,30 @@ class StageSwitchTest(unittest.TestCase):
         self.assertNotRegex(self.text, r"\.(each|collect|findAll)\s*\{")
 
 
+class OptionalSuitesTest(unittest.TestCase):
+    """The suites that need the wolf libraries run only when a person asks for them (docs/ci.md#wolf-suites)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.text = JENKINSFILE.read_text()
+
+    def test_the_stage_is_off_unless_the_parameter_is_set(self):
+        self.assertIn("booleanParam(name: 'WOLF_SUITES', defaultValue: false,", self.text)
+        build = dict(top_level_stages(self.text))["Build and Test"]
+        self.assertRegex(build, r"stage\('wolf-suites'\) \{\n\s+when \{ beforeAgent true; "
+                                r"expression \{ params\.WOLF_SUITES \} \}\n\s+agent .*\n"
+                                r"\s+steps \{ script \{ runOptionalSuites\('wolf-suites'\) \} \}")
+        # The parameter and the stage's condition are its only uses, so nothing else can switch the stage on.
+        self.assertEqual(2, self.text.count("WOLF_SUITES"))
+        self.assertEqual(1, self.text.count("runOptionalSuites('"))
+
+    def test_the_stage_keeps_no_build_output(self):
+        body = function(self.text, "runOptionalSuites")
+        self.assertIn("gated('Build and Test') {", body)
+        self.assertNotRegex(body, r"archiveArtifacts|stash|junit|publish")
+        self.assertRegex(body, r"finally \{\n\s+dir\('\.\.'\) \{\n\s+deleteDir\(\)")
+
+
 class CoverageTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

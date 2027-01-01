@@ -228,7 +228,7 @@ No row has a published board record.
 | SSH command line and SFTP | `tests/ssh`, on a fake provider | With OpenSSH, also as the framework starts them (`tests/framework/ssh`) | Not in CI |
 | `ssh.auth_limit`, `ssh.host_key_missing` | `tests/ssh/access/security_events_test.c` | No check looks for a record | See [open items](#open-items) |
 | HTTPS, SSH and SFTP in one image | None | `scripts/test-template-web-ssh.sh` with `tests/native/framework_web_ssh`; `scripts/test-ssh-mbedtls.sh` | Not in CI, and not built for a target |
-| Remote syslog | `Logging.Syslog.*` | `tests/logging/zephyr/syslog`, without TLS; `scripts/test-syslog-tls.sh`, with TLS over the sockets of the Linux system | The TLS part is not in CI. Never over Zephyr's own TCP stack. |
+| Remote syslog | `Logging.Syslog.*` | `tests/logging/zephyr/syslog`, without TLS; `scripts/test-syslog-tls.sh`, with TLS over the sockets of the Linux system | The TLS part is not in default CI, only in the manual [wolf suites](ci.md#wolf-suites). Never over Zephyr's own TCP stack. |
 | Example frontends | On a mock server | Chrome over HTTPS | |
 
 These images with management services build for the RT1060-EVKB. Other images, such as the board test images, are in the [test suite list](../tests/suites.md):
@@ -251,7 +251,7 @@ CI means the automated checks of a pull request: on GitHub the workflows under `
 | HTTPS, **Wolf profile** | | All of it. A default workflow must not fetch a GPL stack. The checks fail closed on the pinned Zephyr v4.5.0 ([patches README](../patches/zephyr/README.md#wolfssl-tls-socket-backend)). |
 | Framework images on `native_sim` | `framework.yml`: the scenarios of `tests/framework` that Twister finds, among them the management listener over TLS and the reset input | |
 | SSH and SFTP | Linux tests, and a compile of the command line's entry points for `native_sim` and RT1060-EVKB (`zephyr.yml`) | Everything with wolfSSH: `scripts/test-ssh-provider.sh`, `scripts/test-ssh-sftp-native.sh`, `scripts/test-ssh-mbedtls.sh`, `scripts/test-template-web-ssh.sh`, and `tests/framework/ssh` with `run_ssh.py`. `scripts/test-ssh-integrated.sh` fails closed on the pinned Zephyr v4.5.0. |
-| Remote syslog | Linux tests, and `tests/logging/zephyr/syslog` without TLS | `scripts/test-syslog-tls.sh`, because CI does not build wolfSSL |
+| Remote syslog | Linux tests, and `tests/logging/zephyr/syslog` without TLS | `scripts/test-syslog-tls.sh`, because default CI does not build wolfSSL. The manual [wolf suites](ci.md#wolf-suites) run it and `scripts/test-ssh-mbedtls.sh` |
 | Security event file store on `native_sim` | `zephyr.yml` | |
 | Module integration of Access, the store and the events (`CONFIG_CRUX_ACCESS`) | `host.yml`: the static checks of `tests/build/test_management_module.py`. `psa-crypto.yml`: `scripts/test-management-module.sh` | |
 | Browsers against firmware (`e2e-mbed`, `e2e-wolf`), Firefox and Chromium header capture, WinSCP | | All of it |

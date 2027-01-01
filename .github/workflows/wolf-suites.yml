@@ -1,0 +1,33 @@
+name: wolf-suites
+
+# The native_sim suites that need wolfSSL and wolfSSH: syslog over TLS, and SSH beside Mbed TLS
+# (docs/ci.md#wolf-suites). Default CI must not select those stacks, so only a person starts this workflow.
+# scripts/check-ssh-boundaries.py fails when it gets another trigger, when it uses an action other than
+# the two below, so that it keeps no build output, and when another workflow names it or its scripts.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  wolf-suites:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: crux
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install host packages
+        run: |
+          crux/scripts/ci/apt-install.sh --no-install-recommends \
+            build-essential ca-certificates curl device-tree-compiler file gperf git libmagic1 openssh-client \
+            openssl pkg-config python3-dev wget xz-utils
+
+      - name: Run the suites
+        run: crux/scripts/ci/wolf-suites.sh

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The SSH boundary check must reject each violation, on a copy of the files it reads."""
 
 from pathlib import Path
@@ -16,7 +17,9 @@ COPIED = (
     "components/ssh",
     "tests/ssh",
     ".github/workflows",
+    "scripts/ci/checks.toml",
 )
+MANUAL = ".github/workflows/wolf-suites.yml"
 
 
 class SshBoundaryTests(unittest.TestCase):
@@ -183,6 +186,52 @@ class SshBoundaryTests(unittest.TestCase):
         workflow.write_text("run: west config manifest.group-filter +crux-secure-management\n",
                             encoding="utf-8")
         self.assert_rejected("default workflow names crux-secure-management")
+
+    def test_default_workflow_runs_a_wolf_suite(self):
+        for name in ("scripts/test-syslog-tls.sh", "scripts/test-ssh-mbedtls.sh", "scripts/ci/wolf-suites.sh",
+                     "./.github/workflows/wolf-suites.yml"):
+            with self.subTest(name=name):
+                (self.root / ".github/workflows/added.yml").write_text(f"run: {name}\n", encoding="utf-8")
+                self.assert_rejected("added.yml: default workflow names")
+
+    def test_tier_check_runs_a_wolf_suite(self):
+        # The nightly tier runs every check of the map file.
+        for name in ("scripts/test-syslog-tls.sh", "scripts/test-ssh-mbedtls.sh", "scripts/ci/wolf-suites.sh"):
+            with self.subTest(name=name):
+                with (self.root / "scripts/ci/checks.toml").open("a", encoding="utf-8") as stream:
+                    stream.write(f'run = "{name}"\n')
+                self.assert_rejected(f"scripts/ci/checks.toml: a tier check names {Path(name).stem}")
+
+    def test_manual_workflow_gains_another_trigger(self):
+        original = (self.root / MANUAL).read_text(encoding="utf-8")
+        for trigger in ("  push:\n    branches: [main]\n", "  pull_request:\n", '  schedule:\n    - cron: "0 3 * * *"\n',
+                        "  workflow_call:\n"):
+            for block in (f"on:\n  workflow_dispatch:\n{trigger}", f"on:\n{trigger}  workflow_dispatch:\n",
+                          f"on:\n  workflow_dispatch:\n\n{trigger}", f"on:\n  workflow_dispatch:\n# a comment\n{trigger}"):
+                with self.subTest(block=block):
+                    (self.root / MANUAL).write_text(original.replace("on:\n  workflow_dispatch:\n", block),
+                                                    encoding="utf-8")
+                    self.assert_rejected("only workflow_dispatch may start")
+
+    def test_manual_workflow_has_a_second_trigger_key(self):
+        for line in ("on: push", '"on": [push]', "'on' : push"):
+            with self.subTest(line=line):
+                path = self.root / MANUAL
+                original = path.read_text(encoding="utf-8")
+                path.write_text(f"{original}\n{line}\n", encoding="utf-8")
+                self.assert_rejected("only workflow_dispatch may start")
+                path.write_text(original, encoding="utf-8")
+
+    def test_manual_workflow_keeps_build_output(self):
+        for step in ("      - uses: actions/upload-artifact@v4\n", "      - 'uses': actions/upload-artifact@v4\n",
+                     "      - uses: actions/cache@v4\n",
+                     "      - uses: docker/build-push-action@v6\n", "          cache: pip\n"):
+            with self.subTest(step=step):
+                path = self.root / MANUAL
+                original = path.read_text(encoding="utf-8")
+                path.write_text(original + step, encoding="utf-8")
+                self.assert_rejected("must not upload or cache")
+                path.write_text(original, encoding="utf-8")
 
 
 if __name__ == "__main__":

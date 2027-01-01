@@ -231,7 +231,7 @@ env = { CRUX_BOARD_TARGET = "mimxrt1060_evk@B//qspi" }
 [jobs.psa-crypto]
 description = "TF-PSA-Crypto and the PSA ports"
 [jobs.psa-management]
-description = "The Mbed TLS management composition, web and image"
+description = "The Mbed TLS management composition, web, image and MQTT publisher sample"
 [jobs.hab-signing]
 description = "HAB signing of a synthetic image with throwaway keys and the pinned SPSDK"
 [jobs.web-specification]
@@ -935,6 +935,13 @@ job = "psa-management"
 run = "scripts/test-web-session.sh native"
 scope = "psa-crypto"
 fast = ["web"]
+
+# The MQTT publisher sample over Mbed TLS: on native_sim against a TLS broker on this computer, and its EVKB build.
+[[check]]
+id = "mqtt-publisher"
+job = "psa-management"
+run = "scripts/test-mqtt-publisher.sh"
+scope = "psa-crypto"
 
 [[check]]
 id = "management-image-rt1060-mbed"
