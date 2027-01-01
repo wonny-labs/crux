@@ -244,7 +244,7 @@ ready, so a client finds the slots that a deployment would have. Sizing `CRUX_AC
 
 ## The image on Mbed TLS
 
-**Experimental** ([ADR-0034](decisions/0034-mbed-tls-with-wolfcrypt-for-ssh.md)). The same image on an unmodified Zephyr v4.5.0: Mbed TLS provides HTTPS and PSA Crypto, and wolfSSH uses wolfCrypt. It needs the west group `crux-secure-management`, and no workflow runs it.
+**Experimental** ([ADR-0034](decisions/0034-mbed-tls-with-wolfcrypt-for-ssh.md)). The same image on an unmodified Zephyr v4.5.0: Mbed TLS provides HTTPS and PSA Crypto, and wolfSSH uses wolfCrypt. It needs the west group `crux-secure-management`, and no default workflow runs it; the manual [wolf suites](ci.md#wolf-suites) do.
 
 ```bash
 scripts/test-ssh-mbedtls.sh

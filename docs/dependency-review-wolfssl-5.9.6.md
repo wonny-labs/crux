@@ -222,7 +222,7 @@ certificate, or an authority that is fetched and not built in or set by an admin
 **Not established.** Nothing has run on a board. The runs used the sockets of the host computer
 (`CONFIG_NET_NATIVE_OFFLOADED_SOCKETS`), so Zephyr's own TCP stack has never run under this client. The stack of the
 thread is not measured, nor heap and time on a 32-bit target. Revocation is not checked.
-CI does not build this client, because it does not fetch wolfSSL.
+Default CI does not build this client, because it does not fetch wolfSSL.
 
 **Limits that come from wolfSSL** (**Verified** in the 5.9.6 source; the last has no test):
 

@@ -228,7 +228,7 @@ No row has a published board record.
 | SSH command line and SFTP | `tests/ssh`, on a fake provider | With OpenSSH, also as the framework starts them (`tests/framework/ssh`) | Not in CI |
 | `ssh.auth_limit`, `ssh.host_key_missing` | `tests/ssh/access/security_events_test.c` | No check looks for a record | See [open items](#open-items) |
 | HTTPS, SSH and SFTP in one image | None | `scripts/test-template-web-ssh.sh` with `tests/native/framework_web_ssh`; `scripts/test-ssh-mbedtls.sh` | Not in CI, and not built for a target |
-| Remote syslog | `Logging.Syslog.*` | `tests/logging/zephyr/syslog`, without TLS; `scripts/test-syslog-tls.sh`, with TLS over the sockets of the Linux system | The TLS part is not in CI. Never over Zephyr's own TCP stack. |
+| Remote syslog | `Logging.Syslog.*` | `tests/logging/zephyr/syslog`, without TLS; `scripts/test-syslog-tls.sh`, with TLS over the sockets of the Linux system | The TLS part is not in default CI, only in the manual [wolf suites](ci.md#wolf-suites). Never over Zephyr's own TCP stack. |
 | Example frontends | On a mock server | Chrome over HTTPS | |
 
 These images with management services build for the RT1060-EVKB. Other images, such as the board test images, are in the [test suite list](../tests/suites.md):

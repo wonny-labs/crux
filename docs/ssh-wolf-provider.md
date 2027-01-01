@@ -219,7 +219,7 @@ The memory cost seen in simulation is in the [record](ssh-validation.md).
 ## Results
 
 `scripts/test-ssh-provider.sh` runs the Host `Ssh.*` tests, the conformance cases of `tests/ssh` on this provider over real sockets, the OpenSSH cases of `openssh_test.py`, an RT1060-EVKB compile and the refusal of Mbed TLS beside wolfSSL's TLS. `scripts/test-ssh-mbedtls.sh` runs the conformance and OpenSSH cases beside Mbed TLS ([ADR-0034](decisions/0034-mbed-tls-with-wolfcrypt-for-ssh.md)).
-It needs the optional stacks. No workflow runs it, so CI covers only the Host suites.
+It needs the optional stacks. No default workflow runs it, so default CI covers only the Host suites.
 It requires at least one conformance case but does not check the count, so a run that lost some cases would still pass.
 
 The OpenSSH cases cover: the host key fingerprint; password and key logins and their refusals; the attempt bound and the login delay; the algorithm lists and strict key exchange; the connection and unauthenticated time limits; room for a new client among silent and reconnecting ones; concurrent logins, floods and `stop`; rekeying; back-pressure; clean close and exit status; heap use after connections; refused forwarding; and the test stand-ins.
