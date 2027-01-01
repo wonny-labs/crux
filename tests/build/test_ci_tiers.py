@@ -222,6 +222,7 @@ scripts/test-networking.sh
             ("management-module-mbed", "scripts/test-management-module.sh"),
             ("web-https-mbedtls", "scripts/test-web.sh https mbedtls"),
             ("web-session-native", "scripts/test-web-session.sh native"),
+            ("mqtt-publisher", "scripts/test-mqtt-publisher.sh"),
             ("management-image-rt1060-mbed", "scripts/test-management-mbed-rt1060.sh build"),
         ],
     },
