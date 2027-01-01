@@ -231,7 +231,7 @@ second record that can be lost or wrong.
 (`zephyr/boot/hooks/boot_watchdog.c`). It is off by default. Nothing can stop the watchdog before the next reset.
 
 **An application with Crux System needs** `CONFIG_CRUX_SYSTEM_WATCHDOG_HAND_OVER=y`
-([System health](design/system-health-design.md#watchdog-lifecycle-and-ownership)), the devicetree aliases `watchdog0`
+([System health](system-contract.md#watchdog-lifecycle-and-ownership)), the devicetree aliases `watchdog0`
 and `crux-watchdog0` on the same node, and its `crux_watchdog_start()` before the bootloader's time ends. Every image
 that MCUboot can start, including the one it reverts to, must do that. If one of the three is missing, the unit restarts
 for ever and a good new image goes back to the old one. The result of the call does not always show it:

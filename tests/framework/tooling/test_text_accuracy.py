@@ -9,10 +9,10 @@ ROOT = pathlib.Path(__file__).resolve().parents[3]
 
 
 def scripts_row():
-    for line in (ROOT / "docs" / "framework" / "architecture.md").read_text().splitlines():
+    for line in (ROOT / "docs" / "framework" / "contributing.md").read_text().splitlines():
         if line.startswith("| `scripts/framework/` |"):
             return line
-    raise AssertionError("docs/framework/architecture.md has no row for scripts/framework/")
+    raise AssertionError("docs/framework/contributing.md has no row for scripts/framework/")
 
 
 class ScriptsRow(unittest.TestCase):
@@ -21,7 +21,7 @@ class ScriptsRow(unittest.TestCase):
         files = sorted(p.name for p in (ROOT / "scripts" / "framework").iterdir() if p.is_file())
         self.assertTrue(files, "scripts/framework/ is empty")
         missing = [name for name in files if f"`{name}`" not in row]
-        self.assertEqual([], missing, "docs/framework/architecture.md does not name these scripts")
+        self.assertEqual([], missing, "docs/framework/contributing.md does not name these scripts")
 
     def test_the_row_names_no_script_that_does_not_exist(self):
         named = re.findall(r"`([A-Za-z0-9_.-]+\.(?:py|sh))`", scripts_row())

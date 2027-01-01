@@ -108,6 +108,7 @@ You maintain a repository that consumes Crux: a product repository started from 
 
 - [Getting started](getting-started.md): the clone, folder layout, Windows with WSL2, proxies, and the Dev Container set-up.
 - [Tutorial: your first build and sample](tutorial.md): from the Dev Container to samples on Linux, on `native_sim` and on your board.
+- [Maintain the Dev Container](dev-container.md): rebuild it, fetch the full history of the west projects, set up a second workspace, and use or publish a prebuilt image.
 - [Samples](../samples/README.md): every sample folder, whether it runs on its own, and how to run it.
 - [Boards](boards/README.md): one page per board with its target, switches and jumpers, probe and connection, flash and debug, recovery and limits.
 - [J-Link board route on Linux and WSL2](board-jlink-usbipd.md): attach the probe, `scripts/bootstrap.sh board-host`, the J-Link package, then `west flash` and `west debug` from the Dev Container.
@@ -136,7 +137,7 @@ The records of the tests behind a contract are under [Studies and records](#stud
 | Execution and messaging | [Thread and Sync](thread-sync.md), [messaging](messaging-contract.md) |
 | Communication and networking | [Serial](serial-contract.md), [networking](networking-contract.md) |
 | Storage and configuration | [File](file-contract.md), [Configuration](configuration-contract.md), [File root binding](file-composition-interface.md), [eMMC on Reliance Edge](emmc-reliance-composition.md) |
-| Diagnostics and system | [Logging](logging-contract.md), [log files](logging-contract.md#file-log), [remote syslog](logging-contract.md#remote-syslog), [system health and reset](design/system-health-design.md) |
+| Diagnostics and system | [Logging](logging-contract.md), [log files](logging-contract.md#file-log), [remote syslog](logging-contract.md#remote-syslog), [system health and reset](system-contract.md) |
 | Device I/O (use Zephyr's APIs: see [Choosing an API](choosing-an-api.md)) | [GPIO](gpio-contract.md), [I2C](i2c-contract.md), [SPI](spi-contract.md) |
 | Boot and update | [Image state contract](image-state-contract.md), [update agent contract](update-agent-contract.md) |
 
@@ -187,9 +188,7 @@ A product that composes the services itself does not need it.
 Platform-wide decisions are recorded as ADRs in [`decisions/`](decisions/README.md).
 The research notes behind them are under [Studies and records](#studies-and-records-skip-unless).
 
-Four approved designs live under `design/`.
-The [Time design](design/time-design.md) gives the reasons for the Time API; some of its names differ from the code, and the [Time contract](time-contract.md) is the current contract.
-The other three are current contracts: [Logging design](design/logging-design.md), [Serial design](design/serial-design.md) and [System health design](design/system-health-design.md).
+Design reasons live under `design/`: the [Logging design](design/logging-design.md) and the [Serial design](design/serial-design.md).
 
 ## Stability and terms
 
@@ -203,14 +202,14 @@ Each record states what one investigation, run, qualification or review found, a
 A record is not the home of current rules. Where a current page cites a record's decision, that decision applies.
 
 - **Boot and update studies:** [boot and update](boot-update-investigation.md), [eMMC boot](boot-emmc-investigation.md), [bootloader update](boot-bootloader-update-investigation.md), the [eMMC backend prototype](boot-emmc-backend-prototype.md) and the [HAB status page](boot-hab-status.md), which says what exists for HAB.
-- **Validation records of the contracts:** [configuration](configuration-validation.md), [configuration on `native_sim`](configuration-native-validation.md), [file](file-validation.md), [file on `native_sim`](file-native-validation.md), [logging](logging-validation.md), [messaging](messaging-validation.md), [serial](serial-validation.md), [system health and reset](system-validation.md), [command line](cli-validation.md), [security events](security-event-validation.md), [SSH](ssh-validation.md), [SFTP](sftp-validation.md) and [TLS certificate](tls-certificate-validation.md).
+- **Validation records of the contracts:** [configuration](configuration-validation.md), [configuration on `native_sim`](configuration-native-validation.md), [file](file-validation.md), [file on `native_sim`](file-native-validation.md), [logging](logging-validation.md), [messaging](messaging-validation.md), [serial](serial-validation.md), [system health and reset](system-validation.md), [reboot](reboot-validation.md), [command line](cli-validation.md), [security events](security-event-validation.md), [network settings](network-settings-validation.md), [SSH](ssh-validation.md), [SFTP](sftp-validation.md) and [TLS certificate](tls-certificate-validation.md).
 - **Storage studies:** [microSD composition](microsd-composition.md), [file service and credential store on Reliance Edge](emmc-reliance-file-service-assessment.md), [storage configuration assessment](storage-configuration-assessment.md), [settings error investigation](settings-error-investigation.md), [Flash safety proof of concept](flash-safety-poc.md), [Flash safety acceptance](flash-safety-acceptance.md) and [Flash XIP evidence](flash-xip-evidence.md).
 - **RT1060-EVKB management image:** the [feasibility report](rt1060-management-image-feasibility.md), the [bench image plan](rt1060-bench-image-plan.md), the [bench freeze and capture design](rt1060-bench-freeze-and-capture-design.md), the [file backend](rt1060-bench-file-backend.md), the [first account](rt1060-bench-first-account.md), the [network buffers](rt1060-bench-network-buffers.md), [RSA trimmed from the image](rt1060-bench-trim-rsa.md), [Wolf profile entropy](rt1060-wolf-entropy.md), the [TCP initial sequence number that fails closed](rt1060-isn-fail-closed.md) and the [Mbed management image](rt1060-mbed-management-image.md).
 - **Other boards and physical work:** [RT1170-EVK feasibility](rt1170-evk-a1-feasibility.md) (software only), the [networking physical preparation](networking-physical-preparation.md) and the [physical verification plan](physical-verification-plan.md).
 - **Security and dependencies:** [PSA crypto qualification](psa-crypto-qualification.md), the dependency review records for [Mbed TLS 4.1.1](dependency-review-mbed-tls-4.1.1.md) and [4.1.2](dependency-review-mbed-tls-4.1.2.md), [the wolf projects](dependency-review-wolf-pins.md), [wolfSSL 5.9.6](dependency-review-wolfssl-5.9.6.md) and [FatFs](dependency-review-fatfs-r0.16.md), and the [static-analysis coverage](static-analysis-coverage.md).
 - **Tests, tools and web examples:** the [test foundation decisions](test-foundation-proposal.md), [upstream reuse](upstream-reuse.md), the web [configuration flow](web-config-flow.md) and [advanced flows](web-advanced-flows.md).
 - **HTTPS and web management on `native_sim`:** the records of the [HTTPS composition](https-composition-validation.md), the [web contract](web-contract-validation.md), [packaged web assets](web-assets-validation.md), the [management composition](native-management-composition-validation.md), the [services image](native-management-services-validation.md) and the [web examples end to end](web-e2e-native-validation.md).
-- **Research, plans and history:** the [research notes](research/platform-direction-review.md) behind the decisions, the proposals in [`plans/`](plans/README.md), and the drafting and approval records of five decision records, indexed in [history/README.md](history/README.md). Earlier wording of a page, superseded proposals and run notes are in Git history.
+- **Research, plans and history:** the [research notes](research/platform-direction-review.md) behind the decisions, the proposals in [`plans/`](plans/README.md), the dated [Time design](plans/time-design.md) (reasons for the Time API; some of its names differ from the code, and the [Time contract](time-contract.md) is current), and the drafting and approval records of five decision records, indexed in [history/README.md](history/README.md). Earlier wording of a page, superseded proposals and run notes are in Git history.
 - **Evidence:** the [implementation status](implementation-status.md) and the [baseline](baseline.md) of the initial milestones, and the [framework board records](evidence/framework/README.md), the two board records of the framework's images, kept unchanged.
 
 ## Status and limits

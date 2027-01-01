@@ -230,13 +230,13 @@ class Tracking(unittest.TestCase):
 
 
 class CiEvidenceRationale(unittest.TestCase):
-    """The architecture page explains why evidence comes from CI, in agreement with CONTRIBUTING.md."""
+    """The framework checks page explains why evidence comes from CI, in agreement with CONTRIBUTING.md."""
 
     def section(self):
-        page = (ROOT / "docs" / "framework" / "architecture.md").read_text()
-        start = page.index("## CI as the reference")
-        end = page.find("\n## ", start + 1)
-        return " ".join(page[start:end if end != -1 else len(page)].split())
+        page = (ROOT / "docs" / "framework" / "contributing.md").read_text()
+        start = page.index("\n### CI as the reference\n")
+        end = page.index("\n### ", start + 1)
+        return " ".join(page[start:end].split())
 
     def test_the_section_reports_what_contributing_says_now(self):
         contributing = text("docs/framework/contributing.md")
@@ -253,7 +253,8 @@ class CiEvidenceRationale(unittest.TestCase):
             self.assertNotIn(phrase, section)
 
     def test_the_section_agrees_with_getting_started_about_the_supported_route(self):
-        self.assertIn("nobody has run the Dev Container on WSL2", self.section())
+        # Changed fact: the J-Link guide records runs of the Dev Container on WSL2. The limit is that CI does not cover it.
+        self.assertRegex(self.section(), r"CI covers only x86_64 Ubuntu.*It does not cover \[arm64 hosts\]\([^)]*\) or WSL2 hosts")
         # Getting started names one supported route and does not describe a route that was not run.
         self.assertIn("x86_64 Linux machine with Docker Engine. This is the supported route",
                       text("docs/framework/getting-started.md"))

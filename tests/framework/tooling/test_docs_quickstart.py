@@ -265,16 +265,16 @@ class Structure(Page):
         self.assertIn("boundary check", opening)
         self.assertIn("host tests", opening)
 
-    def test_the_evidence_explanation_is_on_the_architecture_page_and_linked(self):
-        # Getting started is an entry page; the explanation lives on the explanation page.
+    def test_the_evidence_explanation_is_on_the_framework_checks_page_and_linked(self):
+        # Getting started is an entry page; the explanation lives with the CI jobs.
         titles = [title for _, title, _ in headings(self.text)]
         self.assertNotIn("CI as the reference", titles)
         native_titles = [title for _, title, _ in headings(self.native)]
         for earlier in ("Fetch the Mbed TLS modules", "Run the base image scenarios", "Run the host tests",
                         "Run the tooling tests and the boundary check", "If something fails"):
             self.assertIn(earlier, native_titles, earlier)
-        self.assertIn("ci-as-the-reference", anchors(read(ROOT / "docs" / "framework" / "architecture.md")))
-        self.assertIn("architecture.md#ci-as-the-reference", self.text)
+        self.assertIn("ci-as-the-reference", anchors(read(ROOT / "docs" / "framework" / "contributing.md")))
+        self.assertIn("contributing.md#ci-as-the-reference", self.text)
         # The dated record of the local runs is not on this page (its history page is deleted; Git keeps it).
         self.assertNotIn("What has been checked", titles)
 

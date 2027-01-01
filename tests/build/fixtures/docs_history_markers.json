@@ -55,19 +55,6 @@
   "docs/credential-store.md": {
     "issue": 11
   },
-  "docs/design/logging-design.md": {
-    "issue": 7
-  },
-  "docs/design/serial-design.md": {
-    "issue": 5
-  },
-  "docs/design/system-health-design.md": {
-    "issue": 5
-  },
-  "docs/design/time-design.md": {
-    "date": 1,
-    "issue": 2
-  },
   "docs/driver-review-checklist.md": {
     "date": 1
   },
@@ -117,10 +104,6 @@
   "docs/native-management-composition.md": {
     "issue": 2
   },
-  "docs/network-settings-service.md": {
-    "issue": 7,
-    "run": 4
-  },
   "docs/networking-contract.md": {
     "issue": 2
   },
@@ -133,10 +116,6 @@
   },
   "docs/psa-crypto-design.md": {
     "issue": 15
-  },
-  "docs/reboot-service.md": {
-    "issue": 3,
-    "run": 5
   },
   "docs/secure-boot-and-update-review.md": {
     "issue": 39,

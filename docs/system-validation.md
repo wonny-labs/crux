@@ -3,7 +3,7 @@
 Status: dated record, first written on 2026-10-25.
 
 Issue [#30](https://github.com/wonny-labs/crux/issues/30), approved contract
-[`72e5295`](design/system-health-design.md). This is
+`72e5295` ([System contract](system-contract.md)). This is
 software qualification, not physical watchdog/reset acceptance or production
 safety qualification. The Issue stays open; hardware, merge and closure require
 separate human approval.
@@ -194,7 +194,7 @@ physical latch persistence or worst-case latency qualification is claimed.
 ## Hand-over from the bootloader
 
 `CONFIG_CRUX_SYSTEM_WATCHDOG_HAND_OVER` is Experimental and off by default. The
-[design](design/system-health-design.md#watchdog-lifecycle-and-ownership) holds the rules.
+[contract](system-contract.md#watchdog-lifecycle-and-ownership) holds the rules.
 
 - `tests/system/common.c` covers the lifecycle on the Host: the option on, off, and an expired watchdog.
 - `tests/build/test_watchdog_hand_over.py` runs the port, Zephyr's driver and the vendor HAL against a

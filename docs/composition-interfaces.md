@@ -80,7 +80,7 @@ The macro binds a tag of the portable `crux_log_write()` to a Zephyr log source 
 It defines the objects itself, as the module records of the [serial console](#the-serial-console-start) do, so the header includes Zephyr's logging and iterable section headers (rule 5).
 The INTERFACE target `crux_logging_zephyr_composition` links the portable `crux_logging` and not the STATIC provider `crux_logging_zephyr` (rule 2).
 `tests/build/test_logging_zephyr_boundary.py` is its negative test (rule 3).
-The rules for a tag are in the [Logging contract](logging-contract.md#product-log-sources), and the reasons in the [design](design/logging-design.md#product-log-sources-amendment).
+The rules for a tag are in the [Logging contract](logging-contract.md#product-log-sources), and the reasons in the [design](design/logging-design.md#product-log-sources).
 The header's `Status:` line gives its tier.
 
 ### Linux Host composition targets
