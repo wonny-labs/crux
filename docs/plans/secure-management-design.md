@@ -1,8 +1,26 @@
 # Secure management design
 
-Status: proposal for review. The owner decisions below are approved. The public contracts,
-component names and provider details are proposals until each is reviewed. This document does not
-authorise implementation, hardware operations, dependency adoption, merging or issue closure.
+Status: dated design of November 2026, in force in part. Its decisions and its provider profiles are
+rules that code and other pages cite; its interface sketches, work plan and upstream readings are not
+current. Where this page and a contract differ, the contract holds. This document does not authorise
+implementation, hardware operations, dependency adoption, merging or issue closure.
+
+| Part | State | Current home |
+| --- | --- | --- |
+| [Decisions](#decisions) D1 to D6, D9 to D11 | In force; D1 without its common pages (D11), D5 with its ADR-0034 sentence | This page |
+| D7, the order of work | Done | None needed |
+| D8, the Wolf profile first | A proposal, overtaken: on the pinned Zephyr the Wolf profile has SSH but no HTTPS, tracked in [#815](https://github.com/wonny-labs/crux/issues/815) | [ADR-0034, Context](../decisions/0034-mbed-tls-with-wolfcrypt-for-ssh.md#context) |
+| [Requirements](#requirements) R1 to R12 | In force as goals. This page does not record which are met | [Review guide](../secure-management-review.md) |
+| [Evidence](#evidence) | Not current: a reading of 3 November 2026 | [Patches](../../patches/zephyr/README.md), [PSA qualification](../psa-crypto-qualification.md) |
+| [Architecture](#architecture), its three rules | In force | This page |
+| [Provider profiles](#provider-profiles) | In force; the build checks them (`components/ssh/ports/zephyr/crypto_profile.cmake`). The Status column and the two paragraphs on Zephyr SSH and the patch cost are not current | This page, [ADR-0034](../decisions/0034-mbed-tls-with-wolfcrypt-for-ssh.md) |
+| [Common contracts](#common-contracts) | Replaced by the contracts. The update commands exist, Experimental, with the permission `update.install` instead of `firmware.upgrade` | [Access](../access-contract.md), [command line](../cli-contract.md), [credential store](../credential-store.md), [security events](../security-event-contract.md), [status and configuration](../status-configuration-services.md), [files](../file-service-contract.md), [update commands](../update-agent-contract.md#update-commands) |
+| [Request flow](#request-flow) | In force | [Access](../access-contract.md), [web session](../web-session.md), [SSH provider contract](../ssh-provider-contract.md) |
+| [Parallel work](#parallel-work) | Done | None needed |
+| [Resources and scheduling](#resources-and-scheduling) | The rule on priorities is in force. The limits are replaced: three web clients, four SSH connections | [Limits at a glance](../management-in-a-product.md#limits-at-a-glance) |
+| [Testing](#testing) | In force as the plan; the board and integrated rows are open, tracked in [#197](https://github.com/wonny-labs/crux/issues/197) | [What CI covers](../secure-management-review.md#what-ci-covers) |
+| [Regulatory traceability](#regulatory-traceability), [client tools](#client-tools) | In force, for compliance to review | This page |
+| [Open questions](#open-questions) | The working defaults stand. Recovery also has a command and a physical input | [Factory reset](../framework/capabilities.md#factory-reset) |
 
 Tracks: milestones M10, M11 and M12. Track designs:
 [HTTPS web management](secure-management-web-design.md) and

@@ -382,7 +382,7 @@ CI runs. `scripts/test-tls-certificate.sh psa` runs the PSA composition and the 
 | No certificate chain | The record holds one certificate. Intermediates are neither kept nor served. |
 | Double release within one generation | A release names material by its buffer and generation, not by the take. A stale release after the buffer was reused is refused. A second release of material from the current generation decrements another holder's count of the same material, and no test shows it. Closing that needs a per-take token, a public API change. |
 | Private key in RAM | It stays as PKCS #8 for the program's life, for Zephyr's TLS credentials. The store's confidentiality basis applies to the stored copy. |
-| Mbed profile concurrency | The signature port and TLS share one PSA core with no lock, as the [PSA design](psa-crypto-design.md#what-a-provider-must-take-care-of) states. No test covers this race. |
+| Mbed profile concurrency | The signature port and TLS share one PSA core, which needs [its locks](psa-crypto-design.md#what-a-provider-must-take-care-of). No test shows that no race remains. |
 | `psa_sign_hash` | It is outside the qualified PSA subset. Tests have run it on both providers, which is not a qualification. |
 | Sync pool | The module takes one mutex beyond the eight that the gate record counts as claimed. A composition with every service must raise `CRUX_SYNC_MUTEX_COUNT`. |
 | Static RAM | Two certificate buffers (8,800 bytes together), a request buffer (1,600), the key (138) and the key record used during start (101): 10,840 bytes on the 64-bit Host build. Not measured on a 32-bit target. |
