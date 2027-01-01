@@ -47,9 +47,13 @@ const crux_serial_config_t config = {.baud_rate = 115200, .data_bits = 8, .stop_
                                      .parity = CRUX_SERIAL_PARITY_NONE};
 crux_serial_t serial;
 size_t sent = 0;
+size_t received = 0;
+char reply[4];
 
 if (crux_serial_open(0, &config, &serial) == CRUX_OK) {
     (void)crux_serial_write(serial, "ping", 4, 100, &sent); /* may send fewer bytes */
+    /* Close discards bytes still queued for TX, so read the peer's reply first. */
+    (void)crux_serial_read(serial, reply, sizeof(reply), 100, &received);
     (void)crux_serial_close(&serial);
 }
 ```
@@ -181,8 +185,9 @@ are the product's to review. Electrical pin/connector suitability remains unveri
 ## Providers
 
 **Linux:** private POSIX TTY port with nonblocking descriptor, explicit raw
-termios settings and `poll`/monotonic remaining budget. Private
-trusted composition binding follows existing File Linux bind-before-use practice.
+termios settings and `poll`/monotonic remaining budget. Trusted
+private composition code binds each port once, before first use, as the File
+component's Linux port binds its root.
 Request TTY exclusivity before configuration, reject duplicate device identities
 and preserve/restore native settings where safe. Kernel exclusivity does not
 revoke already-open descriptors or control arbitrary external programs; the host
@@ -192,15 +197,15 @@ composition must own its dedicated test TTY. Never claim universal OS-wide locki
 and short ISR-safe protection. No UART poll-out in the finite-wait path and no
 FIFO calls from thread context where the native API requires ISR context. No DMA
 or new worker thread. Static per-port storage/callback context survives retirement;
-  native callback remains a per-device service routine, not a session/operation
-  closure. Serialize its native accesses with the port's retirement gate; it
-  returns harmlessly during closed/configuring state and references no retired
-  session or caller buffer. Native drivers can invoke an earlier cached callback
-  after detach, so detach is not proof of quiescence. A late invocation after reopen
-  may only service the current device state through the permanent context and gate.
-  Check native errors even when RX/TX-pending reports no work. Native ISR work and
-  copied chunks remain bounded for the selected driver/profile. Do not reuse
-  console TTY overflow/output policy.
+native callback remains a per-device service routine, not a session/operation
+closure. Serialize its native accesses with the port's retirement gate; it
+returns harmlessly during closed/configuring state and references no retired
+session or caller buffer. Native drivers can invoke an earlier cached callback
+after detach, so detach is not proof of quiescence. A late invocation after reopen
+may only service the current device state through the permanent context and gate.
+Check native errors even when RX/TX-pending reports no work. Native ISR work and
+copied chunks remain bounded for the selected driver/profile. Do not reuse
+console TTY overflow/output policy.
 
 ## Limits
 

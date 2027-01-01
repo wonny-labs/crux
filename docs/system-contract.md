@@ -126,6 +126,7 @@ stateDiagram-v2
     IDLE --> ACTIVE: start succeeds
     IDLE --> UNAVAILABLE: no or unready watchdog
     UNAVAILABLE --> IDLE: watchdog ready
+    UNAVAILABLE --> FAULTED: native IO error
     IDLE --> FAULTED: native failure or unexpected running watchdog
     ACTIVE --> FAULTED: native loss or error
     ACTIVE --> EXPIRED: Linux simulation only

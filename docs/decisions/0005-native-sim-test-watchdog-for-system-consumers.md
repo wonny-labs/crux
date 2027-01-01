@@ -40,10 +40,10 @@ The Crux Controller product adopted the System service: the reset cause is logge
 
 **What the System contract says about this** (the accepted design, [System contract](../system-contract.md)):
 
-- `native_sim` "uses the real Zephyr kernel/device watchdog dispatch with a controlled fixture device and controlled reset/fault hooks where needed", reuses the native HWINFO for the POR and SOFTWARE path, and "never call an actual machine reset" (`:301-305`).
-- `EXPIRED` is observable only in the Host simulation. On real hardware an expiry can reset the processor before any status call (`:170-172`).
-- No stop, no rearm, no multi-channel, and tokens do not survive a reboot (`:173-176`). There is no persistent boot journal (`:201`).
-- The initial boot diagnostic owner reads the cause, keeps its copy, then may clear (`:213`).
+- `native_sim` "uses the real Zephyr kernel/device watchdog dispatch with a controlled fixture device and controlled reset/fault hooks where needed", reuses the native HWINFO for the POR and SOFTWARE path, and "never call an actual machine reset" ([native findings](../system-contract.md#pinned-native-findings-and-qualified-composition)).
+- `EXPIRED` is observable only in the Host simulation. On real hardware an expiry can reset the processor before any status call ([watchdog lifecycle](../system-contract.md#watchdog-lifecycle-and-ownership)).
+- No stop, no rearm, no multi-channel, and tokens do not survive a reboot ([watchdog lifecycle](../system-contract.md#watchdog-lifecycle-and-ownership)). There is no persistent boot journal ([reset causes](../system-contract.md#reset-causes-flags-initial-observation-and-clear-ownership)).
+- The initial boot diagnostic owner reads the cause, keeps its copy, then may clear ([reset causes](../system-contract.md#reset-causes-flags-initial-observation-and-clear-ownership)).
 
 ### 1.1 The Zephyr side on `native_sim` (read at the manifest pin)
 
@@ -98,7 +98,7 @@ The consumer is an application outside this repository that links `crux::system`
 | Reset cause line at boot | Yes, already today | First boot reads POR from the native HWINFO (`hwinfo_native.c:85-96`). The product reads, logs, then clears once |
 | Start succeeds and the state is active | Yes | `crux_watchdog_start(2000, &token)` returns `CRUX_OK`, status shows `CRUX_WATCHDOG_ACTIVE` and `watchdog_timeout_ms == 2000`. The provider's range and step (500 to 64000 ms, 500 ms steps, `system_zephyr.c:32-37`) apply unchanged, because the validation is in the shared provider |
 | A feed cycle | Yes | Repeated `crux_watchdog_feed` returns `CRUX_OK` and no restart follows within several intervals. `CRUX_OK` means native acceptance (`system.h`), so the observation is "accepted and no expiry", not hardware health |
-| A missed feed and its reset | Yes. With `CONFIG_NATIVE_SIM_REBOOT=y` as a restart of the simulated process, without it as the end of the process with status 1 (section 1.1) | No feed for one interval. The simulated device prints its line and calls `sys_reboot`. The contract says a Zephyr expiry is seen as a reset, never as `EXPIRED` (`spec:170-172`), so the scenario must expect the restart or the exit, not a status value |
+| A missed feed and its reset | Yes. With `CONFIG_NATIVE_SIM_REBOOT=y` as a restart of the simulated process, without it as the end of the process with status 1 (section 1.1) | No feed for one interval. The simulated device prints its line and calls `sys_reboot`. The contract says a Zephyr expiry is seen as a reset, never as `EXPIRED` ([watchdog lifecycle](../system-contract.md#watchdog-lifecycle-and-ownership)), so the scenario must expect the restart or the exit, not a status value |
 | The second boot | Only with `CONFIG_NATIVE_SIM_REBOOT=y` | A fresh System state (idle, token gone), and the cause line reads **SOFTWARE**, not WATCHDOG |
 | The WATCHDOG cause bit | **No** | The simulator's supported mask is POR and SOFTWARE (`hwinfo_native.c:45-47`), and the restart sets SOFTWARE. The product's "warning for a watchdog reset" path stays covered by its Host test with injected causes only |
 | Whether the simulation is marked as one | Needs a decision | `watchdog_emulated` is `false` in the Zephyr provider (`system_zephyr.c:27-29`). The contract defines it as "a development/test simulation" (`spec` status table). See S3 |
@@ -106,7 +106,7 @@ The consumer is an application outside this repository that links `crux::system`
 
 **A simulated watchdog is not hardware evidence.** A `native_sim` pass says the product calls System in the right order and handles the answers. It makes no claim about the RT1060-EVKB, its watchdog, its reset or its reset-cause register, and no board result may cite it.
 
-**The process restart.** The spec says "never call an actual machine reset" for `native_sim` tests (`:305`). A re-exec of a simulated target is not a reset of the host machine, but the sentence was written when the plan was a controlled fixture. S4 decides that the restart is within its intent.
+**The process restart.** The spec says "never call an actual machine reset" for `native_sim` tests ([native findings](../system-contract.md#pinned-native-findings-and-qualified-composition)). A re-exec of a simulated target is not a reset of the host machine, but the sentence was written when the plan was a controlled fixture. S4 decides that the restart is within its intent.
 
 ## 4. Boundary test plan
 
@@ -140,7 +140,7 @@ On a board other than `native_sim`, a symbol that the A symbol selects (`NATIVE_
 
 Controller's note (friction 7, **Reported**): the watchdog is armed before the workload starts. If the workload start fails, or the producer thread exits on a clock error, nothing feeds, the board resets, and because the policy never stops the start after a watchdog reset, it arms again and keeps resetting.
 
-What Crux guarantees, **Verified**: one activation per boot, a failed or uncertain start cannot be retried (`system.c:196-203`), and there is no stop or rearm (`system.h:22`). There is no boot journal (`spec:201`). On the RT1060 the cause flags may accumulate across resets (the spec says "Multiple flags may accumulate across resets", `:197`, as a general statement; I found no RT1060-specific source for it, and M3 physical evidence at `:19` records only a watchdog cause of `0x10` (**Reported**)). Nothing here ran on a board, and this record runs none.
+What Crux guarantees, **Verified**: one activation per boot, a failed or uncertain start cannot be retried (`system.c:196-203`), and there is no stop or rearm (`system.h:22`). There is no boot journal ([reset causes](../system-contract.md#reset-causes-flags-initial-observation-and-clear-ownership)). On the RT1060 the cause flags may accumulate across resets (the spec says "Multiple flags may accumulate across resets", [reset causes](../system-contract.md#reset-causes-flags-initial-observation-and-clear-ownership), as a general statement; I found no RT1060-specific source for it, and M3 physical evidence at `:19` records only a watchdog cause of `0x10` (**Reported**)). Nothing here ran on a board, and this record runs none.
 
 | Option | What it does | Cost |
 | --- | --- | --- |
