@@ -24,7 +24,7 @@ INSTALL = BOARD / "install-jlink.sh"
 DOCKERFILE = DEVCONTAINER / "Dockerfile"
 SEGGER_ENDPOINT = "https://www.segger.com/downloads/jlink/"
 CI_IMAGE_BUILD = ("docker build --platform linux/amd64 --build-arg CRUX_JLINK=0 "
-                  "-f .devcontainer/Dockerfile -t crux-dev .")
+                  "-f .devcontainer/Dockerfile -t crux .")
 BASE_IMAGE = ("mcr.microsoft.com/devcontainers/base:ubuntu-24.04"
               "@sha256:d94c97dd9cacf183d0a6fd12a8e87b526e9e928307674ae9c94139139c0c6eae")
 

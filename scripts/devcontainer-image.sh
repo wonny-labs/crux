@@ -12,7 +12,7 @@
 # SEGGER software; each developer's build installs J-Link as before.
 #
 # Settings (environment variables):
-#   CRUX_DEVCONTAINER_IMAGE   the image reference, such as registry.example.com/team/crux-dev:main.
+#   CRUX_DEVCONTAINER_IMAGE   the image reference, such as registry.example.com/team/crux:main.
 #                             Run docker login for its registry first.
 set -euo pipefail
 doc=docs/getting-started.md#prebuilt-dev-container-image
@@ -28,11 +28,11 @@ repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$repo"
 image=${CRUX_DEVCONTAINER_IMAGE:-}
 if [[ -z "$image" ]]; then
-    printf 'error: CRUX_DEVCONTAINER_IMAGE is not set. Set it to the image reference in your registry, such as registry.example.com/team/crux-dev:main. See %s.\n' "$doc" >&2
+    printf 'error: CRUX_DEVCONTAINER_IMAGE is not set. Set it to the image reference in your registry, such as registry.example.com/team/crux:main. See %s.\n' "$doc" >&2
     exit 2
 fi
 if [[ "$image" == *://* ]]; then
-    printf 'error: CRUX_DEVCONTAINER_IMAGE is %s; give the reference without a scheme, such as registry.example.com/team/crux-dev:main. See %s.\n' "$image" "$doc" >&2
+    printf 'error: CRUX_DEVCONTAINER_IMAGE is %s; give the reference without a scheme, such as registry.example.com/team/crux:main. See %s.\n' "$image" "$doc" >&2
     exit 2
 fi
 

@@ -73,7 +73,7 @@ In the shell that starts VS Code, before you build or rebuild the container:
 
 ~~~sh
 docker login registry.example.com                       # your organisation's registry
-export CRUX_DEVCONTAINER_IMAGE=registry.example.com/team/crux-dev:main
+export CRUX_DEVCONTAINER_IMAGE=registry.example.com/team/crux:main
 ~~~
 
 If the build stops at the registry, unset `CRUX_DEVCONTAINER_IMAGE` and build again.
@@ -93,7 +93,7 @@ The registry, its address and its accounts are your organisation's; the reposito
 Run `docker login`, then, from the clone at the revision to publish:
 
 ~~~sh
-CRUX_DEVCONTAINER_IMAGE=registry.example.com/team/crux-dev:main scripts/devcontainer-image.sh publish
+CRUX_DEVCONTAINER_IMAGE=registry.example.com/team/crux:main scripts/devcontainer-image.sh publish
 ~~~
 
 It builds the `dev` stage for `linux/amd64` without the layer cache, so the image gets the current Ubuntu packages.

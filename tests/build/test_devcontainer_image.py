@@ -32,7 +32,7 @@ REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "scripts/devcontainer-image.sh"
 DEVCONTAINER = REPO / ".devcontainer/devcontainer.json"
 DOC = "docs/getting-started.md#prebuilt-dev-container-image"
-IMAGE = "registry.example.com/team/crux-dev:main"
+IMAGE = "registry.example.com/team/crux:main"
 JLINK_FILES = subprocess.run(["git", "-C", str(REPO), "ls-files", "--", ".devcontainer/jlink"],
                              check=True, capture_output=True, text=True).stdout.split()
 PACKAGE = "JLink_Linux_V996a_x86_64.deb"
@@ -139,7 +139,7 @@ class ScriptTest(unittest.TestCase):
 
     def test_bad_arguments_and_references_are_usage_errors(self):
         for args, image in [((), IMAGE), (("push",), IMAGE), (("build", "extra"), IMAGE),
-                            (("build",), "https://registry.example.com/team/crux-dev:main")]:
+                            (("build",), "https://registry.example.com/team/crux:main")]:
             with self.subTest(args=args, image=image):
                 result = self.box.run(*args, CRUX_DEVCONTAINER_IMAGE=image)
                 self.assertEqual(2, result.returncode)

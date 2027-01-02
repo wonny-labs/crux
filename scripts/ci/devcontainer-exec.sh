@@ -31,7 +31,7 @@ fi
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 workspace=$(dirname "$repo")
 name=$(basename "$repo")
-image=crux-dev
+image=crux
 
 docker build --platform linux/amd64 --build-arg CRUX_JLINK=0 -f "$repo/.devcontainer/Dockerfile" -t "$image" "$repo" >&2
 

@@ -907,7 +907,7 @@ class JenkinsTest(unittest.TestCase):
         # scripts/ci/jenkins/run-job.sh gives the files back after the job's last check
         # (test_one_container.JenkinsDevcontainerJob runs it).
         self.assertIn("runAgentJob('framework-devcontainer')", self.jenkinsfile)
-        self.assertIn('--entrypoint chown crux-dev -R "$(id -u):$(id -g)" /workspace', self.run_job)
+        self.assertIn('--entrypoint chown crux -R "$(id -u):$(id -g)" /workspace', self.run_job)
 
     def test_every_stage_checks_the_repository_out_as_crux(self):
         # west-framework.yml (self: path crux), prepare-job.sh (west init -l ... crux) and

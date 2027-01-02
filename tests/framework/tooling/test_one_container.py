@@ -172,7 +172,7 @@ class DevcontainerExecRuns(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         build = self.calls()[0]
         self.assertEqual(["build", "--platform", "linux/amd64", "--build-arg", "CRUX_JLINK=0",
-                          "-f", f"{self.repo}/.devcontainer/Dockerfile", "-t", "crux-dev", str(self.repo)], build)
+                          "-f", f"{self.repo}/.devcontainer/Dockerfile", "-t", "crux", str(self.repo)], build)
 
     def test_it_runs_the_command_in_the_clone_with_the_layout_of_devcontainer_json(self):
         self.run_script("west", "--version")
@@ -329,5 +329,5 @@ class JenkinsDevcontainerJob(unittest.TestCase):
                 self.assertEqual(status, result.returncode, result.stdout + result.stderr)
                 calls = self.log.read_text().splitlines()
                 self.assertEqual("run-tier full --job framework-devcontainer", calls[-2])
-                self.assertEqual(f"docker run --rm -v {self.workspace}:/workspace --entrypoint chown crux-dev "
+                self.assertEqual(f"docker run --rm -v {self.workspace}:/workspace --entrypoint chown crux "
                                  f"-R {os.getuid()}:{os.getgid()} /workspace", calls[-1])
