@@ -428,6 +428,13 @@ The master switch `CONFIG_CRUX_MODULE` is unchanged. `west.yml` places Crux at `
 A product with devices that run the role `read-only` or the earlier directory names of the framework volume follows
 the [Migration notes of the framework](framework/capabilities.md#migration-notes).
 
+### Log source of undeclared tags
+
+On Zephyr, a line of `crux_log_write()` whose tag has no [log source of its own](logging-contract.md#product-log-sources) now prints as `<inf> app.other: my-tag: text`. Before, it printed as `<inf> crux_logging: my-tag: text`. To migrate:
+
+- Replace `crux_logging` by `app.other` in every test, script, log filter and syslog server rule that matches it.
+- Rename a log tag `other` that the product declares with `CRUX_LOG_SOURCE_DEFINE()`. The build refuses it now.
+
 ### Old name crux-pilot
 
 `crux-pilot` is the old name of the Crux project and of its clone folder, kept only until products and clones have moved to `crux`. The tools still accept it, and print one note on standard error when they pick it up by default. Exit status, output files and pull request text do not change.
