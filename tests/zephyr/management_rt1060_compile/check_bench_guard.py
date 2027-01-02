@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """The bench guards of the RT1060-EVKB bench image refuse every build that is not the declared bench image (C1).
 
 Three levels, as docs/rt1060-management-image-feasibility.md describes: bench_guard.cmake at configuration,
@@ -18,6 +19,8 @@ It needs cmake, cc, and for the Kconfig level Kconfiglib (pip's `kconfiglib`, or
 through ZEPHYR_BASE, CRUX_WORKSPACE or the folder beside the repository). It touches no board and no network.
 """
 import argparse
+import concurrent.futures
+import contextlib
 import hashlib
 import json
 import os
@@ -552,15 +555,15 @@ def run_cmake(tree, settings, zephyr_base, declaration):
     return result
 
 
-def check_cmake(tree):
-    failures = []
+def cmake_failures(tree):
+    """Yield each failure of the CMake level as it is found, so that a mutant need not run the cases after its first."""
     with tempfile.TemporaryDirectory() as scratch:
         good_dir = Path(scratch) / "good"
         good_dir.mkdir()
         zephyr, declaration = make_zephyr_base(tree, good_dir)
         control = run_cmake(tree, good_cmake_settings(tree), zephyr, declaration)
         if control.returncode != 0 or "bench guard passed" not in control.stderr + control.stdout:
-            failures.append(f"bench_guard.cmake refused the declared bench: {squeeze(control.stderr)}")
+            yield f"bench_guard.cmake refused the declared bench: {squeeze(control.stderr)}"
         # The microSD state of the declaration, which a later run would take, is accepted by the same guard with
         # the card's provider and driver, and is what the RAM disk settings above are refused under.
         card_dir = Path(scratch) / "card"
@@ -569,14 +572,14 @@ def check_cmake(tree):
         zephyr, declaration = make_zephyr_base(tree, card_dir, states=card_states)
         card = run_cmake(tree, good_cmake_settings(tree, declared_with(tree, card_states)), zephyr, declaration)
         if card.returncode != 0 or "bench guard passed" not in card.stderr + card.stdout:
-            failures.append(f"bench_guard.cmake refused the microSD state of the declaration: {squeeze(card.stderr)}")
+            yield f"bench_guard.cmake refused the microSD state of the declaration: {squeeze(card.stderr)}"
         else:
             TRANSCRIPT.append(("CMake", "control: the microSD state of the declaration, with the card's provider and driver", "accepted"))
         zephyr, declaration = make_zephyr_base(tree, card_dir, states=card_states)
         under_card = run_cmake(tree, good_cmake_settings(tree), zephyr, declaration)
         if under_card.returncode == 0 or "is declared selected" not in squeeze(under_card.stderr):
-            failures.append("bench_guard.cmake accepted the RAM disk settings under the microSD state: "
-                            f"{squeeze(under_card.stderr)}")
+            yield ("bench_guard.cmake accepted the RAM disk settings under the microSD state: "
+                   f"{squeeze(under_card.stderr)}")
         for index, (name, change) in enumerate(buffer_controls(tree)):
             control_dir = Path(scratch) / f"buffer-control{index}"
             control_dir.mkdir()
@@ -586,7 +589,7 @@ def check_cmake(tree):
                                           **{k: v for k, v in change.items() if k != "DECLARATION_EDITS"}),
                                zephyr, declaration)
             if result.returncode != 0 or "bench guard passed" not in result.stderr + result.stdout:
-                failures.append(f"bench_guard.cmake refused {name}: {squeeze(result.stderr)}")
+                yield f"bench_guard.cmake refused {name}: {squeeze(result.stderr)}"
             else:
                 TRANSCRIPT.append(("CMake", f"control: {name}", "accepted"))
         for index, (name, change) in enumerate(patch_controls(tree)):
@@ -595,7 +598,7 @@ def check_cmake(tree):
             zephyr, declaration = make_zephyr_base(tree, control_dir, declaration_change=change["DECLARATION_CHANGE"])
             result = run_cmake(tree, good_cmake_settings(tree), zephyr, declaration)
             if result.returncode != 0 or "bench guard passed" not in result.stderr + result.stdout:
-                failures.append(f"bench_guard.cmake refused {name}: {squeeze(result.stderr)}")
+                yield f"bench_guard.cmake refused {name}: {squeeze(result.stderr)}"
             else:
                 TRANSCRIPT.append(("CMake", f"control: {name}", "accepted"))
         for index, (name, change, reason) in enumerate(cmake_cases(tree)):
@@ -614,13 +617,12 @@ def check_cmake(tree):
                     settings[key] = value
             result = run_cmake(tree, settings, zephyr, declaration)
             if result.returncode == 0 or reason not in squeeze(result.stderr):
-                failures.append(f"bench_guard.cmake, {name}: not refused for its reason ({reason}): "
-                                f"rc={result.returncode} {squeeze(result.stderr)}")
+                yield (f"bench_guard.cmake, {name}: not refused for its reason ({reason}): "
+                       f"rc={result.returncode} {squeeze(result.stderr)}")
             else:
                 said = squeeze(result.stderr).split("CMake Error at", 1)[-1]
                 TRANSCRIPT.append(("CMake", name, said.split(":", 1)[-1].split("(message):", 1)[-1].split(" Call Stack")[0].strip()))
-    failures += check_manifest(tree)
-    return failures
+    yield from manifest_failures(tree)
 
 
 def expected_zephyr_block(declaration):
@@ -654,9 +656,8 @@ def run_manifest(tree, directory, hash_value, declaration=None):
     return result
 
 
-def check_manifest(tree):
+def manifest_failures(tree):
     """The manifest records the first account's file hash, and refuses to be written without one (row C4)."""
-    failures = []
     expected = "ab" * 32
     with tempfile.TemporaryDirectory() as scratch:
         good = Path(scratch) / "good"
@@ -664,24 +665,25 @@ def check_manifest(tree):
         result = run_manifest(tree, good, expected)
         manifest = good / "bench-manifest.json"
         if result.returncode != 0 or not manifest.is_file():
-            return [f"crux_bench_manifest() failed with the first account's hash recorded: {squeeze(result.stderr)}"]
+            yield f"crux_bench_manifest() failed with the first account's hash recorded: {squeeze(result.stderr)}"
+            return
         record = json.loads(manifest.read_text())
         account = record.get("first_account", {})
         declared = tree.declaration["first_account"]
         if (account.get("file_sha256"), account.get("user"), account.get("role")) != (expected, declared["user"],
                                                                                       declared["role"]):
-            failures.append(f"the manifest does not record the first account's file hash, name and role: {account}")
+            yield f"the manifest does not record the first account's file hash, name and role: {account}"
         if account.get("plaintext_in_image") is not True:
-            failures.append("the manifest does not say that the first account's plaintext is in the image")
+            yield "the manifest does not say that the first account's plaintext is in the image"
         if record["test_forms"]["first_account_file"].get("set") is not True:
-            failures.append("the manifest does not show the first account form as set")
+            yield "the manifest does not show the first account form as set"
         # The patched Zephyr copy: the block of the design, with the lists, in order, and nothing of the declaration-only keys.
         recorded = record.get("patched_zephyr")
         if recorded != expected_zephyr_block(tree.declaration):
-            failures.append(f"the manifest does not record the patched Zephyr copy as the block of the design: {recorded}")
+            yield f"the manifest does not record the patched Zephyr copy as the block of the design: {recorded}"
         for requirement in tree.declaration["patched_zephyr"]["requires_settings"]:
             if record.get("settings", {}).get("CONFIG_" + requirement["symbol"]) != "y":
-                failures.append(f"the manifest does not record CONFIG_{requirement['symbol']}, which {requirement['patch']} relies on")
+                yield f"the manifest does not record CONFIG_{requirement['symbol']}, which {requirement['patch']} relies on"
         # The same for shapes that the real declaration does not have: a third patch, a deleted file (a null hash), a derived digest.
         shaped = json.loads(json.dumps(tree.declaration))
         with_a_deleted_file_and_a_third_patch(shaped)
@@ -692,18 +694,17 @@ def check_manifest(tree):
         shaped_dir.mkdir()
         result = run_manifest(tree, shaped_dir, expected, shaped_path)
         if result.returncode != 0:
-            failures.append(f"crux_bench_manifest() failed for a declaration with a third patch and a deleted file: {squeeze(result.stderr)}")
+            yield f"crux_bench_manifest() failed for a declaration with a third patch and a deleted file: {squeeze(result.stderr)}"
         elif json.loads((shaped_dir / "bench-manifest.json").read_text()).get("patched_zephyr") != expected_zephyr_block(shaped):
-            failures.append("the manifest does not record a third patch, a deleted file and a derived tree digest as declared")
+            yield "the manifest does not record a third patch, a deleted file and a derived tree digest as declared"
         bare = Path(scratch) / "bare"
         bare.mkdir()
         result = run_manifest(tree, bare, None)
         if result.returncode == 0 or "was not checked before the manifest" not in squeeze(result.stderr):
-            failures.append("crux_bench_manifest() was written without a checked first account password file: "
-                            f"rc={result.returncode} {squeeze(result.stderr)}")
+            yield ("crux_bench_manifest() was written without a checked first account password file: "
+                   f"rc={result.returncode} {squeeze(result.stderr)}")
         else:
             TRANSCRIPT.append(("CMake", "a manifest with no checked first account file", "was not checked before the manifest"))
-    return failures
 
 
 # ---- C level ---------------------------------------------------------------------------------------------------
@@ -839,23 +840,23 @@ def bench_sources(tree):
     return sorted((tree.root / "src").glob("*.c"))
 
 
-def check_c(tree):
-    failures = []
+def c_failures(tree):
+    """Yield each failure of the C level as it is found, as cmake_failures() does."""
     guard = tree.root / "src" / "bench_guard.h"
     good = good_c_definitions(tree)
     control = compile_c(tree, guard, good)
     if control.returncode != 0:
-        failures.append(f"bench_guard.h refused the declared bench: {control.stderr}")
+        yield f"bench_guard.h refused the declared bench: {control.stderr}"
     card = compile_c(tree, guard, card_definitions(good))
     if card.returncode != 0:
-        failures.append(f"bench_guard.h refused the microSD state of the declaration: {card.stderr}")
+        yield f"bench_guard.h refused the microSD state of the declaration: {card.stderr}"
     for name, change, reason in c_cases(tree):
         change = dict(change)
         definitions = dict(card_definitions(good) if change.pop("__card", False) else good)
         definitions.update(change)
         result = compile_c(tree, guard, definitions)
         if not refused_for(result, reason):
-            failures.append(f"bench_guard.h, {name}: not refused for its reason ({reason}): {result.stderr}")
+            yield f"bench_guard.h, {name}: not refused for its reason ({reason}): {result.stderr}"
         else:
             said = next(line for line in result.stderr.splitlines() if "error" in line and reason in line)
             TRANSCRIPT.append(("C", name, said.split("error:", 1)[-1].strip()))
@@ -863,16 +864,16 @@ def check_c(tree):
     # source also stops at a Zephyr or Crux header that this host lacks: that is how the allowed case ends.
     for source in bench_sources(tree):
         if '#include "bench_guard.h"' not in source.read_text():
-            failures.append(f"{source.name} does not include bench_guard.h")
+            yield f"{source.name} does not include bench_guard.h"
             continue
         refused = compile_c(tree, source, {k: v for k, v in good.items() if k != "CRUX_MANAGEMENT_BENCH_IMAGE"})
         if not refused_for(refused, C_GUARD_MESSAGES[0]):
-            failures.append(f"{source.name} on a build that is not a declared bench image: not refused by the guard: "
-                            f"{refused.stderr}")
+            yield (f"{source.name} on a build that is not a declared bench image: not refused by the guard: "
+                   f"{refused.stderr}")
         allowed = compile_c(tree, source, good)
         seen = [m for m in C_GUARD_MESSAGES if m in allowed.stderr]  # a warning counts here too
         if seen:
-            failures.append(f"{source.name} in the declared bench image: refused by the guard ({seen}): {allowed.stderr}")
+            yield f"{source.name} in the declared bench image: refused by the guard ({seen}): {allowed.stderr}"
     # The test host key form is refused without its symbol, in the one source that holds it.
     for form_name, source, message in (("test_host_key", "ssh_target.c", "declared only with CONFIG_CRUX_BENCH_TEST_HOST_KEY"),
                                        ("first_account_file", "bench_first_account.c",
@@ -881,7 +882,7 @@ def check_c(tree):
         without = {k: v for k, v in good.items() if k != f"CONFIG_{form}"}
         refused = compile_c(tree, tree.root / "src" / source, without)
         if not refused_for(refused, message):
-            failures.append(f"{source} without CONFIG_{form}: not refused: {refused.stderr}")
+            yield f"{source} without CONFIG_{form}: not refused: {refused.stderr}"
         else:
             TRANSCRIPT.append(("C", f"{source} without its form symbol", message))
     # The first account's name and role come from the declaration, and a source that lacks them is refused.
@@ -889,8 +890,7 @@ def check_c(tree):
         refused = compile_c(tree, tree.root / "src" / "bench_first_account.c",
                             {k: v for k, v in good.items() if k != name})
         if not refused_for(refused, "did not reach the compiler: the first account's name and role"):
-            failures.append(f"bench_first_account.c without {name}: not refused: {refused.stderr}")
-    return failures
+            yield f"bench_first_account.c without {name}: not refused: {refused.stderr}"
 
 
 # ---- Kconfig level ---------------------------------------------------------------------------------------------
@@ -1043,7 +1043,7 @@ def check_kconfig(tree, kconfiglib):
 
 
 def copy_tree(source_root, destination):
-    # ram_disk.overlay is read by crux_bench_manifest(), so a copy without it fails check_manifest() whatever the
+    # ram_disk.overlay is read by crux_bench_manifest(), so a copy without it fails manifest_failures() whatever the
     # mutant is, and every CMake mutant would then be "killed" for that reason and not for its own. Found in row C6:
     # since row C3 the CMake group of mutants was vacuous.
     for name in ("bench_declaration.json", "bench_guard.cmake", "Kconfig.bench", "ram_disk.overlay"):
@@ -1061,7 +1061,7 @@ def replace_nth(text, needle, replacement, n):
 
 
 # The rule of row C6 in bench_guard.cmake with one term of its arithmetic or one comparison changed. Each must be seen
-# by a case of check_cmake: the one-under cases and the controls at the need, which come from the Python rule.
+# by a case of cmake_failures: the one-under cases and the controls at the need, which come from the Python rule.
 ARITHMETIC_MUTANTS = (
     ("the receive buffers take no margin", 'math(EXPR rx_bufs "(${margin} * (', 'math(EXPR rx_bufs "(100 * ('),
     ("the receive buffers leave out the driver's ring", "${connections} * ${held_bufs} + ${ring} * ${frame_bufs}",
@@ -1123,7 +1123,7 @@ ARITHMETIC_MUTANTS = (
 
 
 # T11 and row C11 (D-c): the checks of the patch list of the build-local Zephyr copy and of the settings that a patch relies on, in
-# bench_guard.cmake, each weakened once. Each must be seen by a case or a control of check_cmake.
+# bench_guard.cmake, each weakened once. Each must be seen by a case or a control of cmake_failures.
 ISN_MUTANTS = (
     ("the marker need not exist", 'if(NOT EXISTS "${marker}")', "if(0)"),
     ("the marker is not compared", 'if(NOT "${marker_text}" STREQUAL "${expected_marker}")', "if(0)"),
@@ -1216,43 +1216,61 @@ def mutants(root):
            text, "kconfig")
 
 
-def check_mutants(tree, kconfiglib):
+def group_failures(tree, group, kconfiglib):
+    if group == "cmake":
+        yield from cmake_failures(tree)
+    elif group == "c":
+        yield from c_failures(tree)
+    else:
+        yield from check_kconfig(tree, kconfiglib)
+
+
+def first_failure(tree, groups, kconfiglib):
+    """The first failure of the checks of these groups on a tree, or None when every check passes."""
+    for group in groups:
+        with contextlib.closing(group_failures(tree, group, kconfiglib)) as failures:
+            for failure in failures:
+                return failure
+    return None
+
+
+def check_mutant(root, mutant, kconfiglib):
+    """What became of one mutant, made in its own copy of the files. One failed check kills it, so the checks after that
+    one do not run. A survivor has passed every check of its group."""
+    description, relative, text, group = mutant
+    if group == "kconfig" and kconfiglib is None:
+        return "skipped: no Kconfiglib"
+    try:
+        with tempfile.TemporaryDirectory() as scratch:
+            copy = Path(scratch)
+            copy_tree(root, copy)
+            (copy / relative).write_text(text)
+            return "SURVIVED" if first_failure(Tree(copy), (group,), kconfiglib) is None else "killed"
+    except Exception as error:
+        raise RuntimeError(f"the check of this mutation did not finish: {description}") from error
+
+
+def check_mutants(tree, kconfiglib, jobs):
     failures = []
-    results = []
     # The control of the mutation check: an unmutated copy must pass every check. Without it a copy that fails for any
     # other reason "kills" every mutant, which is how the CMake group was vacuous from row C3 to row C6.
     with tempfile.TemporaryDirectory() as scratch:
         copy = Path(scratch)
         copy_tree(tree.root, copy)
-        control = Tree(copy)
-        found = check_cmake(control) + check_c(control)
-        if kconfiglib is not None:
-            found += check_kconfig(control, kconfiglib)
-        if found:
-            return [f"the control of the mutation check failed: an unmutated copy does not pass: {found[0]}"], results
-    for description, relative, text, group in mutants(tree.root):
-        if text is None:
-            failures.append(f"mutation not applicable: {description}")
-            continue
-        with tempfile.TemporaryDirectory() as scratch:
-            copy = Path(scratch)
-            copy_tree(tree.root, copy)
-            (copy / relative).write_text(text)
-            mutated = Tree(copy)
-            if group == "cmake":
-                found = check_cmake(mutated)
-            elif group == "c":
-                found = check_c(mutated)
-            elif kconfiglib is not None:
-                found = check_kconfig(mutated, kconfiglib)
-            else:
-                results.append((description, "skipped: no Kconfiglib"))
-                continue
-        if found:
-            results.append((description, "killed"))
+        found = first_failure(Tree(copy), ("cmake", "c") + (("kconfig",) if kconfiglib is not None else ()), kconfiglib)
+        if found is not None:
+            return [f"the control of the mutation check failed: an unmutated copy does not pass: {found}"], []
+    applicable = []
+    for mutant in mutants(tree.root):
+        if mutant[2] is None:
+            failures.append(f"mutation not applicable: {mutant[0]}")
         else:
-            results.append((description, "SURVIVED"))
-            failures.append(f"mutation survived: {description}")
+            applicable.append(mutant)
+    # Threads are enough: a check waits for cmake or cc nearly all of its time. map() keeps the order of the mutants.
+    with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
+        states = list(pool.map(lambda mutant: check_mutant(tree.root, mutant, kconfiglib), applicable))
+    results = [(mutant[0], state) for mutant, state in zip(applicable, states)]
+    failures += [f"mutation survived: {description}" for description, state in results if state == "SURVIVED"]
     return failures, results
 
 
@@ -1264,13 +1282,14 @@ def main():
     parser.add_argument("--no-mutants", action="store_true", help="skip the mutation checks")
     parser.add_argument("--skip-kconfig", action="store_true", help="skip the Kconfig level (it is reported as skipped)")
     parser.add_argument("--verbose", action="store_true", help="list every mutant and its result")
+    parser.add_argument("--jobs", type=int, default=os.cpu_count() or 1, help="mutants to check at the same time (default: the CPU count)")
     args = parser.parse_args()
     tree = Tree(HERE)
     kconfiglib = None if args.skip_kconfig else load_kconfiglib()
     failures = []
     levels = []
-    for name, check in (("CMake", lambda: check_cmake(tree)), ("C", lambda: check_c(tree))):
-        found = check()
+    for name, check in (("CMake", cmake_failures), ("C", c_failures)):
+        found = list(check(tree))
         failures += found
         levels.append(f"{name}: {'ok' if not found else 'FAILED'}")
     if kconfiglib is None:
@@ -1284,7 +1303,7 @@ def main():
             print(f"  refused  {level:5} {case}: {said}")
     TRANSCRIPT.clear()
     if not args.no_mutants:
-        found, results = check_mutants(tree, kconfiglib)
+        found, results = check_mutants(tree, kconfiglib, max(1, args.jobs))
         failures += found
         killed = sum(1 for _, state in results if state == "killed")
         skipped = sum(1 for _, state in results if state.startswith("skipped"))

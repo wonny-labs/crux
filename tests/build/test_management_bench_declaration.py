@@ -13,8 +13,10 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 BENCH = ROOT / "tests/zephyr/management_rt1060_compile"
@@ -327,6 +329,75 @@ class BenchDeclaration(unittest.TestCase):
             self.assertIn('default ""', block, f"{symbol} must keep every address by default")
 
 
+class BenchGuardMutationRunner(unittest.TestCase):
+    """How check_bench_guard.py runs its mutants, with stand-ins for the checks: no cmake or compiler is needed."""
+
+    WEAKENED = "# weakened"
+
+    def setUp(self):
+        sys.path.insert(0, str(BENCH))
+        self.addCleanup(sys.path.remove, str(BENCH))
+        import check_bench_guard  # noqa: PLC0415
+        self.guard = check_bench_guard
+
+    def run_mutants(self, mutants, cmake_failures, jobs):
+        """mutants: (description, whether it is weakened in a way the stand-in check sees)."""
+        made = [(name, "bench_guard.cmake", self.WEAKENED if weakened else "unchanged", "cmake") for name, weakened in mutants]
+        with mock.patch.object(self.guard, "mutants", lambda root: iter(made)), \
+                mock.patch.object(self.guard, "cmake_failures", cmake_failures), \
+                mock.patch.object(self.guard, "c_failures", lambda tree: iter(())):
+            return self.guard.check_mutants(self.guard.Tree(BENCH), None, jobs)
+
+    def weakened(self, tree):
+        return (tree.root / "bench_guard.cmake").read_text() == self.WEAKENED
+
+    def test_a_survivor_among_killed_mutants_fails_by_name_and_every_mutant_has_a_result(self):
+        def cmake_failures(tree):
+            if self.weakened(tree):
+                yield "refused"
+        failures, results = self.run_mutants([("first", True), ("second", False), ("third", True)], cmake_failures, 2)
+        self.assertEqual(failures, ["mutation survived: second"])
+        self.assertEqual(results, [("first", "killed"), ("second", "SURVIVED"), ("third", "killed")])
+
+    def test_a_mutant_is_killed_at_its_first_failure(self):
+        went_on = []
+
+        def cmake_failures(tree):
+            if self.weakened(tree):
+                yield "the first failure"
+                went_on.append(tree.root)
+                yield "the second failure"
+        failures, results = self.run_mutants([("first", True)], cmake_failures, 1)
+        self.assertEqual((failures, results, went_on), ([], [("first", "killed")], []))
+
+    def test_mutants_run_at_the_same_time_each_in_its_own_copy(self):
+        meeting = threading.Barrier(2, timeout=30)
+        roots = []
+
+        def cmake_failures(tree):
+            if self.weakened(tree):
+                roots.append(tree.root)
+                meeting.wait()   # broken unless another mutant is checked at the same time
+                yield "refused"
+        failures, results = self.run_mutants([("first", True), ("second", True)], cmake_failures, 2)
+        self.assertEqual((failures, results), ([], [("first", "killed"), ("second", "killed")]))
+        self.assertEqual(len(set(roots)), 2)
+
+    def test_a_check_that_raises_names_its_mutant(self):
+        def cmake_failures(tree):
+            if self.weakened(tree):
+                raise OSError("no space")
+            yield from ()
+        with self.assertRaisesRegex(RuntimeError, "second"):
+            self.run_mutants([("first", False), ("second", True)], cmake_failures, 2)
+
+    def test_a_copy_that_fails_unmutated_stops_the_mutation_check(self):
+        failures, results = self.run_mutants([("first", True)], lambda tree: iter(["refused"]), 1)
+        self.assertEqual(len(failures), 1)
+        self.assertIn("the control of the mutation check failed", failures[0])
+        self.assertEqual(results, [])
+
+
 @unittest.skipUnless(shutil.which("cmake") and shutil.which("cc"), "needs cmake and a C compiler")
 class BenchGuardBreaks(unittest.TestCase):
     def test_every_guard_refuses_and_every_mutant_is_killed(self):
@@ -334,6 +405,15 @@ class BenchGuardBreaks(unittest.TestCase):
                                 capture_output=True, text=True, check=False, env=dict(os.environ))
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("control ok", result.stdout)
+        # Each mutant that the script makes has a result, and without Kconfiglib only its Kconfig mutants are skipped.
+        sys.path.insert(0, str(BENCH))
+        try:
+            import check_bench_guard  # noqa: PLC0415
+        finally:
+            sys.path.remove(str(BENCH))
+        groups = [group for _, _, _, group in check_bench_guard.mutants(BENCH)]
+        skipped = groups.count("kconfig")
+        self.assertIn(f"mutants: {len(groups) - skipped} of {len(groups)} killed, {skipped} skipped", result.stdout)
 
 
 if __name__ == "__main__":
