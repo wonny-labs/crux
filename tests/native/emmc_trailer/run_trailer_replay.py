@@ -8,6 +8,8 @@ Exits non-zero if any required outcome (see REQUIRED) does not hold, so the reco
 more than the run shows.
 """
 import argparse
+import concurrent.futures
+import functools
 import hashlib
 import json
 import os
@@ -66,28 +68,40 @@ def trace_stats(trace):
             'sha256': hashlib.sha256(encode_trace(trace.events)).hexdigest()}
 
 
-def run_matrix(seeds):
-    rows = []
-    configs = (LayoutConfig.sector(), LayoutConfig.rmw(), LayoutConfig.native())
+def scenarios():
+    """(layout, driver policy, reliable, path, padded) of each recorded update, in record order."""
     variants = (('flush', True), ('flush', False), ('steps', False), ('trailer', False),
                 ('none', False))
-    for config in configs:
-        for policy, reliable in variants:
+    return [(config, policy, reliable, path, padded)
+            for config in (LayoutConfig.sector(), LayoutConfig.rmw(), LayoutConfig.native())
+            for policy, reliable in variants
             for path, padded in (('confirm', False), ('revert', False),
-                                 ('confirm', True), ('revert', True)):
-                if padded and reliable:
-                    continue
-                trace = run_scenario(path, config, policy=policy, reliable=reliable,
-                                     padded=padded)
-                for device in DEVICES:
-                    cases = replay(trace, device, seeds=seeds)
-                    by_model, examples = summarise(cases)
-                    rows.append({'layout': config.name, 'policy': policy, 'reliable': reliable,
-                                 'path': path, 'padded': padded, 'device': device.name,
-                                 'trace': trace_stats(trace), 'by_model': by_model,
-                                 'examples': examples,
-                                 'trial_cancelled_in_flight': trial_cancelled(trace, cases)})
+                                 ('confirm', True), ('revert', True))
+            if not (padded and reliable)]
+
+
+def scenario_rows(seeds, scenario):
+    """The rows of one scenario, one per device. It depends on its arguments only."""
+    config, policy, reliable, path, padded = scenario
+    trace = run_scenario(path, config, policy=policy, reliable=reliable, padded=padded)
+    rows = []
+    for device in DEVICES:
+        cases = replay(trace, device, seeds=seeds)
+        by_model, examples = summarise(cases)
+        rows.append({'layout': config.name, 'policy': policy, 'reliable': reliable,
+                     'path': path, 'padded': padded, 'device': device.name,
+                     'trace': trace_stats(trace), 'by_model': by_model,
+                     'examples': examples,
+                     'trial_cancelled_in_flight': trial_cancelled(trace, cases)})
     return rows
+
+
+def run_matrix(seeds, jobs):
+    # Processes, because the replay is Python code that holds the interpreter lock. map() keeps
+    # the order of the scenarios, so the record does not depend on the number of workers.
+    with concurrent.futures.ProcessPoolExecutor(max_workers=jobs) as pool:
+        parts = pool.map(functools.partial(scenario_rows, seeds), scenarios())
+        return [row for part in parts for row in part]
 
 
 def check_required(rows):
@@ -200,10 +214,12 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--seeds', type=int, default=8, help='draws per random model and cut')
     parser.add_argument('--out', help='JSON file to write')
+    parser.add_argument('--jobs', type=int, default=os.cpu_count() or 1,
+                        help='scenarios to replay at the same time (default: the CPU count)')
     args = parser.parse_args(argv)
     seeds = range(args.seeds)
     started = time.monotonic()
-    rows = run_matrix(seeds)
+    rows = run_matrix(seeds, max(1, args.jobs))
     ctl = controls(seeds)
     problems = check_required(rows) + check_controls(ctl)
     record = {'seeds': args.seeds, 'properties': PROPERTIES, 'rows': rows, 'controls': ctl,

@@ -337,6 +337,8 @@ class RunnerTest(unittest.TestCase):
                 record = json.load(handle)
         self.assertEqual(record['problems'], [])
         self.assertEqual(len(record['rows']), 108)
+        keys = ('layout', 'policy', 'reliable', 'path', 'padded', 'device')
+        self.assertEqual(len({tuple(row[key] for key in keys) for row in record['rows']}), 108)
 
 
 if __name__ == '__main__':
