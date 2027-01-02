@@ -246,10 +246,14 @@ The comment of `crux_app_access_t` in `<crux/app_management.h>` has the rules an
 The device starts with the administrator only, and the declared permissions are gone too. The administrator can log in and install a
 corrected image. No account with a role of the product can log in.
 
-- The log gives the reason: `product roles refused: REASON (role N, permission M)`, counted from 1, 0 for none. Run each
-  table once on `native_sim` to see it before a release.
+- The log says which check refused it. Run each table once on `native_sim` to see the line before a release.
+  - The framework: `product roles refused: REASON (role N, permission M)`, counted from 1, 0 for none.
+  - Access, which checks the table again when it starts: `access refused the product roles: administrator only`, without a
+    reason. The earlier line `roles: administrator and N of the product` no longer applies then.
 - With health supervision, `device.health.access` is `degraded`. An application with Access as a start prerequisite is held.
-  The [health check](#health-check-of-a-new-image) does not confirm the image, so the previous one returns.
+  The [health check](#health-check-of-a-new-image) does not confirm the image, and the bootloader returns to the previous
+  one. Without a confirmed previous image, or when that image fails its verification twice, there is no return: the refused
+  image keeps running, unconfirmed.
 - `update confirm` by hand still confirms the image. The device then has the administrator only until a corrected image is
   installed.
 - Without health supervision, the log line is the only sign.

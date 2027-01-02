@@ -435,7 +435,7 @@ Owner: `components/update_agent/management`. Public header `<crux/update_agent_c
 
 **Registration.** On Zephyr the option puts the commands in the image as the module record `crux_update_agent`. The application starts the File service (`crux_file_service_start()`) and the agent, and then passes the records of the image to `crux_cli_init()` ([Registering module commands at build time](cli-contract.md#registering-module-commands-at-build-time)). It must not pass `crux_update_agent_cli_commands()` beside them, because the registry refuses a command that is there twice. On the Host there are no records, and a composition passes the table.
 
-**In a framework image**, `CONFIG_CRUX_FRAMEWORK_UPDATE` turns the commands on, and the build refuses `CONFIG_CRUX_UPDATE_AGENT_MANAGEMENT` without it. The framework then calls `crux_file_service_start()` and `crux_update_start()`, gives its roles the permissions and refuses a restart during an update. The product makes none of these calls ([Update commands of the framework](framework/capabilities.md#update-commands)).
+**In a framework image**, `CONFIG_CRUX_FRAMEWORK_UPDATE` turns the commands on, and the build refuses `CONFIG_CRUX_UPDATE_AGENT_MANAGEMENT` without it. The framework then calls `crux_file_service_start()` and `crux_update_start()`, and refuses a restart during an update. The administrator holds both permissions; a role of the product holds them only if it names them. The product makes none of these calls ([Update commands of the framework](framework/capabilities.md#update-commands)).
 
 | Command | Permission | Agent call | What the operator sees on success |
 | --- | --- | --- | --- |

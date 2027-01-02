@@ -51,19 +51,22 @@ extern "C" {
 #define CRUX_APP_PERMISSION_READ "app.read"
 #define CRUX_APP_PERMISSION_WRITE "app.write"
 
-/* The permissions of the file area "files", with CONFIG_CRUX_FRAMEWORK_FILE_AREA. */
+/** @brief Permission to read the file area "files", with CONFIG_CRUX_FRAMEWORK_FILE_AREA. */
 #define CRUX_APP_PERMISSION_FILE_READ "file.read"
+/** @brief Permission to write the file area "files", with CONFIG_CRUX_FRAMEWORK_FILE_AREA. */
 #define CRUX_APP_PERMISSION_FILE_WRITE "file.write"
-/* The permission to read the log files, which hold the names of users and what they did. */
+/** @brief Permission to read the log files, which hold the names of users and what they did. */
 #define CRUX_APP_PERMISSION_LOG_READ "log.read"
 
-/* The most roles of a product, and the most permissions that it defines itself. */
+/** @brief The most roles of a product, without the administrator. */
 #define CRUX_APP_ROLES_MAX 16u
+/** @brief The most permissions that a product defines itself. */
 #define CRUX_APP_PERMISSIONS_MAX 16u
 
-/*
- * The roles of a product, with CONFIG_CRUX_FRAMEWORK_PRODUCT_ROLES. The framework itself has one
- * role, "administrator", which holds every published permission
+/**
+ * @brief The roles of a product, with CONFIG_CRUX_FRAMEWORK_PRODUCT_ROLES.
+ *
+ * The framework itself has one role, "administrator", which holds every published permission
  * (docs/framework/capabilities.md, "Published permissions") and those that the product declares
  * here. A role of the product holds exactly the permissions that it names.
  *
@@ -82,14 +85,16 @@ extern "C" {
  * Everything is borrowed for the program's life.
  */
 typedef struct {
-    const crux_access_role_t *roles; /* without the administrator */
-    size_t role_count;
-    const char *const *permissions; /* those that the product itself defines */
-    size_t permission_count;
+    const crux_access_role_t *roles; /**< Without the administrator. */
+    size_t role_count;               /**< Entries in roles, at most CRUX_APP_ROLES_MAX. */
+    const char *const *permissions;  /**< Those that the product itself defines. */
+    size_t permission_count; /**< Entries in permissions, at most CRUX_APP_PERMISSIONS_MAX. */
 } crux_app_access_t;
 
-/* The product defines it in an image with CONFIG_CRUX_FRAMEWORK_PRODUCT_ROLES; without a
- * definition, that image does not link. */
+/**
+ * @brief The table of the product, which defines it in an image with
+ * CONFIG_CRUX_FRAMEWORK_PRODUCT_ROLES. Without a definition, that image does not link.
+ */
 extern const crux_app_access_t crux_app_access;
 
 /*

@@ -12,11 +12,12 @@
  * management_start.c) at the two places that the port names, and without it the image has no TLS
  * certificate, web server or listener.
  *
- * The roles, the session limits and the three permission names are the product's policy
- * (management_policy.h, plain C). This file copies the policy into the Crux type member by member
- * and refuses to start when the product's copy of a permission name is not the Crux text. The
- * password rule is left to Crux's reference rule. No account is made here: in the base image the
- * first account is made from the serial console (cli_start.c), which starts after this sequence.
+ * The policy is plain C: the administrator and the session limits (management_policy.h), with the
+ * roles of the product in an image that has them (product_roles.h). This file copies it into the
+ * Crux type member by member and refuses to start when the framework's copy of one of three
+ * permission names (permission_names_agree()) is not the Crux text. The password rule is left to
+ * Crux's reference rule. No account is made here: in the base image the first account is made from
+ * the serial console (cli_start.c), which starts after this sequence.
  *
  * Status: built in CI for the board and run on native_sim; never run on a board.
  *
