@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Crux's Zephyr integration names no board and no SoC.
 
 A board is a build input (`west build -b <board>`), and what a board has comes from its devicetree and
@@ -13,9 +14,10 @@ SDK:
 - The File provider's configure step and its preprocessor guards accept the replacements on a board with
   no SoC or board symbol at all, and key on the replacements only.
 
-With Kconfiglib available (pip's `kconfiglib`, or Zephyr's scripts/kconfig through ZEPHYR_BASE or
-CRUX_WORKSPACE), the Kconfig tree itself is evaluated as well. The Zephyr-level builds of these
-selections are in the Zephyr CI shards (scripts/test-file-rt1060-compile.sh, scripts/test-logging.sh,
+With Zephyr's Kconfiglib available (scripts/kconfig of the tree at ZEPHYR_BASE, CRUX_WORKSPACE/zephyr or
+../zephyr beside this repository), the Kconfig tree itself is evaluated as well. pip's `kconfiglib`
+14.1.0 cannot read it, because `configdefault` is an extension of Zephyr's copy. The Zephyr-level builds
+of these selections are in the Zephyr CI shards (scripts/test-file-rt1060-compile.sh, scripts/test-logging.sh,
 scripts/test-serial.sh, scripts/test-system.sh).
 """
 from pathlib import Path
@@ -25,7 +27,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
+from unittest import mock
 
 REPO = Path(__file__).resolve().parents[2]
 KCONFIG_FILES = [REPO / "zephyr/Kconfig", REPO / "zephyr/fs/reliance_edge/Kconfig"]
@@ -245,12 +249,11 @@ class DeprecatedAliasTest(unittest.TestCase):
         self.assertRegex(readiness, r"Deprecated[^|]*CRUX_FILE_FATFS_RT1060")
 
 
+ZEPHYR_TREE_HINT = "set ZEPHYR_BASE or CRUX_WORKSPACE, or put Zephyr in ../zephyr"
+
+
 def load_kconfiglib():
-    try:
-        import kconfiglib  # noqa: PLC0415
-        return kconfiglib
-    except ImportError:
-        pass
+    """Zephyr's Kconfiglib, which a Zephyr build uses, else an installed one, else None."""
     candidates = [Path(os.environ[v]) for v in ("ZEPHYR_BASE",) if os.environ.get(v)]
     if os.environ.get("CRUX_WORKSPACE"):
         candidates.append(Path(os.environ["CRUX_WORKSPACE"]) / "zephyr")
@@ -258,12 +261,50 @@ def load_kconfiglib():
     for base in candidates:
         if (base / "scripts/kconfig/kconfiglib.py").is_file():
             sys.path.insert(0, str(base / "scripts/kconfig"))
-            import kconfiglib  # noqa: PLC0415
-            return kconfiglib
+            break
+    try:
+        import kconfiglib  # noqa: PLC0415
+        return kconfiglib
+    except ImportError:
+        return None
+
+
+def module_kconfig_skip_reason(library):
+    """Why this Kconfiglib cannot evaluate zephyr/Kconfig, or None when it can."""
+    if library is None:
+        return f"Kconfiglib is not available ({ZEPHYR_TREE_HINT})"
+    with tempfile.TemporaryDirectory() as tmp:
+        probe = Path(tmp) / "Kconfig"
+        probe.write_text("configdefault PROBE\n    default y\nconfig PROBE\n    bool\n")
+        try:
+            library.Kconfig(str(probe), warn=False)
+        except library.KconfigError:
+            return f"this Kconfiglib cannot read configdefault, a Zephyr extension ({ZEPHYR_TREE_HINT})"
     return None
 
 
 KCONFIGLIB = load_kconfiglib()
+MODULE_KCONFIG_SKIP = module_kconfig_skip_reason(KCONFIGLIB)
+needs_module_kconfig = unittest.skipIf(MODULE_KCONFIG_SKIP, MODULE_KCONFIG_SKIP)
+
+
+def load_module_kconfig(text):
+    """Evaluate Kconfig text in which {module} stands for the path of the real zephyr/Kconfig.
+
+    A Zephyr build sets srctree to the Zephyr tree, so zephyr/Kconfig sources Zephyr's log level template
+    relative to it. Here srctree is a temporary folder with an empty template: the log levels do not matter
+    to these checks, and the result does not depend on Zephyr's template. An rsource does not use srctree.
+    """
+    with tempfile.TemporaryDirectory() as tmp:
+        template = Path(tmp) / "subsys/logging/Kconfig.template.log_config"
+        template.parent.mkdir(parents=True)
+        template.touch()
+        root = Path(tmp) / "Kconfig"
+        root.write_text(text.replace("{module}", str(REPO / "zephyr/Kconfig")))
+        with mock.patch.dict(os.environ, {"srctree": tmp}):
+            return KCONFIGLIB.Kconfig(str(root), warn=False)
+
+
 # The module Kconfig, then the Zephyr symbols that the File selections read, as plain prompted symbols.
 # Zephyr sources module Kconfig files before the drivers, so a module's configdefault comes first.
 KCONFIG_STUB = """
@@ -320,23 +361,33 @@ SD_CARD = FATFS + ("DISK_DRIVER_SDMMC", "DT_HAS_ZEPHYR_SDMMC_DISK_ENABLED", "SDH
 RAM_DISK = FATFS + ("DISK_DRIVER_RAM", "DT_HAS_ZEPHYR_RAM_DISK_ENABLED")
 
 
-@unittest.skipUnless(KCONFIGLIB, "Kconfiglib is not available (pip kconfiglib, or ZEPHYR_BASE)")
+class ModuleKconfigSkipTest(unittest.TestCase):
+    """The evaluation is skipped only without a Kconfiglib that can read zephyr/Kconfig."""
+
+    def library(self, error=None):
+        class KconfigError(Exception):
+            pass
+
+        def parse(*_args, **_kwargs):
+            if error:
+                raise KconfigError(error)
+
+        return types.SimpleNamespace(Kconfig=parse, KconfigError=KconfigError)
+
+    def test_it_names_what_is_missing(self):
+        self.assertIn("not available", module_kconfig_skip_reason(None))
+        self.assertIn("configdefault", module_kconfig_skip_reason(self.library("couldn't parse")))
+
+    def test_a_library_that_reads_configdefault_runs_the_evaluation(self):
+        self.assertIsNone(module_kconfig_skip_reason(self.library()))
+
+
+@needs_module_kconfig
 class KconfigEvaluationTest(unittest.TestCase):
     """The real zephyr/Kconfig on a board that has no SoC or board symbol at all."""
 
     def kconf(self, *enabled):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        stub = Path(tmp.name) / "Kconfig"
-        stub.write_text(KCONFIG_STUB.replace("{module}", str(REPO / "zephyr/Kconfig")))
-        env = dict(os.environ, srctree=str(REPO / "zephyr"))
-        previous = os.environ.copy()
-        os.environ.update(env)
-        try:
-            kconf = KCONFIGLIB.Kconfig(str(stub), warn=False)
-        finally:
-            os.environ.clear()
-            os.environ.update(previous)
+        kconf = load_module_kconfig(KCONFIG_STUB)
         for name in enabled:
             kconf.syms[name].set_value("y")
         return kconf

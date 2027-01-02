@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The File provider on LittleFS over a block device, selected by `CONFIG_CRUX_FILE_LITTLEFS_BLK_DEV`.
 
 Like the other selections on a real medium it is keyed on generic disk and devicetree facts, never on a
@@ -6,10 +7,8 @@ checks run on the host. They read zephyr/Kconfig, configure the provider's real 
 the preprocessor over file_native.c. The Zephyr builds and the native_sim suites are in
 scripts/test-storage-simulators.sh and scripts/test-file-rt1060-compile.sh.
 """
-import os
 from pathlib import Path
 import re
-import tempfile
 import unittest
 
 import test_board_neutral_zephyr as neutral
@@ -77,7 +76,7 @@ class KconfigBlock(unittest.TestCase):
         self.assertIn(CONFIG, usage.group(1))
 
 
-@unittest.skipUnless(neutral.KCONFIGLIB, "Kconfiglib is not available (pip kconfiglib, or ZEPHYR_BASE)")
+@neutral.needs_module_kconfig
 class KconfigEvaluation(unittest.TestCase):
     STUB = """
 config FILE_SYSTEM_LITTLEFS
@@ -94,22 +93,12 @@ config FS_LITTLEFS_CACHE_SIZE
 """
 
     def kconf(self, *enabled):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        stub = Path(tmp.name) / "Kconfig"
-        text = neutral.KCONFIG_STUB.replace("{module}", str(REPO / "zephyr/Kconfig"))
+        text = neutral.KCONFIG_STUB
         for block in re.split(r"(?m)^(?=config )", self.STUB.strip() + "\n"):
             name = re.match(r"config (\w+)", block)
             if name and not re.search(rf"(?m)^config {name.group(1)}$", text):
                 text += block
-        stub.write_text(text)
-        previous = os.environ.copy()
-        os.environ["srctree"] = str(REPO / "zephyr")
-        try:
-            kconf = neutral.KCONFIGLIB.Kconfig(str(stub), warn=False)
-        finally:
-            os.environ.clear()
-            os.environ.update(previous)
+        kconf = neutral.load_module_kconfig(text)
         for name in enabled:
             kconf.syms[name].set_value("y")
         return kconf

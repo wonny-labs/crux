@@ -32,7 +32,7 @@ def settings(**extra):
     return values
 
 
-@unittest.skipUnless(neutral.KCONFIGLIB, "Kconfiglib is not available (pip kconfiglib, or ZEPHYR_BASE)")
+@neutral.needs_module_kconfig
 class KconfigEvaluation(block_device.KconfigEvaluation):
     STUB = block_device.KconfigEvaluation.STUB + """
 config DT_HAS_CRUX_FLASH_DISK_ENABLED
@@ -77,12 +77,6 @@ config FS_LITTLEFS_PROG_SIZE
     def test_the_usdhc_alignment_default_covers_it(self):
         kconf = self.kconf(*self.FACTS, "SDHC", "IMX_USDHC", SYMBOL)
         self.assertEqual("32", self.value(kconf, "SDHC_BUFFER_ALIGNMENT"))
-
-    def test_the_framework_keeps_the_volume_by_default_with_the_persistent_providers_only(self):
-        block = neutral.kconfig_block("CRUX_FRAMEWORK_STORAGE_KEEP", REPO / "framework/Kconfig")
-        self.assertIsNotNone(block, "config CRUX_FRAMEWORK_STORAGE_KEEP is missing")
-        self.assertEqual([f"y if {SYMBOL} || CRUX_FILE_LITTLEFS_BLK_DEV || CRUX_FILE_RELIANCE_EDGE"], re.findall(r"(?m)^\s+default (.*)$", block))
-        self.assertRegex(block, r"(?m)^\s+depends on CRUX_FRAMEWORK_ACCESS$")
 
 
 @unittest.skipUnless(neutral.CMAKE and neutral.CC, "cmake and a C compiler are needed")
@@ -181,6 +175,12 @@ class DevicetreeEntry(unittest.TestCase):
 
 
 class ModuleWiring(unittest.TestCase):
+    def test_the_framework_keeps_the_volume_by_default_with_the_persistent_providers_only(self):
+        block = neutral.kconfig_block("CRUX_FRAMEWORK_STORAGE_KEEP", REPO / "framework/Kconfig")
+        self.assertIsNotNone(block, "config CRUX_FRAMEWORK_STORAGE_KEEP is missing")
+        self.assertEqual([f"y if {SYMBOL} || CRUX_FILE_LITTLEFS_BLK_DEV || CRUX_FILE_RELIANCE_EDGE"], re.findall(r"(?m)^\s+default (.*)$", block))
+        self.assertRegex(block, r"(?m)^\s+depends on CRUX_FRAMEWORK_ACCESS$")
+
     def test_the_module_builds_it_and_keeps_the_mmc_flush_guard_on_it(self):
         text = (REPO / "zephyr/CMakeLists.txt").read_text()
         for follows in (r"# The guard of the eMMC", r"cmake_language\(DEFER CALL crux_assert_portable_usage crux::file\)"):
