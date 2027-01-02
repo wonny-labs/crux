@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Crux's Zephyr integration names no board and no SoC.
 
 A board is a build input (`west build -b <board>`), and what a board has comes from its devicetree and
@@ -13,10 +14,10 @@ SDK:
 - The File provider's configure step and its preprocessor guards accept the replacements on a board with
   no SoC or board symbol at all, and key on the replacements only.
 
-With Zephyr's Kconfiglib available (its scripts/kconfig, through ZEPHYR_BASE or CRUX_WORKSPACE), the
-Kconfig tree itself is evaluated as well. pip's `kconfiglib` 14.1.0 cannot read it, because
-`configdefault` is an extension of Zephyr's copy. The Zephyr-level builds of these
-selections are in the Zephyr CI shards (scripts/test-file-rt1060-compile.sh, scripts/test-logging.sh,
+With Zephyr's Kconfiglib available (scripts/kconfig of the tree at ZEPHYR_BASE, CRUX_WORKSPACE/zephyr or
+../zephyr beside this repository), the Kconfig tree itself is evaluated as well. pip's `kconfiglib`
+14.1.0 cannot read it, because `configdefault` is an extension of Zephyr's copy. The Zephyr-level builds
+of these selections are in the Zephyr CI shards (scripts/test-file-rt1060-compile.sh, scripts/test-logging.sh,
 scripts/test-serial.sh, scripts/test-system.sh).
 """
 from pathlib import Path
@@ -248,6 +249,9 @@ class DeprecatedAliasTest(unittest.TestCase):
         self.assertRegex(readiness, r"Deprecated[^|]*CRUX_FILE_FATFS_RT1060")
 
 
+ZEPHYR_TREE_HINT = "set ZEPHYR_BASE or CRUX_WORKSPACE, or put Zephyr in ../zephyr"
+
+
 def load_kconfiglib():
     """Zephyr's Kconfiglib, which a Zephyr build uses, else an installed one, else None."""
     candidates = [Path(os.environ[v]) for v in ("ZEPHYR_BASE",) if os.environ.get(v)]
@@ -268,14 +272,14 @@ def load_kconfiglib():
 def module_kconfig_skip_reason(library):
     """Why this Kconfiglib cannot evaluate zephyr/Kconfig, or None when it can."""
     if library is None:
-        return "Kconfiglib is not available (set ZEPHYR_BASE to a Zephyr tree)"
+        return f"Kconfiglib is not available ({ZEPHYR_TREE_HINT})"
     with tempfile.TemporaryDirectory() as tmp:
         probe = Path(tmp) / "Kconfig"
         probe.write_text("configdefault PROBE\n    default y\nconfig PROBE\n    bool\n")
         try:
             library.Kconfig(str(probe), warn=False)
         except library.KconfigError:
-            return "this Kconfiglib cannot read configdefault, a Zephyr extension (set ZEPHYR_BASE to a Zephyr tree)"
+            return f"this Kconfiglib cannot read configdefault, a Zephyr extension ({ZEPHYR_TREE_HINT})"
     return None
 
 
@@ -289,7 +293,7 @@ def load_module_kconfig(text):
 
     A Zephyr build sets srctree to the Zephyr tree, so zephyr/Kconfig sources Zephyr's log level template
     relative to it. Here srctree is a temporary folder with an empty template: the log levels do not matter
-    to these checks, and the result does not depend on a Zephyr tree. An rsource does not use srctree.
+    to these checks, and the result does not depend on Zephyr's template. An rsource does not use srctree.
     """
     with tempfile.TemporaryDirectory() as tmp:
         template = Path(tmp) / "subsys/logging/Kconfig.template.log_config"

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The File provider on LittleFS over a block device, selected by `CONFIG_CRUX_FILE_LITTLEFS_BLK_DEV`.
 
 Like the other selections on a real medium it is keyed on generic disk and devicetree facts, never on a
