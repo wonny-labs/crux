@@ -36,7 +36,7 @@
 #define READER_ROLE "reader"
 #define READER_PASSWORD "jackdaw wyvern xylophone"
 
-#define AREA "files"
+#define AREA "update"
 #define FILE_NAME "update.bin"
 static const char content[] = "the content of an uploaded file";
 

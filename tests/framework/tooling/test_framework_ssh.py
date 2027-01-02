@@ -250,8 +250,9 @@ class Zone(unittest.TestCase):
         self.assertIn("fs_unlink(reset_path)", removal)
         self.assertIn("relative[0] == '\\0'", removal)
         path = function_body(storage, "static int reset_path_of(")
-        self.assertIn("APP_DIRECTORY", path)
-        self.assertIn("SFTP_DIRECTORY", path)
+        for name in ("STATE_DIRECTORY", "UPDATE_DIRECTORY", "LOG_DIRECTORY", "CRASH_DIRECTORY",
+                     '"app"', '"sftp"', '"logs"', '"crashes"'):
+            self.assertIn(name, path)
         for body in (first, removal, path):
             self.assertNotIn("mkdir", body)
             self.assertNotIn("make_directory", body)

@@ -37,7 +37,7 @@
 #define PASSWORD "quokka vexillum zymurgy"
 #define READER "reader"
 #define READER_PASSWORD "jackdaw wyvern xylophone"
-#define AREA "files"
+#define AREA "update"
 #define UPLOAD "update.bin"
 #define UPLOAD_SIZE (300u * 1024u + 77u)
 #define LOG_STORED "a line of the first start"

@@ -281,7 +281,7 @@ A successful cross-build of a binding shows configuration and linkage only, not 
 | --- | --- | --- |
 | Serial port 0 | Devicetree alias `crux-serial0` | One exclusive owner. A missing, unsupported or known conflicting UART fails the build; pin conflicts are the board composition's ([Serial](serial-contract.md)) |
 | Logging output | `zephyr,log-uart` | Zephyr's deferred logging owns the output. Unsupported UART modes and known Console, Shell, Serial, management and Bluetooth conflicts fail the build, apart from the documented [Console cases](logging-contract.md) |
-| Log files | `CONFIG_CRUX_LOG_FILE` and a File root for them alone; in a framework image File root 5, the directory `logs` | The file log's thread makes every File call ([file log](logging-contract.md#file-log)) |
+| Log files | `CONFIG_CRUX_LOG_FILE` and a File root for them alone; in a framework image File root 5, the directory `log` | The file log's thread makes every File call ([file log](logging-contract.md#file-log)) |
 | Primary network interface | `net_if_get_default()` | Platform composition owns selection and start; Netif only observes ([Networking](networking-contract.md)) |
 | GPIO line 0, I2C controller 0, SPI peripheral 0 | Aliases `crux-gpio0`, `crux-i2c0` and `crux-spi0` | One instance each; I2C and SPI have no deadline or Crux lock. The [GPIO](gpio-contract.md), [I2C](i2c-contract.md) and [SPI](spi-contract.md) contracts list what fails the build |
 | Storage | No target storage binding here | The simulator-only File provider is neither evidence for a target Flash layout nor permission to enable target storage |

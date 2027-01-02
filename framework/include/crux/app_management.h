@@ -51,9 +51,9 @@ extern "C" {
 #define CRUX_APP_PERMISSION_READ "app.read"
 #define CRUX_APP_PERMISSION_WRITE "app.write"
 
-/** @brief Permission to read the file area "files", with CONFIG_CRUX_FRAMEWORK_FILE_AREA. */
+/** @brief Permission to read the file area "update", with CONFIG_CRUX_FRAMEWORK_FILE_AREA. */
 #define CRUX_APP_PERMISSION_FILE_READ "file.read"
-/** @brief Permission to write the file area "files", with CONFIG_CRUX_FRAMEWORK_FILE_AREA. */
+/** @brief Permission to write the file area "update", with CONFIG_CRUX_FRAMEWORK_FILE_AREA. */
 #define CRUX_APP_PERMISSION_FILE_WRITE "file.write"
 /** @brief Permission to read the log files, which hold the names of users and what they did. */
 #define CRUX_APP_PERMISSION_LOG_READ "log.read"

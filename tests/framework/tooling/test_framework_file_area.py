@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Checks of the framework's file area, CRUX_FRAMEWORK_FILE_AREA of framework/Kconfig.
 
-The symbol carries the area "files" of the Crux File service: its start, the binding of its
+The symbol carries the area "update" of the Crux File service: its start, the binding of its
 directory, the file permissions of the roles and its size options. SFTP turns it on, and an image
 without SSH may turn it on alone. The host test test_file_area_start.c runs the start, and the
 native_sim scenario serial_only.file_area runs the area without SSH. What an image with SSH does is

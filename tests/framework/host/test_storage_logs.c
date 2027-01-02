@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
-/* The parts of the file log and of the crash records in the storage step
- * (framework/compose/storage_mount.c) against a fake file system: the root and its byte limit, the
- * question whether the volume holds what the image may write, and the directory that a factory
+/* The directories of the storage step (framework/compose/storage_mount.c) against a fake file
+ * system: their names, the roots and byte limits of the file log and of the crash records, the
+ * question whether the volume holds what the image may write, and the directories that a factory
  * reset empties. How Crux File counts against the limit is for its own tests, and what a real file
  * system answers for the native_sim scenarios. */
 
@@ -132,8 +132,8 @@ crux_file_result_t crux_file_zephyr_bind(const char *root)
 
 crux_file_result_t crux_file_zephyr_bind_root(crux_file_root_t root, const char *path)
 {
-    (void)root;
-    (void)path;
+    bound_root = root;
+    (void)snprintf(bound_path, sizeof bound_path, "%s", path);
     return CRUX_FILE_OK;
 }
 
@@ -160,7 +160,7 @@ static void the_root_has_a_directory_and_a_limit_of_its_own(void)
     volume_of(4096u, 1024u);
     CHECK(crux_framework_storage_port_logs_bind(8u, 65536u) == STORAGE_PORT_OK);
     CHECK(bound_root == STORAGE_PORT_LOGS_ROOT);
-    CHECK(strcmp(bound_path, "/VOL:/logs") == 0);
+    CHECK(strcmp(bound_path, "/VOL:/log") == 0);
     CHECK(bound_limit == (uint64_t)8u * 65536u);
 }
 
@@ -241,7 +241,7 @@ static void a_factory_reset_reaches_the_log_files(void)
 {
     CHECK(crux_framework_storage_port_remove_entry(STORAGE_PORT_LOGS_ROOT, "log-0000000001.log") ==
           STORAGE_PORT_OK);
-    CHECK(strcmp(removed, "/VOL:/logs/log-0000000001.log") == 0);
+    CHECK(strcmp(removed, "/VOL:/log/log-0000000001.log") == 0);
     CHECK(crux_framework_storage_port_remove_entry(STORAGE_PORT_LOGS_ROOT, "") ==
           STORAGE_PORT_ERR_IO);
 }
@@ -261,7 +261,7 @@ static void the_crash_records_have_a_root_of_their_own(void)
     volume_of(4096u, 1024u);
     CHECK(crux_framework_storage_port_crashes_bind(6u, 32768u, 512u) == STORAGE_PORT_OK);
     CHECK(bound_root == STORAGE_PORT_CRASHES_ROOT);
-    CHECK(strcmp(bound_path, "/VOL:/crashes") == 0);
+    CHECK(strcmp(bound_path, "/VOL:/crash") == 0);
     CHECK(bound_limit == (uint64_t)6u * (32768u + 4096u));
     CHECK(crux_framework_crashes_limit() == bound_limit);
     bind_result = CRUX_FILE_ERR_INVALID_STATE;
@@ -274,7 +274,63 @@ static void a_factory_reset_reaches_the_crash_records(void)
 {
     CHECK(crux_framework_storage_port_remove_entry(STORAGE_PORT_CRASHES_ROOT, "crash-1.bin") ==
           STORAGE_PORT_OK);
-    CHECK(strcmp(removed, "/VOL:/crashes/crash-1.bin") == 0);
+    CHECK(strcmp(removed, "/VOL:/crash/crash-1.bin") == 0);
+}
+
+static void the_application_and_the_file_area_have_directories_of_their_own(void)
+{
+    volume_of(4096u, 1024u);
+    CHECK(crux_framework_storage_port_app_bind(65536u) == STORAGE_PORT_OK);
+    CHECK(bound_root == STORAGE_PORT_APP_ROOT);
+    CHECK(strcmp(bound_path, "/VOL:/state") == 0);
+    CHECK(crux_framework_storage_port_files_bind() == STORAGE_PORT_OK);
+    CHECK(bound_root == STORAGE_PORT_FILES_ROOT);
+    CHECK(strcmp(bound_path, "/VOL:/update") == 0);
+}
+
+/* The credential store keeps its directories: a device that is updated finds its accounts. */
+static void the_credential_store_keeps_its_directories(void)
+{
+    volume_of(4096u, 1024u);
+    CHECK(crux_framework_storage_port_store_bind() == STORAGE_PORT_OK);
+    CHECK(bound_root == STORAGE_PORT_STORE_ROOT_B);
+    CHECK(strcmp(bound_path, "/VOL:/secure-b") == 0);
+}
+
+/* Also the directories of an image from before the names changed, which no root has any more. */
+static void a_factory_reset_reaches_each_directory(void)
+{
+    static const struct {
+        int directory;
+        const char *path;
+    } directories[] = {
+        {STORAGE_PORT_APP_ROOT, "/VOL:/state/entry"},
+        {STORAGE_PORT_FILES_ROOT, "/VOL:/update/entry"},
+        {STORAGE_PORT_LOGS_ROOT, "/VOL:/log/entry"},
+        {STORAGE_PORT_CRASHES_ROOT, "/VOL:/crash/entry"},
+        {STORAGE_PORT_OLD_APP, "/VOL:/app/entry"},
+        {STORAGE_PORT_OLD_SFTP, "/VOL:/sftp/entry"},
+        {STORAGE_PORT_OLD_LOGS, "/VOL:/logs/entry"},
+        {STORAGE_PORT_OLD_CRASHES, "/VOL:/crashes/entry"},
+    };
+
+    for (size_t i = 0; i < sizeof directories / sizeof directories[0]; i++) {
+        removed[0] = '\0';
+        CHECK(crux_framework_storage_port_remove_entry(directories[i].directory, "entry") ==
+              STORAGE_PORT_OK);
+        CHECK(strcmp(removed, directories[i].path) == 0);
+        CHECK(crux_framework_storage_port_remove_entry(directories[i].directory, "") ==
+              STORAGE_PORT_ERR_IO);
+    }
+    /* Never the credential store, and no other number. */
+    removed[0] = '\0';
+    CHECK(crux_framework_storage_port_remove_entry(STORAGE_PORT_STORE_ROOT_A, "entry") ==
+          STORAGE_PORT_ERR_IO);
+    CHECK(crux_framework_storage_port_remove_entry(STORAGE_PORT_STORE_ROOT_B, "entry") ==
+          STORAGE_PORT_ERR_IO);
+    CHECK(crux_framework_storage_port_remove_entry(0, "entry") == STORAGE_PORT_ERR_IO);
+    CHECK(crux_framework_storage_port_remove_entry(-1, "entry") == STORAGE_PORT_ERR_IO);
+    CHECK(removed[0] == '\0');
 }
 
 int main(void)
@@ -288,6 +344,9 @@ int main(void)
     a_factory_reset_reaches_the_log_files();
     the_crash_records_have_a_root_of_their_own();
     a_factory_reset_reaches_the_crash_records();
+    the_application_and_the_file_area_have_directories_of_their_own();
+    the_credential_store_keeps_its_directories();
+    a_factory_reset_reaches_each_directory();
     printf("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

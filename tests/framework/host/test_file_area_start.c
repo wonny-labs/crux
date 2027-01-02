@@ -175,7 +175,7 @@ static void check_log_area(void)
 
     const crux_file_area_t *area = &given->areas[1];
 
-    CHECK(strcmp(area->name, "logs") == 0);
+    CHECK(strcmp(area->name, "log") == 0);
     CHECK(area->root == STORAGE_PORT_LOGS_ROOT);
     CHECK(strcmp(area->read_permission, "log.read") == 0);
     CHECK(area->write_permission == NULL);
@@ -199,7 +199,7 @@ static void check_crash_area(void)
 
     const crux_file_area_t *area = &given->areas[2];
 
-    CHECK(strcmp(area->name, "crashes") == 0);
+    CHECK(strcmp(area->name, "crash") == 0);
     CHECK(area->root == STORAGE_PORT_CRASHES_ROOT);
     CHECK(strcmp(area->read_permission, "access.manage") == 0);
     CHECK(area->write_permission == NULL);
@@ -227,7 +227,7 @@ static void check_area(void)
 
     const crux_file_area_t *area = &given->areas[0];
 
-    CHECK(strcmp(area->name, "files") == 0);
+    CHECK(strcmp(area->name, "update") == 0);
     CHECK(area->root == STORAGE_PORT_FILES_ROOT);
     CHECK(strcmp(area->read_permission, "file.read") == 0);
     CHECK(strcmp(area->write_permission, "file.write") == 0);

@@ -780,12 +780,17 @@ class ManagementStorage(unittest.TestCase):
         self.assertNotIn("directory_path", before)
         self.assertNotIn("crux_framework_storage_port_store_bind", before)
         self.assertNotIn("STORE_DIRECTORY", before)
-        self.assertRegex(before, r"snprintf\(path, capacity, \"%s/%s\", volume\(\)->mnt_point, FILES_DIRECTORY\)")
+        # Without Access the step mounts the volume and creates no directory on it.
+        self.assertNotIn("fs_mkdir(", before)
         self.assertTrue(guarded.rstrip().endswith("#endif"))
 
-    def test_the_roots_are_distinct_and_do_not_overlap_the_files_directory(self):
+    def test_the_directories_have_their_fixed_names_and_do_not_overlap(self):
         code = c_code(self.SOURCE)
-        self.assertRegex(code, r'#define FILES_DIRECTORY "files"')
+        self.assertEqual({"STORE_DIRECTORY_A": "secure-a", "STORE_DIRECTORY_B": "secure-b",
+                          "STATE_DIRECTORY": "state", "UPDATE_DIRECTORY": "update",
+                          "LOG_DIRECTORY": "log", "CRASH_DIRECTORY": "crash"},
+                         dict(re.findall(r'#define (\w*DIRECTORY\w*) "([^"]*)"', code)))
+        self.assertNotIn('"files"', code)
         self.assertNotIn('"secure-a/', code)
 
     def test_the_header_says_that_root_a_can_stay_bound_and_that_an_unusable_store_is_fatal(self):

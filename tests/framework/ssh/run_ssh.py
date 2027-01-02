@@ -10,7 +10,7 @@ line and prints READY. This driver then checks, on native_sim only:
 - an OpenSSH password login of the first account runs "help" over the command line;
 - the command "test fault", which this image has on its serial console, does not exist over SSH;
 - OpenSSH sftp uploads a file to the area, lists the area and downloads the file unchanged;
-- OpenSSH sftp downloads the log file of this start from the read-only area "logs", and cannot write there.
+- OpenSSH sftp downloads the log file of this start from the read-only area "log", and cannot write there.
 
 Usage: run_ssh.py BUILD_DIRECTORY (the directory of a west build of this scenario). It uses only the
 standard library and the OpenSSH tools, through the client of tests/zephyr/ssh_provider/openssh_test.py.
@@ -34,8 +34,8 @@ REPOSITORY = HERE.parents[2]
 PORT = 2222
 USER = "operator"
 PASSWORD = "ssh scenario test password"
-AREA = "files"
-LOG_AREA = "logs"
+AREA = "update"
+LOG_AREA = "log"
 BOOT_TIMEOUT_S = 120
 # The file log writes 30 seconds after the first waiting message (docs/logging-contract.md).
 LOG_TIMEOUT_S = 90

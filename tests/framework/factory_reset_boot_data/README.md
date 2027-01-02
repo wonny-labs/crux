@@ -18,10 +18,11 @@ byte on the medium, the other rows through the file system and the credential st
 | Everything else outside the volume's partition | The same disk | Same bytes | Yes |
 | Settings | `CONFIG_SETTINGS_FILE_PATH` and its `.cmp` file | Removed; old bytes can remain | Yes, the settings file |
 | Accounts, with roles, password hashes and SSH user keys | Credential store, both copies | Removed; old bytes can remain | Yes |
-| Application data | `app` | Removed; old bytes can remain | Yes |
-| Files of the file area, such as uploads | `sftp` | Removed; old bytes can remain | Yes |
-| Log files | `logs` | Removed; old bytes can remain | Yes |
-| Crash records | `crashes` | Removed; old bytes can remain | Yes |
+| Application data | `state` | Removed; old bytes can remain | Yes |
+| Files of the file area, such as uploads | `update` | Removed; old bytes can remain | Yes |
+| Log files | `log` | Removed; old bytes can remain | Yes |
+| Crash records | `crash` | Removed; old bytes can remain | Yes |
+| The same data of an older image | `app`, `sftp`, `logs`, `crashes` | Removed; old bytes can remain | Yes |
 | Log lines and crash record in retained memory | RAM | Gone | No: this image has no retained memory |
 | **TLS private key and certificate of the device** | Credential store, both copies | **Kept** | Yes, the key |
 | **SSH host private key** | Credential store, both copies | **Kept** | Yes |

@@ -46,7 +46,7 @@
 
 #define USER "operator"
 #define READER "reader"
-#define AREA "logs"
+#define AREA "log"
 
 /* The known secrets of this test application. None has a meaning outside it. */
 #define FIRST_PASSWORD "log scenario first password"

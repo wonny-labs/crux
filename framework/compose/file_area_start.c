@@ -2,8 +2,8 @@
 
 /*
  * The composition zone of the file area: the one place that starts the Crux File service, with the
- * area "files" that SFTP and the commands of the image read and write through, and the areas that
- * they only read: "logs" with the file log, and "crashes" with the crash records. It implements the
+ * area "update" that SFTP and the commands of the image read and write through, and the areas that
+ * they only read: "log" with the file log, and "crash" with the crash records. It implements the
  * port that framework/src declares (file_area_port.h), and needs only public Crux headers.
  *
  * The service does not tell its caller when it could not list an area, so this file lists the
@@ -37,13 +37,13 @@ _Static_assert(CONFIG_CRUX_FRAMEWORK_SFTP_FILE_MAX_BYTES <=
                "one file of the file area fits in the area");
 
 /* Each area is on its own root. SFTP writes directly, and a managed-only area refuses every SFTP
- * write (Crux docs/sftp-design.md), so the area "files" allows both modes; the partial suffix lets
- * the service remove an upload that never finished. The areas "logs" and "crashes" have no write
+ * write (Crux docs/sftp-design.md), so the area "update" allows both modes; the partial suffix lets
+ * the service remove an upload that never finished. The areas "log" and "crash" have no write
  * permission, so they are read-only. The limits of a read-only area bound nothing here; the file
  * log and the crash record store keep their own. */
 static const crux_file_area_t areas[] = {
     {
-        .name = "files",
+        .name = "update",
         .root = STORAGE_PORT_FILES_ROOT,
         .read_permission = MANAGEMENT_PERMISSION_FILE_READ,
         .write_permission = MANAGEMENT_PERMISSION_FILE_WRITE,
@@ -55,7 +55,7 @@ static const crux_file_area_t areas[] = {
     },
 #ifdef CONFIG_CRUX_FRAMEWORK_LOG_FILE
     {
-        .name = "logs",
+        .name = "log",
         .root = STORAGE_PORT_LOGS_ROOT,
         .read_permission = MANAGEMENT_PERMISSION_LOG_READ,
         .max_file_bytes = (uint64_t)CONFIG_CRUX_LOG_FILE_FILE_BYTES,
@@ -68,7 +68,7 @@ static const crux_file_area_t areas[] = {
     /* A record can hold any data of the thread that failed, passwords and keys included. So it has
      * an area of its own, and not log.read, which a product may give to more roles. */
     {
-        .name = "crashes",
+        .name = "crash",
         .root = STORAGE_PORT_CRASHES_ROOT,
         .read_permission = MANAGEMENT_PERMISSION_ACCESS_MANAGE,
         .max_file_bytes = INT32_MAX,

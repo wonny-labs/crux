@@ -2153,13 +2153,13 @@ void crux_framework_control_planned_reset(void)
      * whose reload has a part for the stops of SSH, the file log and the crash record store and for
      * the end of saving
      * (REBOOT_RELOAD_MS in reboot_zephyr.c); up to ROOT_CLEAR_ENTRIES_MAX removals from each
-     * root and the writes have the 13 s that a Crux Reboot call leaves of REBOOT_CALL_MS. Not
-     * measured; on FatFs each removal lists the directory again from its start, so about a thousand
-     * files can take longer.
-     * A reset that runs longer expires the channel: the watchdog resets the device, the operator
-     * can repeat the factory reset, and that fault reset counts towards safe mode. The reset
-     * follows whatever the result, as Crux's guide asks: the erase leaves the store unusable until
-     * a reset. */
+     * of the eight directories (reset_erase.c) and the writes have the 13 s that a Crux Reboot call
+     * leaves of REBOOT_CALL_MS. Not measured; on FatFs each removal lists the directory again from
+     * its start, so about a thousand files, or fewer in each of several directories, can take
+     * longer. A reset that runs longer expires the channel: the watchdog resets the device, the
+     * operator can repeat the factory reset, and that fault reset counts towards safe mode. The
+     * reset follows whatever the result, as Crux's guide asks: the erase leaves the store unusable
+     * until a reset. */
     if (crux_framework_factory_reset_take()) {
         say_factory_reset(factory_reset());
     }

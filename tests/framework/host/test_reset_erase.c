@@ -23,7 +23,7 @@ static int checks;
         }                                                                                          \
     } while (0)
 
-enum { CALLS = 7 };
+enum { CALLS = 11 };
 
 /* What is on the volume. */
 static struct {
@@ -31,6 +31,11 @@ static struct {
     bool files;
     bool logs;
     bool crashes;
+    /* Left by an image from before the directories got their names of today. */
+    bool old_app;
+    bool old_sftp;
+    bool old_logs;
+    bool old_crashes;
     bool settings;
     bool temporary;
     bool accounts;
@@ -66,6 +71,18 @@ static bool empty(int root)
         break;
     case STORAGE_PORT_CRASHES_ROOT:
         volume.crashes = false;
+        break;
+    case STORAGE_PORT_OLD_APP:
+        volume.old_app = false;
+        break;
+    case STORAGE_PORT_OLD_SFTP:
+        volume.old_sftp = false;
+        break;
+    case STORAGE_PORT_OLD_LOGS:
+        volume.old_logs = false;
+        break;
+    case STORAGE_PORT_OLD_CRASHES:
+        volume.old_crashes = false;
         break;
     default:
         CHECK(false);
@@ -111,15 +128,18 @@ static reset_erase_stop_t erase(unsigned failing, bool whole)
 
 static bool data_left(void)
 {
-    return volume.app || volume.files || volume.logs || volume.crashes || volume.settings ||
+    return volume.app || volume.files || volume.logs || volume.crashes || volume.old_app ||
+           volume.old_sftp || volume.old_logs || volume.old_crashes || volume.settings ||
            volume.temporary;
 }
 
 int main(void)
 {
     static const reset_erase_stop_t stops[CALLS + 1] = {
-        RESET_ERASE_DONE,    RESET_ERASE_APPLICATION, RESET_ERASE_FILE_AREA, RESET_ERASE_LOGS,
-        RESET_ERASE_CRASHES, RESET_ERASE_SETTINGS,    RESET_ERASE_SETTINGS,  RESET_ERASE_ACCOUNTS};
+        RESET_ERASE_DONE,      RESET_ERASE_APPLICATION, RESET_ERASE_APPLICATION,
+        RESET_ERASE_FILE_AREA, RESET_ERASE_FILE_AREA,   RESET_ERASE_LOGS,
+        RESET_ERASE_LOGS,      RESET_ERASE_CRASHES,     RESET_ERASE_CRASHES,
+        RESET_ERASE_SETTINGS,  RESET_ERASE_SETTINGS,    RESET_ERASE_ACCOUNTS};
 
     /* Everything but the identity goes. */
     CHECK(erase(0u, false) == RESET_ERASE_DONE);

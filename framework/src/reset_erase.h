@@ -17,10 +17,10 @@
 /* Where the erase stopped. */
 typedef enum {
     RESET_ERASE_DONE = 0,
-    RESET_ERASE_APPLICATION, /* the directory "app" */
-    RESET_ERASE_FILE_AREA,   /* the directory "sftp" */
-    RESET_ERASE_LOGS,        /* the directory "logs" */
-    RESET_ERASE_CRASHES,     /* the directory "crashes" */
+    RESET_ERASE_APPLICATION, /* the directory "state", or "app", its old name */
+    RESET_ERASE_FILE_AREA,   /* the directory "update", or "sftp", its old name */
+    RESET_ERASE_LOGS,        /* the directory "log", or "logs", its old name */
+    RESET_ERASE_CRASHES,     /* the directory "crash", or "crashes", its old name */
     RESET_ERASE_SETTINGS,    /* the settings file and its temporary file */
     RESET_ERASE_ACCOUNTS,    /* the accounts, or the whole credential store */
 } reset_erase_stop_t;
