@@ -28,7 +28,7 @@ are the reference when this page and a commit disagree. Terms such as
 - The application interface (descriptor, channels, status items, parameters, data root, operator stop and start) is
   in the module at the lowest stability tier, where [ADR-0032](../decisions/0032-one-repository-for-crux-and-its-framework.md#decisions)
   M4 F5 keeps it until a product has validated it on a board ([component readiness](../component-readiness.md#readiness-table)
-  names the tier); no framework header carries a `Status:` line yet. A fixture
+  names the tier). A fixture
   application exercises it in `native_sim` scenarios only, and no product uses it yet.
 - The application template (`templates/product/`) is a folder that a product team copies once. A copy builds and runs on
   `native_sim` and builds for the board in the nightly checks. Its `wolf_ssh` configuration with `development.conf` ran on
