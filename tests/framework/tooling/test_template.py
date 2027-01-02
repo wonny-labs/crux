@@ -172,9 +172,9 @@ class Application(unittest.TestCase):
         source = code(APP / "src" / "app.c")
         self.assertIn('product_log("init")', source)
         self.assertIn('product_log("start")', source)
-        # A declared tag prints as the source app.<tag>, an undeclared one as text after crux_logging.
+        # A declared tag prints as the source app.<tag>, an undeclared one as text after app.other.
         self.assertRegex(f"[00:00:01.000,000] <inf> app.{tag}: init", config["regex"][0])
-        self.assertNotRegex(f"[00:00:01.000,000] <inf> crux_logging: {tag}: init", config["regex"][0])
+        self.assertNotRegex(f"[00:00:01.000,000] <inf> app.other: {tag}: init", config["regex"][0])
 
 
 class LogSources(unittest.TestCase):

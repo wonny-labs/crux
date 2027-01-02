@@ -81,7 +81,7 @@ Linux. The backend and the thread are in `ports/zephyr/`. The TLS connection is 
 
 ## Product log sources
 
-A line that a product writes with `crux_log_write()` prints under `crux_logging` with its tag in the text, so a reader
+A line that a product writes with `crux_log_write()` prints under `app.other` with its tag in the text, so a reader
 cannot tell the parts of a product apart by their source. A product can declare its tags as Zephyr log sources. The
 [contract](../logging-contract.md#product-log-sources) says how; this section gives the reasons.
 
@@ -92,3 +92,4 @@ cannot tell the parts of a product apart by their source. A product can declare 
 | Crux's own tags are records of the same section | One lookup, and the linker refuses a product's record with the name of a Crux source | A table that is searched first: a product's declaration of a Crux tag would have no effect, without an error | Project-specific |
 | The tag is the name in the macro | A second declaration of a tag is a second definition of one symbol, so the build fails | A name and a separate tag text: the build cannot compare texts across files, so a double tag shows only at start | Project-specific, as `CRUX_CLI_MODULE()` |
 | The prefix `app` | It keeps a product's sources apart from `crux.` and from Zephyr's modules | A prefix that the product chooses: another name to keep unique | Project-specific |
+| A tag without a declaration prints as `app.other: <tag>: text` | The line still prints, and the reader sees that it comes from the application and from which part. Every output reads the name of a source from a constant table of the build, so a tag that is known only at run time cannot be a name there | `app.<tag>` for it too: it needs a custom formatter in every output, or records that are added to Zephyr's section at run time, which Zephyr does not support. The name `app`: it clashes with the common `LOG_MODULE_REGISTER(app)` | Standard: an instance with `LOG_LEVEL_SET()`, Zephyr v4.5.0 "Logging in a module instance"; the names come from `log_source_name_get()` in `subsys/logging/log_mgmt.c`. The name `other` is project-specific |

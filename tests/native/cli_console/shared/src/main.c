@@ -233,7 +233,7 @@ ZTEST(cli_console_shared, test_02_a_log_line_at_a_prompt_redraws_the_typed_text)
     settle();
     zassert_equal(crux_log_write(CRUX_LOG_INFO, "shared", "while typing"), CRUX_OK);
     expect(CLEAR);
-    expect("shared: while typing\r\n");
+    expect("app.other: shared: while typing\r\n");
     expect("login: adm");
     type("\r");
     expect("password: ");

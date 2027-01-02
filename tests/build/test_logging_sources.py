@@ -4,8 +4,10 @@
 
 components/logging/ports/zephyr/logging_zephyr.c lists Crux's own tags in CRUX_LOG_SOURCES and
 prints each one as the Zephyr source crux.<area> (docs/logging-contract.md). A tag that is not in
-the list still logs, under the crux_logging source. This test keeps the list equal to the tags
-passed to crux_log_write in framework/, components/ and zephyr/, so that it cannot drift unnoticed.
+the list still logs, under the source app.other with the tag in the text. This test keeps the list
+equal to the tags passed to crux_log_write in framework/, components/ and zephyr/, so that it cannot
+drift unnoticed and no line of Crux's own prints as app.other. It also keeps the name crux_logging,
+which tells a reader nothing, out of the log sources.
 """
 from pathlib import Path
 import re
@@ -28,6 +30,9 @@ START = re.compile(r"\bcrux_log_write\s*\(")
 CALL = re.compile(r"crux_log_write\s*\(\s*[^,()]+,\s*([^,()]+?)\s*,")
 DEFINE = re.compile(r'^\s*#\s*define\s+([A-Za-z_][A-Za-z0-9_]*)\s+"([^"]*)"\s*$', re.MULTILINE)
 LITERAL = re.compile(r'^"([^"]*)"$')
+COMMENT = re.compile(r"/\*.*?\*/|//[^\n]*", re.DOTALL)
+# Every folder with C code that can be in an image of a product.
+IMAGE_CODE = (*CALLERS, REPO / "samples", REPO / "templates")
 
 
 def sources():
@@ -125,6 +130,26 @@ class LoggingSourcesTest(unittest.TestCase):
         self.assertIsNotNone(source)
         self.assertEqual({tag: f"crux.{area}" for listed, area in sources() if listed == tag},
                          {tag: source})
+
+
+class UndeclaredTagTest(unittest.TestCase):
+    """What a tag without a source of its own prints as. tests/logging/zephyr runs it on native_sim."""
+
+    def test_it_prints_under_app_other_with_the_tag_in_the_text(self):
+        port = COMMENT.sub("", PORT.read_text())
+        # The empty tag, which crux_log_write() refuses: no tag finds this record, so "other" stays in the text too.
+        self.assertIn('CRUX_LOG_SOURCE_RECORD(crux_log_source_other, "", app, other);', port)
+        for level in ("ERR", "WRN", "INF", "DBG"):
+            with self.subTest(level=level):
+                self.assertIn(f'LOG_INST_{level}(crux_log_source_other.instance, "%s: %s", tag, text);', port)
+
+    def test_no_code_of_an_image_names_a_source_crux_logging(self):
+        """A source gets its name from a C token or string, so neither may be in the code. CMake targets may."""
+        named = [path.relative_to(REPO).as_posix()
+                 for folder in IMAGE_CODE for path in sorted(folder.rglob("*"))
+                 if path.suffix in SUFFIXES and path.is_file()
+                 and re.search(r"\bcrux_logging\b", COMMENT.sub("", path.read_text(errors="replace")))]
+        self.assertEqual([], named)
 
 
 class QueueBuild(unittest.TestCase):

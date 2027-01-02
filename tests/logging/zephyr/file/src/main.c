@@ -277,7 +277,7 @@ ZTEST(log_file, test_b_a_line_has_the_time_level_and_source_of_its_message)
     LOG_WRN("answer %d", 42);
     (void)k_msleep(20);
     zassert_equal(crux_log_write(CRUX_LOG_ERROR, "time", "from Crux"), CRUX_OK);
-    zassert_equal(crux_log_write(CRUX_LOG_INFO, "other", "from a product"), CRUX_OK);
+    zassert_equal(crux_log_write(CRUX_LOG_INFO, "my-tag", "from a product"), CRUX_OK);
     zassert_equal(crux_log_write(CRUX_LOG_INFO, "abcdefghijklmnopqrstuvwx", "declared"), CRUX_OK);
     LOG_PRINTK("printed %s\n", "text");
     LOG_PRINTK("\n");
@@ -287,7 +287,7 @@ ZTEST(log_file, test_b_a_line_has_the_time_level_and_source_of_its_message)
 
     zassert_true(wrote(" wrn log_file_test: answer 42\n"), "%s", content);
     zassert_true(wrote(" err crux.time: from Crux\n"), "%s", content);
-    zassert_true(wrote(" inf crux_logging: other: from a product\n"), "%s", content);
+    zassert_true(wrote(" inf app.other: my-tag: from a product\n"), "%s", content);
     zassert_true(wrote(" inf app.abcdefghijklmnopqrstuvwx: declared\n"), "%s", content);
     zassert_true(wrote(" inf printk: printed text\n"), "%s", content);
     zassert_false(wrote(" inf printk: \n"), "%s", content);

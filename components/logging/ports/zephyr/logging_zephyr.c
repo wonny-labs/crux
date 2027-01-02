@@ -6,8 +6,7 @@
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
 
-/* A tag without a source of its own prints under this one as "tag: text". */
-LOG_MODULE_REGISTER(crux_logging, LOG_LEVEL_DBG);
+LOG_LEVEL_SET(LOG_LEVEL_DBG);
 
 /* Crux's own tags, each printed as the instance source crux.<area> (docs/logging-contract.md).
  * tests/build/test_logging_sources.py keeps the list equal to the tags that Crux writes. */
@@ -27,7 +26,12 @@ LOG_MODULE_REGISTER(crux_logging, LOG_LEVEL_DBG);
     CRUX_LOG_SOURCE_RECORD(crux_log_source_##area, tag, crux, area);
 CRUX_LOG_SOURCES(CRUX_LOG_SOURCE_REGISTER)
 
-/* Crux's sources and those that a product declares are in one section (log_source.ld), and the
+/* A tag without a source of its own prints under this one, app.other, as "tag: text". Its own tag
+ * is empty, which crux_log_write() refuses, so no tag finds this record. As a record it also makes
+ * the linker refuse a product that declares the tag other. */
+CRUX_LOG_SOURCE_RECORD(crux_log_source_other, "", app, other);
+
+/* These sources and those that a product declares are in one section (log_source.ld), and the
  * linker lets no two of them have one name. So a tag has at most one source. */
 static const crux_log_source_t *source_of(const char *tag)
 {
@@ -58,28 +62,28 @@ crux_status_t crux_log_impl_write(crux_log_level_t level, const char *tag, const
         if (source != NULL) {
             LOG_INST_ERR(source->instance, "%s", text);
         } else {
-            LOG_ERR("%s: %s", tag, text);
+            LOG_INST_ERR(crux_log_source_other.instance, "%s: %s", tag, text);
         }
         break;
     case CRUX_LOG_WARN:
         if (source != NULL) {
             LOG_INST_WRN(source->instance, "%s", text);
         } else {
-            LOG_WRN("%s: %s", tag, text);
+            LOG_INST_WRN(crux_log_source_other.instance, "%s: %s", tag, text);
         }
         break;
     case CRUX_LOG_INFO:
         if (source != NULL) {
             LOG_INST_INF(source->instance, "%s", text);
         } else {
-            LOG_INF("%s: %s", tag, text);
+            LOG_INST_INF(crux_log_source_other.instance, "%s: %s", tag, text);
         }
         break;
     case CRUX_LOG_DEBUG:
         if (source != NULL) {
             LOG_INST_DBG(source->instance, "%s", text);
         } else {
-            LOG_DBG("%s: %s", tag, text);
+            LOG_INST_DBG(crux_log_source_other.instance, "%s: %s", tag, text);
         }
         break;
     default:

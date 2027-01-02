@@ -34,7 +34,7 @@ Crux has two starting points for a product: this application template, and the [
 | `app/development.conf` | Options for development images only, added with `-DEXTRA_CONF_FILE=development.conf`: the serial command `test fault`. Never for a release |
 | `app/sysbuild.conf`, `app/sysbuild/mcuboot.conf`, `.overlay` | The [signed build](#build-a-signed-image) with MCUboot on the reference board, read only by `west build --sysbuild` |
 | `app/testcase.yaml` | The first test, a starting point for the product's own: Twister runs the application on `native_sim` and checks that `init` and `start` ran |
-| `logging/log_sources.c` | The [log sources](https://github.com/wonny-labs/crux/blob/main/docs/logging-contract.md#product-log-sources) of the product's log tags, such as `app.product`. Add a line for each new tag |
+| `logging/log_sources.c` | The [log sources](https://github.com/wonny-labs/crux/blob/main/docs/logging-contract.md#product-log-sources) of the product's log tags, such as `app.product`. Add a line for each new tag: one without a line prints under `app.other`. They are part of the repository's Zephyr module, so a build outside its west workspace names the repository with `-DZEPHYR_EXTRA_MODULES=<path>` |
 | `check_domain_includes.py` | The include check of the whole product repository (`--product`), described in [Check the whole product repository](#check-the-whole-product-repository) |
 | `RELEASE.md` | A [release record](RELEASE.md) to copy for each release: dependency inventory, routes for modified upstreams, vendor kits, build environment, support period, release steps, bundle contents, revision and checks |
 | `.gitignore` | Keeps `build/` out of the source tree that the build record hashes |

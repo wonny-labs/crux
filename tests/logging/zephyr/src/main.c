@@ -7,6 +7,7 @@
 #include <zephyr/drivers/serial/uart_emul.h>
 #include <zephyr/irq_offload.h>
 #include <zephyr/kernel.h>
+#include <zephyr/logging/log_ctrl.h>
 #include <zephyr/ztest.h>
 
 static const struct device *const uart = DEVICE_DT_GET(DT_NODELABEL(logging_test));
@@ -77,11 +78,11 @@ ZTEST(logging, test_native_copy_filter_and_loss)
         zassert_equal(crux_log_write(CRUX_LOG_INFO, "burst", "overflow payload retaining oldest"),
                       CRUX_OK);
     k_thread_resume(worker);
-    wait_for("<inf> crux_logging: mutable: original 100% %s");
-    wait_for("<err> crux_logging: levels: error-record");
-    wait_for("<wrn> crux_logging: levels: warn-record");
+    wait_for("<inf> app.other: mutable: original 100% %s");
+    wait_for("<err> app.other: levels: error-record");
+    wait_for("<wrn> app.other: levels: warn-record");
     /* Zephyr v4.5.0 joins the module and the function name with '.' (log_output.c ids_print). */
-    wait_for("<dbg> crux_logging.crux_log_impl_write: levels: debug-record");
+    wait_for("<dbg> app.other.crux_log_impl_write: levels: debug-record");
     wait_for("messages dropped");
     zassert_false(contains("hidden-record"));
     zassert_false(contains("xxxxxxxx"));
@@ -105,7 +106,7 @@ static bool line_has(const char *first, const char *second)
     return found;
 }
 /* Crux's own tags print as their own source, crux.<area>, and the tag is not repeated in the
- * text. The text is copied before return on this path too. Other tags keep crux_logging. */
+ * text. The text is copied before return on this path too. Other tags print under app.other. */
 ZTEST(logging, test_crux_tags_print_as_their_own_source)
 {
     zassert_equal(crux_log_set_level(CRUX_LOG_DEBUG), CRUX_OK);
@@ -126,10 +127,10 @@ ZTEST(logging, test_crux_tags_print_as_their_own_source)
     /* A DEBUG line has a function name after the source; it is internal, so check the source. */
     wait_for("source-debug");
     zassert_true(line_has("<dbg> crux.time.", "source-debug"));
-    wait_for("<inf> crux_logging: timer: not-a-crux-tag");
-    zassert_false(contains("crux_logging: framework:"));
-    zassert_false(contains("crux_logging: crux.security:"));
-    zassert_false(contains("crux_logging: time:"));
+    wait_for("<inf> app.other: timer: not-a-crux-tag");
+    zassert_false(contains("app.other: framework:"));
+    zassert_false(contains("app.other: crux.security:"));
+    zassert_false(contains("app.other: time:"));
     zassert_false(contains("yyyyyyyy"));
 }
 /* Tags that src/sources.c and src/sources.cpp declare print as app.<tag>, without the tag in the
@@ -149,17 +150,36 @@ ZTEST(logging, test_declared_tags_print_as_their_own_source)
     zassert_equal(crux_log_write(CRUX_LOG_DEBUG, "valve", "declared-debug"), CRUX_OK);
     zassert_equal(crux_log_write(CRUX_LOG_INFO, "valves", "undeclared-longer"), CRUX_OK);
     zassert_equal(crux_log_write(CRUX_LOG_INFO, "app.valve", "undeclared-source"), CRUX_OK);
+    zassert_equal(crux_log_write(CRUX_LOG_INFO, "other", "the-tag-other"), CRUX_OK);
     k_thread_resume(worker);
     wait_for("<inf> app.valve: declared-copy 100% %s");
     wait_for("<wrn> app.pump: declared-in-cpp");
     wait_for("<err> app.abcdefghijklmnopqrstuvwx: declared-longest");
     wait_for("declared-debug");
     zassert_true(line_has("<dbg> app.valve.", "declared-debug"));
-    wait_for("<inf> crux_logging: valves: undeclared-longer");
-    wait_for("<inf> crux_logging: app.valve: undeclared-source");
-    zassert_false(contains("crux_logging: valve:"));
-    zassert_false(contains("crux_logging: pump:"));
+    wait_for("<inf> app.other: valves: undeclared-longer");
+    wait_for("<inf> app.other: app.valve: undeclared-source");
+    /* The name of the source itself is an undeclared tag like any other. */
+    wait_for("<inf> app.other: other: the-tag-other");
+    zassert_false(contains("app.other: valve:"));
+    zassert_false(contains("app.other: pump:"));
     zassert_false(contains("zzzzzzzz"));
+}
+/* Every name that this image can print as a source. The name crux_logging tells a reader nothing. A
+ * module app of the product (src/sources.c) and the source app.other are two sources. */
+ZTEST(logging, test_no_source_is_named_crux_logging)
+{
+    unsigned app = 0;
+    unsigned other = 0;
+    for (uint32_t i = 0; i < log_src_cnt_get(Z_LOG_LOCAL_DOMAIN_ID); ++i) {
+        const char *name = log_source_name_get(Z_LOG_LOCAL_DOMAIN_ID, i);
+        zassert_not_null(name);
+        zassert_is_null(strstr(name, "crux_logging"), "%s", name);
+        app += strcmp(name, "app") == 0 ? 1 : 0;
+        other += strcmp(name, "app.other") == 0 ? 1 : 0;
+    }
+    zassert_equal(app, 1);
+    zassert_equal(other, 1);
 }
 ZTEST_SUITE(logging, NULL, setup, NULL, NULL, NULL);
 

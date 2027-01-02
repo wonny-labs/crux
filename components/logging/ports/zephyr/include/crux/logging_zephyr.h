@@ -47,8 +47,9 @@ typedef struct {
  * or of a library that a Zephyr module declares: from another library the linker can leave the
  * record out, and the tag then prints as if it were not declared.
  *
- * The build fails for a tag that is declared twice, in C or C++, and for one that names a source of
- * Crux's own, such as network. The records are constant, and no call is needed at start.
+ * The build fails for a tag that is declared twice, in C or C++, for one that names a source of
+ * Crux's own, such as network, and for other: app.other is the source of the undeclared tags. The
+ * records are constant, and no call is needed at start.
  *
  * @param name The tag, not quoted: 1 to CRUX_LOG_TAG_MAX characters of [A-Za-z0-9_], and not the
  *        name of a macro.

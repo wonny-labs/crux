@@ -19,5 +19,5 @@ tests:
       type: multi_line
       ordered: true
       regex:
-        - "<inf> crux_logging: pty: record on the native UART"
+        - "<inf> app\\.other: pty: record on the native UART"
         - "printk after the record"

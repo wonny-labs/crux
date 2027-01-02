@@ -194,6 +194,7 @@ ZTEST(syslog, test_b_a_message_has_its_level_and_source)
     LOG_WRN("b warning %d", 5);
     zassert_equal(crux_log_write(CRUX_LOG_INFO, "network", "b native"), CRUX_OK);
     zassert_equal(crux_log_write(CRUX_LOG_INFO, "abcdefghijklmnopqrstuvwx", "b declared"), CRUX_OK);
+    zassert_equal(crux_log_write(CRUX_LOG_INFO, "my-tag", "b undeclared"), CRUX_OK);
     LOG_RAW("b raw\n");
     zassert_true(comes("b raw"));
     zassert_true(has("<131>1 - 192.0.2.17 syslog_test - - "));
@@ -202,6 +203,8 @@ ZTEST(syslog, test_b_a_message_has_its_level_and_source)
     zassert_true(has("<134>1 - 192.0.2.17 crux.network - - "));
     zassert_true(has("<134>1 - 192.0.2.17 app.abcdefghijklmnopqrstuvwx - - "));
     zassert_true(has("] b declared"));
+    zassert_true(has("<134>1 - 192.0.2.17 app.other - - "));
+    zassert_true(has("] my-tag: b undeclared"));
     zassert_true(has("<134>1 - 192.0.2.17 printk - - "));
 }
 

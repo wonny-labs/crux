@@ -161,8 +161,8 @@ class RunStep(unittest.TestCase):
                 self.assertEqual(1, self.fakes.run("run").returncode)
 
     def test_lines_without_the_log_source_of_the_product_fail(self):
-        # The tag product is not declared: its lines print under the module of Crux Logging.
-        self.fakes.image(["<inf> crux_logging: product: init", "<inf> crux_logging: product: start"])
+        # The tag product is not declared: its lines print under the source app.other.
+        self.fakes.image(["<inf> app.other: product: init", "<inf> app.other: product: start"])
         self.assertEqual(1, self.fakes.run("run").returncode)
 
     def test_an_image_that_fails_fails(self):
