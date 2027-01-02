@@ -204,7 +204,8 @@ class StaticAnalysisSection(unittest.TestCase):
         # fake and Crux's file.c, which the first of them builds, added seven.
         # alarm_reset.c and its test added two.
         # The five portable sources of the reset record and the reset input, with a test of each, added ten.
-        self.assertEqual(116, len(analysed))
+        # product_roles.c and its test added two.
+        self.assertEqual(118, len(analysed))
         # access_start.c, the scenarios serial_only and identity_required and their variants
         # status_refused, store_unusable and certificate_unread added six; ssh_start.c and the
         # source of the scenario ssh added two.
@@ -224,15 +225,16 @@ class StaticAnalysisSection(unittest.TestCase):
         # The scenario alarm_reset added one.
         # The scenario factory_reset_boot_data added one.
         # reset_zephyr.c and the two sources of the scenario reset_input added three.
-        self.assertEqual(64, len(missing))
+        # The role of the scenarios and the eight sources of the scenario roles added nine.
+        self.assertEqual(73, len(missing))
         self.assertIn("clang-tidy 18", body)
         for family in ("bugprone", "clang-analyzer", "performance", "portability"):
             self.assertIn(f"`{family}`", body)
         self.assertIn("warnings are errors", body)
-        self.assertIn("the 116 sources", body)
+        self.assertIn("the 118 sources", body)
         self.assertIn("`scripts/framework/analyze_host.py`", body)
-        self.assertIn("did not analyse, 64:", body)
-        self.assertIn("of the 64 sources above", body)
+        self.assertIn("did not analyse, 73:", body)
+        self.assertIn("of the 73 sources above", body)
         # Criterion 41, delivery stage 3: the Zephyr sources from the native_sim compile database.
         self.assertIn("`scripts/framework/analyze_zephyr.py`", body)
         self.assertIn("`static-analysis-zephyr`", body)
@@ -245,15 +247,15 @@ class StaticAnalysisSection(unittest.TestCase):
         body = flat(section())
         # By path: the template's main() and the base image's main() share the basename main.c.
         paths = [path.relative_to(ROOT).as_posix() for path in not_analysed()]
-        self.assertEqual(64, len(paths))
+        self.assertEqual(73, len(paths))
         flagged = product_sources_with_warning_flags()
         # The base image, in the fixture folder, and the starter image are product sources.
         fixtures = ("tests/framework/fixture/image/", "templates/product/app/")
         scenario_paths = {p for p in paths if p.startswith("tests/") and not p.startswith(fixtures)}
         scenario = {pathlib.PurePosixPath(p).name for p in scenario_paths}
         product = {pathlib.PurePosixPath(p).name for p in set(paths) - scenario_paths}
-        self.assertEqual(47, len(scenario_paths))
-        self.assertEqual(47, len(scenario), "a basename of a scenario source is not unique")
+        self.assertEqual(56, len(scenario_paths))
+        self.assertEqual(56, len(scenario), "a basename of a scenario source is not unique")
         self.assertEqual(17, len(set(paths) - scenario_paths))
         # Each product source is built with the flags by the CMake files that name them.
         self.assertEqual(product, product & flagged, sorted(product - flagged))
@@ -266,9 +268,9 @@ class StaticAnalysisSection(unittest.TestCase):
         for path in scenario_cmake_files():
             self.assertNotRegex(path.read_text(), r"target_compile_options\(app", path.name)
         # The text says exactly that.
-        self.assertIn("17 of those 64 are product sources", body)
+        self.assertIn("17 of those 73 are product sources", body)
         self.assertIn("`-Wall -Wextra -Werror`", body)
-        self.assertIn("The other 47 are the `native_sim` scenario sources", body)
+        self.assertIn("The other 56 are the `native_sim` scenario sources", body)
         self.assertIn("not on the scenario source", body)
         self.assertNotIn("Those 16 sources get compiler warnings only", body)
         self.assertNotRegex(body, r"(?i)twister")

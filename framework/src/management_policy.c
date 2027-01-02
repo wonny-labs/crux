@@ -63,21 +63,22 @@ bool crux_framework_mgmt_address_valid(const char *text)
 #define ACCESS_PERMISSION_LENGTH_MAX 63u
 
 static const char *const administrator_permissions[] = {
-    MANAGEMENT_PERMISSION_ACCESS_MANAGE,
-    MANAGEMENT_PERMISSION_STATUS_READ,
-    MANAGEMENT_PERMISSION_CONFIG_SAVE,
-    MANAGEMENT_PERMISSION_SYSTEM_REBOOT,
+    MANAGEMENT_PERMISSION_ACCESS_MANAGE,  MANAGEMENT_PERMISSION_STATUS_READ,
+    MANAGEMENT_PERMISSION_CONFIG_SAVE,    MANAGEMENT_PERMISSION_SYSTEM_REBOOT,
+    MANAGEMENT_PERMISSION_EVENTS_READ,    MANAGEMENT_PERMISSION_NETWORK_READ,
+    MANAGEMENT_PERMISSION_NETWORK_WRITE,  MANAGEMENT_PERMISSION_TLS_MANAGE,
+    MANAGEMENT_PERMISSION_UPDATE_INSTALL, MANAGEMENT_PERMISSION_UPDATE_READ,
+    MANAGEMENT_PERMISSION_APP_READ,       MANAGEMENT_PERMISSION_APP_WRITE,
+    MANAGEMENT_PERMISSION_FILE_READ,      MANAGEMENT_PERMISSION_FILE_WRITE,
+    MANAGEMENT_PERMISSION_LOG_READ,
 };
-
-static const char *const read_only_permissions[] = {
-    MANAGEMENT_PERMISSION_STATUS_READ,
-};
+#define ADMINISTRATOR_PERMISSIONS                                                                  \
+    (sizeof administrator_permissions / sizeof administrator_permissions[0])
+_Static_assert(ADMINISTRATOR_PERMISSIONS == MANAGEMENT_PUBLISHED_PERMISSIONS,
+               "the administrator holds every published permission");
 
 static const management_role_t roles[] = {
-    {MANAGEMENT_ROLE_ADMINISTRATOR, administrator_permissions,
-     sizeof administrator_permissions / sizeof administrator_permissions[0]},
-    {MANAGEMENT_ROLE_READ_ONLY, read_only_permissions,
-     sizeof read_only_permissions / sizeof read_only_permissions[0]},
+    {MANAGEMENT_ROLE_ADMINISTRATOR, administrator_permissions, ADMINISTRATOR_PERMISSIONS},
 };
 
 static const management_policy_t policy = {
@@ -175,69 +176,6 @@ bool crux_framework_mgmt_role_holds(const management_role_t *role, const char *p
         }
     }
     return false;
-}
-
-size_t crux_framework_mgmt_grants_for(const management_role_t *role,
-                                      const management_grant_t *grants, size_t grant_count,
-                                      const char **added)
-{
-    size_t count = 0u;
-
-    if (grants == NULL || added == NULL) {
-        return 0u;
-    }
-    for (size_t index = 0; index < grant_count; index++) {
-        if (crux_framework_mgmt_role_holds(role, grants[index].holding)) {
-            added[count] = grants[index].added;
-            count++;
-        }
-    }
-    return count;
-}
-
-static bool named_earlier(const char *const *names, size_t before, const char *name)
-{
-    for (size_t index = 0; index < before; index++) {
-        if (names[index] != NULL && text_equal(names[index], name)) {
-            return true;
-        }
-    }
-    return false;
-}
-
-bool crux_framework_mgmt_role_with(const management_role_t *role, const char *const *added,
-                                   size_t added_count, const char **list, size_t capacity,
-                                   size_t *count)
-{
-    if (role == NULL || added == NULL || list == NULL || count == NULL ||
-        (role->permission_count > 0u && role->permissions == NULL) ||
-        role->permission_count > capacity) {
-        return false;
-    }
-    size_t total = role->permission_count;
-
-    for (size_t index = 0; index < added_count; index++) {
-        if (added[index] == NULL || crux_framework_mgmt_role_holds(role, added[index]) ||
-            named_earlier(added, index, added[index])) {
-            continue;
-        }
-        if (total == capacity) {
-            return false;
-        }
-        total++;
-    }
-    total = 0u;
-    for (size_t index = 0; index < role->permission_count; index++) {
-        list[total++] = role->permissions[index];
-    }
-    for (size_t index = 0; index < added_count; index++) {
-        if (added[index] != NULL && !crux_framework_mgmt_role_holds(role, added[index]) &&
-            !named_earlier(added, index, added[index])) {
-            list[total++] = added[index];
-        }
-    }
-    *count = total;
-    return true;
 }
 
 bool crux_framework_mgmt_policy_valid(const management_policy_t *candidate)

@@ -17,12 +17,6 @@
 
 #define LOG_TAG "network"
 
-const management_grant_t crux_framework_network_grants[NETWORK_SETTINGS_GRANTS] = {
-    {MANAGEMENT_PERMISSION_STATUS_READ, CRUX_NETWORK_SETTINGS_PERMISSION_READ},
-    {MANAGEMENT_PERMISSION_ACCESS_MANAGE, CRUX_NETWORK_SETTINGS_PERMISSION_READ},
-    {MANAGEMENT_PERMISSION_ACCESS_MANAGE, CRUX_NETWORK_SETTINGS_PERMISSION_WRITE},
-};
-
 /* Written on the start function's thread; the supervisor reads the health on its own thread and
  * Crux Reboot asks for the worker on the framework's reboot thread. */
 static atomic_int health;

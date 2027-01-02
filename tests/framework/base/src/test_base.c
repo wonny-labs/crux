@@ -26,7 +26,7 @@
  * command that the session may run, must name exactly the commands of the list, and the
  * administrator holds every permission that a framework command names
  * (tests/framework/tooling/test_framework_cli.py). Criterion 34 (permission part): an account of
- * the read-only role, which the test makes through Crux Access itself and not with the
+ * the role reader, which the test makes through Crux Access itself and not with the
  * `account create` command, sees in help only the commands its role permits, every other
  * registered command is refused as unknown with the volume unchanged, and the one web route whose
  * access class names a permission (POST /api/v1/config/save, config.save) answers 403.
@@ -87,13 +87,12 @@ static const char *const serial_commands[] = {
 };
 #define SERIAL_COMMAND_COUNT (sizeof serial_commands / sizeof serial_commands[0])
 
-/* The account of the read-only role (framework/src/management_policy.c), which holds status.read
- * only. */
+/* The account of the role reader (../common/reader_role.c), which reads and changes nothing. */
 #define READER "reader"
 #define READER_PASSWORD "base image reader password"
-#define READER_ROLE "read-only"
+#define READER_ROLE "reader"
 
-/* The commands of the list that the read-only role may run: Crux's session-only commands and the
+/* The commands of the list that the role reader may run: Crux's session-only commands and the
  * commands that name status.read. test_15 compares the list with the reader's help, and
  * tests/framework/tooling/test_framework_cli.py derives it from the framework's table and the role.
  */
@@ -694,7 +693,7 @@ ZTEST(base, test_14_no_command_runs_without_a_login_after_the_first_account)
     console_expect("login: ", false);
 }
 
-/* Criterion 34, permission part of the serial commands: an account of the read-only role sees in
+/* Criterion 34, permission part of the serial commands: an account of the role reader sees in
  * help only the commands its role permits; every other registered command, typed in its session, is
  * refused as unknown, and the volume and the log show that none ran. The account is made through
  * Crux Access in the administrator's name, as the application and storage scenarios make theirs,
@@ -752,7 +751,7 @@ ZTEST(base, test_15_a_read_only_session_cannot_run_the_other_commands)
 }
 
 /* Criterion 34, permission part of the web routes: the one route of this image whose access class
- * names a permission, the configuration save (config.save), refuses a session of the read-only role
+ * names a permission, the configuration save (config.save), refuses a session of the role reader
  * with 403 permission_denied. Origin and the XSRF token are those of the session, so the refusal is
  * the permission's and not the CSRF check's. */
 ZTEST(base, test_16_a_read_only_session_cannot_save_the_configuration)

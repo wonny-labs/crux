@@ -12,6 +12,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "management_policy.h"
 #include "network_settings_start.h"
 
 #include <crux/logging.h>
@@ -333,32 +334,13 @@ static void test_the_table_holds_the_applications_entries_and_then_the_five(void
     CHECK(!crux_framework_network_table(application, 28u, &table, &count));
 }
 
-static void test_the_roles_get_the_two_permissions_and_never_the_private_one(void)
+static void test_the_administrator_has_the_two_permissions_and_never_the_private_one(void)
 {
-    const management_policy_t *policy = crux_framework_mgmt_policy_get();
-    const char *added[NETWORK_SETTINGS_GRANTS];
-    const char *list[16];
+    const management_role_t *administrator = &crux_framework_mgmt_policy_get()->roles[0];
 
-    for (size_t index = 0u; index < policy->role_count; index++) {
-        const management_role_t *role = &policy->roles[index];
-        const bool administrator = strcmp(role->name, MANAGEMENT_ROLE_ADMINISTRATOR) == 0;
-        size_t count = 0u;
-        bool reads = false;
-        bool writes = false;
-
-        CHECK(crux_framework_mgmt_role_with(
-            role, added,
-            crux_framework_mgmt_grants_for(role, crux_framework_network_grants,
-                                           NETWORK_SETTINGS_GRANTS, added),
-            list, 16u, &count));
-        for (size_t entry = 0u; entry < count; entry++) {
-            CHECK(strcmp(list[entry], CRUX_NETWORK_SETTINGS_PERMISSION_PRIVATE) != 0);
-            reads = reads || strcmp(list[entry], CRUX_NETWORK_SETTINGS_PERMISSION_READ) == 0;
-            writes = writes || strcmp(list[entry], CRUX_NETWORK_SETTINGS_PERMISSION_WRITE) == 0;
-        }
-        CHECK(reads);
-        CHECK(writes == administrator);
-    }
+    CHECK(crux_framework_mgmt_role_holds(administrator, CRUX_NETWORK_SETTINGS_PERMISSION_READ));
+    CHECK(crux_framework_mgmt_role_holds(administrator, CRUX_NETWORK_SETTINGS_PERMISSION_WRITE));
+    CHECK(!crux_framework_mgmt_role_holds(administrator, CRUX_NETWORK_SETTINGS_PERMISSION_PRIVATE));
 }
 
 static void test_the_service_starts_and_a_restart_waits_for_its_save(void)
@@ -498,7 +480,7 @@ int main(void)
     test_an_interface_that_takes_no_address_is_a_failure();
     test_the_health_is_the_worse_of_the_interface_and_the_settings();
     test_the_table_holds_the_applications_entries_and_then_the_five();
-    test_the_roles_get_the_two_permissions_and_never_the_private_one();
+    test_the_administrator_has_the_two_permissions_and_never_the_private_one();
     test_the_service_starts_and_a_restart_waits_for_its_save();
     test_a_service_that_does_not_start_degrades_and_never_blocks_a_restart();
     test_dhcp_listens_on_every_address_and_has_none_at_first();

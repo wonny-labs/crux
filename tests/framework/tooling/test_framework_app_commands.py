@@ -135,21 +135,11 @@ class Permissions(unittest.TestCase):
         self.assertIn('#define CRUX_APP_PERMISSION_READ "app.read"', header)
         self.assertIn('#define CRUX_APP_PERMISSION_WRITE "app.write"', header)
 
-
-    def test_both_roles_read_and_the_administrator_writes(self):
+    def test_the_framework_gives_them_to_no_role_by_itself(self):
+        # The administrator has both in the policy, and a product's role names them.
         code = c_code(read("framework/src/framework.c"))
-        start = code.index("application_grants[] = {")
-        table = re.findall(r"\{(MANAGEMENT_PERMISSION_\w+),\s*(CRUX_APP_PERMISSION_\w+)\}",
-                           code[start:code.index("};", start)])
-        self.assertEqual([("MANAGEMENT_PERMISSION_STATUS_READ", "CRUX_APP_PERMISSION_READ"),
-                          ("MANAGEMENT_PERMISSION_ACCESS_MANAGE", "CRUX_APP_PERMISSION_READ"),
-                          ("MANAGEMENT_PERMISSION_ACCESS_MANAGE", "CRUX_APP_PERMISSION_WRITE")], table)
-
-    def test_only_an_image_with_an_application_record_gives_them(self):
-        config = body(c_code(read("framework/src/framework.c")),
-                      "static management_port_config_t management_config(void)")
-        self.assertRegex(config, r"if \(crux_framework_cli_port_app_commands\(\)\) \{\s*"
-                                 r"add_grants\(&config, application_grants, APPLICATION_GRANTS\);")
+        self.assertNotIn("CRUX_APP_PERMISSION_", code)
+        self.assertNotIn("crux_framework_cli_port_app_commands", code)
 
 
 class Health(unittest.TestCase):

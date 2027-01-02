@@ -341,23 +341,26 @@ class NativeSimScenario(unittest.TestCase):
                 self.assertIn(symbol.group(1), names, f"permission symbol of {name} not mapped here")
                 self.assertIn(names[symbol.group(1)], held)
 
-    def role_permissions(self, array):
-        header = read("framework/src/management_policy.h")
-        names = dict(re.findall(r'#define (MANAGEMENT_PERMISSION_[A-Z_]+) "([^"]+)"', header))
-        policy = code_of(read("framework/src/management_policy.c"))
-        block = re.search(rf"{array}\[\]\s*=\s*\{{(.*?)\}};", policy, flags=re.DOTALL)
-        self.assertIsNotNone(block, array)
-        return {names[symbol] for symbol in re.findall(r"[A-Z_]+", block.group(1))}
+    def reader_permissions(self):
+        """What the reader role of the scenarios holds (tests/framework/common/reader_role.c)."""
+        code = code_of(read("tests/framework/common/reader_role.c"))
+        block = re.search(r"reader_permissions\[\]\s*=\s*\{(.*?)\};", code, flags=re.DOTALL)
+        self.assertIsNotNone(block)
+        return set(re.findall(r'"([^"]+)"', block.group(1)))
 
-    def test_the_reader_list_is_what_the_read_only_role_may_run(self):
+    def test_the_reader_role_holds_exactly_the_five_reading_permissions(self):
+        self.assertEqual({"status.read", "file.read", "app.read", "network.read", "update.read"},
+                         NativeSimScenario.reader_permissions(self))
+
+    def test_the_reader_list_is_what_the_reader_role_may_run(self):
         # Criterion 34 (permission part): the reader's expected help is Crux's session-only built-in
-        # commands and every framework command whose permission the read-only role holds; the
+        # commands and every framework command whose permission the reader role holds; the
         # scenario types every other command of the full list in the reader's session.
         code = code_of(read(f"{self.SCENARIO}/src/test_base.c"))
         block = re.search(r"reader_commands\[\]\s*=\s*\{(.*?)\};", code, flags=re.DOTALL)
         self.assertIsNotNone(block)
         listed = re.findall(r'"([^"]+)"', block.group(1))
-        held = self.role_permissions("read_only_permissions")
+        held = self.reader_permissions()
         header = read("framework/src/management_policy.h")
         names = dict(re.findall(r'#define (MANAGEMENT_PERMISSION_[A-Z_]+) "([^"]+)"', header))
         names.update(self.CRUX_PERMISSIONS)
@@ -369,8 +372,7 @@ class NativeSimScenario(unittest.TestCase):
         self.assertEqual(len(listed), len(set(listed)), listed)
         self.assertEqual(expected, set(listed))
         self.assertTrue(set(listed) < set(self.scenario_commands()))
-        self.assertIn('READER_ROLE "read-only"', read(f"{self.SCENARIO}/src/test_base.c"))
-        self.assertIn('MANAGEMENT_ROLE_READ_ONLY "read-only"', header)
+        self.assertIn('READER_ROLE "reader"', read(f"{self.SCENARIO}/src/test_base.c"))
 
     def test_the_scenario_refuses_the_permission_route_to_the_reader(self):
         # Criterion 34 (permission part, web): the one route of the image whose access class names a
@@ -430,7 +432,7 @@ class ApplicationScenarioPermission(unittest.TestCase):
         fixture = code_of(read("tests/framework/fixture/fixture.c"))
         self.assertRegex(fixture, r"\{&period,\s*CRUX_MGMT_STATUS_PERMISSION_READ,\s*"
                                   r"CRUX_CONFIG_SERVICE_PERMISSION_SAVE,\s*false,")
-        held = NativeSimScenario.role_permissions(self, "read_only_permissions")
+        held = NativeSimScenario.reader_permissions(self)
         self.assertIn("status.read", held)
         self.assertNotIn("config.save", held)
 

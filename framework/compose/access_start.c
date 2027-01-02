@@ -12,11 +12,12 @@
  * management_start.c) at the two places that the port names, and without it the image has no TLS
  * certificate, web server or listener.
  *
- * The roles, the session limits and the three permission names are the product's policy
- * (management_policy.h, plain C). This file copies the policy into the Crux type member by member
- * and refuses to start when the product's copy of a permission name is not the Crux text. The
- * password rule is left to Crux's reference rule. No account is made here: in the base image the
- * first account is made from the serial console (cli_start.c), which starts after this sequence.
+ * The policy is plain C: the administrator and the session limits (management_policy.h), with the
+ * roles of the product in an image that has them (product_roles.h). This file copies it into the
+ * Crux type member by member and refuses to start when the framework's copy of one of three
+ * permission names (permission_names_agree()) is not the Crux text. The password rule is left to
+ * Crux's reference rule. No account is made here: in the base image the first account is made from
+ * the serial console (cli_start.c), which starts after this sequence.
  *
  * Status: built in CI for the board and run on native_sim; never run on a board.
  *
@@ -74,13 +75,13 @@
 #define FILE_AREA_NOT_BOUND "file area not bound: it is not available"
 #define FILE_AREA_NOT_REMOVED "factory reset: the uploaded files could not be removed"
 #endif
-/* The roles that the copy into the Crux type holds. The product has two. */
-#define ROLES_MAX 4u
 
 /* One start of each part per program. Crux's init functions run once, so a start that began cannot
  * be retried. core_done is set when the core part succeeded, which the services part needs. */
 static bool started;
 static bool core_done;
+/* True when Access refused the roles of the product and started with the administrator only. */
+static bool roles_dropped;
 static bool services_started;
 /* True when Crux refused to make the settings store ready, once per boot: no save writes then. */
 static bool saving_never_ready;
@@ -93,7 +94,7 @@ static atomic_bool configuration_started;
 static const crux_config_service_entry_t *service_table;
 static size_t service_table_count;
 
-static crux_access_role_t access_roles[ROLES_MAX];
+static crux_access_role_t access_roles[MANAGEMENT_PORT_ROLES_MAX];
 static crux_access_policy_t access_policy;
 
 /* The framework's own security events (framework_events.h), declared to Crux with their names. Each
@@ -143,79 +144,14 @@ static bool permission_names_agree(void)
 
 static bool management_role_count_fits(const management_policy_t *policy)
 {
-    return policy->role_count <= ROLES_MAX;
+    return policy->role_count <= MANAGEMENT_PORT_ROLES_MAX;
 }
 
-/* The most permissions of one role, those that the image adds included. */
-#define ROLE_PERMISSIONS_MAX 16u
-
-/* The whole list of each role that gains a permission. */
-static const char *role_permissions[ROLES_MAX][ROLE_PERMISSIONS_MAX];
-
-/* The permissions of the file area (file_area_port.h), by what a role may already do: a role that
- * manages accounts reads and writes, a role that reads the status reads, as in Crux's reference
- * composition (docs/native-management-services.md: the viewer reads, the guest does not see the
- * area). The framework adds them to these two kinds of role only. A role of the product's policy
- * that names file.read or file.write itself keeps them: the product grants them on purpose. */
-static const management_grant_t file_grants[] = {
-    {MANAGEMENT_PERMISSION_STATUS_READ, FILE_AREA_PORT_PERMISSION_READ},
-    {MANAGEMENT_PERMISSION_ACCESS_MANAGE, FILE_AREA_PORT_PERMISSION_READ},
-    {MANAGEMENT_PERMISSION_ACCESS_MANAGE, FILE_AREA_PORT_PERMISSION_WRITE},
-};
-
-#define FILE_GRANTS (sizeof file_grants / sizeof file_grants[0])
-
-/* The permission to read the log files. A role that only reads the status does not get it: the
- * files hold whatever the image logs, over many starts. */
-static const management_grant_t log_grants[] = {
-    {MANAGEMENT_PERMISSION_ACCESS_MANAGE, FILE_AREA_PORT_PERMISSION_LOG_READ},
-};
-
-#define LOG_GRANTS (sizeof log_grants / sizeof log_grants[0])
-
-/* Give one role every permission that the image adds: those of the two file areas and those of the
- * configuration. This is the one place that adds to a role, because a list always starts from the
- * policy's role, so a second place would drop what the first one added. A role whose list does not
- * fit keeps its own list, and the log says so; Access never sees a duplicate (access.c refuses
- * one). */
-static void add_permissions(size_t index, const management_role_t *role,
-                            const management_port_config_t *config)
+/* Copy the policy into the Crux type, member by member. The strings and the permission lists are
+ * the product's, borrowed for the program's life, and the arrays are static for the same reason. A
+ * role gets exactly the permissions that the policy names. */
+static void copy_policy(const management_policy_t *policy)
 {
-    const char *added[FILE_GRANTS + LOG_GRANTS + MANAGEMENT_PORT_GRANTS_MAX];
-    size_t added_count = 0u;
-    size_t count = 0u;
-    char text[CRUX_LOG_TEXT_MAX];
-
-    if (config->file_area) {
-        added_count = crux_framework_mgmt_grants_for(role, file_grants, FILE_GRANTS, added);
-    }
-    if (config->log_files > 0u) {
-        added_count +=
-            crux_framework_mgmt_grants_for(role, log_grants, LOG_GRANTS, &added[added_count]);
-    }
-    added_count += crux_framework_mgmt_grants_for(role, config->grants, config->grant_count,
-                                                  &added[added_count]);
-    if (added_count == 0u) {
-        return;
-    }
-    if (!crux_framework_mgmt_role_with(role, added, added_count, role_permissions[index],
-                                       ROLE_PERMISSIONS_MAX, &count)) {
-        (void)snprintf(text, sizeof text, "role %s has too many permissions: none added",
-                       role->name);
-        note(CRUX_LOG_ERROR, text);
-        return;
-    }
-    access_roles[index].permissions = role_permissions[index];
-    access_roles[index].permission_count = count;
-}
-
-/* Copy the policy into the Crux type, member by member. The strings are the product's, borrowed
- * for the program's life, and the arrays are static for the same reason. Each role gains the
- * permissions that the image adds. */
-static void copy_policy(const management_port_config_t *config)
-{
-    const management_policy_t *policy = config->policy;
-
     for (size_t index = 0; index < policy->role_count; index++) {
         const management_role_t *role = &policy->roles[index];
 
@@ -224,7 +160,6 @@ static void copy_policy(const management_port_config_t *config)
             .permissions = role->permissions,
             .permission_count = role->permission_count,
         };
-        add_permissions(index, role, config);
     }
     access_policy = (crux_access_policy_t){
         .roles = access_roles,
@@ -373,6 +308,11 @@ bool crux_framework_mgmt_port_config_started(void)
     return atomic_load(&configuration_started);
 }
 
+bool crux_framework_mgmt_port_roles_dropped(void)
+{
+    return roles_dropped;
+}
+
 management_port_status_t crux_framework_mgmt_port_start(const management_port_config_t *config)
 {
     const management_port_status_t core = crux_framework_mgmt_port_core_start(config);
@@ -387,7 +327,6 @@ management_port_status_t crux_framework_mgmt_port_core_start(const management_po
     }
     if (config == NULL || !crux_framework_mgmt_policy_valid(config->policy) ||
         !management_role_count_fits(config->policy) ||
-        config->grant_count > MANAGEMENT_PORT_GRANTS_MAX ||
         !crux_framework_mgmt_version_valid(config->platform_version) ||
         !crux_framework_mgmt_version_valid(config->project_version)) {
         return MANAGEMENT_PORT_ERR_INVALID_ARGUMENT;
@@ -484,8 +423,19 @@ management_port_status_t crux_framework_mgmt_port_core_start(const management_po
     if (!store_usable) {
         return failed("credential store");
     }
-    copy_policy(config);
-    if (crux_access_init(&access_policy) != CRUX_ACCESS_OK) {
+    copy_policy(config->policy);
+    crux_access_result_t access = crux_access_init(&access_policy);
+
+    if (access == CRUX_ACCESS_ERR_INVALID_ARGUMENT && config->policy->role_count > 1u) {
+        /* The framework checked the roles of the product by the same rules (product_roles.h). If
+         * Access still refuses them, the administrator must be able to log in: the check of the
+         * policy is the first step of the call and changes nothing, so it may run again. */
+        roles_dropped = true;
+        note(CRUX_LOG_ERROR, "access refused the product roles: administrator only");
+        copy_policy(crux_framework_mgmt_policy_get());
+        access = crux_access_init(&access_policy);
+    }
+    if (access != CRUX_ACCESS_OK) {
         return failed("access");
     }
     core_done = true;

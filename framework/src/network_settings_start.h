@@ -5,7 +5,7 @@
 /*
  * Crux's network settings service in the framework (CONFIG_CRUX_FRAMEWORK_NETWORK_SETTINGS): the
  * defaults from the build, what the boot decided as a log line, a health and a listen address, the
- * service's entries in the configuration table, its permissions, and the start of the service with
+ * service's entries in the configuration table, and the start of the service with
  * its worker. ISO C and the public Crux headers only, so host tests run it against a fake service.
  *
  * Order, on the start function's thread (<crux/network_settings.h>, "Boot order"):
@@ -19,7 +19,6 @@
  */
 
 #include "device_state.h"
-#include "management_policy.h"
 
 #include <crux/config_service.h>
 #include <crux/network_settings.h>
@@ -37,12 +36,6 @@ typedef struct {
     const char *netmask;
     const char *gateway;
 } network_defaults_t;
-
-/* What the image adds to the roles, by what a role holds already: a role that reads the status
- * reads the network settings, and one that manages accounts also saves and recovers them. No role
- * gets the permission of the five stored parameters. */
-#define NETWORK_SETTINGS_GRANTS 3u
-extern const management_grant_t crux_framework_network_grants[NETWORK_SETTINGS_GRANTS];
 
 /* Read the defaults. False when a text is not an address or the netmask has a gap; whether a device
  * can use the result is the service's check, at the boot call. */

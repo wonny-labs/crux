@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Checks of the update commands in a framework image, CRUX_FRAMEWORK_UPDATE of framework/Kconfig.
 
-The switch starts Crux's update agent, grants the permissions of its commands and holds the interlock
-with a restart. CRUX_FRAMEWORK_UPDATE_HEALTH_CONFIRM adds the health check that confirms a new image or
-lets the bootloader return to the previous one (test_update_trial.c). Kconfig only warns about an option whose dependency is missing, so the switch has none,
+The switch starts Crux's update agent, adds its commands and holds the interlock with a restart. It
+gives no role a permission. CRUX_FRAMEWORK_UPDATE_HEALTH_CONFIRM adds the health check that confirms
+a new image or lets the bootloader return to the previous one (test_update_trial.c). Kconfig only warns about an option whose dependency is missing, so the switch has none,
 and framework/cmake/update.cmake stops the build. The host tests test_update_start.c and
 test_update_interlock.c run the framework's part, test_check_update_callers.py the check of product
 code, and scripts/framework/check-update-image.sh builds and runs an image.

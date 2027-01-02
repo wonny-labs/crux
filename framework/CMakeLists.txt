@@ -57,10 +57,10 @@ if(CONFIG_CRUX_FRAMEWORK)
         target_include_directories(crux_framework_api INTERFACE "${crux_framework_root}/framework/test/include")
     endif()
     add_library(crux::framework ALIAS crux_framework_api)
-    # <crux/app_management.h> takes the Crux types of the status and configuration
+    # <crux/app_management.h> takes the Crux types of Access and of the status and configuration
     # services, so an image that includes it gets their public headers.
     if(CONFIG_CRUX_FRAMEWORK_ACCESS)
-        target_link_libraries(crux_framework_api INTERFACE crux::mgmt_status crux::config_service)
+        target_link_libraries(crux_framework_api INTERFACE crux::access crux::mgmt_status crux::config_service)
     endif()
 
     zephyr_library_named(crux_framework)
@@ -82,6 +82,10 @@ if(CONFIG_CRUX_FRAMEWORK)
             "${crux_framework_root}/framework/src/reset_erase.c"
             "${crux_framework_root}/framework/src/root_clear.c"
             "${crux_framework_root}/framework/src/service_progress.c")
+        # The roles of the product, whose table the image defines (<crux/app_management.h>).
+        if(CONFIG_CRUX_FRAMEWORK_PRODUCT_ROLES)
+            zephyr_library_sources("${crux_framework_root}/framework/src/product_roles.c")
+        endif()
         zephyr_library_compile_definitions(
             CRUX_FRAMEWORK_PLATFORM_VERSION="zephyr-${KERNEL_VERSION_STRING}"
             CRUX_FRAMEWORK_PROJECT_VERSION="crux-framework")

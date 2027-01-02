@@ -211,7 +211,7 @@ class ExternalNameLength(unittest.TestCase):
 
 # Section 2a of the naming standard: framework or app. The registered application-only types.
 APP_TYPES = {"crux_app_t", "crux_app_context_t", "crux_app_channel_t", "crux_app_result_t",
-             "crux_app_stop_reason_t"}
+             "crux_app_stop_reason_t", "crux_app_access_t"}
 # The registered exception to N3: a restart also runs before init, when the caller has no context.
 APP_WITHOUT_CONTEXT = {"crux_app_restart"}
 PUBLIC = ROOT / "framework" / "include" / "crux"

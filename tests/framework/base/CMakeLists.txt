@@ -21,10 +21,11 @@ if(NOT CONFIG_CRUX_FRAMEWORK OR NOT CONFIG_CRUX_FRAMEWORK_MANAGEMENT
 endif()
 
 target_sources(app PRIVATE src/test_base.c ../common/https.c)
+target_sources(app PRIVATE ../common/reader_role.c)
 target_include_directories(app PRIVATE ../common)
 target_link_libraries(app PRIVATE crux::framework crux::access)
 # Test-only: the session creation of Crux Access for channel adapters, which no product reaches, so
-# that the test can make an account of the read-only role, as the application and storage scenarios
+# that the test can make an account of the role reader, as the application and storage scenarios
 # do. Crux offers no command or route for a second account. PRIVATE to this test image.
 target_include_directories(app PRIVATE "${ZEPHYR_CRUX_MODULE_DIR}/components/access/adapter")
 crux_framework_image()

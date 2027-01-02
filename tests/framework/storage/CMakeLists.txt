@@ -25,7 +25,7 @@ if(NOT CONFIG_CRUX_FRAMEWORK_SUPERVISION OR NOT CONFIG_CRUX_FRAMEWORK_REBOOT
 endif()
 
 target_sources(app PRIVATE src/test_storage.c ../common/scenario.c ../common/retained_env.c
-    ../common/https.c)
+    ../common/https.c ../common/reader_role.c)
 target_include_directories(app PRIVATE ../common)
 # crux::security_event: the scenario waits for the event drain before a line that follows events.
 # crux::configuration: the application's parameter, saved on the volume (gap C22).
@@ -36,7 +36,7 @@ target_link_libraries(app PRIVATE crux::framework crux::access crux::file crux::
 # erase in the other boots. GNU ld's --wrap, as the application scenario wraps the TLS start.
 target_link_options(app PUBLIC -Wl,--wrap=crux_credential_erase_accounts)
 # Test-only: the session creation of Crux Access for channel adapters, which no product reaches, so
-# that the test can make an account of the read-only role and save the configuration in the
+# that the test can make an account of the role reader and save the configuration in the
 # administrator's name. PRIVATE to this test image, as in the application scenario.
 target_include_directories(app PRIVATE "${ZEPHYR_CRUX_MODULE_DIR}/components/access/adapter")
 crux_framework_image()

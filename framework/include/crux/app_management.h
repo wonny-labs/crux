@@ -3,6 +3,8 @@
 #define CRUX_APP_MANAGEMENT_H
 
 /*
+ * Status: Experimental, for the roles of a product and the permissions of the file areas.
+ *
  * The registrations of the application interface that device management shows (specification
  * section 3.2): status items, which the framework adds to the Crux status service, and one
  * parameter table, which it adds to the Crux configuration service. They take the Crux types as
@@ -22,6 +24,7 @@
 
 #include <stddef.h>
 
+#include <crux/access.h>
 #include <crux/app.h>
 #include <crux/config_service.h>
 #include <crux/management_status.h>
@@ -32,9 +35,9 @@ extern "C" {
 
 /*
  * The permissions of the commands that an application module adds to the command line: app.read for
- * a command that only shows something, app.write for one that changes something. The framework
- * gives app.read to both of its roles and app.write to the administrator, only in an image that has
- * a command record of an application module. Without a successful init in this boot, in safe mode,
+ * a command that only shows something, app.write for one that changes something. The
+ * administrator has both, and a role of the product has those that it names (crux_app_access_t).
+ * Without a successful init in this boot, in safe mode,
  * once a fault is latched and recorded and once the registrations are released, every such command
  * answers "service unavailable". An app.write command also needs a running application and is
  * refused from the moment a stop begins.
@@ -47,6 +50,52 @@ extern "C" {
  */
 #define CRUX_APP_PERMISSION_READ "app.read"
 #define CRUX_APP_PERMISSION_WRITE "app.write"
+
+/** @brief Permission to read the file area "update", with CONFIG_CRUX_FRAMEWORK_FILE_AREA. */
+#define CRUX_APP_PERMISSION_FILE_READ "file.read"
+/** @brief Permission to write the file area "update", with CONFIG_CRUX_FRAMEWORK_FILE_AREA. */
+#define CRUX_APP_PERMISSION_FILE_WRITE "file.write"
+/** @brief Permission to read the log files, which hold the names of users and what they did. */
+#define CRUX_APP_PERMISSION_LOG_READ "log.read"
+
+/** @brief The most roles of a product, without the administrator. */
+#define CRUX_APP_ROLES_MAX 16u
+/** @brief The most permissions that a product defines itself. */
+#define CRUX_APP_PERMISSIONS_MAX 16u
+
+/**
+ * @brief The roles of a product, with CONFIG_CRUX_FRAMEWORK_PRODUCT_ROLES.
+ *
+ * The framework itself has one role, "administrator", which holds every published permission
+ * (docs/framework/capabilities.md, "Published permissions") and those that the product declares
+ * here. A role of the product holds exactly the permissions that it names.
+ *
+ * The start refuses the whole table, and runs with the administrator only, when
+ *   - a role name is not 1 to 31 characters of A-Z, a-z, 0-9, "_", "." and "-", is "administrator"
+ *     in any case, or equals another one without regard to case;
+ *   - a role names access.manage, a permission that is neither published nor declared here, or the
+ *     same permission twice;
+ *   - a declared permission does not start with "product.", has nothing after it, is longer than 63
+ *     characters, or is declared twice;
+ *   - an array has more entries than the limits above, or is missing while its count is not zero.
+ * A published permission of a feature that the image does not have is accepted, so one table serves
+ * every image of a product. After a refusal the log gives the reason. With health supervision,
+ * Access is then degraded, and the health check does not confirm an update.
+ *
+ * Everything is borrowed for the program's life.
+ */
+typedef struct {
+    const crux_access_role_t *roles; /**< Without the administrator. */
+    size_t role_count;               /**< Entries in roles, at most CRUX_APP_ROLES_MAX. */
+    const char *const *permissions;  /**< Those that the product itself defines. */
+    size_t permission_count; /**< Entries in permissions, at most CRUX_APP_PERMISSIONS_MAX. */
+} crux_app_access_t;
+
+/**
+ * @brief The table of the product, which defines it in an image with
+ * CONFIG_CRUX_FRAMEWORK_PRODUCT_ROLES. Without a definition, that image does not link.
+ */
+extern const crux_app_access_t crux_app_access;
 
 /*
  * Register the application's status items, once, inside init. The array and its strings are

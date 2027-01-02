@@ -27,7 +27,7 @@ endif()
 
 if(CRUX_NETWORK_SCENARIO STREQUAL "no_storage")
     target_sources(app PRIVATE src/test_no_storage.c ../common/scenario.c
-        ../common/retained_env.c ../common/dhcp_server.c)
+        ../common/retained_env.c ../common/dhcp_server.c ../common/reader_role.c)
     target_include_directories(app PRIVATE ../common)
     target_link_libraries(app PRIVATE crux::framework crux::credential_store)
     # Test-only: Crux's credential store start resolves to __wrap_crux_credential_start in
@@ -40,7 +40,7 @@ elseif(CRUX_NETWORK_SCENARIO)
 endif()
 
 target_sources(app PRIVATE src/test_network_settings.c ../common/scenario.c ../common/retained_env.c
-    ../common/https.c)
+    ../common/https.c ../common/reader_role.c)
 target_include_directories(app PRIVATE ../common)
 target_link_libraries(app PRIVATE crux::framework crux::access crux::config_service
     crux::configuration crux::credential_store crux::logging crux::network_settings)

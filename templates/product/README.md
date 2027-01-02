@@ -25,7 +25,7 @@ Crux has two starting points for a product: this application template, and the [
 | --- | --- |
 | `west.yml` | The west manifest of the product repository: Crux, which holds the framework, with Zephyr and the modules through Crux's manifest, and comments for a product-only module and an override |
 | `app/src/main.c` | `main()`, which passes the product's descriptor to the start function of `<crux/framework.h>` |
-| `app/src/app.c`, `app/src/app.h` | The product's descriptor with its four entries (`init`, `start`, `stop`, `safe_state`): the place for the product's own work |
+| `app/src/app.c`, `app/src/app.h` | The product's descriptor with its four entries (`init`, `start`, `stop`, `safe_state`): the place for the product's own work. `app.c` also has the product's [roles](#change-the-roles) |
 | `app/prj.conf` | The configuration on every board: the framework's Kconfig symbol and the services |
 | `app/prj_wolf_ssh.conf`, `app/boards/native_sim_native_64_wolf_ssh.conf`, `app/boards/mimxrt1060_evk_mimxrt1062_qspi_wolf_ssh.conf`, `.overlay` | The configuration on the Wolf profile, in place of `prj.conf` and the board files of `native_sim` and the RT1060-EVKB: SSH with the command line and SFTP, and no web management. See [Serve SSH and SFTP](#serve-ssh-and-sftp) |
 | `app/prj_web_ssh.conf`, `app/boards/mimxrt1060_evk_mimxrt1062_qspi_web_ssh.conf`, `.overlay` | The configuration with web management, SSH and SFTP in one image (Experimental), in place of `prj.conf` and the board files of the RT1060-EVKB. `native_sim` keeps its board files. See [HTTPS and SSH in one image](#https-and-ssh-in-one-image) |
@@ -389,13 +389,23 @@ target_link_libraries(app PRIVATE crux::cli crux::cli_zephyr)
 
 Build as usual. The build prints the command list, which now holds the two commands, and fails on a module that breaks a rule. On `native_sim` only that printed list shows the result: the console there is an emulated UART that no terminal reaches, so a login needs a board ([why](#where-the-template-stops)). On a board, log in on the console and type `help`, then `pump show`.
 
-- **Permissions.** A product command needs `app.read` when it only shows something and `app.write` when it changes something. The administrator has both, the read-only role has `app.read`.
+- **Permissions.** A product command needs `app.read` when it only shows something and `app.write` when it changes something. The administrator has both, and the role `viewer` of `app.c` has `app.read`.
 - **When a command answers "service unavailable".** `pump show` needs a successful `init`, no safe mode and no fault. `pump start` also needs the application running.
 - **SSH.** To offer a command over SSH, in a [build with SSH](#serve-ssh-and-sftp) (the option `CONFIG_CRUX_FRAMEWORK_APP_COMMANDS_SSH` exists only there) set it to `y` and add `| CRUX_CLI_CHANNEL_SSH` to its channels. Without the option the build fails on such a command.
 - **Names.** The names of the commands of Crux and of the framework, such as `account create` and `network set`, are taken: the build refuses a command with the same name.
 - **Id.** `pump` is the module id: 1 to 24 characters of `[a-z0-9_]`, not starting with `crux_`, once in the image.
 
 This example follows the module of Crux's commands scenario (`tests/framework/application/src/pump.c`). The template has no such module, and this exact code was not built.
+
+## Change the roles
+
+The framework has the role `administrator`, which the first account gets. The table `crux_app_access` at the end of `app/src/app.c` adds the product's own roles. It starts with one example, `viewer`, which has `status.read` and `app.read`.
+
+1. Edit the table. [Roles of a product](https://github.com/wonny-labs/crux/blob/main/docs/framework/capabilities.md#roles-of-a-product) has the permissions, an example with a permission of the product, and what to keep in mind when you rename a role.
+2. Run the image on `native_sim` and read the log. `roles: administrator and 1 of the product` shows that the table is accepted. `product roles refused: ...` gives the reason when it is not; the device then has the administrator only.
+3. On the device, log in as the administrator and make the accounts: `account create <user> <role>`.
+
+`tests/framework/roles/src/test_template.c` in Crux tests the role `viewer` on `native_sim`, over the command line. Use it as a pattern for a test of your own roles.
 
 ## Make a product build
 

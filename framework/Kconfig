@@ -25,11 +25,23 @@ config CRUX_FRAMEWORK_ACCESS
 	help
 	  Mount the volume that the devicetree entry crux_framework_storage describes, bind the
 	  roots of the credential store and the application data root, and start the security
-	  events, the Crux credential store and Access with the framework's roles, then the
-	  configuration service and the status service (framework/compose/access_start.c). The
-	  serial command line and web management log in against this Access, and each needs this
-	  symbol; it needs neither of them, nor TLS. With FILE_SYSTEM_MKFS, a volume that does not
-	  mount is formatted, which suits only a RAM disk, unless CRUX_FRAMEWORK_STORAGE_KEEP is on.
+	  events, the Crux credential store and Access with the administrator role and those of
+	  CRUX_FRAMEWORK_PRODUCT_ROLES, then the configuration service and the status service
+	  (framework/compose/access_start.c). The serial command line and web management log in
+	  against this Access, and each needs this symbol; it needs neither of them, nor TLS. With
+	  FILE_SYSTEM_MKFS, a volume that does not mount is formatted, which suits only a RAM disk,
+	  unless CRUX_FRAMEWORK_STORAGE_KEEP is on.
+
+config CRUX_FRAMEWORK_PRODUCT_ROLES
+	bool "Roles of the product [EXPERIMENTAL]"
+	depends on CRUX_FRAMEWORK_ACCESS
+	help
+	  The framework has one role, administrator, which holds every published permission. With this
+	  option the image adds the roles of crux_app_access, a table that the product defines
+	  (<crux/app_management.h>); without a definition the image does not link. An invalid table is
+	  refused as a whole: the device then starts with the administrator only, the log gives the
+	  reason, and with health supervision Access is degraded and the health check does not
+	  confirm an update. See docs/framework/capabilities.md, "Accounts and roles".
 
 config CRUX_FRAMEWORK_STORAGE_KEEP
 	bool "Keep a volume that does not mount"
@@ -202,9 +214,8 @@ config CRUX_FRAMEWORK_FILE_AREA
 	  update commands (CRUX_FRAMEWORK_UPDATE) need it too, and it then starts before the command
 	  line. Without either a product may turn it on for its own commands; it starts before the
 	  command line, and the product does not start the File service itself. The area is readable with
-	  file.read and writable with file.write. The framework adds these permissions to two
-	  kinds of role only: a role with access.manage gets both, a role with status.read gets
-	  file.read. A product may grant them to any role itself, in its policy. A factory reset
+	  file.read and writable with file.write. The administrator has both, and a role of the
+	  product has those that it names. A factory reset
 	  removes every entry below the area's directory, subdirectories included, up to 1024
 	  files and directories together; an image with Access but without the area does so too
 	  when an earlier image left the directory on the volume. More entries, an entry that
@@ -249,9 +260,8 @@ config CRUX_FRAMEWORK_LOG_FILE
 	  boot counter, the image and the reset cause. "log status" shows its state to a role with
 	  status.read. "log file on", "off", "level" and "clear" need access.manage and leave a
 	  security event; the settings are saved. In an image with the file area the files are the
-	  read-only area "log", for a role with log.read, which the framework gives only to a role
-	  with access.manage. The files are not encrypted, and they hold whatever the image logs. A
-	  factory reset removes them.
+	  read-only area "log", for a role with log.read. The files are not encrypted, and they
+	  hold whatever the image logs. A factory reset removes them.
 
 	  When the volume is smaller than the limits of everything that the framework keeps on it
 	  and CRUX_FRAMEWORK_STORAGE_RESERVE_BYTES together, the file log stays off and says so.
@@ -270,16 +280,16 @@ config CRUX_FRAMEWORK_UPDATE
 	bool "Update commands: install a signed image from the file area [EXPERIMENTAL]"
 	help
 	  Start Crux's update agent and give the command line update apply, status, confirm,
-	  acknowledge and cancel (docs/update-agent-contract.md). A role with access.manage gets
-	  update.install and update.read, one with status.read gets update.read. A restart is
-	  refused while an update or a confirmation runs. Without CRUX_UPDATE_AGENT_COUNTER,
-	  rollback protection is not enabled and the update agent reads no security counter. The
-	  image needs the update agent with its commands, the File service, the serial command
-	  line, health supervision and Crux Reboot. This option has no dependency, so that the
-	  build stops and names what is missing. The product supplies the two public keys
-	  (<crux/update_agent_key_port.h>), the partitions, the boot data region and file area
-	  limits that hold its largest image, and its own code never calls <crux/update_agent.h>:
-	  the build refuses that.
+	  acknowledge and cancel (docs/update-agent-contract.md). The administrator has
+	  update.install and update.read, and a role of the product has those that it names. A
+	  restart is refused while an update or a confirmation runs. Without
+	  CRUX_UPDATE_AGENT_COUNTER, rollback protection is not enabled and the update agent
+	  reads no security counter. The image needs the update agent with its commands, the File
+	  service, the serial command line, health supervision and Crux Reboot. This option has no
+	  dependency, so that the build stops and names what is missing. The product supplies the
+	  two public keys (<crux/update_agent_key_port.h>), the partitions, the boot data region and
+	  file area limits that hold its largest image, and its own code never calls
+	  <crux/update_agent.h>: the build refuses that.
 
 if CRUX_FRAMEWORK_UPDATE
 
@@ -404,8 +414,8 @@ config CRUX_FRAMEWORK_NETWORK_SETTINGS
 	  saved or they cannot be used, to the default interface, and HTTPS management listens on
 	  the applied address. With CONFIG_CRUX_NETWORK_SETTINGS_CLI the command line has network
 	  show, network set and network recover; a change applies at the next restart, which
-	  waits for its save. A role with status.read shows the settings, one with access.manage
-	  also changes them. The five parameters take five of the 32 places of the configuration
+	  waits for its save. A role with network.read shows the settings, one with network.write
+	  changes them. The five parameters take five of the 32 places of the configuration
 	  table. The certificate of HTTPS management names the default address only, so a client
 	  reports another name after a change. CONFIG_CRUX_SSH_BIND_ADDRESS must be empty and
 	  CONFIG_CRUX_WEB_BIND_ADDRESS must be the default address: the build refuses anything

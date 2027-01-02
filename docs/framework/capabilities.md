@@ -175,6 +175,100 @@ asked for, after a fault, and when the start cannot tell, the device waits until
 comes back therefore causes about one reset a day. The reasons are in
 [specification section 4.3](design/framework-spec.md#43-runtime-supervision).
 
+## Accounts and roles
+
+Each account has one role, and a role is a name with an exact list of permissions. The framework has one role,
+`administrator`, which the first account gets. It holds every [published permission](#published-permissions), whatever the
+image contains. The product adds its own roles; the framework adds no permission to them.
+
+### Published permissions
+
+| Permission | What it allows |
+|---|---|
+| `access.manage` | Accounts, factory reset, the settings of the [log files](#log-files), the crash records. A role of a product cannot have it |
+| `app.read` | Commands of the product that only show something |
+| `app.write` | Commands of the product that change something |
+| `config.save` | Saving the configuration, so that a changed value stays after a restart |
+| `events.read` | Reading the security events through the [security event service](../security-event-contract.md) |
+| `file.read` | Reading the [file area](#file-area) |
+| `file.write` | Writing and removing files there |
+| `log.read` | Reading the [log files](#log-files), which hold account names and network addresses |
+| `network.read` | `network show` |
+| `network.write` | `network set`, `network recover` |
+| `status.read` | The status items and the log status |
+| `system.reboot` | Restart, the recovery commands, and stopping and starting the application |
+| `tls.manage` | Reading and replacing the [certificate](../tls-certificate.md) of HTTPS through its service |
+| `update.install` | Installing, confirming, acknowledging and cancelling an update |
+| `update.read` | `update status` |
+
+Every signed-in user has `access.self`, for the own password and session. Nobody can have `network.private` and
+`log.private`, which would open stored values to the configuration routes.
+
+### Roles of a product
+
+With `CONFIG_CRUX_FRAMEWORK_PRODUCT_ROLES=y` (Experimental) the product defines the constant `crux_app_access`. Without the
+definition the image does not link. The application template has the role `viewer` as an example
+(`templates/product/app/src/app.c`). A table with a permission of the product:
+
+```c
+#include <crux/app_management.h>
+
+static const char *const observer[] = {"status.read", "app.read"};
+static const char *const service[] = {"status.read", "app.read", "product.calibration", "config.save"};
+static const crux_access_role_t roles[] = {
+    {.name = "Observer", .permissions = observer, .permission_count = 2},
+    {.name = "Service", .permissions = service, .permission_count = 4},
+};
+static const char *const own[] = {"product.calibration"};
+
+const crux_app_access_t crux_app_access = {
+    .roles = roles, .role_count = 2, .permissions = own, .permission_count = 1};
+```
+
+A parameter with `product.calibration` as its write permission can then be changed by `Service` and by the administrator. Without
+`config.save`, `Service` could change the value and not save it. `config.save` saves the whole configuration, not one value.
+
+The comment of `crux_app_access_t` in `<crux/app_management.h>` has the rules and limits of a table.
+
+- **Where a permission of the product works.** In a status item or a parameter. The declaration of a command takes `app.read` or
+  `app.write` only. To restrict one command further, its handler calls `crux_access_check()`; the command stays visible in
+  `help`, and a forgotten check leaves it open to every role with `app.write`.
+- **What the log says.** Each start logs `roles: administrator only` or `roles: administrator and N of the product`. An image
+  that has a table and not the option logs the first line.
+- **A new permission in a later Crux.** The administrator gets it with the update. A role of the product gets it when the
+  product names it.
+
+*Label:* roles with exact permission lists are *standard* role-based access control. The constant behind a build option is
+*project-specific*.
+
+### A table that is refused
+
+The device starts with the administrator only, and the declared permissions are gone too. The administrator can log in and install a
+corrected image. No account with a role of the product can log in.
+
+- The log says which check refused it. Run each table once on `native_sim` to see the line before a release.
+  - The framework: `product roles refused: REASON (role N, permission M)`, counted from 1, 0 for none.
+  - Access, which checks the table again when it starts: `access refused the product roles: administrator only`, without a
+    reason. The line `roles: administrator and N of the product` comes before it and is then not true.
+- With health supervision, `device.health.access` is `degraded`. An application with Access as a start prerequisite is held.
+  The [health check](#health-check-of-a-new-image) does not confirm the image, and the bootloader returns to the previous
+  one. Without a confirmed previous image, or when that image fails its verification twice, there is no return: the refused
+  image keeps running, unconfirmed.
+- `update confirm` by hand still confirms the image. The device then has the administrator only until a corrected image is
+  installed.
+- Without health supervision, the log line is the only sign.
+
+### Accounts whose role is not in the table
+
+An account stores the name of its role. When the image has no role of that name, the login is refused and leaves a security
+event. `account list` still shows the account, and `account role <user> <role>` repairs it. The start does not say how many accounts
+this concerns: use `account list` after an update that changes the table.
+
+- **Renaming a role.** Keep the old name beside the new one for one release, move the accounts, then remove it.
+- **Old names.** Never give an old name to a role with more permissions: stored accounts would get them.
+- **The role `read-only`.** The framework does not have it. A product with stored accounts of that role defines it with
+  `status.read`, `file.read`, `app.read`, `network.read` and `update.read`.
+
 ## Web management
 
 HTTPS management (`CRUX_FRAMEWORK_MANAGEMENT`) with the Mbed TLS profile of Crux: login and sessions of
@@ -221,8 +315,7 @@ The base image and the template's reference board files have no Settings File se
 | `network set dhcp` | Saves DHCP for the next restart, in an image that offers it | `network.write` | serial, SSH |
 | `network recover` | Ignores the saved choice from the next restart | `network.write` | serial |
 
-A role with `status.read`, such as the read-only role, gets `network.read`. A role with `access.manage`, such as the
-administrator, gets both. No role gets `network.private`, which would open the stored values to the configuration routes.
+The administrator has both permissions ([roles](#accounts-and-roles)).
 
 **The default address** is `CONFIG_NET_CONFIG_MY_IPV4_ADDR`, `_NETMASK` and `_GW`. At each start, also in safe mode, the
 framework applies the saved address or the default one, before the application's `init` and before any listener opens.
@@ -500,9 +593,8 @@ product does not call `crux_file_service_start()` itself.
   (1 when the listing did not end within 1056 entries, the most that the area can hold). A failure that this second
   listing does not meet has no log line: a clean-up that failed, an error that has gone, or a bound directory that is
   not ready.
-- **Roles.** A role with `access.manage`, such as the administrator, reads and writes the area (`file.read`,
-  `file.write`); a role with `status.read`, such as the read-only role, reads it. A product may grant these
-  permissions to any role itself, in its policy; otherwise any other role has no access to the area.
+- **Roles.** A role with `file.read` reads the area and one with `file.write` writes it. The administrator has both
+  ([roles](#accounts-and-roles)).
 - **Limits.** `CONFIG_CRUX_FRAMEWORK_SFTP_AREA_MAX_BYTES` (default 4 MiB),
   `CONFIG_CRUX_FRAMEWORK_SFTP_FILE_MAX_BYTES` (default 2 MiB) and `CONFIG_CRUX_FRAMEWORK_SFTP_MAX_ENTRIES`
   (default 16 files), with or without SFTP.
@@ -583,10 +675,9 @@ Cyber Resilience Act ([mapping](design/framework-spec.md#65-cra-annex-i-traceabi
 legal conclusion.
 
 **Who may read the files.** In an image with the [file area](#file-area), the area `log` serves them, over SFTP and to
-the product's commands, to a role with `log.read`. The framework gives `log.read` only to a role with
-`access.manage`. The read-only role does not get it, because the log can hold more than the status shows. A product can
-grant it to a role in its policy. Nobody can write the area. Without the file area the framework has no command that
-shows or sends the content of the files.
+the product's commands, to a role with `log.read`. The administrator has it. Give it to a [role of the product](#roles-of-a-product)
+with care, because the log can hold more than the status shows. Nobody can write the area. Without the file area the framework
+has no command that shows or sends the content of the files.
 
 **What to keep in mind.** The files are not encrypted, and nothing detects a change in them. They hold account names and
 network addresses, and whatever the product logs: see [what must not be logged](../logging-contract.md#what-must-not-be-logged).
@@ -664,8 +755,8 @@ call of MCUboot or a direct write to flash, so a review still has to. The
 - **Start.** The agent starts after the security events and before the command line. With the health check it starts also
   when the device services failed, because it tells whether the image is on trial. When it cannot start, the device
   runs on, the log says so, and the commands answer that the agent is not ready.
-- **Roles.** A role with `access.manage` gets `update.install` and `update.read`; a role with `status.read` gets
-  `update.read` only.
+- **Roles.** `update status` needs `update.read`, and every other command `update.install`. The administrator has both
+  ([roles](#accounts-and-roles)).
 - **Outcome.** While an update is on trial, or after one that did not stay, each boot writes a warning to the log and
   records the security event [`update.outcome`](../security-event-contract.md#from-the-update-agent-port), until the
   image is confirmed or `update acknowledge` clears the outcome.
@@ -702,6 +793,7 @@ is confirmed only when it is healthy (`framework/src/update_trial.c`,
 - the device state is `operational`
 - every start prerequisite of the product is healthy
 - web management, the command line, the file area and SSH have started, each where the image has it
+- the [roles of the product](#a-table-that-is-refused) were accepted, where the image has them
 - the configuration service has started
 - the application, where there is one, has run without interruption for `CONFIG_CRUX_FRAMEWORK_STABLE_PERIOD_S`, and no
   stop of it is in progress

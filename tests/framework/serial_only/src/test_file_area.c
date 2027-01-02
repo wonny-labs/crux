@@ -4,7 +4,7 @@
  * the Crux File service), otherwise the image of test_serial_only.c. The step "file area" starts
  * the area before the command line. The test then uses the area as a command of the product would,
  * through the File service: the administrator writes and reads a file, and an account with the
- * read-only role reads it and may not write.
+ * role reader reads it and may not write.
  *
  * One image runs the cases in order, because the start function runs once per program.
  *
@@ -33,7 +33,7 @@
 #define USER "operator"
 #define PASSWORD "quokka vexillum zymurgy"
 #define READER "reader"
-#define READER_ROLE "read-only"
+#define READER_ROLE "reader"
 #define READER_PASSWORD "jackdaw wyvern xylophone"
 
 #define AREA "update"

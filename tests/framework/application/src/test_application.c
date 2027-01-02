@@ -10,7 +10,7 @@
  *   1. The contract (criteria 4, 5, 6, 21, 23, 8 and 34): a descriptor without an entry and a
  *      second start are refused; init, the start prerequisites, then start, last in startup; the
  *      status item and the parameter in device management; every route answers 401 without a
- *      session except the public ones; an account of the read-only role cannot stop or start the
+ *      session except the public ones; an account of the role reader cannot stop or start the
  *      application or update the parameter; an operator stop and start; a runtime dependency that
  * fails and recovers, with its health item; a reported fault; then the reboot command.
  *   2. stop returns an error: the supervisor stops feeding, calls safe_state, and the image
@@ -52,7 +52,7 @@
 #include <crux/tls_certificate_start.h>
 #include <crux/web.h>
 /* Test-only: Crux's session creation for channel adapters, which no product includes, so that this
- * test can make an account of the read-only role (CMakeLists.txt). */
+ * test can make an account of the role reader (CMakeLists.txt). */
 #include <crux_access_adapter.h>
 #include <zephyr/kernel.h>
 #include <zephyr/sys/printk.h>
@@ -63,10 +63,10 @@
 
 #define USER "operator"
 #define PASSWORD "application scenario password"
-/* An account of the product's read-only role, which holds status.read and not system.reboot. */
+/* An account of the role reader, which holds status.read and not system.reboot. */
 #define READER "reader"
 #define READER_PASSWORD "application scenario reader"
-#define READER_ROLE "read-only"
+#define READER_ROLE "reader"
 #define APPLICATION_IS(state)                                                                      \
     "{\"name\":\"device.application\",\"status\":\"ok\",\"type\":\"text\","                        \
     "\"value\":\"" state "\"}"
@@ -397,7 +397,7 @@ static bool parameter_withdrawn(void)
 
 /* Criterion 34, a permission checked inside a session-class route: PUT /api/v1/config/{name} needs
  * only a session in the route table, and the configuration service then checks the parameter's
- * write permission. The fixture's parameter is read with status.read, which the read-only role
+ * write permission. The fixture's parameter is read with status.read, which the role reader
  * holds, and written with config.save, which it does not hold, so the reader's update answers 403
  * permission_denied (Crux web_management_routes.c, on_config_put, at the pin) and the value read
  * back is still the fixture's default. Origin and the XSRF token are those of the session, so the
@@ -480,7 +480,7 @@ static void boot_contract(void)
         return;
     }
 
-    /* Criterion 34: the read-only role holds no system.reboot, so its stop is refused as an unknown
+    /* Criterion 34: the role reader holds no system.reboot, so its stop is refused as an unknown
      * command and the application keeps running. */
     if (!reader_created() || !relogin(READER, READER_PASSWORD) ||
         !command("application stop", "unknown command")) {
@@ -513,7 +513,7 @@ static void boot_contract(void)
     }
     say("operator stop: stop, then safe state, device operational");
 
-    /* Criterion 34: the read-only role cannot start the stopped application either. */
+    /* Criterion 34: the role reader cannot start the stopped application either. */
     if (!relogin(READER, READER_PASSWORD) || !command("application start", "unknown command")) {
         return;
     }

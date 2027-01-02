@@ -3,7 +3,7 @@
 /*
  * The product's application: the descriptor that main.c passes to the framework, and its four
  * entries. The framework calls them on its application thread (<crux/app.h> states the rules of
- * each entry).
+ * each entry). The roles of the product's accounts are at the end.
  *
  * The entries do nothing yet except log. Replace each body with the product's own work:
  *   init        register the watchdog channels, status items and parameter tables that the product
@@ -18,6 +18,7 @@
 #include <stddef.h>
 
 #include <crux/app.h>
+#include <crux/app_management.h>
 #include <crux/logging.h>
 
 #include "app.h"
@@ -64,4 +65,28 @@ const crux_app_t product_app = {
     .stop = product_stop,
     .safe_state = product_safe_state,
     .user_data = NULL,
+};
+
+/* The roles of the product beside the framework's administrator, as an example: a viewer sees the
+ * status and the output of the commands that only show something. Add the product's own roles and
+ * permissions here; <crux/app_management.h> has the rules. An account keeps the name of its role,
+ * so do not rename a role that is in use, and do not give an old name more permissions. */
+static const char *const viewer_permissions[] = {
+    CRUX_MGMT_STATUS_PERMISSION_READ,
+    CRUX_APP_PERMISSION_READ,
+};
+
+static const crux_access_role_t product_roles[] = {
+    {
+        .name = "viewer",
+        .permissions = viewer_permissions,
+        .permission_count = sizeof viewer_permissions / sizeof viewer_permissions[0],
+    },
+};
+
+const crux_app_access_t crux_app_access = {
+    .roles = product_roles,
+    .role_count = sizeof product_roles / sizeof product_roles[0],
+    .permissions = NULL,
+    .permission_count = 0u,
 };

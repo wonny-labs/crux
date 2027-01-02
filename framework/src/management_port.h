@@ -50,8 +50,9 @@
 
 #include "management_policy.h"
 
-/* Most entries of the grants of a configuration (management_port_config_t). */
-#define MANAGEMENT_PORT_GRANTS_MAX 9u
+/* The most roles that Access takes: the administrator and those of a product, CRUX_APP_ROLES_MAX of
+ * crux/app_management.h. The same in every image. */
+#define MANAGEMENT_PORT_ROLES_MAX 17u
 
 typedef enum {
     MANAGEMENT_PORT_OK = 0,
@@ -119,20 +120,14 @@ typedef struct {
      * False makes a missing identity, as Crux does by default. */
     bool require_existing_identity;
     /* True: the image has the file area (file_area_port.h). The core part also binds the area's
-     * root (crux_framework_storage_port_files_bind()), whose failure turns only the area off;
-     * Access gives each role that holds MANAGEMENT_PERMISSION_ACCESS_MANAGE
-     * FILE_AREA_PORT_PERMISSION_READ and FILE_AREA_PORT_PERMISSION_WRITE, each other role that
-     * holds MANAGEMENT_PERMISSION_STATUS_READ FILE_AREA_PORT_PERMISSION_READ, and adds them to no
-     * other role (a product may name them in its own roles); a role whose list would grow past the
-     * Access start's limit keeps its own list, and the log says so. The factory reset empties the
-     * area's directory in every image (crux_framework_mgmt_port_factory_reset()). */
+     * root (crux_framework_storage_port_files_bind()), whose failure turns only the area off. The
+     * factory reset empties the area's directory in every image
+     * (crux_framework_mgmt_port_factory_reset()). */
     bool file_area;
     /* The most log files of the image (CONFIG_CRUX_LOG_FILE_FILES) and the most bytes of each, or 0
      * without the file log (log_file_start.h). The core part binds their root
-     * (crux_framework_storage_port_logs_bind()), whose failure turns only the file log off, and
-     * Access gives each role that holds MANAGEMENT_PERMISSION_ACCESS_MANAGE
-     * FILE_AREA_PORT_PERMISSION_LOG_READ, under the same limit. The factory reset empties the
-     * directory in every image. */
+     * (crux_framework_storage_port_logs_bind()), whose failure turns only the file log off. The
+     * factory reset empties the directory in every image. */
     unsigned long log_files;
     unsigned long log_file_bytes;
     /* The most crash records of the image (CRASH_STORE_RECORDS_MAX) and the most bytes of the two
@@ -142,13 +137,6 @@ typedef struct {
     unsigned long crash_files;
     unsigned long crash_file_bytes;
     unsigned long crash_text_bytes;
-    /* Permissions that the image adds to the roles of the policy, besides those of the file areas,
-     * by what a role holds already: at most MANAGEMENT_PORT_GRANTS_MAX, or NULL with a count of
-     * zero. Borrowed for the core part's call; the names are borrowed for the program's life. A
-     * role whose list would grow past the Access start's limit keeps its own list, without any
-     * added permission, and the log says so. */
-    const management_grant_t *grants;
-    size_t grant_count;
     /* With web management: the one address that the listener binds, a dotted IPv4 text, borrowed
      * for the services part's call; NULL for the address of the build
      * (CONFIG_CRUX_WEB_BIND_ADDRESS). The certificate names the address of the build either way. */
@@ -256,5 +244,9 @@ management_port_status_t crux_framework_mgmt_port_withdraw(const void *parameter
  * and a withdrawal after a release needs it. It reads a value and never blocks, so any thread may
  * call it. */
 bool crux_framework_mgmt_port_config_started(void);
+
+/* True when Crux Access refused the roles of the product in the core part, which then started it
+ * with the administrator only. The log says so. Read after the core part returned. */
+bool crux_framework_mgmt_port_roles_dropped(void);
 
 #endif

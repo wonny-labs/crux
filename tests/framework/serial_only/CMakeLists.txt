@@ -41,7 +41,7 @@ elseif(CRUX_SERIAL_ONLY_SCENARIO STREQUAL "file_area")
     if(NOT CONFIG_CRUX_FRAMEWORK_FILE_AREA OR CONFIG_CRUX_FRAMEWORK_SSH)
         message(FATAL_ERROR "The file_area scenario needs the file area and no SSH")
     endif()
-    target_sources(app PRIVATE src/test_file_area.c ../common/scenario.c)
+    target_sources(app PRIVATE src/test_file_area.c ../common/scenario.c ../common/reader_role.c)
     target_include_directories(app PRIVATE ../common)
     # crux::access and crux::file_service: the logins and the transfers of the test.
     target_link_libraries(app PRIVATE crux::framework crux::access crux::file_service)

@@ -226,7 +226,8 @@ class Configuration(unittest.TestCase):
         # The base image builds for this board in CI (tests/framework/fixture/image/prj.conf with tests/framework/fixture/image/conf/base.conf).
         merged = {**assignments(APP / "prj.conf"), **assignments(BOARDS / f"{REFERENCE}.conf")}
         base = {**assignments(ROOT / "tests" / "framework" / "fixture" / "image" / "prj.conf"), **assignments(ROOT / "tests" / "framework" / "fixture" / "image" / "conf" / "base.conf")}
-        self.assertEqual(base, merged)
+        # The template has an application and so a table of roles; the base image has neither.
+        self.assertEqual({**base, "CONFIG_CRUX_FRAMEWORK_PRODUCT_ROLES": "y"}, merged)
 
     def test_the_reference_board_overlay_has_the_roles_of_the_base_image(self):
         text = (BOARDS / f"{REFERENCE}.overlay").read_text()

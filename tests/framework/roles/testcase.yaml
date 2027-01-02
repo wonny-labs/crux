@@ -1,0 +1,30 @@
+common:
+  platform_allow:
+    - native_sim/native/64
+  integration_platforms:
+    - native_sim/native/64
+  tags:
+    - framework
+  timeout: 300
+tests:
+  # A valid table: each role has exactly the permissions that it names.
+  crux.framework.native_sim.roles.product:
+    extra_args:
+      - CRUX_ROLES_SCENARIO=product
+  # No table: the one role is the administrator.
+  crux.framework.native_sim.roles.administrator:
+    extra_args:
+      - CRUX_ROLES_SCENARIO=administrator
+      - CONFIG_CRUX_FRAMEWORK_PRODUCT_ROLES=n
+  # A table that the framework refuses.
+  crux.framework.native_sim.roles.invalid:
+    extra_args:
+      - CRUX_ROLES_SCENARIO=invalid
+  # A valid table that Access refuses, which the test makes it do.
+  crux.framework.native_sim.roles.refused_by_access:
+    extra_args:
+      - CRUX_ROLES_SCENARIO=refused_by_access
+  # The application of the product template with its role viewer, operated on the command line.
+  crux.framework.native_sim.roles.template:
+    extra_args:
+      - CRUX_ROLES_SCENARIO=template

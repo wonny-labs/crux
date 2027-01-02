@@ -130,8 +130,8 @@ class Zone(unittest.TestCase):
         self.assertIn("STORAGE_PORT_FILES_ROOT", code)
         self.assertIn("STORAGE_PORT_STORE_ROOT_A", code)
         self.assertIn("STORAGE_PORT_STORE_ROOT_B", code)
-        self.assertIn("FILE_AREA_PORT_PERMISSION_READ", code)
-        self.assertIn("FILE_AREA_PORT_PERMISSION_WRITE", code)
+        self.assertIn("MANAGEMENT_PERMISSION_FILE_READ", code)
+        self.assertIn("MANAGEMENT_PERMISSION_FILE_WRITE", code)
         for symbol in ("CONFIG_CRUX_FRAMEWORK_SFTP_AREA_MAX_BYTES",
                        "CONFIG_CRUX_FRAMEWORK_SFTP_FILE_MAX_BYTES",
                        "CONFIG_CRUX_FRAMEWORK_SFTP_MAX_ENTRIES"):
@@ -276,14 +276,14 @@ class Zone(unittest.TestCase):
 
 
 class Policy(unittest.TestCase):
-    """The portable policy names only the permissions every image checks (test_management.py); the
-    file permissions belong to the file area's port and are added to the roles in an image with it."""
+    """The file permissions are published (<crux/app_management.h>) and named by the policy; the start of
+    Access adds nothing to a role."""
 
-    def test_the_file_permissions_have_their_names_in_the_file_area_port(self):
-        header = read("framework/src/file_area_port.h")
-        self.assertIn('#define FILE_AREA_PORT_PERMISSION_READ "file.read"', header)
-        self.assertIn('#define FILE_AREA_PORT_PERMISSION_WRITE "file.write"', header)
-        self.assertNotIn("file.", c_code(read("framework/src/management_policy.c")))
+    def test_the_file_permissions_have_one_private_copy(self):
+        self.assertNotIn("PERMISSION", c_code(read("framework/src/file_area_port.h")))
+        header = c_code(read("framework/src/management_policy.h"))
+        self.assertIn('#define MANAGEMENT_PERMISSION_FILE_READ "file.read"', header)
+        self.assertIn('#define MANAGEMENT_PERMISSION_FILE_WRITE "file.write"', header)
 
     def test_the_framework_says_through_the_port_that_the_image_has_the_file_area(self):
         self.assertRegex(c_code(read("framework/src/management_port.h")), r"\bbool file_area;")
@@ -291,39 +291,16 @@ class Policy(unittest.TestCase):
         position = code.index("config.file_area = true;")
         self.assertTrue(guarded(code, position, "CONFIG_CRUX_FRAMEWORK_FILE_AREA"))
 
-    def test_file_access_follows_what_a_role_may_already_do(self):
+    def test_a_role_gets_only_the_permissions_that_it_names(self):
         code = c_code(read("framework/compose/access_start.c"))
-        table = code[code.index("file_grants[] = {"):]
-        table = table[:table.index("};")]
-        # access.manage reads and writes, status.read reads, any other role gets nothing. The rule
-        # reads the role's permissions through the plain-C policy (host tests
-        # a_role_is_granted_... and a_role_list_gains_...), not its name.
-        self.assertEqual(
-            {("MANAGEMENT_PERMISSION_ACCESS_MANAGE", "FILE_AREA_PORT_PERMISSION_READ"),
-             ("MANAGEMENT_PERMISSION_ACCESS_MANAGE", "FILE_AREA_PORT_PERMISSION_WRITE"),
-             ("MANAGEMENT_PERMISSION_STATUS_READ", "FILE_AREA_PORT_PERMISSION_READ")},
-            set(re.findall(r"\{\s*(\w+)\s*,\s*(\w+)\s*\}", table)))
+        for name in ("grant", "add_permissions", "role_permissions"):
+            self.assertNotIn(name, code)
         self.assertNotIn("strcmp(", code)
-
-    def test_one_function_builds_the_whole_list_of_a_role(self):
-        # A second function that started again from the policy's role would drop what the first one
-        # added, so every group of permissions joins one list, and the list is made once.
-        code = c_code(read("framework/compose/access_start.c"))
-        self.assertEqual(1, code.count("crux_framework_mgmt_role_with("))
-        self.assertEqual(1, code.count(".permissions = role_permissions["))
-        build = function_body(code, "static void add_permissions(")
-        self.assertRegex(build, r"if \(config->file_area\) \{\s*"
-                                r"added_count = crux_framework_mgmt_grants_for\(role, file_grants,")
-        self.assertIn("crux_framework_mgmt_grants_for(role, config->grants, config->grant_count,",
-                      build)
-        self.assertIn("crux_framework_mgmt_role_with(role, added, added_count,", build)
-        # A role that does not fit loses only what the image adds; the core part still starts.
-        self.assertIn("if (added_count == 0u)", build)
+        copy = function_body(code, "static void copy_policy(")
+        self.assertIn(".permissions = role->permissions,", copy)
+        self.assertIn(".permission_count = role->permission_count,", copy)
         core = function_body(code, "management_port_status_t crux_framework_mgmt_port_core_start(")
-        self.assertIn("    copy_policy(config);", core)
-        self.assertLess(core.index("copy_policy(config)"), core.index("crux_access_init("))
-        self.assertIn("config->grant_count > MANAGEMENT_PORT_GRANTS_MAX", core)
-        self.assertNotIn("sftp permissions", core)
+        self.assertLess(core.index("copy_policy("), core.index("crux_access_init("))
 
 
 class Identity(unittest.TestCase):

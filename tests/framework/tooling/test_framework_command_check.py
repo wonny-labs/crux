@@ -72,9 +72,11 @@ def framework_part(arguments):
 
 
 def framework_permissions():
-    """The permissions that the framework's own commands may name."""
-    return re.findall(r'^#define MANAGEMENT_PERMISSION_\w+ "([^"]+)"',
-                      read("framework/src/management_policy.h"), flags=re.MULTILINE)
+    """The permissions that only a platform module may name: every one that the framework publishes, without
+    the two of the product's commands."""
+    published = re.findall(r'^#define MANAGEMENT_PERMISSION_\w+ "([^"]+)"',
+                           read("framework/src/management_policy.h"), flags=re.MULTILINE)
+    return [permission for permission in published if permission not in ("app.read", "app.write")]
 
 
 @unittest.skipUnless(shutil.which("cmake"), "needs cmake")
@@ -87,7 +89,8 @@ class Arguments(unittest.TestCase):
 
     def test_the_check_gets_the_two_permissions_of_the_interface(self):
         header = read("framework/include/crux/app_management.h")
-        names = re.findall(r'^#define CRUX_APP_PERMISSION_\w+ "([^"]+)"', header, flags=re.MULTILINE)
+        # The header also publishes the permissions of the file areas, which no command may name.
+        names = re.findall(r'^#define CRUX_APP_PERMISSION_\w+ "(app\.[^"]+)"', header, flags=re.MULTILINE)
         part = framework_part(arguments_of())
         given = [part[index + 1] for index, word in enumerate(part)
                  if word == "--application-permission"]

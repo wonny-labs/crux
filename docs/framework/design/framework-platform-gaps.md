@@ -278,7 +278,7 @@ Crux refuses every form of it:
 
 - Evidence: the console's built-in commands `account create`, `account remove`, `account role`, `account password` and `account key` create, remove and change accounts on serial and SSH, for a session with `access.manage` (`components/cli/src/cli_commands.c`, [the account commands](../../cli-contract.md#account-commands)). `crux_cli_init()` always registers them, so the framework's images have them with no change. Host tests only; not run on a board.
 - Evidence: no web route creates an account (`components/web`), and first-account setup is open only while no account exists (`components/cli/ports/zephyr/include/crux/cli_zephyr.h`).
-- Effect: an administrator can create a further account in the field from the console, such as one of the read-only role. A new account is not made to change its password at first login, because `crux_access_account_create()` has no such option (`components/access/include/crux/access.h`).
+- Effect: an administrator can create a further account in the field from the console, with any role of the image. A new account is not made to change its password at first login, because `crux_access_account_create()` has no such option (`components/access/include/crux/access.h`).
 - Crux change: the console commands are built. A web route is not. State: Resolved on the console; no web route. Priority: open.
 - Product Ready: open whether this gap blocks it.
 

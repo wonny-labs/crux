@@ -44,7 +44,7 @@ elseif(CRUX_RELIANCE_VOLUME_SCENARIO MATCHES "^(blank|damaged|unreadable|prepare
     string(TOUPPER "VOLUME_${CRUX_RELIANCE_VOLUME_SCENARIO}" crux_volume_case)
     target_compile_definitions(app PRIVATE "${crux_volume_case}=1")
 elseif(CRUX_RELIANCE_VOLUME_SCENARIO STREQUAL "services")
-    target_sources(app PRIVATE src/test_services.c)
+    target_sources(app PRIVATE src/test_services.c "${CRUX_ROOT}/tests/framework/common/reader_role.c")
     if(NOT CONFIG_CRUX_FRAMEWORK_LOG_FILE)
         message(FATAL_ERROR "The services case needs the framework's file log")
     endif()

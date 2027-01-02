@@ -31,7 +31,7 @@ if(NOT CONFIG_CRUX_FRAMEWORK_RESET_RECORD OR NOT CONFIG_CRUX_FRAMEWORK_MANAGEMEN
                         "flash simulator")
 endif()
 
-target_sources(app PRIVATE ../common/scenario.c ../common/retained_env.c)
+target_sources(app PRIVATE ../common/scenario.c ../common/retained_env.c ../common/reader_role.c)
 target_include_directories(app PRIVATE ../common)
 target_link_libraries(app PRIVATE crux::framework crux::credential_store crux::file)
 if(CRUX_RESET_SCENARIO STREQUAL "prepare")
