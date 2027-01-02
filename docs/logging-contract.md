@@ -72,7 +72,7 @@ linkage. The Zephyr port uses the standard `LOG_*` API and no private `z_log_*`
 entry point. `CRUX_LOGGING_PROVIDER` is `host` on Linux and `zephyr` on Zephyr;
 an empty, unknown or second selection fails configuration.
 
-The Zephyr provider maps to native LOG_ERR/WRN/INF/DBG with an explicit
+The Zephyr provider maps to native LOG_INST_ERR/WRN/INF/DBG with an explicit
 DEBUG source ceiling, visible severity, a native line boundary and the common Crux filter. It requires deferred native
 processing, a native process thread, UART TEXT output with polling, autostart, drop-new,
 no capacity wait (`LOG_BLOCK_IN_THREAD=n`, `LOG_MODE_OVERFLOW=n`), no frontend and no runtime native filter. Every other native backend
@@ -83,7 +83,7 @@ with `crux.`: for example `<inf> crux.framework: text`. Crux's tags are `framewo
 own source. A line that a product writes with one of these tags, such as `network` or
 `ssh`, prints under that Crux source. A product can
 [declare its own tags](#product-log-sources). Any other tag prints under the source
-`app.other` as `tag: text`, so no line is lost. An explicit single enabled chosen log UART is
+`app.other` as `tag: text`. An explicit single enabled chosen log UART is
 required. On `native_sim` it is a UART emulator or Zephyr's native PTY UART
 (`zephyr,native-pty-uart`), such as `uart0`, the board's Console. For `uart0` the
 product overlay names it in `zephyr,log-uart` and sets `current-speed = <115200>`
@@ -132,7 +132,7 @@ CRUX_LOG_SOURCE_DEFINE(valve);
 | What | Rule |
 | --- | --- |
 | Tag | Written without quotes: 1 to 24 letters, digits or `_`. A tag with `-` or `.` cannot be declared and keeps printing under `app.other` |
-| Refused by the build | A tag that is declared twice, in C or C++; a tag that is too long or is the name of a macro; and a word that follows `crux.` in one of [Crux's own sources](#portable-logging), such as `network` or `security`; and `other`, the source of the tags without a declaration |
+| Refused by the build | A tag that is declared twice, in C or C++; a tag that is too long or is the name of a macro; a word that follows `crux.` in one of [Crux's own sources](#portable-logging), such as `network` or `security`; and `other`, the source of the tags without a declaration |
 | Tags that Crux adds later | They break the build of a product that already declares the same tag. The product then renames its own |
 | Where | A source of the target `app`, or of a library that a Zephyr module declares. In another library the linker can leave the declaration out: then the build passes and the tag prints as if it were not declared |
 | Level | All levels. The filter is `crux_log_set_level()`, as for every tag |

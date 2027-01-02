@@ -26,9 +26,10 @@ LOG_LEVEL_SET(LOG_LEVEL_DBG);
     CRUX_LOG_SOURCE_RECORD(crux_log_source_##area, tag, crux, area);
 CRUX_LOG_SOURCES(CRUX_LOG_SOURCE_REGISTER)
 
-/* A tag without a source of its own prints under this one, app.other, as "tag: text". As a record
- * it also makes the linker refuse a product that declares the tag other. */
-CRUX_LOG_SOURCE_RECORD(crux_log_source_other, "other", app, other);
+/* A tag without a source of its own prints under this one, app.other, as "tag: text". Its own tag
+ * is empty, which crux_log_write() refuses, so no tag finds this record. As a record it also makes
+ * the linker refuse a product that declares the tag other. */
+CRUX_LOG_SOURCE_RECORD(crux_log_source_other, "", app, other);
 
 /* These sources and those that a product declares are in one section (log_source.ld), and the
  * linker lets no two of them have one name. So a tag has at most one source. */

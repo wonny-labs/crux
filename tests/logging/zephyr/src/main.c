@@ -159,8 +159,8 @@ ZTEST(logging, test_declared_tags_print_as_their_own_source)
     zassert_true(line_has("<dbg> app.valve.", "declared-debug"));
     wait_for("<inf> app.other: valves: undeclared-longer");
     wait_for("<inf> app.other: app.valve: undeclared-source");
-    /* The one undeclared tag that the source itself names. */
-    wait_for("<inf> app.other: the-tag-other");
+    /* The name of the source itself is an undeclared tag like any other. */
+    wait_for("<inf> app.other: other: the-tag-other");
     zassert_false(contains("app.other: valve:"));
     zassert_false(contains("app.other: pump:"));
     zassert_false(contains("zzzzzzzz"));

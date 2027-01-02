@@ -137,7 +137,8 @@ class UndeclaredTagTest(unittest.TestCase):
 
     def test_it_prints_under_app_other_with_the_tag_in_the_text(self):
         port = COMMENT.sub("", PORT.read_text())
-        self.assertIn('CRUX_LOG_SOURCE_RECORD(crux_log_source_other, "other", app, other);', port)
+        # The empty tag, which crux_log_write() refuses: no tag finds this record, so "other" stays in the text too.
+        self.assertIn('CRUX_LOG_SOURCE_RECORD(crux_log_source_other, "", app, other);', port)
         for level in ("ERR", "WRN", "INF", "DBG"):
             with self.subTest(level=level):
                 self.assertIn(f'LOG_INST_{level}(crux_log_source_other.instance, "%s: %s", tag, text);', port)

@@ -190,6 +190,7 @@ class LoggingCompositionTest(unittest.TestCase):
             'duplicate_cpp.cpp': r'multiple definition of .crux_log_source_valve',
             'crux_tag.c': r'multiple definition of .crux_log_source_network',
             'other.c': r'multiple definition of .crux_log_source_other',
+            'other_cpp.cpp': r'multiple definition of .crux_log_source_other',
             'too_long.c': r'a log tag has 1 to 24 characters',
             'macro.c': r'a log tag must not be the name of a macro',
             'macro_duplicate.c': r'a log tag must not be the name of a macro',
