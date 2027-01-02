@@ -228,7 +228,9 @@ const crux_app_access_t crux_app_access = {
 A parameter with `product.calibration` as its write permission can then be changed by `Service` and by the administrator. Without
 `config.save`, `Service` could change the value and not save it. `config.save` saves the whole configuration, not one value.
 
-The comment of `crux_app_access_t` in `<crux/app_management.h>` has the rules and limits of a table.
+A permission of the product starts with `product.`, and one error refuses the whole table
+([A table that is refused](#a-table-that-is-refused)). The comment of `crux_app_access_t` in
+`<crux/app_management.h>` has the rules and limits of a table.
 
 - **Where a permission of the product works.** In a status item or a parameter. The declaration of a command takes `app.read` or
   `app.write` only. To restrict one command further, its handler calls `crux_access_check()`; the command stays visible in
@@ -448,7 +450,7 @@ It removes every entry below the application data root, below the [file area](#f
 which ends every SSH and SFTP session), below the [log files](#log-files)' directory (after it stops the file log) and
 below that of the [stored crash records](crash-dump.md#store-the-record-as-files) (after it stops their store),
 in every image with Access, then the settings file, and then erases the accounts.
-It also empties the [directories of older images](#directories-on-the-volume).
+It also empties the [directories of older images](#migration-notes).
 Before that it overwrites what the image keeps in RAM over a reset: the last log lines and the
 [crash record](crash-dump.md).
 The address of the device goes back to [the default one](#network-address).
@@ -545,22 +547,16 @@ security event `device.reset_reported`; the status item `device.reset` keeps sho
 
 The names are fixed. An area is what SFTP and the commands show; its name is the name of its directory.
 
-| Directory | Content | Area | Older images |
-|---|---|---|---|
-| `update` | Uploaded files, such as an update image ([file area](#file-area)) | `update`, to read and write | `sftp`, area `files` |
-| `log` | [Log files](#log-files) | `log`, to read | `logs` |
-| `crash` | [Stored crash records](crash-dump.md#store-the-record-as-files) | `crash`, to read | `crashes` |
-| `state` | The data root of the application | none | `app` |
-| `secure-a`, `secure-b` | The two copies of the credential store | none | the same |
+| Directory | Content | Area |
+|---|---|---|
+| `update` | Uploaded files, such as an update image ([file area](#file-area)) | `update`, to read and write |
+| `log` | [Log files](#log-files) | `log`, to read |
+| `crash` | [Stored crash records](crash-dump.md#store-the-record-as-files) | `crash`, to read |
+| `state` | The data root of the application | none |
+| `secure-a`, `secure-b` | The two copies of the credential store | none |
 
-An image with these names neither reads nor moves what an older image left in `app`, `sftp`, `logs` and `crashes`. So
-after the update the application starts without its earlier data. The accounts, the device identity and the settings
-stay. The old files take space until a [factory reset](#factory-reset), which empties the old directories too. Until
-then they count against no limit, so on a volume sized close to its limits they can fill it and make an account or
-settings save fail.
-
-**Update first, then reset.** A factory reset in an older image empties only the older directories. After a return to
-such an image it leaves the files in `update`, `log`, `crash` and `state` on the volume.
+An image with these names does not read what an older image left under the earlier names
+([Migration notes](#migration-notes)).
 
 ## File area
 
@@ -750,6 +746,9 @@ map of GNU ld, and fails with another linker. The check does not see a call thro
 call of MCUboot or a direct write to flash, so a review still has to. The
 [service functions](../update-agent-contract.md#service-functions) are allowed.
 
+For example, to install the signed image `app.signed.bin` from the area `update`: `update apply update app.signed.bin`
+([command syntax](../update-agent-contract.md#update-commands)).
+
 **Behaviour:**
 
 - **Start.** The agent starts after the security events and before the command line. With the health check it starts also
@@ -848,6 +847,39 @@ An image without an application has no stable period and is confirmed as soon as
   a confirmation on the reboot thread are measured on a board.
 
 To confirm by hand only, as on a bench, turn the option off. An image on trial then runs until the next reset.
+
+## Migration notes
+
+These notes are for a product whose devices run an image with the role `read-only`, or with the directories `app`,
+`sftp`, `logs` and `crashes`.
+
+| Directory of an older image | Directory now |
+|---|---|
+| `sftp`, area `files` | `update`, area `update` |
+| `logs` | `log` |
+| `crashes` | `crash` |
+| `app` | `state` |
+| `secure-a`, `secure-b` | the same |
+
+1. **Before the update**, run `account list` and note the accounts with the role `read-only`.
+2. **If there are any**, set `CONFIG_CRUX_FRAMEWORK_PRODUCT_ROLES=y` in every configuration and define
+   `crux_app_access` ([Roles of a product](#roles-of-a-product)) with a role `read-only` that holds `status.read`,
+   `file.read`, `app.read`, `network.read` and `update.read`. A copy of the application template made before the
+   template had roles has neither the option nor the table. Without the role these accounts cannot log in until
+   `account role <user> <role>` gives them another one.
+3. **Save the application data first.** The new image uses `state` and neither reads nor moves `app`, so after the
+   update the application starts without its earlier data. It also neither reads nor moves `sftp`, `logs` and
+   `crashes`. The accounts, the device identity and the settings stay.
+4. **Scripts** use the areas `update`, `log` and `crash`.
+5. **If the old files must go, update first, then [factory reset](#factory-reset).** The factory reset also erases
+   the accounts and the settings. A factory reset in an older image empties only the older directories. After a
+   return to such an image it leaves the files in `update`, `log`, `crash` and `state` on the volume.
+
+Until a factory reset, the old files take space and count against no limit. So on a volume sized close to its limits
+they can fill it and make an account or settings save fail.
+
+The signed update image also has a new name: `zephyr/boot/sign_image.py` writes `<name>.signed.bin` instead of
+`<name>.update.bin`. Update every caller that uses the old name.
 
 ## Limits of the image
 

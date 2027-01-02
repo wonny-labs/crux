@@ -408,7 +408,7 @@ Limits:
 
 ## Migration notes
 
-These notes say what a product changes after a Crux rename.
+These notes say what a product changes after an incompatible Crux change, such as a rename.
 
 ### Master switch name
 
@@ -422,6 +422,11 @@ The master switch of the Crux Zephyr module is `CONFIG_CRUX_MODULE`. It was rena
 - Replace `CONFIG_ZEPHYR_CRUX_PILOT_MODULE` by `CONFIG_ZEPHYR_CRUX_MODULE` in Kconfig, `prj.conf`, overlays and C code.
 
 The master switch `CONFIG_CRUX_MODULE` is unchanged. `west.yml` places Crux at `crux`.
+
+### Framework roles and volume directories
+
+A product with devices that run the role `read-only` or the earlier directory names of the framework volume follows
+the [Migration notes of the framework](framework/capabilities.md#migration-notes).
 
 ### Old name crux-pilot
 

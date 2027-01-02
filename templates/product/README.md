@@ -93,13 +93,14 @@ python3 crux/scripts/update-crux-pin.py --manifest product-x/west.yml --to "$(gi
 
 It moves the revision and keeps `template-revision`. Without `--to` it takes the head of `main` of the Crux remote.
 Read the Crux commits between the two revisions first (`git -C crux log OLD..NEW`): an incompatible change carries a `BREAKING CHANGE:` footer with its upgrade steps.
+If the devices run an image with the role `read-only` or with the directories `app`, `sftp`, `logs` and `crashes`, follow the [Migration notes](https://github.com/wonny-labs/crux/blob/main/docs/framework/capabilities.md#migration-notes) before the update.
 For each release, copy `RELEASE.md` and fill it in. For a product that compiles vendor kits, its kit section follows [Vendor kits across repositories](https://github.com/wonny-labs/crux/blob/main/docs/vendor-kits.md) (`docs/vendor-kits.md` in `crux`).
 
 ## What reaches a copy
 
 - The framework reaches the copy with Crux, when the product moves its pin.
 - Later changes to this template folder never reach a copy. A copy has no Git link to `crux`, as a repository made from a GitHub template repository has none to its template.
-- The copy depends on the framework only through `<crux/app.h>` and the other headers of `framework/include/`, the start function, the Kconfig symbol `CONFIG_CRUX_FRAMEWORK` and the build options. They are a framework interface ([ADR-0032](https://github.com/wonny-labs/crux/blob/main/docs/decisions/0032-one-repository-for-crux-and-its-framework.md#decisions) M4). Their tier is in the framework row of [Component readiness](https://github.com/wonny-labs/crux/blob/main/docs/component-readiness.md#readiness-table) (`docs/component-readiness.md` in `crux`), and what each tier lets change is in [ADR-0001 section 4.1](https://github.com/wonny-labs/crux/blob/main/docs/decisions/0001-application-boundary-and-api-stability.md#41-tiers). No framework header carries a `Status:` line yet.
+- The copy depends on the framework only through `<crux/app.h>` and the other headers of `framework/include/`, the start function, the Kconfig symbol `CONFIG_CRUX_FRAMEWORK` and the build options. They are a framework interface ([ADR-0032](https://github.com/wonny-labs/crux/blob/main/docs/decisions/0032-one-repository-for-crux-and-its-framework.md#decisions) M4). Their tier is in the framework row of [Component readiness](https://github.com/wonny-labs/crux/blob/main/docs/component-readiness.md#readiness-table) (`docs/component-readiness.md` in `crux`), and what each tier lets change is in [ADR-0001 section 4.1](https://github.com/wonny-labs/crux/blob/main/docs/decisions/0001-application-boundary-and-api-stability.md#41-tiers).
 - `template-revision` tells you which version of this folder to compare when you want to adopt a later template change by hand.
 
 ## Boards
@@ -402,8 +403,10 @@ This example follows the module of Crux's commands scenario (`tests/framework/ap
 The framework has the role `administrator`, which the first account gets. The table `crux_app_access` at the end of `app/src/app.c` adds the product's own roles. It starts with one example, `viewer`, which has `status.read` and `app.read`.
 
 1. Edit the table. [Roles of a product](https://github.com/wonny-labs/crux/blob/main/docs/framework/capabilities.md#roles-of-a-product) has the permissions, an example with a permission of the product, and what to keep in mind when you rename a role.
-2. Run the image on `native_sim` and read the log. `roles: administrator and 1 of the product` shows that the table is accepted. `product roles refused: ...` gives the reason when it is not; the device then has the administrator only.
+2. Run the image on `native_sim` and read the log. The table is accepted when the log shows `roles: administrator and N of the product` and no refusal line ([A table that is refused](https://github.com/wonny-labs/crux/blob/main/docs/framework/capabilities.md#a-table-that-is-refused)).
 3. On the device, log in as the administrator and make the accounts: `account create <user> <role>`.
+
+A copy made before the template had the table adds `CONFIG_CRUX_FRAMEWORK_PRODUCT_ROLES=y` to each of its configuration files (`prj*.conf`) and the table `crux_app_access` to `app/src/app.c` by hand.
 
 `tests/framework/roles/src/test_template.c` in Crux tests the role `viewer` on `native_sim`, over the command line. Use it as a pattern for a test of your own roles.
 
