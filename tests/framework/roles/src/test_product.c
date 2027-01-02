@@ -11,6 +11,7 @@
 #include <string.h>
 
 #include <crux/app_management.h>
+#include <crux_access_adapter.h>
 #include <zephyr/ztest.h>
 
 #include "device.h"
