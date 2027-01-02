@@ -249,7 +249,7 @@ corrected image. No account with a role of the product can log in.
 - The log says which check refused it. Run each table once on `native_sim` to see the line before a release.
   - The framework: `product roles refused: REASON (role N, permission M)`, counted from 1, 0 for none.
   - Access, which checks the table again when it starts: `access refused the product roles: administrator only`, without a
-    reason. The earlier line `roles: administrator and N of the product` no longer applies then.
+    reason. The line `roles: administrator and N of the product` comes before it and is then not true.
 - With health supervision, `device.health.access` is `degraded`. An application with Access as a start prerequisite is held.
   The [health check](#health-check-of-a-new-image) does not confirm the image, and the bootloader returns to the previous
   one. Without a confirmed previous image, or when that image fails its verification twice, there is no return: the refused
