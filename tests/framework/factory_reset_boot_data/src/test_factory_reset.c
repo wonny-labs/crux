@@ -51,6 +51,7 @@
 #define UPLOAD_MARK "upload-mark-5d0e"
 #define LOG_MARK "log-mark-c46b"
 #define CRASH_MARK "crash-mark-2a98"
+#define OLD_MARK "old-directory-mark-b3f4"
 #define OTHER_MARK "other-mark-e817"
 /* Crux Reboot waits up to 15 s before a restart. */
 #define RESET_WAIT K_SECONDS(120)
@@ -248,8 +249,11 @@ ZTEST_SUITE(factory_reset_boot_data, NULL, NULL, NULL, NULL, NULL);
 
 ZTEST(factory_reset_boot_data, test_a_factory_reset_erases_user_data_and_no_boot_data)
 {
-    static const char *const marks[] = {SETTING_MARK, APP_MARK,   UPLOAD_MARK,
-                                        LOG_MARK,     CRASH_MARK, OTHER_MARK};
+    static const char *const marks[] = {SETTING_MARK, APP_MARK, UPLOAD_MARK, LOG_MARK,
+                                        CRASH_MARK,   OLD_MARK, OTHER_MARK};
+    /* The directories of today, and those of older images. */
+    static const char *const emptied[] = {"state/", "update/", "log/",  "crash/",
+                                          "app/",   "sftp/",   "logs/", "crashes/"};
     char reason[CRUX_REBOOT_REASON_SIZE] = "";
     crux_reboot_result_t result = CRUX_REBOOT_OK;
 
@@ -268,17 +272,23 @@ ZTEST(factory_reset_boot_data, test_a_factory_reset_erases_user_data_and_no_boot
                                              CRUX_CREDENTIAL_KEY_ECDSA_P256),
                   CRUX_CREDENTIAL_OK);
     zassert_ok(settings_save_one("demo/name", SETTING_MARK, strlen(SETTING_MARK)));
-    write_file("app", "recipe", APP_MARK);
-    write_file("sftp", "upload.bin", UPLOAD_MARK);
-    write_file("crashes", "record", CRASH_MARK);
+    write_file("state", "recipe", APP_MARK);
+    write_file("update", "upload.bin", UPLOAD_MARK);
+    write_file("crash", "record", CRASH_MARK);
+    /* What an older image left in the directories of before. */
+    write_file("app", "recipe", OLD_MARK);
+    write_file("sftp", "upload.bin", OLD_MARK);
+    write_file("logs", "log-0000000001.log", OLD_MARK);
+    write_file("crashes", "record", OLD_MARK);
     write_file("other", "note", OTHER_MARK);
     zassert_equal(crux_log_write(CRUX_LOG_INFO, "test", LOG_MARK), CRUX_OK);
     zassert_equal(crux_log_file_sync(20000u), CRUX_OK);
 
     /* The checks of the end find each of them now, so they can fail there. */
-    zassert_true(files_below("app/") > 0u && files_below("sftp/") > 0u &&
-                 files_below("logs/") > 0u && files_below("crashes/") > 0u &&
-                 files_below("settings/cfg") > 0u);
+    for (size_t i = 0u; i < ARRAY_SIZE(emptied); i++) {
+        zassert_true(files_below(emptied[i]) > 0u, "%s", emptied[i]);
+    }
+    zassert_true(files_below("settings/cfg") > 0u);
     zassert_equal(records_in("secure-a"),
                   RECORD(ACCOUNTS) | RECORD(TLS_KEY) | RECORD(SSH_HOST_KEY));
     zassert_equal(records_in("secure-b"),
@@ -311,10 +321,9 @@ ZTEST(factory_reset_boot_data, test_a_factory_reset_erases_user_data_and_no_boot
     check_boot_records();
 
     /* User data: files, settings, and the account with its password hash and its SSH key. */
-    zassert_equal(files_below("app/"), 0u);
-    zassert_equal(files_below("sftp/"), 0u);
-    zassert_equal(files_below("logs/"), 0u);
-    zassert_equal(files_below("crashes/"), 0u);
+    for (size_t i = 0u; i < ARRAY_SIZE(emptied); i++) {
+        zassert_equal(files_below(emptied[i]), 0u, "%s", emptied[i]);
+    }
     zassert_equal(files_below("settings/"), 0u);
     zassert_equal(records_in("secure-a") & RECORD(ACCOUNTS), 0u);
     zassert_equal(records_in("secure-b") & RECORD(ACCOUNTS), 0u);

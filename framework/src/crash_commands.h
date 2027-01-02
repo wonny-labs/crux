@@ -6,7 +6,7 @@
  * The commands of the stored crash records (crash_store.h), for the serial console and SSH:
  * "crash list" and "crash clear", both for a session that manages accounts, because a record can
  * hold any data of the thread that failed. A clear leaves a security event (framework_events.h).
- * The records themselves are read over SFTP, in the area "crashes" (file_area_port.h). The
+ * The records themselves are read over SFTP, in the area "crash" (file_area_port.h). The
  * composition zone puts the table into the image (framework/compose/crash_commands_record.c).
  */
 

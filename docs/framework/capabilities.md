@@ -355,6 +355,7 @@ It removes every entry below the application data root, below the [file area](#f
 which ends every SSH and SFTP session), below the [log files](#log-files)' directory (after it stops the file log) and
 below that of the [stored crash records](crash-dump.md#store-the-record-as-files) (after it stops their store),
 in every image with Access, then the settings file, and then erases the accounts.
+It also empties the [directories of older images](#directories-on-the-volume).
 Before that it overwrites what the image keeps in RAM over a reset: the last log lines and the
 [crash record](crash-dump.md).
 The address of the device goes back to [the default one](#network-address).
@@ -379,10 +380,10 @@ its blocks; the erase method is a product decision ([specification section 5.3](
 | The file log does not stop: a write does not end within 5 seconds, for example because the volume hangs, or an operator is changing or clearing the log files (`the file log did not stop, nothing was removed`) | Nothing is removed; the device restarts. When the volume hangs, the watchdog can reset the device first, and that reset counts towards safe mode | Repeat it after the restart |
 | A crash record is being stored and a write does not end within 5 seconds, or an operator is showing or clearing the records (`crash record store not stopped, nothing was removed`) | Nothing is removed; the device restarts | Repeat it after the restart |
 | The log lines or the crash record in RAM cannot be overwritten (`... in RAM not erased, cut the power`) | Everything else is removed, and the factory reset ends as failed | Cut the power, which clears RAM. When the message comes back, the memory or its driver is at fault |
-| An entry or the settings file cannot be removed, a directory cannot be read (for example a file named `sftp`), or a path is 256 bytes or longer | The reset fails before the accounts are erased; some data may already be gone | Repeat it; if it fails again, the volume needs repair or preparation |
-| A root holds more than 1024 entries, files and directories together | The reset removes 1024 and fails before the accounts are erased | Repeat it; each repeat removes the next 1024 |
+| An entry or the settings file cannot be removed, a directory cannot be read (for example a file named `update`), or a path is 256 bytes or longer | The reset fails before the accounts are erased; some data may already be gone | Repeat it; if it fails again, the volume needs repair or preparation |
+| A directory holds more than 1024 entries, files and directories together | The reset removes 1024 and fails before the accounts are erased | Repeat it; each repeat removes the next 1024 |
 | The account erase fails, or power is lost during it | Accounts can come back | Repeat it until it ends with `result=0` |
-| The reset takes longer than the reboot thread's watchdog allows (many files on FatFs can; not measured) | The watchdog resets the device, and that reset counts towards safe mode | Repeat it |
+| The reset takes longer than the reboot thread's watchdog allows (many files on FatFs can; not measured). The limit is one for all eight directories, so a device that also has files of an older image needs longer | The watchdog resets the device, and that reset counts towards safe mode | Repeat it |
 
 **Way out through safe mode.** Safe mode does not run the application, so its stop cannot fail there.
 The device enters safe mode after `CONFIG_CRUX_FRAMEWORK_SAFE_MODE_THRESHOLD` (default 3) consecutive fault resets,
@@ -447,12 +448,33 @@ The next start says once how the reset ended, in the serial log (`last operation
 security event `device.reset_reported`; the status item `device.reset` keeps showing it. The command
 `factory reset` writes the same record on a device with the partition.
 
+## Directories on the volume
+
+The names are fixed. An area is what SFTP and the commands show; its name is the name of its directory.
+
+| Directory | Content | Area | Older images |
+|---|---|---|---|
+| `update` | Uploaded files, such as an update image ([file area](#file-area)) | `update`, to read and write | `sftp`, area `files` |
+| `log` | [Log files](#log-files) | `log`, to read | `logs` |
+| `crash` | [Stored crash records](crash-dump.md#store-the-record-as-files) | `crash`, to read | `crashes` |
+| `state` | The data root of the application | none | `app` |
+| `secure-a`, `secure-b` | The two copies of the credential store | none | the same |
+
+An image with these names neither reads nor moves what an older image left in `app`, `sftp`, `logs` and `crashes`. So
+after the update the application starts without its earlier data. The accounts, the device identity and the settings
+stay. The old files take space until a [factory reset](#factory-reset), which empties the old directories too. Until
+then they count against no limit, so on a volume sized close to its limits they can fill it and make an account or
+settings save fail.
+
+**Update first, then reset.** A factory reset in an older image empties only the older directories. After a return to
+such an image it leaves the files in `update`, `log`, `crash` and `state` on the volume.
+
 ## File area
 
-`CONFIG_CRUX_FRAMEWORK_FILE_AREA` starts the Crux File service with the area `files`, on the directory `sftp` of the
+`CONFIG_CRUX_FRAMEWORK_FILE_AREA` starts the Crux File service with the area `update`, on the directory `update` of the
 framework's volume (`framework/compose/file_area_start.c`), in an image with [log files](#log-files) the read-only
-area `logs`, and in one with [stored crash records](crash-dump.md#store-the-record-as-files) the read-only area
-`crashes`. This section is about `files`. An image that serves SFTP or has the
+area `log`, and in one with [stored crash records](crash-dump.md#store-the-record-as-files) the read-only area
+`crash`. This section is about `update`. An image that serves SFTP or has the
 [update commands](#update-commands) always has it. Another image may turn it on for commands of the product that read and write files; it needs `CONFIG_CRUX_FILE_SERVICE`, and the
 product does not call `crux_file_service_start()` itself.
 
@@ -500,7 +522,7 @@ says what a file holds, when lines are written and what can be lost. This sectio
   that wants no log files sets `CONFIG_CRUX_LOG_FILE=n`. On a RAM disk, such as the base image's, every reset removes the
   files, and the default limits below do not fit its 512 KiB.
 - **Size.** At most `CONFIG_CRUX_LOG_FILE_FILES` times `CONFIG_CRUX_LOG_FILE_FILE_BYTES` (512 KiB by default), in the
-  directory `logs`, with each file rounded up to the volume's allocation unit. At each start the framework adds this
+  directory `log`, with each file rounded up to the volume's allocation unit. At each start the framework adds this
   to the limits of the application data root and of the file area and to
   `CONFIG_CRUX_FRAMEWORK_STORAGE_RESERVE_BYTES` (256 KiB, not measured) for accounts and settings. If the volume is
   smaller than the sum, the file log stays off and the log says `file log off: volume too small`.
@@ -560,7 +582,7 @@ line, the time limit and the level are *project-specific*. The opt-out supports 
 Cyber Resilience Act ([mapping](design/framework-spec.md#65-cra-annex-i-traceability)), an engineering mapping and not a
 legal conclusion.
 
-**Who may read the files.** In an image with the [file area](#file-area), the area `logs` serves them, over SFTP and to
+**Who may read the files.** In an image with the [file area](#file-area), the area `log` serves them, over SFTP and to
 the product's commands, to a role with `log.read`. The framework gives `log.read` only to a role with
 `access.manage`. The read-only role does not get it, because the log can hold more than the status shows. A product can
 grant it to a role in its policy. Nobody can write the area. Without the file area the framework has no command that
@@ -605,7 +627,7 @@ Wolf profile only. A product builds it as [the template says](../../templates/pr
   those of the [log files](#log-files) and of the [stored crash records](crash-dump.md#store-the-record-as-files)
   (`crash list`, `crash clear`) run over SSH. A product command runs over SSH only with `CONFIG_CRUX_FRAMEWORK_APP_COMMANDS_SSH`.
 - **Files.** SFTP serves the [file area](#file-area), with its roles and limits, and to read the [log files](#log-files)
-  (area `logs`) and the stored crash records (area `crashes`, for `access.manage` only). An area has no subdirectories over
+  (area `log`) and the stored crash records (area `crash`, for `access.manage` only). An area has no subdirectories over
   SFTP, and a path of 256 bytes or more ends the connection ([SFTP design](../sftp-design.md)).
 
 On `native_sim`, `tests/framework/ssh` runs SSH on the Wolf profile, and `scripts/test-template-web-ssh.sh` runs SSH

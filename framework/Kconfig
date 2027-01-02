@@ -193,11 +193,11 @@ config CRUX_FRAMEWORK_FILE_AREA
 	default y if (CRUX_FRAMEWORK_SSH && CRUX_SSH_SFTP) || CRUX_FRAMEWORK_UPDATE
 	depends on CRUX_FRAMEWORK_ACCESS && CRUX_FILE_SERVICE
 	help
-	  Start the Crux File service with one area, "files", on the directory "sftp" of the
+	  Start the Crux File service with one area, "update", on the directory "update" of the
 	  framework's volume (framework/compose/file_area_start.c), and with
-	  CRUX_FRAMEWORK_LOG_FILE the read-only area "logs", and with
-	  CRUX_FRAMEWORK_CRASH_DUMP_STORE the read-only area "crashes", which needs
-	  access.manage. SFTP needs the area "files", so an
+	  CRUX_FRAMEWORK_LOG_FILE the read-only area "log", and with
+	  CRUX_FRAMEWORK_CRASH_DUMP_STORE the read-only area "crash", which needs
+	  access.manage. SFTP needs the area "update", so an
 	  image with SSH and CONFIG_CRUX_SSH_SFTP always has it, and the ssh step starts it. The
 	  update commands (CRUX_FRAMEWORK_UPDATE) need it too, and it then starts before the command
 	  line. Without either a product may turn it on for its own commands; it starts before the
@@ -208,7 +208,7 @@ config CRUX_FRAMEWORK_FILE_AREA
 	  removes every entry below the area's directory, subdirectories included, up to 1024
 	  files and directories together; an image with Access but without the area does so too
 	  when an earlier image left the directory on the volume. More entries, an entry that
-	  cannot be removed, or a directory that cannot be read, such as a file named "sftp",
+	  cannot be removed, or a directory that cannot be read, such as a file named "update",
 	  make the factory reset fail before the accounts are erased.
 
 config CRUX_FRAMEWORK_SFTP_AREA_MAX_BYTES
@@ -217,7 +217,7 @@ config CRUX_FRAMEWORK_SFTP_AREA_MAX_BYTES
 	range 4096 2147483647
 	depends on CRUX_FRAMEWORK_FILE_AREA
 	help
-	  The sum of the file sizes in the area "files", partial uploads included. It shares
+	  The sum of the file sizes in the area "update", partial uploads included. It shares
 	  the volume with the credential store and the application data root. A starting
 	  value, not measured.
 
@@ -236,7 +236,7 @@ config CRUX_FRAMEWORK_SFTP_MAX_ENTRIES
 	range 1 1024
 	depends on CRUX_FRAMEWORK_FILE_AREA
 	help
-	  The most files in the area "files", partial uploads included. A factory reset removes
+	  The most files in the area "update", partial uploads included. A factory reset removes
 	  up to 1024 files from the area, the top of this range. A starting value, not measured.
 
 config CRUX_FRAMEWORK_LOG_FILE
@@ -244,12 +244,12 @@ config CRUX_FRAMEWORK_LOG_FILE
 	default y
 	depends on CRUX_LOG_FILE && CRUX_FRAMEWORK_SUPERVISION && CRUX_FRAMEWORK_ACCESS
 	help
-	  Keep the image's log in the directory "logs" of the framework's volume
+	  Keep the image's log in the directory "log" of the framework's volume
 	  (docs/logging-contract.md), next to the console. The first line of each start names the
 	  boot counter, the image and the reset cause. "log status" shows its state to a role with
 	  status.read. "log file on", "off", "level" and "clear" need access.manage and leave a
 	  security event; the settings are saved. In an image with the file area the files are the
-	  read-only area "logs", for a role with log.read, which the framework gives only to a role
+	  read-only area "log", for a role with log.read, which the framework gives only to a role
 	  with access.manage. The files are not encrypted, and they hold whatever the image logs. A
 	  factory reset removes them.
 
@@ -588,9 +588,9 @@ config CRUX_FRAMEWORK_CRASH_DUMP_STORE
 	depends on CRUX_FRAMEWORK_CRASH_RECORD && CRUX_FRAMEWORK_ACCESS
 	help
 	  The storage worker copies the record of the retained memory to two files in the
-	  directory "crashes", some seconds after the start and in safe mode too, and then
+	  directory "crash", some seconds after the start and in safe mode too, and then
 	  erases it from the RAM of an image with CRUX_FRAMEWORK_STORAGE_KEEP. A session
-	  that manages accounts reads the files over SFTP in the area "crashes" and uses the
+	  that manages accounts reads the files over SFTP in the area "crash" and uses the
 	  commands "crash list" and "crash clear" (docs/framework/crash-dump.md).
 
 	  Off by default; a product may turn it on. No board has shown yet that its RAM

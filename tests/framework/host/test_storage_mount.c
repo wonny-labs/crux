@@ -158,11 +158,13 @@ static void an_image_that_keeps_the_volume_refuses_the_format_policy(void)
     CHECK(mounts == 1 && formats == 0 && made[0] == '\0');
 }
 #else
+/* A format leaves an empty volume: each directory comes with its own binding, and none of them is
+ * "files". */
 static void the_format_policy_formats_a_volume_that_does_not_mount(void)
 {
     CHECK(format_with(-EIO) == STORAGE_PORT_OK);
     CHECK(mounts == 2 && formats == 1);
-    CHECK(strcmp(made, "/VOL:/files") == 0);
+    CHECK(made[0] == '\0');
 #ifdef STAND_IN_FATFS
     CHECK(formatted_device == (uintptr_t)(stand_in_entry_crux_framework_storage.mnt_point + 1));
 #else

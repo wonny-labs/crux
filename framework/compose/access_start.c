@@ -273,9 +273,10 @@ static bool erase_store(bool whole)
     return true;
 }
 
-/* The four directories are emptied with the file system's own calls in every image with Access,
- * also when this image did not bind them (no application, file area, file log or crash records): an
- * earlier image on the same volume can have left entries there, of any type. A directory that is
+/* The four directories, and the four that older images used for the same data, are emptied with the
+ * file system's own calls in every image with Access, also when this image did not bind them (no
+ * application, file area, file log or crash records): an earlier image on the same volume can have
+ * left entries there, of any type. A directory that is
  * not on the volume is not created; one that cannot be read or emptied fails the reset before the
  * accounts are erased. At most ROOT_CLEAR_ENTRIES_MAX entries go from each directory
  * (root_clear.h). */
