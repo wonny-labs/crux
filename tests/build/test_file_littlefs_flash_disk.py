@@ -32,7 +32,7 @@ def settings(**extra):
     return values
 
 
-@unittest.skipUnless(neutral.KCONFIGLIB, "Kconfiglib is not available (pip kconfiglib, or ZEPHYR_BASE)")
+@neutral.needs_module_kconfig
 class KconfigEvaluation(block_device.KconfigEvaluation):
     STUB = block_device.KconfigEvaluation.STUB + """
 config DT_HAS_CRUX_FLASH_DISK_ENABLED
