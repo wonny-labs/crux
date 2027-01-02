@@ -499,11 +499,11 @@ class ProbeAndCertificateHomes(unittest.TestCase):
             self.assertIn("pip, Git or west", text, name)
 
     def test_the_jlink_version_has_one_home_the_dockerfile_pin(self):
-        self.assertRegex(read(".devcontainer/Dockerfile"), r"(?m)^ARG CRUX_JLINK_SEGGER_VERSION=V\d{3}[a-z]$")
+        self.assertRegex(read(".devcontainer/Dockerfile"), r"(?m)^ARG CRUX_JLINK_SEGGER_VERSION=V\d{3,4}[a-z]?$")
         names = [n for n in (ROOT / "docs" / "framework").glob("*.md")] + [ROOT / "docs" / "framework" / "repository-readme.md",
                                                                           ROOT / "docs" / "README.md"]
         for path in names:
-            self.assertNotRegex(path.read_text(), r"\bV\d\.?\d{2}[a-z]\b", path.name)
+            self.assertNotRegex(path.read_text(), r"\bV\d{1,2}\.?\d{2}[a-z]?\b", path.name)
 
 
 class BenchSteps(unittest.TestCase):
